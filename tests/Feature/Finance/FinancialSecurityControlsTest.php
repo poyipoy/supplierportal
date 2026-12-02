@@ -10,9 +10,9 @@ use App\Models\LocalInvoiceVerification;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\User;
-use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaVerificationService;
 use App\Services\LocalInvoice\InvoiceVerificationService;
+use App\Services\LocalInvoice\MakerCheckerService;
 use App\Services\Payment\PaymentBatchService;
 use App\Services\Payment\PaymentExecutionService;
 use App\Services\Payment\PaymentVoucherService;
@@ -47,36 +47,46 @@ class FinancialSecurityControlsTest extends TestCase
         }
     }
 
-    public function test_ga_submitter_cannot_verify_own_claim_and_other_actor_can(): void
+    public function test_finance_submitter_can_verify_own_claim_and_requires_recorded_submitter(): void
     {
-        $maker = User::factory()->create(['role' => 'ga']);
-        $checker = User::factory()->create(['role' => 'ga']);
+        $maker = User::factory()->create(['role' => 'finance', 'is_active' => true]);
         $claim = $this->claim($maker, $this->employee());
-        $service = app(GaClaimService::class);
-        $this->reject(fn () => $service->basicVerify($claim, $maker), 'maker_checker');
-        $this->assertSame(GaClaim::STATUS_SUBMITTED, $claim->fresh()->status);
-        $verified = $service->basicVerify($claim, $checker);
-        $this->assertSame($checker->id, $verified->basic_verified_by);
+
+        $this->reject(
+            fn () => app(MakerCheckerService::class)->assertActorsRecorded('ga_basic_verify', $claim, $maker, [null], true),
+            'maker_checker'
+        );
+
+        $this->actingAs($maker)
+            ->post(route('finance.ga-claims.verify', $claim), ['approve' => 1])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $verified = $claim->fresh();
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $verified->status);
+        $this->assertSame($maker->id, $verified->finance_verified_by);
+        $this->assertSame(0, LocalFinanceAuditLog::where('action', 'maker_checker_override')->count());
     }
 
-    public function test_admin_override_requires_reason_and_is_audited(): void
+    public function test_admin_can_verify_own_employee_claim_directly_without_override_reason(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $claim = $this->claim($admin, $this->employee());
-        $service = app(GaClaimService::class);
-        $this->reject(fn () => $service->basicVerify($claim, $admin), 'maker_checker');
-        $service->basicVerify($claim, $admin, overrideReason: 'Approved emergency coverage');
-        $audit = LocalFinanceAuditLog::where('action', 'maker_checker_override')->sole();
-        $this->assertSame('Approved emergency coverage', $audit->metadata['reason']);
-        $this->assertSame($admin->id, $audit->actor_id);
+        $service = app(GaVerificationService::class);
+
+        $verified = $service->financeVerify($claim, $admin, true);
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $verified->status);
+        $this->assertSame($admin->id, $verified->finance_verified_by);
+        $this->assertSame(0, LocalFinanceAuditLog::where('action', 'maker_checker_override')->count());
     }
 
     public function test_disabling_one_control_does_not_disable_the_other_controls(): void
     {
         config(['finance.maker_checker.ga_basic_verify' => false]);
-        $actor = User::factory()->create(['role' => 'ga']);
+        $actor = User::factory()->create(['role' => 'finance', 'is_active' => true]);
         $claim = $this->claim($actor, $this->employee());
-        $this->assertSame(GaClaim::STATUS_BASIC_VERIFIED, app(GaClaimService::class)->basicVerify($claim, $actor)->status);
+        app(MakerCheckerService::class)->assertActorsRecorded('ga_basic_verify', $claim, $actor, [null], true);
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, app(GaVerificationService::class)->financeVerify($claim, $actor, true)->status);
         $this->assertTrue(config('finance.maker_checker.batch_finalize'));
     }
 

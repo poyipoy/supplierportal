@@ -3,6 +3,7 @@
 namespace Tests\Feature\PaymentVoucher;
 
 use App\Http\Middleware\LimitOperationalRequests;
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\User;
 use App\Support\Maintenance\MaintenanceModuleRegistry;
@@ -68,6 +69,8 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $this->assertStringContainsString('class="doc-number-label">VOUCHER NO.<', $english);
         $this->assertStringContainsString('PAYMENT VOUCHER', $english);
         $this->assertStringContainsString('FINANCE &amp; ACCOUNTS PAYABLE DEPARTMENT', $english);
+        $this->assertStringContainsString('Bank Transfer', $english);
+        $this->assertStringNotContainsString('[ ] Cash', $english);
         $this->assertStringContainsString('10.897.500,00', $english);
         $this->assertStringContainsString('PPh / Withholding', $english);
         $this->assertStringContainsString('Bank Fee', $english);
@@ -75,15 +78,46 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $this->assertStringNotContainsString('Date DRP', $english);
         $this->assertStringNotContainsString('VOID / CANCELLED', $english);
 
-        // Purchasing simple KAS voucher renders Purchasing letterhead cleanly without zero-tax noise rows
+        // GA Claim Voucher renders GENERAL AFFAIRS DEPARTMENT cleanly
+        $gaVoucher = new PaymentVoucher([
+            'voucher_number' => 'VC/2611/0003',
+            'voucher_date' => '2026-11-11',
+            'source_department' => PaymentVoucher::DEPT_GA,
+            'status' => PaymentVoucher::STATUS_FINAL,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
+            'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+            'payee_name_snapshot' => 'Sari Utami',
+            'payee_department_snapshot' => 'HR & Legal',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '8765432109',
+            'bank_account_holder_snapshot' => 'Sari Utami',
+            'reference_number' => 'CLM-2026-00001',
+            'description' => 'Business Travel: Audit vendor Karawang',
+            'dpp_amount' => '825000.00',
+            'ppn_amount' => '0.00',
+            'pph_amount' => '0.00',
+            'bank_fee' => '0.00',
+            'net_amount' => '825000.00',
+            'terbilang_snapshot' => 'Delapan Ratus Dua Puluh Lima Ribu Rupiah',
+            'issued_at' => now(),
+        ]);
+        $gaVoucher->setRelation('creator', new User(['name' => 'Siti Finance']));
+        $gaHtml = view('pdf.manual-payment-voucher', ['voucher' => $gaVoucher])->render();
+        $this->assertStringContainsString('GENERAL AFFAIRS DEPARTMENT', $gaHtml);
+        $this->assertStringContainsString('Bank Transfer', $gaHtml);
+
+        // Purchasing cancelled voucher renders Purchasing letterhead cleanly without zero-tax noise rows
         $purchasingVoucher = new PaymentVoucher([
             'voucher_number' => 'VC/2611/0002',
             'voucher_date' => '2026-11-11',
             'source_department' => PaymentVoucher::DEPT_PURCHASING,
             'status' => PaymentVoucher::STATUS_CANCELLED,
-            'payment_method' => PaymentVoucher::METHOD_KAS,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
             'payee_type' => PaymentVoucher::PAYEE_MANUAL,
             'payee_name_snapshot' => 'Kurir Operasional',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '1122334455',
+            'bank_account_holder_snapshot' => 'Kurir Operasional',
             'reference_number' => null,
             'description' => 'Pembelian materai operasional pengadaan',
             'dpp_amount' => '250000.00',
@@ -116,9 +150,12 @@ class ManualPaymentVoucherPdfTest extends TestCase
             'voucher_date' => '2026-11-11',
             'source_department' => PaymentVoucher::DEPT_FINANCE,
             'status' => PaymentVoucher::STATUS_FINAL,
-            'payment_method' => PaymentVoucher::METHOD_KAS,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
             'payee_type' => PaymentVoucher::PAYEE_MANUAL,
             'payee_name_snapshot' => 'Toko ATK Cikarang',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '9988776655',
+            'bank_account_holder_snapshot' => 'Toko ATK Cikarang',
             'description' => 'Biaya ATK Administrasi',
             'dpp_amount' => '150000.00',
             'ppn_amount' => '0.00',
@@ -141,6 +178,17 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $downloadPurchasing->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringContainsString('attachment', (string) $downloadPurchasing->headers->get('Content-Disposition'));
+
+        $ga = User::factory()->create([
+            'role' => 'ga',
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ]);
+        $inlineGa = $this->actingAs($ga)->get(route('ga.payment-vouchers.print', $voucher));
+        $inlineGa->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
     public function test_routes_use_expected_rate_limit_and_maintenance_classification(): void
@@ -149,7 +197,7 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $policy->setAccessible(true);
         $middleware = new LimitOperationalRequests;
 
-        foreach (['finance.payment-vouchers.print', 'purchasing.payment-vouchers.print'] as $name) {
+        foreach (['finance.payment-vouchers.print', 'purchasing.payment-vouchers.print', 'ga.payment-vouchers.print'] as $name) {
             $route = Route::getRoutes()->getByName($name);
             $this->assertNotNull($route, $name);
             $request = Request::create('/'.$route->uri(), 'GET');
@@ -157,12 +205,20 @@ class ManualPaymentVoucherPdfTest extends TestCase
             $this->assertSame('pdf', $policy->invoke($middleware, $request), $name);
         }
 
-        foreach (['finance.payment-vouchers.store', 'purchasing.payment-vouchers.store'] as $name) {
+        foreach (['finance.payment-vouchers.store', 'purchasing.payment-vouchers.store', 'ga.payment-vouchers.store'] as $name) {
             $route = Route::getRoutes()->getByName($name);
             $this->assertNotNull($route, $name);
             $request = Request::create('/'.$route->uri(), 'POST');
             $request->setRouteResolver(fn () => $route);
             $this->assertSame('uploads', $policy->invoke($middleware, $request), $name);
+        }
+
+        foreach (['finance.ga-claims.nominative-export', 'purchasing.payment-vouchers.nominative-export', 'ga.payment-vouchers.nominative-export'] as $name) {
+            $route = Route::getRoutes()->getByName($name);
+            $this->assertNotNull($route, $name);
+            $request = Request::create('/'.$route->uri(), 'POST');
+            $request->setRouteResolver(fn () => $route);
+            $this->assertSame('exports', $policy->invoke($middleware, $request), $name);
         }
 
         $registry = app(MaintenanceModuleRegistry::class);
@@ -173,6 +229,9 @@ class ManualPaymentVoucherPdfTest extends TestCase
             'purchasing.payment-vouchers.index',
             'purchasing.payment-vouchers.store',
             'purchasing.payment-vouchers.print',
+            'ga.payment-vouchers.index',
+            'ga.payment-vouchers.store',
+            'ga.payment-vouchers.print',
         ] as $name) {
             $route = Route::getRoutes()->getByName($name);
             $this->assertNotNull($route, $name);
@@ -180,5 +239,91 @@ class ManualPaymentVoucherPdfTest extends TestCase
             $this->assertSame(RouteClassification::MODULE, $classification->kind, $name);
             $this->assertSame(['staff.payment_vouchers'], $classification->modules, $name);
         }
+        $route = Route::getRoutes()->getByName('dept-head.approvals.voucher.print');
+        $this->assertNotNull($route);
+        $request = Request::create('/'.$route->uri(), 'GET');
+        $request->setRouteResolver(fn () => $route);
+        $this->assertSame('pdf', $policy->invoke($middleware, $request), 'dept-head.approvals.voucher.print');
+        $classification = $registry->classifyRoute($route);
+        $this->assertSame(RouteClassification::MODULE, $classification->kind);
+        $this->assertSame(['staff.ga_claims'], $classification->modules);
+    }
+
+    public function test_pending_and_dept_head_approved_advance_voucher_pdf_is_monochrome_and_fixed_english(): void
+    {
+        $pendingClaim = new GaClaim([
+            'claim_number' => 'CLM-2026-00088',
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'status' => GaClaim::STATUS_PENDING_DEPT_HEAD,
+            'dept_head_escalated' => false,
+        ]);
+
+        $pendingVoucher = new PaymentVoucher([
+            'voucher_number' => 'VC/2612/0088',
+            'voucher_date' => '2026-12-01',
+            'source_department' => PaymentVoucher::DEPT_GA,
+            'status' => PaymentVoucher::STATUS_PENDING_APPROVAL,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
+            'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+            'payee_name_snapshot' => 'Rina Wulandari',
+            'payee_department_snapshot' => 'Sales',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '5270884410',
+            'bank_account_holder_snapshot' => 'Rina Wulandari',
+            'reference_number' => 'CLM-2026-00088',
+            'description' => 'Advance Payment - Uang muka perjalanan dinas',
+            'dpp_amount' => '2000000.00',
+            'ppn_amount' => '0.00',
+            'pph_amount' => '0.00',
+            'bank_fee' => '0.00',
+            'net_amount' => '2000000.00',
+            'terbilang_snapshot' => 'Dua Juta Rupiah',
+            'issued_at' => now(),
+        ]);
+        $pendingVoucher->setRelation('creator', new User(['name' => 'Rina Wulandari']));
+        $pendingVoucher->setRelation('gaClaim', $pendingClaim);
+
+        app()->setLocale('en');
+        $pendingEn = view('pdf.manual-payment-voucher', ['voucher' => $pendingVoucher])->render();
+        app()->setLocale('id');
+        $pendingId = view('pdf.manual-payment-voucher', ['voucher' => $pendingVoucher])->render();
+        app()->setLocale('en');
+
+        $this->assertSame($pendingEn, $pendingId);
+        foreach (self::FORBIDDEN_COLOURS as $colour) {
+            $this->assertStringNotContainsStringIgnoringCase($colour, $pendingEn);
+        }
+        $this->assertStringNotContainsString('border-radius', $pendingEn);
+        $this->assertStringContainsString('PENDING DEPT HEAD APPROVAL', $pendingEn);
+        $this->assertStringContainsString('not valid for disbursement', $pendingEn);
+        $this->assertStringContainsString('Sales', $pendingEn);
+
+        // After approval -> FINAL without pending stamp, includes Dept Head Approved metadata row, signature boxes untouched.
+        $approvedClaim = new GaClaim([
+            'claim_number' => 'CLM-2026-00088',
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+            'dept_head_approved_at' => now(),
+            'dept_head_escalated' => false,
+        ]);
+        $approvedClaim->setRelation('deptHeadApprover', new User(['name' => 'Hendra Dept Head']));
+
+        $finalVoucher = clone $pendingVoucher;
+        $finalVoucher->status = PaymentVoucher::STATUS_FINAL;
+        $finalVoucher->setRelation('gaClaim', $approvedClaim);
+
+        app()->setLocale('en');
+        $finalEn = view('pdf.manual-payment-voucher', ['voucher' => $finalVoucher])->render();
+        app()->setLocale('id');
+        $finalId = view('pdf.manual-payment-voucher', ['voucher' => $finalVoucher])->render();
+        app()->setLocale('en');
+
+        $this->assertSame($finalEn, $finalId);
+        $this->assertStringNotContainsString('PENDING DEPT HEAD APPROVAL', $finalEn);
+        $this->assertStringContainsString('Dept Head Approved', $finalEn);
+        $this->assertStringContainsString('Hendra Dept Head', $finalEn);
+        $this->assertStringContainsString('<tr><td></td><td></td><td></td><td></td></tr>', $finalEn);
     }
 }

@@ -72,17 +72,17 @@ export function computeVoucherTotals({ dpp = 0, ppn = 0, pph = 0, bankFee = 0 } 
 }
 
 /**
- * Determine whether destination bank fields apply for the given payment method.
+ * Destination bank fields are always required because Bank Transfer is standard.
  *
  * @param {string} paymentMethod
  * @returns {boolean}
  */
-export function shouldRequireBankFields(paymentMethod) {
+export function shouldRequireBankFields(paymentMethod = 'BANK') {
     return paymentMethod === 'BANK';
 }
 
 /**
- * Alpine.js controller for the manual Payment Voucher creation form.
+ * Alpine.js controller for the unified Payment Voucher & Employee Claim creation form.
  *
  * @param {Record<string, any>} config
  */
@@ -91,18 +91,33 @@ export function paymentVoucherForm(config = {}) {
     const initialPph = parseDecimalToCents(config.pph);
     const initialBankFee = parseDecimalToCents(config.bankFee);
 
+    const initialEmployeeId = config.employeeId ? String(config.employeeId) : '';
+    const employeeMap = config.employeeMap || {};
+    let initialEmployeeBankAccountId = config.employeeBankAccountId ? String(config.employeeBankAccountId) : '';
+    if (!initialEmployeeBankAccountId && initialEmployeeId && employeeMap[initialEmployeeId]) {
+        const accounts = Array.isArray(employeeMap[initialEmployeeId].bank_accounts)
+            ? employeeMap[initialEmployeeId].bank_accounts
+            : [];
+        if (accounts.length > 0) {
+            const primary = accounts.find((acc) => acc.is_primary) || accounts[0];
+            initialEmployeeBankAccountId = String(primary.id);
+        }
+    }
+
     return {
-        payeeType: config.payeeType || 'MANUAL',
+        payeeType: config.payeeType || 'SUPPLIER',
         supplierHash: config.supplierHash ? String(config.supplierHash) : '',
-        employeeId: config.employeeId ? String(config.employeeId) : '',
-        paymentMethod: config.paymentMethod || 'BANK',
+        employeeId: initialEmployeeId,
+        employeeBankAccountId: initialEmployeeBankAccountId,
+        claimType: config.claimType ? String(config.claimType) : '',
+        paymentMethod: 'BANK',
         dpp: config.dpp ?? '',
         ppn: config.ppn ?? '0',
         pph: config.pph ?? '0',
         bankFee: config.bankFee ?? '0',
         showBreakdown: Boolean(config.forceBreakdown || initialPpn > 0 || initialPph > 0 || initialBankFee > 0),
         supplierMap: config.supplierMap || {},
-        employeeMap: config.employeeMap || {},
+        employeeMap,
 
         init() {
             const syncFromDom = (selector, prop) => {
@@ -113,6 +128,21 @@ export function paymentVoucherForm(config = {}) {
             };
             syncFromDom('select[name="payee_supplier_hash"]', 'supplierHash');
             syncFromDom('select[name="payee_employee_id"]', 'employeeId');
+            syncFromDom('select[name="claim_type"]', 'claimType');
+            this.syncDefaultEmployeeBankAccount();
+        },
+
+        syncDefaultEmployeeBankAccount() {
+            const accounts = this.selectedEmployeeBankAccounts;
+            if (accounts.length === 0) {
+                this.employeeBankAccountId = '';
+                return;
+            }
+            const exists = accounts.some((acc) => String(acc.id) === String(this.employeeBankAccountId));
+            if (!exists) {
+                const primary = accounts.find((acc) => acc.is_primary) || accounts[0];
+                this.employeeBankAccountId = String(primary.id);
+            }
         },
 
         handleFieldChange(event) {
@@ -124,7 +154,16 @@ export function paymentVoucherForm(config = {}) {
                 this.supplierHash = String(target.value || '');
             } else if (target.name === 'payee_employee_id') {
                 this.employeeId = String(target.value || '');
+                this.syncDefaultEmployeeBankAccount();
+            } else if (target.name === 'employee_bank_account_id') {
+                this.employeeBankAccountId = String(target.value || '');
+            } else if (target.name === 'claim_type') {
+                this.claimType = String(target.value || '');
             }
+        },
+
+        get isEmployeeClaim() {
+            return this.payeeType === 'EMPLOYEE';
         },
 
         get selectedSupplier() {
@@ -139,11 +178,35 @@ export function paymentVoucherForm(config = {}) {
                 : null;
         },
 
+        get selectedEmployeeBankAccounts() {
+            const emp = this.selectedEmployee;
+            return emp && Array.isArray(emp.bank_accounts) ? emp.bank_accounts : [];
+        },
+
+        get selectedEmployeeBankAccount() {
+            const accounts = this.selectedEmployeeBankAccounts;
+            if (accounts.length === 0) {
+                return this.selectedEmployee;
+            }
+            return accounts.find((acc) => String(acc.id) === String(this.employeeBankAccountId))
+                || accounts.find((acc) => acc.is_primary)
+                || accounts[0];
+        },
+
         get needsBankFields() {
-            return shouldRequireBankFields(this.paymentMethod);
+            return true;
         },
 
         get totals() {
+            if (this.isEmployeeClaim) {
+                return computeVoucherTotals({
+                    dpp: this.dpp,
+                    ppn: 0,
+                    pph: 0,
+                    bankFee: 0,
+                });
+            }
+
             return computeVoucherTotals({
                 dpp: this.dpp,
                 ppn: this.ppn,
@@ -159,11 +222,9 @@ export function paymentVoucherForm(config = {}) {
         get supplierMissingVerifiedBank() {
             return (
                 this.payeeType === 'SUPPLIER'
-                && this.needsBankFields
                 && this.selectedSupplier !== null
                 && !this.selectedSupplier.has_verified_bank
             );
         },
     };
 }
-

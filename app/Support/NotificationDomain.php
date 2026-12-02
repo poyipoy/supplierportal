@@ -38,7 +38,7 @@ class NotificationDomain
         }
 
         // Global indicators (system-wide events)
-        $globalPrefixes = ['export.', 'announcement.', 'system.', 'auth.', 'supplier_registration.'];
+        $globalPrefixes = ['export.', 'announcement.', 'system.', 'auth.', 'supplier_registration.', 'ga_claim.'];
         foreach ($globalPrefixes as $prefix) {
             if (Str::startsWith($event, $prefix)) {
                 return self::GLOBAL;

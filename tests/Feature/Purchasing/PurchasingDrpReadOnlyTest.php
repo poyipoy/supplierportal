@@ -420,17 +420,17 @@ class PurchasingDrpReadOnlyTest extends TestCase
         $this->assertStringContainsString('Local Supplier', $html);
         $this->assertStringContainsString('Local PO &amp; GR', $html);
         $this->assertStringContainsString('DRP Supplier', $html);
-        $this->assertStringContainsString('DRP GA', $html);
+        $this->assertStringContainsString('DRP Claim', $html);
         $this->assertStringContainsString('DRP Paid', $html);
 
         // Check relative ordering of the sections and items in HTML using aria-label:
-        // "Procurement" heading -> "Local Invoice" heading -> "Local Supplier" -> "Local PO & GR" -> "DRP Supplier" -> "DRP GA" -> "DRP Paid" -> "Collaboration" heading
+        // "Procurement" heading -> "Local Invoice" heading -> "Local Supplier" -> "Local PO & GR" -> "DRP Supplier" -> "DRP Claim" -> "DRP Paid" -> "Collaboration" heading
         $procurementPos = strpos($html, 'Procurement</span>');
         $localInvoicePos = strpos($html, 'Local Invoice</span>');
         $localVendorsPos = strpos($html, 'aria-label="Local Supplier"');
-        $localPoGrPos = strpos($html, 'aria-label="Local PO &amp; GR"');
+        $localPoGrPos = strpos($html, 'aria-label="Master Data Local PO &amp; GR"');
         $drpSupplierPos = strpos($html, 'aria-label="DRP Supplier"');
-        $drpGaPos = strpos($html, 'aria-label="DRP GA"');
+        $drpGaPos = strpos($html, 'aria-label="DRP Claim"');
         $drpPaidPos = strpos($html, 'aria-label="DRP Paid"');
         $collaborationPos = strpos($html, 'Collaboration</span>');
 
@@ -448,8 +448,8 @@ class PurchasingDrpReadOnlyTest extends TestCase
         $this->assertTrue($localInvoicePos < $localVendorsPos, 'Local Supplier must be under Local Invoice');
         $this->assertTrue($localVendorsPos < $localPoGrPos, 'Local PO & GR must be after Local Supplier');
         $this->assertTrue($localPoGrPos < $drpSupplierPos, 'DRP Supplier must be after Local PO & GR');
-        $this->assertTrue($drpSupplierPos < $drpGaPos, 'DRP GA must be after DRP Supplier');
-        $this->assertTrue($drpGaPos < $drpPaidPos, 'DRP Paid must be after DRP GA');
+        $this->assertTrue($drpSupplierPos < $drpGaPos, 'DRP Claim must be after DRP Supplier');
+        $this->assertTrue($drpGaPos < $drpPaidPos, 'DRP Paid must be after DRP Claim');
         $this->assertTrue($drpPaidPos < $collaborationPos, 'Local Invoice items must be before Collaboration');
     }
 }

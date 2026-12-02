@@ -162,7 +162,7 @@ function renderInlineError(field, message) {
     anchor.insertAdjacentElement('afterend', note);
 }
 
-function renderSummary(form, items) {
+function renderSummary(form, items, fallbackMessage = '') {
     const summary = errorSummary(form);
     const inGridOrModalBody = Boolean(
         summary.parentElement?.classList?.contains?.('tw:grid')
@@ -194,6 +194,13 @@ function renderSummary(form, items) {
         li.append(link);
         list.append(li);
     });
+
+    if (items.length === 0 && fallbackMessage) {
+        const li = document.createElement('li');
+        li.className = 'tw:font-semibold tw:wrap-anywhere';
+        li.textContent = fallbackMessage;
+        list.append(li);
+    }
 
     summary.replaceChildren(title, ...(form.dataset.asyncFilesHint === 'false' ? [] : [kept]), list);
     summary.hidden = false;
@@ -247,7 +254,7 @@ export function handleValidationErrors(form, errors, message = '') {
         : items;
     let summary = null;
     if (summaryItems.length > 0 || items.length === 0) {
-        summary = renderSummary(form, summaryItems);
+        summary = renderSummary(form, summaryItems, message);
     } else {
         const existingSummary = form.querySelector('[data-async-error-summary]');
         if (existingSummary) {

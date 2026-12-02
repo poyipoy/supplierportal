@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\GaClaim;
 use App\Models\User;
@@ -42,17 +43,16 @@ class GaClaimWorkflowTest extends TestCase
         ], $attributes));
     }
 
-    public function test_ga_submits_claim_and_tt_ga_is_generated(): void
+    public function test_employee_claim_submission_generates_claim_and_tt_ga(): void
     {
         app()->setLocale('id');
-        $gaUser = User::factory()->create(['role' => 'ga']);
-        $employee = $this->createEmployee();
+        $employeeUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $employee = $this->createEmployee(['user_id' => $employeeUser->id]);
 
         $claim = $this->claimService->submitClaim(
-            $gaUser,
+            $employeeUser,
             [
-                'employee_id' => $employee->id,
-                'claim_type' => GaClaim::TYPE_ENTERTAINMENT,
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
                 'claim_date' => '2026-09-10',
                 'amount' => 1500000,
                 'description' => 'Dinner with client PT Krakatau',
@@ -72,25 +72,21 @@ class GaClaimWorkflowTest extends TestCase
         );
         $this->assertSame('Dinner with client PT Krakatau', $claim->description);
 
-        // TT-GA generated
         $this->assertNotNull($claim->receipt);
         $this->assertStringStartsWith('TT-GA-', $claim->receipt->receipt_number);
-
-        // Document stored
         $this->assertCount(1, $claim->documents);
         $this->assertSame('supporting', $claim->documents->first()->document_type);
     }
 
-    public function test_complete_ga_verification_workflow_to_ready_to_pay(): void
+    public function test_finance_verifies_submitted_claim_directly_to_ready_to_pay(): void
     {
-        $gaUser = User::factory()->create(['role' => 'ga']);
-        $financeUser = User::factory()->create(['role' => 'finance']);
-        $employee = $this->createEmployee();
+        $employeeUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $financeUser = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+        $this->createEmployee(['user_id' => $employeeUser->id]);
 
         $claim = $this->claimService->submitClaim(
-            $gaUser,
+            $employeeUser,
             [
-                'employee_id' => $employee->id,
                 'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
                 'claim_date' => '2026-09-10',
                 'amount' => 750000,
@@ -100,28 +96,22 @@ class GaClaimWorkflowTest extends TestCase
             ]
         );
 
-        // 1. GA Basic Verification
-        $basicVerified = $this->claimService->basicVerify($claim, ($checker = User::factory()->create(['role' => 'ga'])), 'Basic info matched.');
-        $this->assertSame(GaClaim::STATUS_BASIC_VERIFIED, $basicVerified->status);
-        $this->assertSame($checker->id, $basicVerified->basic_verified_by);
-
-        // 2. Finance Verification -> READY_TO_PAY
-        $readyToPay = $this->verificationService->financeVerify($basicVerified, $financeUser, approve: true);
+        $readyToPay = $this->verificationService->financeVerify($claim, $financeUser, approve: true);
         $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $readyToPay->status);
         $this->assertNotNull($readyToPay->ready_to_pay_at);
         $this->assertSame($financeUser->id, $readyToPay->finance_verified_by);
+        $this->assertNotNull($readyToPay->paymentVoucher);
     }
 
-    public function test_finance_rejects_ga_claim_to_need_revision(): void
+    public function test_finance_rejects_claim_without_reason_fails(): void
     {
-        $gaUser = User::factory()->create(['role' => 'ga']);
-        $financeUser = User::factory()->create(['role' => 'finance']);
-        $employee = $this->createEmployee();
+        $employeeUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $financeUser = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+        $this->createEmployee(['user_id' => $employeeUser->id]);
 
         $claim = $this->claimService->submitClaim(
-            $gaUser,
+            $employeeUser,
             [
-                'employee_id' => $employee->id,
                 'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
                 'claim_date' => '2026-09-10',
                 'amount' => 500000,
@@ -131,46 +121,45 @@ class GaClaimWorkflowTest extends TestCase
             ]
         );
 
-        // Reject without reason fails
         $this->expectException(InvalidArgumentException::class);
         $this->verificationService->financeVerify($claim, $financeUser, approve: false, reason: '');
     }
 
-    public function test_finance_cannot_verify_unverified_submitted_claim(): void
+    public function test_finance_cannot_verify_claim_in_need_revision_status(): void
     {
-        $gaUser = User::factory()->create(['role' => 'ga']);
-        $financeUser = User::factory()->create(['role' => 'finance']);
-        $employee = $this->createEmployee();
+        $employeeUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $financeUser = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+        $this->createEmployee(['user_id' => $employeeUser->id]);
 
         $claim = $this->claimService->submitClaim(
-            $gaUser,
+            $employeeUser,
             [
-                'employee_id' => $employee->id,
                 'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
                 'claim_date' => '2026-09-10',
                 'amount' => 500000,
             ]
         );
+        $this->verificationService->financeVerify($claim, $financeUser, approve: false, reason: 'Incomplete receipt');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage(__('ga.validation.basic_required'));
-        $this->verificationService->financeVerify($claim, $financeUser, approve: true);
+        $this->verificationService->financeVerify($claim->fresh(), $financeUser, approve: true);
     }
 
-    public function test_submit_claim_without_supporting_document_succeeds(): void
+    public function test_submit_claim_without_supporting_document_succeeds_for_non_entertainment(): void
     {
-        $gaUser = User::factory()->create(['role' => 'ga']);
+        $financeUser = User::factory()->create(['role' => 'finance', 'is_active' => true]);
         $employee = $this->createEmployee();
 
         $claim = $this->claimService->submitClaim(
-            $gaUser,
+            $financeUser,
             [
                 'employee_id' => $employee->id,
                 'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
                 'claim_date' => '2026-09-12',
                 'amount' => 250000,
             ],
-            [] // No files
+            []
         );
 
         $this->assertSame(GaClaim::STATUS_SUBMITTED, $claim->status);
@@ -178,34 +167,28 @@ class GaClaimWorkflowTest extends TestCase
         $this->assertNotNull($claim->receipt);
     }
 
-    public function test_ga_claim_resubmit_increments_revision_and_resets_status(): void
+    public function test_claim_resubmit_increments_revision_and_resets_status(): void
     {
-        $gaUser = User::factory()->create(['role' => 'ga']);
-        $financeUser = User::factory()->create(['role' => 'finance']);
-        $employee = $this->createEmployee();
+        $employeeUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $financeUser = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+        $this->createEmployee(['user_id' => $employeeUser->id]);
 
         $claim = $this->claimService->submitClaim(
-            $gaUser,
+            $employeeUser,
             [
-                'employee_id' => $employee->id,
                 'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
                 'claim_date' => '2026-09-10',
                 'amount' => 500000,
             ]
         );
 
-        // GA basic verifies
-        $this->claimService->basicVerify($claim, ($checker = User::factory()->create(['role' => 'ga'])));
-
-        // Finance requests revision
-        $this->verificationService->financeVerify($claim, $financeUser, approve: false, reason: 'Kwitansi fisik buram, mohon upload ulang.');
+        $this->verificationService->financeVerify($claim, $financeUser, approve: false, reason: 'Kwitansi buram, mohon unggah ulang.');
         $claim->refresh();
         $this->assertSame(GaClaim::STATUS_NEED_REVISION, $claim->status);
         $this->assertSame(1, $claim->revision_number);
 
-        // GA resubmits
         $resubmitted = $this->claimService->resubmitClaim(
-            $gaUser,
+            $employeeUser,
             $claim,
             [
                 'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
@@ -229,12 +212,10 @@ class GaClaimWorkflowTest extends TestCase
     {
         $ga = User::factory()->create(['role' => 'ga', 'is_active' => true]);
 
-        // Create 25 employees to trigger pagination (20 per page)
         for ($i = 1; $i <= 25; $i++) {
             $this->createEmployee(['name' => sprintf('Employee %02d', $i)]);
         }
 
-        // Index
         $response = $this->actingAs($ga)->get(route('ga.employees.index'));
         $response->assertOk();
         $response->assertSee('Showing');
@@ -248,23 +229,27 @@ class GaClaimWorkflowTest extends TestCase
         $response->assertSee('Previous');
         $response->assertSee('Next');
 
-        // Store
+        $maintenance = Department::create(['name' => 'Maintenance', 'is_active' => true]);
+
         $responseStore = $this->actingAs($ga)->post(route('ga.employees.store'), [
             'name' => 'Bambang Sudirman',
-            'department' => 'Maintenance',
+            'department_id' => $maintenance->hash,
             'bank_name' => 'BCA',
             'account_number' => '888777666',
             'account_holder_name' => 'Bambang Sudirman',
         ]);
         $responseStore->assertRedirect();
-        $this->assertDatabaseHas('employees', ['name' => 'Bambang Sudirman', 'is_active' => true]);
+        $this->assertDatabaseHas('employees', [
+            'name' => 'Bambang Sudirman',
+            'department_id' => $maintenance->id,
+            'department' => 'Maintenance',
+            'is_active' => true,
+        ]);
 
         $employee = Employee::where('name', 'Bambang Sudirman')->first();
 
-        // Update
         $responseUpdate = $this->actingAs($ga)->put(route('ga.employees.update', $employee), [
             'name' => 'Bambang Sudirman SH',
-            'department' => 'General Affairs',
             'bank_name' => 'Mandiri',
             'account_number' => '888777666',
             'account_holder_name' => 'Bambang Sudirman',
@@ -272,8 +257,8 @@ class GaClaimWorkflowTest extends TestCase
         ]);
         $responseUpdate->assertRedirect();
         $this->assertSame('Bambang Sudirman SH', $employee->fresh()->name);
+        $this->assertSame($maintenance->id, $employee->fresh()->department_id);
 
-        // Toggle Status
         $this->actingAs($ga)->post(route('ga.employees.toggle-status', $employee));
         $this->assertFalse($employee->fresh()->is_active);
     }
@@ -304,19 +289,17 @@ class GaClaimWorkflowTest extends TestCase
         $supplier = User::factory()->create(['role' => 'supplier', 'is_active' => true]);
         $employee = $this->createEmployee();
 
-        // Unsupported resource routes are not registered
         $this->assertFalse(Route::has('ga.employees.create'));
-        $this->assertFalse(Route::has('ga.employees.show'));
+        $this->assertTrue(Route::has('ga.employees.show'));
         $this->assertFalse(Route::has('ga.employees.edit'));
         $this->assertFalse(Route::has('ga.employees.destroy'));
 
-        // Unsupported actions cannot be invoked via HTTP
-        $this->actingAs($ga)->get('/ga/employees/create')->assertStatus(405);
-        $this->actingAs($ga)->get("/ga/employees/{$employee->id}")->assertStatus(405);
+        $this->actingAs($ga)->get('/ga/employees/create')->assertNotFound();
+        $this->actingAs($ga)->get("/ga/employees/{$employee->id}")->assertNotFound();
+        $this->actingAs($ga)->get(route('ga.employees.show', $employee))->assertOk();
         $this->actingAs($ga)->get("/ga/employees/{$employee->id}/edit")->assertNotFound();
         $this->actingAs($ga)->delete("/ga/employees/{$employee->id}")->assertStatus(405);
 
-        // Role protection blocks non-GA and non-admin
         $this->actingAs($supplier)->get('/ga/employees')->assertForbidden();
         $this->actingAs($supplier)->post('/ga/employees', [
             'name' => 'Test Employee',
@@ -327,31 +310,35 @@ class GaClaimWorkflowTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_finance_ga_claims_routes_and_verification(): void
+    public function test_finance_claim_routes_and_direct_verification(): void
     {
         $finance = User::factory()->create(['role' => 'finance', 'is_active' => true]);
-        $gaUser = User::factory()->create(['role' => 'ga', 'is_active' => true]);
-        $employee = $this->createEmployee();
+        $employeeUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $this->createEmployee(['user_id' => $employeeUser->id]);
 
         $claim = $this->claimService->submitClaim(
-            $gaUser,
+            $employeeUser,
             [
-                'employee_id' => $employee->id,
-                'claim_type' => GaClaim::TYPE_ENTERTAINMENT,
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
                 'claim_date' => '2026-09-10',
                 'amount' => 1200000,
             ],
             ['supporting' => NativeFileFixtures::upload('receipt.pdf', 100)]
         );
-        $this->claimService->basicVerify($claim, ($checker = User::factory()->create(['role' => 'ga'])));
 
-        // Finance Index
-        $this->actingAs($finance)->get(route('finance.ga-claims.index'))->assertOk()->assertSee($claim->claim_number);
+        // Legacy finance.ga-claims.index redirects to unified Payment Voucher Tab 2
+        $this->actingAs($finance)
+            ->get(route('finance.ga-claims.index'))
+            ->assertRedirect(route('finance.payment-vouchers.index', ['tab' => 'claims']));
 
-        // Finance Show
-        $this->actingAs($finance)->get(route('finance.ga-claims.show', $claim))->assertOk()->assertSee('1.200.000');
+        // Finance Show renders verification actions directly for SUBMITTED claim
+        $this->actingAs($finance)
+            ->get(route('finance.ga-claims.show', $claim))
+            ->assertOk()
+            ->assertSee('1.200.000')
+            ->assertSee('name="approve" value="1"', false);
 
-        // Finance Approve
+        // Finance Approve directly from SUBMITTED -> READY_TO_PAY
         $responseVerify = $this->actingAs($finance)->post(route('finance.ga-claims.verify', $claim), [
             'approve' => 1,
         ]);
@@ -359,15 +346,37 @@ class GaClaimWorkflowTest extends TestCase
         $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $claim->fresh()->status);
     }
 
-    public function test_supplier_and_purchasing_cannot_submit_or_verify_ga_claims(): void
+    public function test_supplier_accounting_and_inactive_ga_cannot_submit_employee_claims(): void
     {
-        $supplier = User::factory()->create(['role' => 'supplier']);
-        $purchasing = User::factory()->create(['role' => 'purchasing']);
+        $supplier = User::factory()->create(['role' => 'supplier', 'is_active' => true]);
+        $accounting = User::factory()->create(['role' => 'accounting', 'is_active' => true]);
+        $inactiveGa = User::factory()->create(['role' => 'ga', 'is_active' => false]);
+        $activeGa = User::factory()->create(['role' => 'ga', 'is_active' => true]);
         $employee = $this->createEmployee();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->claimService->submitClaim(
-            $supplier,
+        foreach ([$supplier, $accounting, $inactiveGa] as $blockedActor) {
+            try {
+                $this->claimService->submitClaim(
+                    $blockedActor,
+                    [
+                        'employee_id' => $employee->id,
+                        'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+                        'claim_date' => '2026-09-10',
+                        'amount' => 500000,
+                    ],
+                    [
+                        'supporting' => NativeFileFixtures::upload('doc.pdf', 100),
+                    ]
+                );
+                $this->fail('Expected InvalidArgumentException for role '.$blockedActor->role);
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        // Active GA can submit Active Employee claims directly to DRP Claim via Payment Voucher
+        $gaClaim = $this->claimService->submitClaim(
+            $activeGa,
             [
                 'employee_id' => $employee->id,
                 'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
@@ -376,68 +385,42 @@ class GaClaimWorkflowTest extends TestCase
             ],
             [
                 'supporting' => NativeFileFixtures::upload('doc.pdf', 100),
-            ]
+            ],
+            directToDrp: true,
         );
+
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $gaClaim->status);
+        $this->assertNotNull($gaClaim->paymentVoucher);
+        $this->assertSame('GA', $gaClaim->paymentVoucher->source_department);
     }
 
-    public function test_ga_dashboard_and_claims_render_successfully(): void
+    public function test_ga_dashboard_renders_employee_master_summary_and_ga_claim_routes_are_removed(): void
     {
         $ga = User::factory()->create(['role' => 'ga', 'is_active' => true]);
-        $employee = $this->createEmployee([
-            'name' => 'John Doe Searchable',
+        $this->createEmployee([
+            'name' => 'Rina Kartika',
             'department' => 'HRGA',
             'bank_name' => 'BCA',
             'account_number' => '5220804200',
-            'account_holder_name' => 'JOHN DOE SEARCHABLE',
+            'account_holder_name' => 'RINA KARTIKA',
         ]);
 
-        $this->actingAs($ga)->get(route('ga.dashboard'))->assertOk();
-        $this->actingAs($ga)->get(route('ga.claims.index'))->assertOk();
-        $response = $this->actingAs($ga)->get(route('ga.claims.create'));
-        $response->assertOk();
-        $response->assertSee('John Doe Searchable');
-        $response->assertSee('HRGA');
-        $response->assertSee('5220804200');
-        $response->assertSee('employee_id');
-        $response->assertSee(__('ga.labels.employee_receiver'));
-    }
-
-    public function test_ga_submits_claim_via_http_form_with_selected_employee(): void
-    {
-        $ga = User::factory()->create(['role' => 'ga', 'is_active' => true]);
-        $employee = $this->createEmployee([
-            'name' => 'Sarah Connor',
-            'department' => 'Finance',
-            'bank_name' => 'MANDIRI',
-            'account_number' => '1370012345678',
-            'account_holder_name' => 'SARAH CONNOR',
-        ]);
-
-        $response = $this->actingAs($ga)->post(route('ga.claims.store'), [
-            'employee_id' => $employee->id,
-            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
-            'claim_date' => '2026-09-18',
-            'amount' => 750000,
-            'description' => 'Operasional ATK dan logistik GA',
-        ]);
-
-        $claim = GaClaim::where('employee_id', $employee->id)->latest('id')->first();
-        $this->assertNotNull($claim);
-        $this->assertEquals(750000, $claim->amount);
-        $this->assertEquals(GaClaim::TYPE_BUSINESS_TRAVEL, $claim->claim_type);
-        $this->assertNotNull($claim->receipt);
-
-        $response->assertRedirect(route('ga.claims.show', $claim));
-        $response->assertSessionHas('success');
-    }
-
-    public function test_ga_draft_workflow_routes_and_navigation_are_removed(): void
-    {
-        $ga = User::factory()->create(['role' => 'ga', 'is_active' => true]);
+        $this->assertFalse(Route::has('ga.claims.index'));
+        $this->assertFalse(Route::has('ga.claims.create'));
+        $this->assertFalse(Route::has('ga.claims.store'));
+        $this->assertFalse(Route::has('ga.claims.show'));
+        $this->assertFalse(Route::has('ga.claims.basic-verify'));
+        $this->assertFalse(Route::has('ga.claims.request-revision'));
         $this->assertFalse(Route::has('ga.drp-draft'));
-        $this->assertFalse(Route::has('ga.drp-draft.store'));
+
+        $this->actingAs($ga)->get('/ga/claims')->assertNotFound();
+        $this->actingAs($ga)->get('/ga/claims/create')->assertNotFound();
         $this->actingAs($ga)->get('/ga/drp-draft')->assertNotFound();
-        $this->actingAs($ga)->post('/ga/drp-draft', ['claim_ids' => [1]])->assertNotFound();
-        $this->actingAs($ga)->get(route('ga.dashboard'))->assertOk()->assertDontSee('/ga/drp-draft');
+
+        $dashboard = $this->actingAs($ga)->get(route('ga.dashboard'))->assertOk();
+        $dashboard->assertSee('Rina Kartika');
+        $dashboard->assertSee('5220804200');
+        $dashboard->assertDontSee('/ga/claims');
+        $dashboard->assertDontSee('/ga/drp-draft');
     }
 }

@@ -54,6 +54,11 @@ const TRANSLATED_ATTRIBUTES = [
     'data-label-empty-sla',
     'data-expand-label',
     'data-collapse-label',
+    'data-sidebar-group-label',
+    'data-sidebar-base-label',
+    'data-sidebar-pending-template',
+    'data-sidebar-actions-label',
+    'data-submenu-label',
 ];
 
 export function normalizeTargetLocale(value) {

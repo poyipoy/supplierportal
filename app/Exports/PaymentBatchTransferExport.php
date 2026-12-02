@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Contracts\GeneratesWorkbook;
 use App\Contracts\TracksExportProgress;
 use App\Exports\Concerns\InteractsWithExportProgress;
+use App\Models\GaClaim;
 use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\Payment\PaymentTransferGuard;
 use App\Support\BankTransferMapping;
 use Illuminate\Contracts\Translation\HasLocalePreference;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +22,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use RuntimeException;
 
 /**
- * Bulk Transfer Export for DRP Supplier.
+ * Bulk Transfer Export for DRP Supplier and DRP Claim batches.
  *
  * Generates one TARIKAN TRANSFER workbook with selected PaymentBatch rows in
  * Data (columns A:U as Text), retaining Legend, bank code and Swift Code.
@@ -56,22 +58,26 @@ class PaymentBatchTransferExport implements GeneratesWorkbook, HasLocalePreferen
         $batches = DB::transaction(fn () => app(PaymentTransferGuard::class)->lockedBatches($this->batchIds));
 
         if ($batches->isEmpty()) {
-            throw new RuntimeException('No eligible supplier payment batches found for transfer export.');
+            throw new RuntimeException('No eligible payment batches found for transfer export.');
         }
 
-        // Validate every requested batch has active supplier items
+        // Validate every requested batch has active payable items
         foreach ($batches as $batch) {
-            $hasActiveItems = $batch->groups->contains(function (PaymentGroup $group) {
+            $expectedType = $batch->batch_type === PaymentBatch::TYPE_SUPPLIER
+                ? LocalInvoice::class
+                : GaClaim::class;
+
+            $hasActiveItems = $batch->groups->contains(function (PaymentGroup $group) use ($expectedType) {
                 return $group->status !== PaymentGroup::STATUS_CANCELLED
                     && $group->items->contains(
                         fn (PaymentItem $item) => $item->status === PaymentItem::STATUS_ACTIVE
-                            && $item->payable_type === LocalInvoice::class
+                            && $item->payable_type === $expectedType
                     );
             });
 
             if (! $hasActiveItems) {
                 throw new RuntimeException(
-                    "Batch [{$batch->batch_number}] contains no active supplier payment items for transfer export."
+                    "Batch [{$batch->batch_number}] contains no active payment items for transfer export."
                 );
             }
         }
@@ -133,11 +139,15 @@ class PaymentBatchTransferExport implements GeneratesWorkbook, HasLocalePreferen
         $total = 0;
 
         foreach ($batches as $batch) {
+            $expectedType = $batch->batch_type === PaymentBatch::TYPE_SUPPLIER
+                ? LocalInvoice::class
+                : GaClaim::class;
+
             foreach ($batch->groups as $group) {
                 if ($group->status !== PaymentGroup::STATUS_CANCELLED) {
                     $activeItemsCount = $group->items
                         ->where('status', PaymentItem::STATUS_ACTIVE)
-                        ->where('payable_type', LocalInvoice::class)
+                        ->where('payable_type', $expectedType)
                         ->count();
 
                     if ($activeItemsCount > 0) {
@@ -151,8 +161,7 @@ class PaymentBatchTransferExport implements GeneratesWorkbook, HasLocalePreferen
     }
 
     /**
-     * Eager-load the payment batches with active, non-cancelled data
-     * including supplier profile for PIC email.
+     * Eager-load eligible DRP Supplier and DRP Claim payment batches.
      *
      * @return Collection<int, PaymentBatch>
      */
@@ -169,9 +178,9 @@ class PaymentBatchTransferExport implements GeneratesWorkbook, HasLocalePreferen
         }
 
         return $this->cachedBatches = PaymentBatch::query()
-            ->where('batch_type', PaymentBatch::TYPE_SUPPLIER)
+            ->whereIn('batch_type', PaymentTransferGuard::ELIGIBLE_BATCH_TYPES)
             ->whereIn('id', $cleanBatchIds)
-            ->whereIn('status', [PaymentBatch::STATUS_FINALIZED, PaymentBatch::STATUS_PARTIALLY_PAID, PaymentBatch::STATUS_PAID])
+            ->whereIn('status', PaymentTransferGuard::ELIGIBLE_STATUSES)
             ->with([
                 'groups' => fn ($q) => $q
                     ->where('status', '!=', PaymentGroup::STATUS_CANCELLED)
@@ -179,9 +188,15 @@ class PaymentBatchTransferExport implements GeneratesWorkbook, HasLocalePreferen
                     ->with([
                         'items' => fn ($q) => $q
                             ->where('status', PaymentItem::STATUS_ACTIVE)
-                            ->where('payable_type', LocalInvoice::class)
+                            ->whereIn('payable_type', [LocalInvoice::class, GaClaim::class])
                             ->orderBy('id')
-                            ->with('payable'),
+                            ->with([
+                                'payable' => static function (MorphTo $morphTo): void {
+                                    $morphTo->morphWith([
+                                        GaClaim::class => ['paymentVoucher', 'employee.user', 'bankAccount'],
+                                    ]);
+                                },
+                            ]),
                     ]),
             ])
             ->orderBy('created_at')

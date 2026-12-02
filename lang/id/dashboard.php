@@ -23,6 +23,8 @@ return [
         'quality_charts' => 'Grafik mutu',
         'claim_status_actions' => 'Tindakan status klaim',
         'recent_ga_claims' => 'Klaim GA terbaru',
+        'employee_master_summary' => 'Ringkasan master data karyawan',
+        'recent_employees' => 'Karyawan terbaru',
         'outstanding_quotations' => 'Penawaran tertunda',
         'supplier_metrics' => 'Metrik supplier',
         'purchase_orders_and_claim_responses' => 'Pesanan pembelian dan tanggapan klaim',

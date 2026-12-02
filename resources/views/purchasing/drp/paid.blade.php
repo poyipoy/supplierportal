@@ -20,7 +20,7 @@
             </x-ui.button>
             <x-ui.button :href="\App\Support\PurchasingNavigation::listUrl('purchasing.drp.ga')" variant="outline" size="sm">
                 <x-ui.icon name="credit-card" size="sm" />
-                <span>DRP GA</span>
+                <span>{{ __('navigation.drp_ga') }}</span>
             </x-ui.button>
         </x-slot:actions>
     </x-ui.page-header>
@@ -140,7 +140,7 @@
             $drpPaidChips[] = [
                 'key' => 'type',
                 'label' => __('finance.drp.type'),
-                'value' => $type === 'SUPPLIER' ? __('local_invoice.labels.supplier') : __('navigation.general_affairs'),
+                'value' => $type === 'SUPPLIER' ? __('local_invoice.labels.supplier') : __('finance.closure.batch_type_ga'),
                 'removeUrl' => $drpPaidRemoveUrl(['type']),
             ];
         }
@@ -208,7 +208,7 @@
             <select id="drp-type" name="type" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-40">
                 <option value="">{{ __('local_invoice.labels.all_types') }}</option>
                 <option value="SUPPLIER" @selected($type === 'SUPPLIER')>{{ __('local_invoice.labels.supplier') }}</option>
-                <option value="GA" @selected($type === 'GA')>{{ __('navigation.general_affairs') }}</option>
+                <option value="GA" @selected($type === 'GA')>{{ __('finance.closure.batch_type_ga') }}</option>
             </select>
         </x-slot:filters>
 

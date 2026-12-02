@@ -238,6 +238,7 @@ class WorkspaceShellRouteClassificationTest extends TestCase
             'notifications.unread-count',
             'exports.definitions.*',
             'exports.status',
+            'exports.search-suggestions',
             'purchasing.comparison.show',
             '*.data',
             '*.data-*',
@@ -251,6 +252,7 @@ class WorkspaceShellRouteClassificationTest extends TestCase
             '*.history',
             '*.satellite',
             'supplier.goods-locations.options',
+            'supplier.quotations.availability',
         ];
 
         $uncovered = [];

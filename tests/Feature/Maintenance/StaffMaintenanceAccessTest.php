@@ -199,9 +199,11 @@ class StaffMaintenanceAccessTest extends TestCase
         $this->actingAs($purchasing)->get(route('purchasing.drp.supplier'))->assertStatus(503);
         $this->actingAs($finance)->get(route('finance.payment-vouchers.index'))->assertStatus(503);
         $this->actingAs($purchasing)->get(route('purchasing.payment-vouchers.index'))->assertStatus(503);
+        $this->actingAs($ga)->get(route('ga.payment-vouchers.index'))->assertStatus(503);
         $this->actingAs($finance)->get(route('finance.overpayments.index'))->assertStatus(503);
         $this->actingAs($finance)->get(route('finance.forecast'))->assertStatus(503);
-        $this->actingAs($ga)->get(route('ga.claims.index'))->assertStatus(503);
+        $employee = $this->staff('employee');
+        $this->actingAs($employee)->get(route('employee.claims.index'))->assertStatus(503);
         $this->actingAs($finance)->get(route('finance.ga-claims.index'))->assertStatus(503);
         $this->actingAs($ga)->get(route('ga.employees.index'))->assertStatus(503);
         $this->actingAs($purchasing)->get(route('purchasing.master-data.material-hs-code.index'))->assertStatus(503);
@@ -211,9 +213,10 @@ class StaffMaintenanceAccessTest extends TestCase
         $this->actingAs($purchasing)->get(route('supplier-registrations.index'))->assertStatus(503);
         $this->actingAs($finance)->get(route('supplier-registrations.index'))->assertStatus(503);
 
-        // staff.export_history blocks Finance & Accounting only, while Purchasing & QC stay open on exports.*
+        // staff.export_history blocks Finance, Accounting & GA, while Purchasing & QC stay open on exports.*
         $this->actingAs($finance)->get(route('exports.index'))->assertStatus(503);
         $this->actingAs($accounting)->get(route('exports.index'))->assertStatus(503);
+        $this->actingAs($ga)->get(route('exports.index'))->assertStatus(503);
         $this->actingAs($purchasing)->get(route('exports.index'))->assertOk();
         $this->actingAs($qc)->get(route('exports.index'))->assertOk();
 

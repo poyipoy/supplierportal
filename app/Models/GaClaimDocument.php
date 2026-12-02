@@ -12,6 +12,7 @@ class GaClaimDocument extends Model
 
     protected $fillable = [
         'ga_claim_id',
+        'ga_advance_settlement_id',
         'revision_number',
         'document_type',
         'file_path',

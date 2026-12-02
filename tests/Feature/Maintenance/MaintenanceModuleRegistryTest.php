@@ -131,10 +131,13 @@ class MaintenanceModuleRegistryTest extends TestCase
             'purchasing.vouchers.print' => ['staff.payment_vouchers'],
             'finance.overpayments.index' => ['staff.overpayments_forecast'],
             'finance.forecast' => ['staff.overpayments_forecast'],
-            'ga.claims.index' => ['staff.ga_claims'],
+            'ga.claims.receipt' => ['staff.ga_claims'],
+            'employee.claims.index' => ['staff.ga_claims'],
             'finance.ga-claims.index' => ['staff.ga_claims'],
             'ga-claim-documents.show' => ['staff.ga_claims'],
             'ga.employees.index' => ['staff.ga_employees'],
+            'finance.departments.index' => ['staff.departments'],
+            'purchasing.master-data.departments.index' => ['staff.departments'],
             'purchasing.master-data.material-hs-code.index' => ['staff.materials'],
             'purchasing.master-data.reference-prices.index' => ['staff.reference_prices'],
             'purchasing.master-data.exchange-rates.index' => ['staff.exchange_rates'],
@@ -214,10 +217,10 @@ class MaintenanceModuleRegistryTest extends TestCase
 
     public function test_module_keys_are_scoped_and_labelled_in_both_locales(): void
     {
-        $this->assertCount(27, $this->registry->keys());
+        $this->assertCount(28, $this->registry->keys());
         $this->assertCount(10, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_IMPORT]);
         $this->assertCount(5, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_LOCAL]);
-        $this->assertCount(12, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_STAFF]);
+        $this->assertCount(13, $this->registry->grouped()[MaintenanceModuleRegistry::SCOPE_STAFF]);
 
         foreach (array_keys($this->registry->grouped()) as $scope) {
             foreach (['en', 'id'] as $locale) {
@@ -242,6 +245,7 @@ class MaintenanceModuleRegistryTest extends TestCase
         $finance = (new User)->forceFill(['role' => 'finance']);
         $accounting = (new User)->forceFill(['role' => 'accounting']);
         $ga = (new User)->forceFill(['role' => 'ga']);
+        $employee = (new User)->forceFill(['role' => 'employee']);
         $supplier = (new User)->forceFill(['role' => 'supplier']);
 
         $this->assertTrue($this->registry->appliesTo('staff.qc_inspections', $qc));
@@ -251,14 +255,24 @@ class MaintenanceModuleRegistryTest extends TestCase
 
         $this->assertTrue($this->registry->appliesTo('staff.export_history', $finance));
         $this->assertTrue($this->registry->appliesTo('staff.export_history', $accounting));
+        $this->assertTrue($this->registry->appliesTo('staff.export_history', $ga));
         $this->assertFalse($this->registry->appliesTo('staff.export_history', $purchasing));
         $this->assertFalse($this->registry->appliesTo('staff.export_history', $qc));
         $this->assertFalse($this->registry->appliesTo('staff.export_history', $supplier));
 
+        $this->assertTrue($this->registry->appliesTo('staff.payment_vouchers', $ga));
         $this->assertTrue($this->registry->appliesTo('staff.ga_claims', $ga));
         $this->assertTrue($this->registry->appliesTo('staff.ga_claims', $finance));
-        $this->assertFalse($this->registry->appliesTo('staff.ga_employees', $finance));
+        $this->assertTrue($this->registry->appliesTo('staff.ga_claims', $purchasing));
+        $this->assertTrue($this->registry->appliesTo('staff.ga_claims', $qc));
+        $this->assertTrue($this->registry->appliesTo('staff.ga_claims', $employee));
+        $this->assertTrue($this->registry->appliesTo('staff.ga_employees', $finance));
         $this->assertTrue($this->registry->appliesTo('staff.ga_employees', $ga));
+        $this->assertFalse($this->registry->appliesTo('staff.ga_employees', $employee));
+        $this->assertTrue($this->registry->appliesTo('staff.departments', $purchasing));
+        $this->assertTrue($this->registry->appliesTo('staff.departments', $finance));
+        $this->assertFalse($this->registry->appliesTo('staff.departments', $ga));
+        $this->assertFalse($this->registry->appliesTo('staff.departments', $employee));
     }
 
     /** @param array<string, list<string>> $expectations route name => module keys */

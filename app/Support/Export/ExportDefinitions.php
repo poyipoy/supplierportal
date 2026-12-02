@@ -4,6 +4,7 @@ namespace App\Support\Export;
 
 use App\Exports\Advanced\Definitions\InspectionDefinition;
 use App\Exports\Advanced\Definitions\LocalInvoiceDefinition;
+use App\Exports\Advanced\Definitions\PaymentVoucherDefinition;
 use App\Exports\Advanced\Definitions\PriceHistoryDefinition;
 use App\Exports\Advanced\Definitions\PurchaseOrderDefinition;
 use App\Exports\Advanced\Definitions\PurchasingPriceHistoryDefinition;
@@ -28,6 +29,9 @@ final class ExportDefinitions
         'qc.inspections' => InspectionDefinition::class,
         'finance.local-invoices' => LocalInvoiceDefinition::class,
         'accounting.local-invoices' => LocalInvoiceDefinition::class,
+        'finance.payment-vouchers' => PaymentVoucherDefinition::class,
+        'purchasing.payment-vouchers' => PaymentVoucherDefinition::class,
+        'ga.payment-vouchers' => PaymentVoucherDefinition::class,
     ];
 
     public static function get(string $key): ExportDefinition

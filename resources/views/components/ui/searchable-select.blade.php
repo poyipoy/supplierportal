@@ -76,7 +76,7 @@
 @endphp
 
 <div
-    {{ $attributes->class(['tw:grid tw:gap-1.5 tw:relative tw:min-w-0']) }}
+    {{ $attributes->class(['tw:grid tw:content-start tw:gap-1.5 tw:relative tw:min-w-0']) }}
     x-data="searchableSelect({
         selectedValue: @js((string) ($resolvedValue ?? '')),
         options: @js($normalizedOptions),

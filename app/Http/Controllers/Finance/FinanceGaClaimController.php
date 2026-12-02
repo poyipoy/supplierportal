@@ -2,61 +2,119 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Exports\GaEntertainmentNominativeExport;
 use App\Http\Controllers\Controller;
-use App\Models\Employee;
+use App\Http\Requests\Ga\ResubmitGaClaimRequest;
 use App\Models\GaClaim;
+use App\Models\PaymentVoucher;
+use App\Services\Ga\GaClaimCancellationService;
+use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaVerificationService;
+use App\Support\ExportDispatcher;
+use App\Support\Security\InlinePreviewResponse;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class FinanceGaClaimController extends Controller
 {
     public function index(Request $request)
     {
-        $query = GaClaim::with('employee');
+        $params = array_filter([
+            'tab' => 'claims',
+            'q' => $request->query('search') ?: $request->query('q'),
+            'status' => $request->query('status'),
+            'department' => $request->query('department'),
+        ], static fn ($value) => filled($value));
 
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('claim_number', 'like', "%{$search}%")
-                    ->orWhereHas('employee', fn ($e) => $e->where('name', 'like', "%{$search}%")->orWhere('department', 'like', "%{$search}%"));
-            });
-        }
-
-        if ($status = $request->input('status')) {
-            $query->where('status', $status);
-        }
-
-        if ($employeeId = $request->input('employee_id')) {
-            $query->where('employee_id', $employeeId);
-        }
-
-        $claims = $query->latest('id')->paginate(20)->withQueryString();
-        $employees = Employee::orderBy('name')->get();
-
-        return view('finance.ga-claims.index', compact('claims', 'employees'));
+        return redirect()->route('finance.payment-vouchers.index', $params);
     }
 
     public function show(GaClaim $claim)
     {
-        $claim->load(['employee', 'documents', 'statusHistories.actor', 'receipt']);
+        $claim->load([
+            'employee.activeBankAccounts',
+            'department.head.user',
+            'bankAccount',
+            'documents',
+            'statusHistories.actor',
+            'receipt',
+            'paymentVoucher',
+            'deptHeadApprover',
+            'deptHeadRejector',
+        ]);
+        $claimTypes = GaClaim::CLAIM_TYPES;
+        $isReservedInActiveBatch = $claim->isReadyToPay()
+            && app(GaClaimCancellationService::class)->isReservedInActiveBatch($claim);
 
-        return view('finance.ga-claims.show', compact('claim'));
+        return view('finance.ga-claims.show', compact('claim', 'claimTypes', 'isReservedInActiveBatch'));
+    }
+
+    public function resubmit(GaClaim $claim, ResubmitGaClaimRequest $request, GaClaimService $service)
+    {
+        $data = $request->validated();
+
+        $service->resubmitClaim($request->user(), $claim, $data, $request->allFiles());
+
+        $message = __('ga.feedback.resubmitted', ['number' => $claim->claim_number]);
+        $redirect = route('finance.ga-claims.show', $claim);
+
+        if ($request->expectsJson()) {
+            $request->session()->flash('success', $message);
+
+            return response()->json(['redirect' => $redirect]);
+        }
+
+        return redirect($redirect)->with('success', $message);
     }
 
     public function verify(GaClaim $claim, Request $request, GaVerificationService $service)
     {
+        if ($request->filled('decision') && ! $request->has('approve')) {
+            $request->merge([
+                'approve' => $request->input('decision') === 'approve' ? 1 : 0,
+            ]);
+        }
+
         $request->validate([
-            'approve' => 'required|boolean',
-            'reason' => 'required_if:approve,0|nullable|string|max:1000',
+            'decision' => ['nullable', Rule::in(['approve', 'revision'])],
+            'approve' => ['required', 'boolean'],
+            'reason' => ['required_if:approve,0', 'nullable', 'string', 'max:1000'],
         ]);
+
+        $approve = $request->boolean('approve');
 
         $service->financeVerify(
             $claim,
             $request->user(),
-            (bool) $request->input('approve'),
+            $approve,
             $request->input('reason')
         );
 
-        return back()->with('success', __($request->boolean('approve') ? 'ga.feedback.approved' : 'ga.feedback.revision_requested', ['number' => $claim->claim_number]));
+        return back()->with('success', __($approve ? 'ga.feedback.approved' : 'ga.feedback.revision_requested', ['number' => $claim->claim_number]));
+    }
+
+    public function printVoucher(Request $request, GaClaim $claim)
+    {
+        Gate::authorize('view', $claim);
+        $voucher = $claim->paymentVoucher()
+            ->with(['creator', 'voider', 'gaClaim.deptHeadApprover', 'gaClaim.department'])
+            ->first();
+        abort_unless($voucher instanceof PaymentVoucher, 404);
+        Gate::authorize('print', $voucher);
+
+        $filename = 'Payment_Voucher_'.preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $voucher->voucher_number).'.pdf';
+        $pdf = Pdf::loadView('pdf.manual-payment-voucher', ['voucher' => $voucher])
+            ->setPaper('a4', 'portrait');
+
+        if ($request->boolean('download')) {
+            return $pdf->download($filename)
+                ->header('X-Content-Type-Options', 'nosniff')
+                ->header('Cache-Control', 'no-store, private');
+        }
+
+        return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
     }
 
     public function reverifyBank(GaClaim $claim, Request $request, GaVerificationService $service)
@@ -64,5 +122,43 @@ class FinanceGaClaimController extends Controller
         $service->reverifyBank($claim, $request->user());
 
         return back()->with('success', __('finance_controls.bank_reverified'));
+    }
+
+    public function cancel(GaClaim $claim, Request $request, GaClaimCancellationService $service)
+    {
+        $data = $request->validateWithBag(
+            'cancelClaim',
+            ['reason' => ['required', 'string', 'max:1000']],
+            ['reason.required' => __('ga.cancel.reason_required')]
+        );
+
+        $cancelled = $service->cancel($claim, $request->user(), (string) $data['reason']);
+
+        return redirect()->route('finance.ga-claims.show', $cancelled)
+            ->with('success', __('ga.cancel.success', ['number' => $cancelled->claim_number]));
+    }
+
+    /**
+     * K8: daftar nominatif biaya entertainment (async XLSX through the export queue).
+     */
+    public function nominativeExport(Request $request)
+    {
+        $data = $request->validateWithBag('nominativeExport', [
+            'date_from' => ['required', 'date_format:Y-m-d'],
+            'date_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        ]);
+
+        $job = ExportDispatcher::dispatch(
+            __('ga.nominative_export.job_label', ['from' => $data['date_from'], 'to' => $data['date_to']]),
+            GaEntertainmentNominativeExport::class,
+            [$request->user()->id, $data['date_from'], $data['date_to']],
+            'Daftar_Nominatif_'.$data['date_from'].'_'.$data['date_to'].'.xlsx'
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json(['job' => $job->hash, 'message' => __('ga.nominative_export.queued')], 202);
+        }
+
+        return back()->with('success', __('ga.nominative_export.queued'));
     }
 }

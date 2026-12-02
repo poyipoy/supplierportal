@@ -23,6 +23,9 @@ class PortalContext
         if ($user->isGa()) {
             return route('ga.dashboard', absolute: $absolute);
         }
+        if ($user->isEmployee()) {
+            return route('employee.claims.index', absolute: $absolute);
+        }
         if ($user->isLocalOperator()) {
             return route('accounting.dashboard', absolute: $absolute);
         }

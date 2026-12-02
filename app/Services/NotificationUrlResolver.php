@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Conversation;
 use App\Models\ExportJob;
 use App\Models\GaClaim;
+use App\Models\GaClaimDocument;
 use App\Models\LocalInvoice;
 use App\Models\LocalInvoiceDocument;
 use App\Models\MaterialClaim;
@@ -153,7 +154,24 @@ class NotificationUrlResolver
             return $document !== null && $user->can('view', $document);
         }
 
+        if ($name === 'ga-claim-documents.show') {
+            $document = $this->resolveModel(GaClaimDocument::class, $parameters['document'] ?? null);
+
+            return $document !== null && $user->can('view', $document);
+        }
+
+        if ($name === 'dept-head.approvals.index') {
+            return $user->can('viewDeptHeadQueue', GaClaim::class);
+        }
+
+        if ($name === 'dept-head.approvals.show') {
+            $claim = $this->resolveModel(GaClaim::class, $parameters['claim'] ?? null);
+
+            return $claim !== null && $user->can('viewAsDeptHead', $claim);
+        }
+
         $allowedPrefixes = match ($user->role) {
+            'admin' => ['admin.', 'finance.ga-claims.'],
             'finance', 'accounting' => ['finance.', 'accounting.'],
             'ga' => ['ga.'],
             'supplier' => array_values(array_filter([
@@ -165,6 +183,12 @@ class NotificationUrlResolver
 
         if ($name === '' || ! Str::startsWith($name, $allowedPrefixes)) {
             return false;
+        }
+
+        if (in_array($name, ['employee.claims.show', 'qc.claims.show', 'purchasing.payment-vouchers.claims.show', 'ga.payment-vouchers.claims.show'], true)) {
+            $claim = $this->resolveModel(GaClaim::class, $parameters['claim'] ?? null);
+
+            return $claim !== null && $user->can('view', $claim);
         }
 
         if ($user->role !== 'supplier') {
@@ -330,9 +354,13 @@ class NotificationUrlResolver
             'local-supplier.invoices.show',
             'local-supplier.invoices.revision',
             'local-supplier.invoices.receipt' => ['invoice', LocalInvoice::class],
-            'ga.claims.show',
             'ga.claims.receipt',
-            'finance.ga-claims.show' => ['claim', GaClaim::class],
+            'finance.ga-claims.show',
+            'employee.claims.show',
+            'qc.claims.show',
+            'purchasing.payment-vouchers.claims.show',
+            'ga.payment-vouchers.claims.show',
+            'dept-head.approvals.show' => ['claim', GaClaim::class],
             default => null,
         };
     }
@@ -414,6 +442,9 @@ class NotificationUrlResolver
         }
         if ($url = $this->quotationUrl($data['quotation_id'] ?? null, $user)) {
             return $url;
+        }
+        if (($data['category'] ?? null) === 'ga_claim') {
+            return $this->gaClaimUrl($data['claim_id'] ?? null, $user);
         }
         if ($url = $this->claimUrl($data['claim_id'] ?? null, $user)) {
             return $url;
@@ -501,6 +532,23 @@ class NotificationUrlResolver
         return match ($user->role) {
             'supplier' => $this->route('supplier.claims.show', $claim),
             'purchasing' => $this->route('purchasing.claims.show', $claim),
+            default => null,
+        };
+    }
+
+    private function gaClaimUrl(mixed $id, User $user): ?string
+    {
+        $claim = $this->resolveModel(GaClaim::class, $id);
+        if (! $claim || ! $user->can('view', $claim)) {
+            return null;
+        }
+
+        return match ($user->role) {
+            'employee' => $this->route('employee.claims.show', $claim),
+            'qc' => $this->route('qc.claims.show', $claim),
+            'purchasing' => $this->route('purchasing.payment-vouchers.claims.show', $claim),
+            'ga' => $this->route('ga.payment-vouchers.claims.show', $claim),
+            'finance', 'admin' => $this->route('finance.ga-claims.show', $claim),
             default => null,
         };
     }

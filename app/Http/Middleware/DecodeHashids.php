@@ -66,6 +66,11 @@ class DecodeHashids
         'user',          // Route::resource('users')        → User (admin)
         'shipment',      // Route::resource('shipments')    → Shipment
         'goodsLocation', // Supplier goods locations (implicit binding)
+        'department',    // Department master routes (implicit binding)
+        'employee',      // Employee master & bank account routes (implicit binding)
+        'bankAccount',   // EmployeeBankAccount nested routes (implicit binding)
+        'draft',         // FormDraft (claim, settlement and voucher drafts; implicit binding)
+        'draftDocument', // FormDraftDocument nested under a draft (implicit binding)
         'attempt',       // Supplier registration attempt
         'hash',          // Context Smart Panel entity hashid (/context-panel/{entityType}/{hash})
     ];

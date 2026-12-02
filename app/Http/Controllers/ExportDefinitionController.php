@@ -13,7 +13,7 @@ class ExportDefinitionController extends Controller
         $definition = $service->definition($exportKey, $request->user());
         $fields = $definition->filterSchema();
         foreach ($fields as &$field) {
-            $field['label'] = __('exports.advanced.filters.'.$field['name']);
+            $field['label'] = __($field['label'] ?? 'exports.advanced.filters.'.$field['name']);
             if (isset($field['placeholder'])) {
                 $field['placeholder'] = __($field['placeholder']);
             }

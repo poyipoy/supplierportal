@@ -142,6 +142,7 @@ class CompleteLoginService
             'supplier', 'accounting', 'finance' => PortalContext::dashboard($user),
             'ga' => route('ga.dashboard', absolute: false),
             'qc' => route('qc.dashboard', absolute: false),
+            'employee' => route('employee.claims.index', absolute: false),
             default => $redirectUrl,
         };
     }

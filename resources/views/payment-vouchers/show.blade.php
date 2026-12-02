@@ -30,17 +30,29 @@
                 {{ __('payment_voucher.actions.back_list') }}
             </x-ui.button>
 
-            <x-ui.button :href="route($routePrefix.'.create', ['duplicate_from' => $voucher->hash])" variant="outline" size="sm">
-                <x-slot:leading><x-ui.icon name="copy" size="sm" /></x-slot:leading>
-                {{ __('payment_voucher.actions.duplicate') }}
-            </x-ui.button>
+            @if(! $voucher->isGaClaimVoucher())
+                <x-ui.button :href="route($routePrefix.'.create', ['duplicate_from' => $voucher->hash])" variant="outline" size="sm">
+                    <x-slot:leading><x-ui.icon name="copy" size="sm" /></x-slot:leading>
+                    {{ __('payment_voucher.actions.duplicate') }}
+                </x-ui.button>
+            @elseif($voucher->gaClaim && (auth()->user()?->isFinance() || auth()->user()?->isAdmin()))
+                <x-ui.button :href="route('finance.ga-claims.show', $voucher->gaClaim)" variant="outline" size="sm">
+                    <x-slot:leading><x-ui.icon name="external-link" size="sm" /></x-slot:leading>
+                    {{ $voucher->gaClaim->claim_number }}
+                </x-ui.button>
+            @elseif($voucher->gaClaim && \Illuminate\Support\Facades\Route::has($routePrefix.'.claims.show'))
+                <x-ui.button :href="route($routePrefix.'.claims.show', $voucher->gaClaim)" variant="outline" size="sm">
+                    <x-slot:leading><x-ui.icon name="external-link" size="sm" /></x-slot:leading>
+                    {{ $voucher->gaClaim->claim_number }}
+                </x-ui.button>
+            @endif
 
             <x-ui.button :href="route($routePrefix.'.print', ['paymentVoucher' => $voucher, 'download' => 1])" variant="outline" size="sm" data-download-pdf data-no-loader>
                 <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
                 {{ __('payment_voucher.actions.download_pdf') }}
             </x-ui.button>
 
-            <x-ui.button :href="route($routePrefix.'.print', $voucher)" target="_blank" variant="primary" size="sm">
+            <x-ui.button :href="route($routePrefix.'.print', $voucher)" target="_blank" rel="noopener" variant="primary" size="sm">
                 <x-slot:leading><x-ui.icon name="printer" size="sm" /></x-slot:leading>
                 {{ __('payment_voucher.actions.print_pdf') }}
             </x-ui.button>
@@ -61,6 +73,31 @@
                     ]) }}
                 </div>
             </div>
+        </x-ui.alert>
+    @elseif($voucher->isPendingApproval())
+        @php
+            $pvClaim = $voucher->gaClaim;
+            $pvEscalated = $pvClaim?->requiresDeptHeadEscalation($pvClaim->department) ?? false;
+        @endphp
+        <x-ui.alert :tone="$pvEscalated ? 'info' : 'warning'" :title="__($pvEscalated ? 'ga.dept_head.banners.escalated_title' : 'ga.dept_head.banners.pending_title')">
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+                <div>
+                    {{ __($pvEscalated ? 'payment_voucher.labels.pending_approval_escalated_banner' : 'payment_voucher.labels.pending_approval_banner') }}
+                </div>
+                @if($pvClaim && auth()->user()?->can('decideAsDeptHead', $pvClaim))
+                    <x-ui.button :href="route('dept-head.approvals.show', $pvClaim)" variant="primary" size="sm">
+                        <x-slot:leading><x-ui.icon name="user-check" size="sm" /></x-slot:leading>
+                        {{ __('ga.dept_head.actions.open_approval_page') }}
+                    </x-ui.button>
+                @endif
+            </div>
+        </x-ui.alert>
+    @elseif($voucher->gaClaim?->dept_head_approved_at)
+        <x-ui.alert tone="success">
+            {{ __($voucher->gaClaim->dept_head_escalated ? 'payment_voucher.labels.dept_head_escalated_approved_by' : 'payment_voucher.labels.dept_head_approved_by', [
+                'name' => $voucher->gaClaim->deptHeadApprover?->name ?? '-',
+                'date' => $regionalFormatter->timestamp($voucher->gaClaim->dept_head_approved_at),
+            ]) }}
         </x-ui.alert>
     @endif
 

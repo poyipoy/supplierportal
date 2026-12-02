@@ -73,6 +73,7 @@
                         <option value="qc" {{ old('role') == 'qc' ? 'selected' : '' }}>{{ __('admin.copy.quality_control_inspections_claims') }}</option>
                         <option value="finance" {{ old('role') == 'finance' ? 'selected' : '' }}>{{ __('admin.copy.finance_accounts_payable_drp') }}</option>
                         <option value="ga" {{ old('role') == 'ga' ? 'selected' : '' }}>{{ __('admin.copy.general_affairs_claims_employees') }}</option>
+                        <option value="employee" {{ old('role') == 'employee' ? 'selected' : '' }}>{{ __('admin.copy.employee_claim_vouchers') }}</option>
                     </select>
                     @error('role')
                         <div class="ui-field-error">{{ $message }}</div>

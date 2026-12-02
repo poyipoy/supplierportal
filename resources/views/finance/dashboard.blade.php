@@ -16,7 +16,7 @@
             </x-ui.button>
             <x-ui.button :href="route('finance.drp.ga')" variant="outline">
                 <x-ui.icon name="credit-card" size="sm" />
-                <span>DRP GA</span>
+                <span>{{ __('navigation.drp_ga') }}</span>
             </x-ui.button>
             <x-ui.button :href="route('finance.invoices.index')" variant="primary">
                 <x-ui.icon name="list" size="sm" />
@@ -108,7 +108,7 @@
                         </div>
 
                         {{-- Dropdown Bulan untuk Mode Mingguan (tampil di sebelah kanan toggle) --}}
-                        <div x-show="mode === 'weekly'" x-transition class="tw:relative tw:inline-flex tw:items-center tw:shrink-0">
+                        <div x-show="mode === 'weekly'" x-transition class="ui-select-leading-icon tw:relative tw:inline-flex tw:items-center tw:shrink-0">
                             <x-ui.icon name="calendar" size="xs" class="tw:absolute tw:left-2.5 tw:pointer-events-none tw:text-on-surface-variant tw:z-10" />
                             <label for="forecastMonthSelect" class="tw:sr-only">{{ __('common.calendar.select_months') }}</label>
                             <select
@@ -116,7 +116,7 @@
                                 x-model="selectedMonth"
                                 @change="changeMonth($event.target.value)"
                                 :disabled="isLoading"
-                                class="ui-select ui-select--sm ui-focus-ring tw:h-8 tw:min-w-[195px] tw:text-ui-xs tw:pl-8 tw:pr-8 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:font-semibold tw:hover:border-primary tw:focus:border-primary tw:shadow-none"
+                                class="ui-select ui-select--sm ui-focus-ring tw:h-8 tw:min-w-[195px] tw:text-ui-xs tw:pr-8tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:font-semibold tw:hover:border-primary tw:focus:border-primary tw:shadow-none"
                             >
                                 @foreach($availableMonths as $m)
                                     <option value="{{ $m['key'] }}">

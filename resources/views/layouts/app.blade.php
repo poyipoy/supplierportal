@@ -374,6 +374,7 @@
     x-data="adasiShell"
     x-on:ui-sidebar-toggle.window="toggleSidebar($event.detail?.trigger)"
     x-on:ui-sidebar-close.window="closeMobileSidebar(false)"
+    x-on:ui-sidebar-locate.window="locateSidebarItem($event.detail || {})"
     x-on:keydown.escape.window="closeMobileSidebar()"
     x-on:keydown.tab.window="trapSidebarFocus($event)"
     x-effect="document.body.classList.toggle('ui-nav-open', mobileOpen)"
@@ -948,6 +949,10 @@
 
                 // AJAX forms manage their own loading state and duplicate-submit guard.
                 if (form.hasAttribute('data-managed-submit')) return;
+
+                // Confirmation and client-validation handlers that preventDefault() must not lock the form
+                // unless async-form-submit explicitly took over submission via data-async-submitting.
+                if (e.defaultPrevented && form.dataset.asyncSubmitting !== 'true') return;
 
                 // Skip forms already marked as submitting.
                 if (form.dataset.submitting === 'true') {

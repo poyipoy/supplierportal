@@ -6,126 +6,125 @@
 <div class="tw:grid tw:gap-6">
     <x-ui.page-header
         :title="__('ga.dashboard.title')"
-        :description="__('ga.review.help')"
+        :description="__('ga.dashboard.employee_overview_help')"
         :eyebrow="__('ga.review.internal')"
     >
         <x-slot:actions>
-            <x-ui.button :href="route('ga.claims.create')" variant="primary">
+            <x-ui.button :href="route('ga.employees.index')" variant="outline">
+                <x-ui.icon name="users" size="sm" />
+                <span>{{ __('navigation.employee_master') }}</span>
+            </x-ui.button>
+            <x-ui.button :href="route('ga.payment-vouchers.create')" variant="primary">
                 <x-ui.icon name="plus" size="sm" />
-                <span>{{ __('ga.review.new_claim') }}</span>
+                <span>{{ __('payment_voucher.actions.new') }}</span>
             </x-ui.button>
         </x-slot:actions>
     </x-ui.page-header>
 
     <x-ui.dashboard-layout audience="ga">
         <x-slot:statuses>
-{{-- KPI Cards --}}
-    <div class="tw:grid tw:grid-cols-2 tw:md:grid-cols-5 tw:gap-4">
-        <x-ui.metric-card
-            :label="__('local_invoice.labels.submitted')"
-            :value="$regionalFormatter->number((string) ($kpis['submitted'] ?? 0), 'plain')"
-            icon="file-text"
-            tone="primary"
-            :href="route('ga.claims.index', ['status' => 'SUBMITTED'])"
-        />
-        <x-ui.metric-card
-            :label="__('ga.verification.basic_label')"
-            :value="$regionalFormatter->number((string) ($kpis['basic_verified'] ?? 0), 'plain')"
-            icon="clipboard-check"
-            tone="info"
-            :href="route('ga.claims.index', ['status' => 'BASIC_VERIFIED'])"
-        />
-        <x-ui.metric-card
-            :label="__('local_invoice.labels.ready_to_pay')"
-            :value="$regionalFormatter->number((string) ($kpis['ready_to_pay'] ?? 0), 'plain')"
-            icon="badge-check"
-            tone="success"
-            :href="route('ga.claims.index', ['status' => 'READY_TO_PAY'])"
-        />
-        <x-ui.metric-card
-            :label="__('local_invoice.dashboard.revision')"
-            :value="$regionalFormatter->number((string) ($kpis['need_revision'] ?? 0), 'plain')"
-            icon="file-edit"
-            tone="error"
-            :href="route('ga.claims.index', ['status' => 'NEED_REVISION'])"
-        />
-        <x-ui.metric-card
-            :label="__('ga.review.paid')"
-            :value="$regionalFormatter->number((string) ($kpis['paid'] ?? 0), 'plain')"
-            icon="check-circle-2"
-            tone="neutral"
-            :href="route('ga.claims.index', ['status' => 'PAID'])"
-        />
-    </div>
+            <div class="tw:grid tw:grid-cols-2 tw:md:grid-cols-4 tw:gap-4">
+                <x-ui.metric-card
+                    :label="__('ga.dashboard.total_employees')"
+                    :value="$regionalFormatter->number((string) ($kpis['total_employees'] ?? 0), 'plain')"
+                    icon="users"
+                    tone="primary"
+                    :href="route('ga.employees.index')"
+                />
+                <x-ui.metric-card
+                    :label="__('ga.dashboard.active_employees')"
+                    :value="$regionalFormatter->number((string) ($kpis['active_employees'] ?? 0), 'plain')"
+                    icon="badge-check"
+                    tone="success"
+                    :href="route('ga.employees.index', ['status' => 'active'])"
+                />
+                <x-ui.metric-card
+                    :label="__('ga.dashboard.linked_accounts')"
+                    :value="$regionalFormatter->number((string) ($kpis['linked_accounts'] ?? 0), 'plain')"
+                    icon="user-check"
+                    tone="info"
+                    :href="route('ga.employees.index')"
+                />
+                <x-ui.metric-card
+                    :label="__('ga.dashboard.active_bank_accounts')"
+                    :value="$regionalFormatter->number((string) ($kpis['active_bank_accounts'] ?? 0), 'plain')"
+                    icon="building-2"
+                    tone="neutral"
+                    :href="route('ga.employees.index')"
+                />
+            </div>
         </x-slot:statuses>
 
-        <x-slot:claims>
-{{-- Recent Claims Table --}}
-    <x-ui.data-table
-        :title="__('ga.list.recent')"
-        :description="__('ga.list.recent_help')"
-    >
-        <x-slot:toolbar>
-            <x-ui.button :href="route('ga.claims.index')" variant="ghost" size="sm">
-                <span>{{ __('ga.review.all_claims') }}</span>
-                <x-ui.icon name="arrow-right" size="sm" />
-            </x-ui.button>
-        </x-slot:toolbar>
+        <x-slot:employees>
+            <x-ui.data-table
+                :title="__('ga.dashboard.recent_employees')"
+                :description="__('ga.dashboard.recent_employees_help')"
+            >
+                <x-slot:toolbar>
+                    <x-ui.button :href="route('ga.employees.index')" variant="outline" size="sm">
+                        <span>{{ __('ga.dashboard.manage_employees') }}</span>
+                        <x-ui.icon name="arrow-right" size="sm" />
+                    </x-ui.button>
+                </x-slot:toolbar>
 
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-            <thead>
-                <tr>
-                    <th scope="col">{{ __('ga.detail.number') }}</th>
-                    <th scope="col">{{ __('ga.labels.employee') }}</th>
-                    <th scope="col">{{ __('ga.labels.claim_type') }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.date') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('ga.labels.claim_amount') }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.status') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($recentClaims as $c)
-                    <tr>
-                        <td>
-                            <strong class="ui-tabular-nums tw:text-on-surface">{{ $c->claim_number }}</strong>
-                        </td>
-                        <td>
-                            <strong class="tw:text-on-surface">{{ $c->employee?->name }}</strong>
-                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ $c->employee?->department }}</span>
-                        </td>
-                        <td>
-                            <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
-                                {{ \App\Models\GaClaim::claimTypeLabel($c->claim_type) }}
-                            </span>
-                        </td>
-                        <td>{{ $c->claim_date ? $regionalFormatter->date($c->claim_date, 'human') : '' }}</td>
-                        <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-on-surface">
-                            Rp {{ $regionalFormatter->number(number_format($c->amount, 0, ',', '.'), 'indonesian') }}
-                        </td>
-                        <td>
-                            <x-ui.status-chip :tone="\App\Support\StatusHelper::gaClaimTone($c->status)">
-                                {{ \App\Support\StatusHelper::gaClaimLabel($c->status) }}
-                            </x-ui.status-chip>
-                        </td>
-                        <td class="tw:text-end">
-                            <x-ui.row-action
-                                :href="route('ga.claims.show', $c)"
-                                :context="$c->claim_number"
-                            />
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="7" class="tw:text-center tw:py-8 tw:text-on-surface-variant tw:text-ui-sm">
-                            {{ __('ga.list.empty_recent') }}
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </x-ui.data-table>
-        </x-slot:claims>
+                <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ __('ga.labels.employee') }}</th>
+                            <th scope="col">{{ __('local_invoice.labels.department') }}</th>
+                            <th scope="col">{{ __('ga.labels.bank_account') }}</th>
+                            <th scope="col">{{ __('local_invoice.labels.status') }}</th>
+                            <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($recentEmployees as $employee)
+                            @php
+                                $primaryBank = $employee->activeBankAccounts->first();
+                                $bankCount = $employee->activeBankAccounts->count();
+                            @endphp
+                            <tr>
+                                <td>
+                                    <strong class="tw:text-on-surface">{{ $employee->name }}</strong>
+                                    @if($employee->user)
+                                        <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ $employee->user->email }}</span>
+                                    @endif
+                                </td>
+                                <td>{{ $employee->department }}</td>
+                                <td>
+                                    @if($primaryBank)
+                                        <strong class="tw:text-on-surface">{{ $primaryBank->bank_name }}</strong>
+                                        <span class="ui-tabular-nums tw:text-on-surface-variant"> · {{ $primaryBank->account_number }}</span>
+                                        @if($bankCount > 1)
+                                            <span class="tw:ms-1 tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-surface-container tw:text-on-surface-variant">+{{ $bankCount - 1 }}</span>
+                                        @endif
+                                    @else
+                                        <span class="tw:text-ui-xs tw:text-on-surface-variant">-</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <x-ui.status-chip :tone="$employee->is_active ? 'success' : 'neutral'">
+                                        {{ $employee->is_active ? __('ga.employee_status.active') : __('ga.employee_status.inactive') }}
+                                    </x-ui.status-chip>
+                                </td>
+                                <td class="tw:text-end">
+                                    <x-ui.row-action
+                                        :href="route('ga.employees.show', $employee)"
+                                        :context="$employee->name"
+                                    />
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="tw:text-center tw:py-8 tw:text-on-surface-variant tw:text-ui-sm">
+                                    {{ __('ga.dashboard.empty_employees') }}
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </x-ui.data-table>
+        </x-slot:employees>
     </x-ui.dashboard-layout>
 </div>
 @endsection

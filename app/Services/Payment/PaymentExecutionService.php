@@ -16,6 +16,7 @@ use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
 use App\Models\User;
+use App\Services\Ga\GaAdvanceSettlementService;
 use App\Services\Ga\GaClaimStateEngine;
 use App\Services\LocalInvoice\InvoiceNotificationService;
 use App\Services\LocalInvoice\LocalInvoiceStateEngine;
@@ -163,6 +164,10 @@ class PaymentExecutionService
                                 ],
                             ]
                         );
+                        // Advance shortfall paid: its settlement completes in this transaction (claims locked before settlements).
+                        if ($clm->advance_claim_id !== null) {
+                            app(GaAdvanceSettlementService::class)->markShortfallPaidLocked($clm, $actor);
+                        }
                     }
                 }
             }

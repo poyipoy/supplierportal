@@ -26,7 +26,7 @@ class EnforceSupplierDomain
             }
         }
 
-        if ($request->user()?->isLocalOperator() && $request->routeIs('attachments.*', 'conversations.*', 'shared.pdf.*')) {
+        if (($request->user()?->isLocalOperator() || $request->user()?->isEmployee()) && $request->routeIs('attachments.*', 'conversations.*', 'shared.pdf.*')) {
             abort(403);
         }
         if ($request->user()?->isSupplier() && ! $request->user()->hasSupplierScope('import') && $request->routeIs('exports.*')) {

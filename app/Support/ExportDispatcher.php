@@ -4,10 +4,12 @@ namespace App\Support;
 
 use App\Contracts\AcceptsExportOptions;
 use App\Contracts\GeneratesWorkbook;
+use App\Exports\GaEntertainmentNominativeExport;
 use App\Exports\InspectionsExport;
 use App\Exports\LocalInvoicesExport;
 use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
+use App\Exports\PaymentVouchersExport;
 use App\Exports\PurchaseOrderDetailExport;
 use App\Exports\PurchaseOrdersExport;
 use App\Exports\PurchaseRequisitionDetailExport;
@@ -49,11 +51,14 @@ class ExportDispatcher
         SupplierPriceHistoryExport::class,
         ShipmentsExport::class,
         SupplierAuditExport::class,
+        GaEntertainmentNominativeExport::class,
+        PaymentVouchersExport::class,
     ];
 
     private const LIST_EXPORT_CLASSES = [
         PurchaseOrdersExport::class, QuotationsExport::class, RequisitionsExport::class,
         ShipmentsExport::class, InspectionsExport::class, LocalInvoicesExport::class,
+        PaymentVouchersExport::class,
         PurchasingHistoricalPriceExport::class, SupplierPriceHistoryExport::class,
     ];
 

@@ -511,9 +511,45 @@
             syncDirtyState();
         });
 
-        // Reset dirty flag on legitimate form submission
-        document.addEventListener('submit', () => {
+        // Reset dirty flag on legitimate form submission. A submit that never leaves the page
+        // (cancelled by client validation or a declined confirm, or an async submit answered with
+        // 422/409/network error) must re-arm the guard, otherwise the next click drops the input.
+        let manualDirtyBeforeSubmit = false;
+        const resumeAfterFailedSubmit = () => {
+            isSubmitting = false;
+            manualDirty = manualDirty || manualDirtyBeforeSubmit;
+            syncDirtyState();
+        };
+
+        document.addEventListener('submit', (event) => {
+            manualDirtyBeforeSubmit = manualDirty;
             AdasiUnsaved.setSubmitting(true);
+
+            const form = event.target;
+            // Runs after every capture/bubble submit handler, so defaultPrevented is final.
+            setTimeout(() => {
+                if (!event.defaultPrevented) return; // native navigation is under way
+                if (form?.dataset?.asyncSubmitting === 'true') return; // async-form-submit took over; see form-settled
+                if (form?.dataset?.submitting === 'true') return; // duplicate click while the first submit navigates
+                resumeAfterFailedSubmit();
+            }, 0);
+        }, true);
+
+        // async-form-submit dispatches these on the form without bubbling, so listen in the capture phase.
+        const processingForms = new WeakSet();
+        document.addEventListener('adasi:form-processing', (event) => {
+            processingForms.add(event.target);
+        }, true);
+        document.addEventListener('adasi:form-settled', (event) => {
+            const form = event.target;
+            // form-processing (accepted, still processing on the server) is dispatched right after settle.
+            setTimeout(() => {
+                if (processingForms.has(form)) {
+                    processingForms.delete(form);
+                    return;
+                }
+                resumeAfterFailedSubmit();
+            }, 0);
         }, true);
 
         // Intercept link clicks across the page, navbar, sidebar, breadcrumbs, action bars

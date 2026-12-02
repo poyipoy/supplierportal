@@ -6,6 +6,7 @@ return [
     'amount_limit' => 'The amount must be between :min and :max.',
     'ga_zero_fee' => 'GA reimbursements must have a zero bank fee.',
     'bank_frozen' => 'Bank details cannot change while an employee has an active verified claim.',
+    'bank_incomplete' => 'Bank name, account number, and account holder name must be complete.',
     'bank_actor' => 'Bank details may only be changed by an active GA user or administrator.',
     'bank_snapshot' => 'The approved bank details are missing or have changed. Finance must verify them again before batching.',
     'bank_reverify' => 'Bank details can only be reverified for an unbatched Ready to Pay claim.',

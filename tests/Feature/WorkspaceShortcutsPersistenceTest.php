@@ -260,6 +260,45 @@ class WorkspaceShortcutsPersistenceTest extends TestCase
             ->assertSee('Overlap 1-20', false);
     }
 
+    public function test_shortcuts_context_menu_i18n_and_emptied_pane_persistence(): void
+    {
+        config(['ui.workspace_shell.enabled' => true]);
+
+        $purchasing = User::factory()->create(['role' => 'purchasing']);
+
+        // Emptying favorites / bookmarks / usage persists across reloads without resurrecting cleared state
+        $this->actingAs($purchasing)
+            ->patchJson(route('profile.workspace-shortcuts.update'), [
+                'scope' => 'import',
+                'updated_at' => 1763900009000,
+                'usage' => [],
+                'favorites' => [],
+                'favorites_initialized' => true,
+                'bookmarks' => [],
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('shortcuts.favoritesInitialized', true)
+            ->assertJsonCount(0, 'shortcuts.usage')
+            ->assertJsonCount(0, 'shortcuts.favorites')
+            ->assertJsonCount(0, 'shortcuts.bookmarks');
+
+        WorkspaceShell::resetCaches();
+        $html = $this->actingAs($purchasing)
+            ->get(route('purchasing.dashboard'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertIsString($html);
+        foreach (['openItem', 'openItemNewWindow', 'locateInMenu', 'deleteItem', 'deleteAllItems', 'emptyFavorites', 'emptyBookmarks', 'emptyFrequent'] as $key) {
+            $this->assertStringContainsString('"'.$key.'":', $html);
+        }
+        foreach (['arrow-up-right', 'external-link', 'panel-left', 'ellipsis-vertical'] as $icon) {
+            $this->assertStringContainsString('data-workspace-icon="'.$icon.'"', $html);
+        }
+        $this->assertStringContainsString('ui-sidebar-locate.window', $html);
+    }
+
     private function createSupplierWithScopes(array $scopes): User
     {
         $user = User::factory()->create([

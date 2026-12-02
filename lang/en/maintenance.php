@@ -104,6 +104,7 @@ return [
             'overpayments_forecast' => 'Supplier Overpayments & Forecast',
             'ga_claims' => 'GA Claims',
             'ga_employees' => 'Employee Master',
+            'departments' => 'Master Department',
             'materials' => 'Materials and HS Code',
             'reference_prices' => 'Reference Prices',
             'exchange_rates' => 'Exchange Rates',

@@ -48,7 +48,7 @@
                                     @php($fieldId = $uid.'-'.$field['name'])
                                     <div>
                                         @if($field['type'] === 'date')
-                                            <x-ui.date-picker :name="$field['name']" :id="$fieldId" :label="__('exports.advanced.filters.'.$field['name'])" :data-filter-name="$field['name']" />
+                                            <x-ui.date-picker :name="$field['name']" :id="$fieldId" :label="__($field['label'] ?? 'exports.advanced.filters.'.$field['name'])" :data-filter-name="$field['name']" />
                                         @elseif($field['type'] === 'supplier')
                                             <x-ui.searchable-select
                                                 size="sm"

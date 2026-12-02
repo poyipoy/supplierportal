@@ -8,6 +8,7 @@ return [
     'amount_limit' => 'Nominal harus berada antara :min dan :max.',
     'ga_zero_fee' => 'Biaya bank reimbursement GA harus nol.',
     'bank_frozen' => 'Rekening tidak dapat diubah selama karyawan memiliki klaim aktif yang sudah diverifikasi.',
+    'bank_incomplete' => 'Nama bank, nomor rekening, dan nama pemilik rekening wajib diisi lengkap.',
     'bank_actor' => 'Rekening hanya dapat diubah oleh user GA atau administrator yang aktif.',
     'bank_snapshot' => 'Snapshot rekening yang disetujui tidak tersedia atau telah berubah. Finance wajib memverifikasi ulang sebelum membuat DRP.',
     'bank_reverify' => 'Rekening hanya dapat diverifikasi ulang untuk klaim Ready to Pay yang belum berada dalam DRP aktif.',

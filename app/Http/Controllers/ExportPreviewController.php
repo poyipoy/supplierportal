@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\InspectionsExport;
 use App\Exports\LocalInvoicesExport;
+use App\Exports\PaymentVouchersExport;
 use App\Exports\PurchaseOrdersExport;
 use App\Exports\PurchasingHistoricalPriceExport;
 use App\Exports\QuotationsExport;
@@ -11,6 +12,7 @@ use App\Exports\RequisitionsExport;
 use App\Exports\ShipmentsExport;
 use App\Http\Requests\Export\Filters\InspectionExportFilters;
 use App\Http\Requests\Export\Filters\LocalInvoiceExportFilters;
+use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
 use App\Http\Requests\Export\Filters\PurchaseOrderExportFilters;
 use App\Http\Requests\Export\Filters\PurchasingPriceHistoryExportFilters;
 use App\Http\Requests\Export\Filters\QuotationExportFilters;
@@ -60,6 +62,7 @@ class ExportPreviewController extends Controller
             ShipmentsExport::class => $this->buildShipmentsExport($filterRequest, $user, $isSupplier),
             InspectionsExport::class => $this->buildInspectionsExport($filterRequest),
             LocalInvoicesExport::class => $this->buildLocalInvoicesExport($filterRequest, $user, str_starts_with($exportKey, 'accounting.')),
+            PaymentVouchersExport::class => new PaymentVouchersExport((int) $user->getKey(), PaymentVoucherExportFilters::validated($filterRequest)),
             PurchasingHistoricalPriceExport::class => $this->buildPurchasingPriceHistoryExport($filterRequest),
             default => abort(422),
         };

@@ -49,6 +49,14 @@ class TranslationContentTest extends TestCase
         $this->assertSame([], $offenders);
     }
 
+    public function test_ga_claim_type_terms_stay_identical_in_both_locales(): void
+    {
+        // Business decision 30 Nov 2026: these internal terms are not translated in lang/id.
+        foreach (['entertainment_sales' => 'Entertainment Sales', 'upd_employee' => 'UPD Employee', 'upd_sales' => 'UPD Sales', 'advance_payment' => 'Advance Payment'] as $key => $label) {
+            $this->assertSame($label, __('ga.types.'.$key, [], 'en'));
+            $this->assertSame($label, __('ga.types.'.$key, [], 'id'));
+        }
+    }
     public function test_indonesian_finance_admin_registration_and_accessibility_labels_are_localized(): void
     {
         $this->assertSame('Dashboard Keuangan dan Utang Usaha - ADASI', __('finance.dashboard.title', [], 'id'));
@@ -287,10 +295,11 @@ class TranslationContentTest extends TestCase
                 'local_invoice.history.rescheduled' => 'Physical document delivery was rescheduled to Wednesday, 2026-10-07.',
                 'local_invoice.history.refund_settled' => 'Overpayment refund of Rp 10 was completed by Finance ADASI.',
                 'local_invoice.history.refund_settled_with_notes' => 'Overpayment refund of Rp 10 was completed by Finance ADASI. Notes: Follow-up attached.',
-                'ga.history.submitted' => 'GA claim submitted on behalf of Employee.',
-                'ga.history.resubmitted' => 'GA claim revised and resubmitted (revision 2).',
-                'ga.history.basic_verified' => 'Basic GA claim information was verified.',
+                'ga.history.submitted' => 'Employee claim submitted on behalf of Employee.',
+                'ga.history.resubmitted' => 'Employee claim revised and resubmitted (revision 2).',
+                'ga.history.basic_verified' => 'Basic claim information was verified.',
                 'ga.history.approved' => 'Claim was verified and marked Ready to Pay by Finance.',
+                'ga.history.direct_drp_approved' => 'Claim submitted via Payment Voucher and marked Ready to Pay for DRP Claim.',
                 'finance.history.payment_confirmed' => 'Payment was confirmed using transfer reference: REF-1.',
             ],
             'id' => [
@@ -306,10 +315,11 @@ class TranslationContentTest extends TestCase
                 'local_invoice.history.rescheduled' => 'Jadwal penyerahan dokumen fisik diubah ke hari Rabu, 2026-10-07.',
                 'local_invoice.history.refund_settled' => 'Pengembalian kelebihan bayar sebesar Rp 10 diselesaikan oleh Keuangan ADASI.',
                 'local_invoice.history.refund_settled_with_notes' => 'Pengembalian kelebihan bayar sebesar Rp 10 diselesaikan oleh Keuangan ADASI. Catatan: Follow-up attached.',
-                'ga.history.submitted' => 'Klaim GA diajukan atas nama Employee.',
-                'ga.history.resubmitted' => 'Klaim GA direvisi dan diajukan ulang (revisi 2).',
-                'ga.history.basic_verified' => 'Informasi dasar klaim GA telah diverifikasi.',
+                'ga.history.submitted' => 'Klaim karyawan diajukan atas nama Employee.',
+                'ga.history.resubmitted' => 'Klaim karyawan direvisi dan diajukan ulang (revisi 2).',
+                'ga.history.basic_verified' => 'Informasi dasar klaim telah diverifikasi.',
                 'ga.history.approved' => 'Klaim diverifikasi dan ditetapkan Siap Dibayar oleh Keuangan.',
+                'ga.history.direct_drp_approved' => 'Klaim diajukan melalui Voucher Bayar dan langsung ditetapkan Siap Dibayar untuk DRP Claim.',
                 'finance.history.payment_confirmed' => 'Pembayaran dikonfirmasi dengan referensi transfer: REF-1.',
             ],
         ];

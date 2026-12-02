@@ -3,6 +3,7 @@
 namespace Tests\Feature\PaymentVoucher;
 
 use App\Models\Employee;
+use App\Models\GaClaim;
 use App\Models\LocalFinanceAuditLog;
 use App\Models\PaymentVoucher;
 use App\Models\PaymentVoucherDocument;
@@ -26,6 +27,8 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
 
     private User $purchasing;
 
+    private User $ga;
+
     private User $admin;
 
     protected function setUp(): void
@@ -42,6 +45,12 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
         $this->purchasing = User::factory()->create([
             'name' => 'Purchasing Buyer',
             'role' => 'purchasing',
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ]);
+        $this->ga = User::factory()->create([
+            'name' => 'GA Coordinator',
+            'role' => 'ga',
             'is_active' => true,
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
         ]);
@@ -96,6 +105,26 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
         ]);
     }
 
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function manualBankPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+            'payee_name' => 'PT Ekspedisi Pelabuhan Jaya',
+            'bank_name' => 'BANK BRI',
+            'account_number' => '001122334455',
+            'account_holder_name' => 'PT Ekspedisi Pelabuhan Jaya',
+            'voucher_date' => '2026-11-11',
+            'payment_method' => PaymentVoucher::METHOD_BANK,
+            'description' => 'Pembayaran operasional transfer bank',
+            'dpp_amount' => '500000.00',
+            'supporting' => NativeFileFixtures::upload('voucher-memo.pdf', 1),
+        ], $overrides);
+    }
+
     public function test_finance_can_create_supplier_voucher_with_authoritative_bank_snapshot_and_async_upload(): void
     {
         $supplier = $this->createVerifiedSupplier('PT Baja Nusantara');
@@ -130,6 +159,7 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
         $this->assertMatchesRegularExpression('/^VC\/\d{4}\/\d{4}$/', $voucher->voucher_number);
         $this->assertSame(PaymentVoucher::STATUS_FINAL, $voucher->status);
         $this->assertSame(PaymentVoucher::DEPT_FINANCE, $voucher->source_department);
+        $this->assertSame(PaymentVoucher::METHOD_BANK, $voucher->payment_method);
         $this->assertSame($supplier->id, $voucher->payee_supplier_id);
         $this->assertSame('PT Baja Nusantara', $voucher->payee_name_snapshot);
         $this->assertSame('BANK BCA', $voucher->bank_name_snapshot);
@@ -159,7 +189,7 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ->assertSee(route('finance.payment-vouchers.print', $voucher));
     }
 
-    public function test_supplier_without_verified_bank_is_rejected_for_bank_method_but_allowed_for_kas(): void
+    public function test_kas_payment_method_and_missing_bank_accounts_are_strictly_rejected(): void
     {
         $importSupplier = User::factory()->create([
             'name' => 'Daido Japan Co., Ltd.',
@@ -177,7 +207,7 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             'payment_term_days' => 30,
         ]);
 
-        // BANK without verified bank must fail 422
+        // Supplier without verified bank must fail 422
         $this->actingAs($this->purchasing)
             ->postJson(route('purchasing.payment-vouchers.store'), [
                 'payee_type' => PaymentVoucher::PAYEE_SUPPLIER,
@@ -186,30 +216,33 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
                 'payment_method' => PaymentVoucher::METHOD_BANK,
                 'description' => 'Pembayaran tanpa rekening verified',
                 'dpp_amount' => '500000.00',
+                'supporting' => NativeFileFixtures::upload('no-bank-memo.pdf', 1),
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('payee_supplier_hash');
 
-        // KAS succeeds and clears bank fields
+        // KAS is rejected across all voucher creations
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.payment-vouchers.store'), [
-                'payee_type' => PaymentVoucher::PAYEE_SUPPLIER,
-                'payee_supplier_hash' => $importSupplier->hash,
-                'voucher_date' => '2026-11-11',
+            ->postJson(route('purchasing.payment-vouchers.store'), $this->manualBankPayload([
                 'payment_method' => PaymentVoucher::METHOD_KAS,
-                'description' => 'Kas tunai sampel material',
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('payment_method');
+
+        // Manual payee without bank details is rejected
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+                'payee_name' => 'Vendor Tanpa Rekening',
+                'voucher_date' => '2026-11-11',
+                'description' => 'Coba tanpa bank',
                 'dpp_amount' => '500000.00',
             ])
-            ->assertRedirect();
-
-        $voucher = PaymentVoucher::latest('id')->firstOrFail();
-        $this->assertSame(PaymentVoucher::DEPT_PURCHASING, $voucher->source_department);
-        $this->assertNull($voucher->bank_name_snapshot);
-        $this->assertNull($voucher->bank_account_snapshot);
-        $this->assertSame('500000.00', $voucher->net_amount);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['bank_name', 'account_number', 'account_holder_name']);
     }
 
-    public function test_purchasing_can_issue_employee_and_manual_vouchers_and_finance_shares_register(): void
+    public function test_employee_payee_routes_to_ga_claim_and_manual_vouchers_share_register(): void
     {
         $employee = $this->createEmployee(true);
         $inactiveEmployee = $this->createEmployee(false);
@@ -219,31 +252,35 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ->postJson(route('purchasing.payment-vouchers.store'), [
                 'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
                 'payee_employee_id' => $inactiveEmployee->id,
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
                 'voucher_date' => '2026-11-11',
-                'payment_method' => PaymentVoucher::METHOD_BANK,
-                'description' => 'Uang muka karyawan nonaktif',
+                'description' => 'Klaim karyawan nonaktif',
                 'dpp_amount' => '250000.00',
+                'supporting' => NativeFileFixtures::upload('bukti.pdf', 10),
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('payee_employee_id');
 
-        // Active employee accepted
+        // Active employee routes directly to GaClaim READY_TO_PAY for DRP Claim with auto-issued VC voucher
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.payment-vouchers.store'), [
+            ->postJson(route('purchasing.payment-vouchers.store'), [
                 'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
                 'payee_employee_id' => $employee->id,
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
                 'voucher_date' => '2026-11-11',
-                'payment_method' => PaymentVoucher::METHOD_BANK,
-                'description' => 'Uang muka dinas inspeksi pelabuhan',
+                'description' => 'Perjalanan dinas inspeksi pelabuhan',
                 'dpp_amount' => '1250000.00',
+                'supporting' => NativeFileFixtures::upload('bukti-dinas.pdf', 15),
             ])
-            ->assertRedirect();
+            ->assertOk();
 
-        $empVoucher = PaymentVoucher::where('payee_type', PaymentVoucher::PAYEE_EMPLOYEE)->firstOrFail();
-        $this->assertSame('Rina Kartika', $empVoucher->payee_name_snapshot);
-        $this->assertSame('Purchasing', $empVoucher->payee_department_snapshot);
-        $this->assertSame('BANK MANDIRI', $empVoucher->bank_name_snapshot);
-        $this->assertSame('1300099887766', $empVoucher->bank_account_snapshot);
+        $gaClaim = GaClaim::with('paymentVoucher')->firstOrFail();
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $gaClaim->status);
+        $this->assertSame($employee->id, $gaClaim->employee_id);
+        $this->assertSame('1250000.00', $gaClaim->amount);
+        $this->assertNotNull($gaClaim->approved_bank_hash);
+        $this->assertNotNull($gaClaim->paymentVoucher);
+        $this->assertStringStartsWith('VC/', $gaClaim->paymentVoucher->voucher_number);
 
         // Manual payee via Finance (BANK)
         $this->actingAs($this->finance)
@@ -265,18 +302,16 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
         $manualVoucher = PaymentVoucher::where('payee_type', PaymentVoucher::PAYEE_MANUAL)->firstOrFail();
         $doc = $manualVoucher->documents()->firstOrFail();
 
-        // Shared register across Finance and Purchasing (Option C)
+        // Shared register across Finance and Purchasing
         $this->actingAs($this->finance)
             ->get(route('finance.payment-vouchers.index'))
             ->assertOk()
-            ->assertSee($empVoucher->voucher_number)
             ->assertSee($manualVoucher->voucher_number);
 
-        $this->actingAs($this->purchasing)
-            ->get(route('purchasing.payment-vouchers.index', ['department' => PaymentVoucher::DEPT_FINANCE]))
+        $this->actingAs($this->finance)
+            ->get(route('finance.payment-vouchers.index', ['tab' => 'claims']))
             ->assertOk()
-            ->assertSee($manualVoucher->voucher_number)
-            ->assertDontSee($empVoucher->voucher_number);
+            ->assertSee($gaClaim->claim_number);
 
         // Purchasing can view detail and download supporting doc of Finance voucher
         $this->actingAs($this->purchasing)
@@ -298,19 +333,15 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             'last_number' => 41,
         ]);
 
-        // Seed existing DRP/manual number check at next slot
         $numberFromService = app(PaymentVoucherService::class)->nextVoucherNumber();
         $this->assertMatchesRegularExpression('/^VC\/\d{4}\/\d{4}$/', $numberFromService);
 
         $this->actingAs($this->finance)
-            ->post(route('finance.payment-vouchers.store'), [
-                'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+            ->post(route('finance.payment-vouchers.store'), $this->manualBankPayload([
                 'payee_name' => 'PLN Cikarang',
-                'voucher_date' => '2026-11-11',
-                'payment_method' => PaymentVoucher::METHOD_KAS,
                 'description' => 'Pembayaran utilitas kantor',
                 'dpp_amount' => '1500000.00',
-            ])
+            ]))
             ->assertRedirect();
 
         $voucher = PaymentVoucher::firstOrFail();
@@ -320,53 +351,42 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
     public function test_net_amount_must_be_positive_and_validates_tax_overflow(): void
     {
         $this->actingAs($this->finance)
-            ->postJson(route('finance.payment-vouchers.store'), [
-                'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+            ->postJson(route('finance.payment-vouchers.store'), $this->manualBankPayload([
                 'payee_name' => 'Vendor Test',
-                'voucher_date' => '2026-11-11',
-                'payment_method' => PaymentVoucher::METHOD_KAS,
                 'description' => 'Test PPh melebihi DPP',
                 'dpp_amount' => '100000.00',
                 'ppn_amount' => '0',
                 'pph_amount' => '100000.00',
                 'bank_fee' => '0',
-            ])
+            ]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('dpp_amount');
     }
 
-    public function test_void_enforces_department_policy_reason_and_single_transition(): void
+    public function test_void_allows_cross_department_for_finance_purchasing_and_ga_with_reason_and_single_transition(): void
     {
-        // Finance creates voucher
-        $this->actingAs($this->finance)->post(route('finance.payment-vouchers.store'), [
-            'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+        $this->actingAs($this->finance)->post(route('finance.payment-vouchers.store'), $this->manualBankPayload([
             'payee_name' => 'Finance Payee',
-            'voucher_date' => '2026-11-11',
-            'payment_method' => PaymentVoucher::METHOD_KAS,
             'description' => 'Finance Voucher',
             'dpp_amount' => '300000.00',
-        ]);
+        ]));
         $financeVoucher = PaymentVoucher::where('source_department', PaymentVoucher::DEPT_FINANCE)->firstOrFail();
 
-        // Purchasing creates voucher
-        $this->actingAs($this->purchasing)->post(route('purchasing.payment-vouchers.store'), [
-            'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+        $this->actingAs($this->purchasing)->post(route('purchasing.payment-vouchers.store'), $this->manualBankPayload([
             'payee_name' => 'Purchasing Payee',
-            'voucher_date' => '2026-11-11',
-            'payment_method' => PaymentVoucher::METHOD_KAS,
             'description' => 'Purchasing Voucher',
             'dpp_amount' => '450000.00',
-        ]);
+        ]));
         $purchasingVoucher = PaymentVoucher::where('source_department', PaymentVoucher::DEPT_PURCHASING)->firstOrFail();
 
-        // Purchasing cannot void Finance's voucher
-        $this->actingAs($this->purchasing)
-            ->post(route('purchasing.payment-vouchers.void', $financeVoucher), [
-                'void_reason' => 'Coba batalkan milik finance',
-            ])
-            ->assertForbidden();
+        $this->actingAs($this->ga)->post(route('ga.payment-vouchers.store'), $this->manualBankPayload([
+            'payee_name' => 'GA Payee',
+            'description' => 'GA Voucher',
+            'dpp_amount' => '520000.00',
+        ]));
+        $gaVoucher = PaymentVoucher::where('source_department', PaymentVoucher::DEPT_GA)->firstOrFail();
 
-        // Reason is mandatory
+        // Empty void_reason is rejected
         $this->actingAs($this->purchasing)
             ->from(route('purchasing.payment-vouchers.show', $purchasingVoucher))
             ->post(route('purchasing.payment-vouchers.void', $purchasingVoucher), [
@@ -374,48 +394,134 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ])
             ->assertSessionHasErrors('void_reason');
 
-        // Purchasing CAN void Purchasing's own voucher
+        // Purchasing can void Finance voucher (full parity with Finance on Payment Voucher)
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.payment-vouchers.void', $purchasingVoucher), [
+            ->post(route('purchasing.payment-vouchers.void', $financeVoucher), [
+                'void_reason' => 'Dibatalkan oleh purchasing lintas departemen',
+            ])
+            ->assertRedirect(route('purchasing.payment-vouchers.show', $financeVoucher));
+
+        $financeVoucher->refresh();
+        $this->assertSame(PaymentVoucher::STATUS_CANCELLED, $financeVoucher->status);
+        $this->assertSame($this->purchasing->id, $financeVoucher->voided_by);
+
+        // GA can void Purchasing voucher (full parity with Finance on Payment Voucher)
+        $this->actingAs($this->ga)
+            ->post(route('ga.payment-vouchers.void', $purchasingVoucher), [
                 'void_reason' => 'Nominal salah ketik',
             ])
-            ->assertRedirect(route('purchasing.payment-vouchers.show', $purchasingVoucher));
+            ->assertRedirect(route('ga.payment-vouchers.show', $purchasingVoucher));
 
         $purchasingVoucher->refresh();
         $this->assertSame(PaymentVoucher::STATUS_CANCELLED, $purchasingVoucher->status);
         $this->assertSame('Nominal salah ketik', $purchasingVoucher->void_reason);
-        $this->assertSame($this->purchasing->id, $purchasingVoucher->voided_by);
+        $this->assertSame($this->ga->id, $purchasingVoucher->voided_by);
 
-        // Already cancelled cannot be voided again (policy denies)
+        // Double void attempt is forbidden for all roles
         $this->actingAs($this->finance)
             ->post(route('finance.payment-vouchers.void', $purchasingVoucher), [
                 'void_reason' => 'Double void attempt',
             ])
             ->assertForbidden();
 
-        // Finance CAN void Finance's voucher
+        // Finance can void GA voucher
         $this->actingAs($this->finance)
-            ->post(route('finance.payment-vouchers.void', $financeVoucher), [
+            ->post(route('finance.payment-vouchers.void', $gaVoucher), [
                 'void_reason' => 'Transaksi dibatalkan',
             ])
             ->assertRedirect();
+        $this->assertSame(PaymentVoucher::STATUS_CANCELLED, $gaVoucher->fresh()->status);
+    }
+
+    public function test_ga_can_issue_supplier_employee_and_manual_payment_vouchers_and_navigate_sidebar(): void
+    {
+        $supplier = $this->createVerifiedSupplier('PT Mitra GA');
+        $employee = $this->createEmployee(true);
+
+        $this->actingAs($this->ga)
+            ->get(route('ga.dashboard'))
+            ->assertOk()
+            ->assertSee(route('ga.payment-vouchers.index'), false)
+            ->assertSee(route('ga.payment-vouchers.create'), false)
+            ->assertSee(route('exports.index'), false);
+
+        // 1. Supplier standalone voucher -> DEPT_GA
+        $this->actingAs($this->ga)
+            ->postJson(route('ga.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_SUPPLIER,
+                'payee_supplier_hash' => $supplier->hash,
+                'voucher_date' => '2026-11-12',
+                'payment_method' => PaymentVoucher::METHOD_BANK,
+                'description' => 'Perawatan AC gedung pabrik',
+                'dpp_amount' => '1500000.00',
+                'supporting' => NativeFileFixtures::upload('nota-ac.pdf', 12),
+            ])
+            ->assertOk();
+
+        $supplierVoucher = PaymentVoucher::where('payee_type', PaymentVoucher::PAYEE_SUPPLIER)->firstOrFail();
+        $this->assertSame(PaymentVoucher::DEPT_GA, $supplierVoucher->source_department);
+
+        // 2. Active Employee via GA Payment Voucher -> direct READY_TO_PAY + auto VC (DEPT_GA)
+        $this->actingAs($this->ga)
+            ->postJson(route('ga.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+                'payee_employee_id' => $employee->id,
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+                'voucher_date' => '2026-11-12',
+                'description' => 'Perjalanan dinas GA ke Cikarang',
+                'dpp_amount' => '750000.00',
+                'supporting' => NativeFileFixtures::upload('bukti-dinas-ga.pdf', 15),
+            ])
+            ->assertOk();
+
+        $claim = GaClaim::with('paymentVoucher')->firstOrFail();
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $claim->status);
+        $this->assertNotNull($claim->paymentVoucher);
+        $this->assertSame(PaymentVoucher::DEPT_GA, $claim->paymentVoucher->source_department);
+
+        // GA can view Tab 1 & Tab 2, open claim detail & claim voucher detail, and sees Nominative Export card
+        $this->actingAs($this->ga)
+            ->get(route('ga.payment-vouchers.index'))
+            ->assertOk()
+            ->assertSee($supplierVoucher->voucher_number);
+
+        $this->actingAs($this->ga)
+            ->get(route('ga.payment-vouchers.index', ['tab' => 'claims']))
+            ->assertOk()
+            ->assertSee($claim->claim_number)
+            ->assertSee(route('ga.payment-vouchers.nominative-export'), false);
+
+        $this->actingAs($this->ga)
+            ->get(route('ga.payment-vouchers.show', $claim->paymentVoucher))
+            ->assertOk()
+            ->assertSee(route('ga.payment-vouchers.claims.show', $claim), false);
+
+        $this->actingAs($this->ga)
+            ->get(route('ga.payment-vouchers.claims.show', $claim))
+            ->assertOk()
+            ->assertSee($claim->claim_number);
+
+        // Standalone void on claim-backed voucher remains forbidden for GA
+        $this->actingAs($this->ga)
+            ->post(route('ga.payment-vouchers.void', $claim->paymentVoucher), ['void_reason' => 'Not allowed'])
+            ->assertForbidden();
+
+        // GA remains forbidden from Finance-only claim verification & DRP routes
+        $this->actingAs($this->ga)->get(route('finance.ga-claims.show', $claim))->assertForbidden();
+        $this->actingAs($this->ga)->get(route('finance.drp.ga'))->assertForbidden();
     }
 
     public function test_role_and_hashid_security_boundaries_and_duplicate_prefill(): void
     {
-        $this->actingAs($this->finance)->post(route('finance.payment-vouchers.store'), [
-            'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+        $this->actingAs($this->finance)->post(route('finance.payment-vouchers.store'), $this->manualBankPayload([
             'payee_name' => 'PT Duplicate Source',
-            'voucher_date' => '2026-11-11',
-            'payment_method' => PaymentVoucher::METHOD_KAS,
             'reference_number' => 'MEMO/2026/10',
             'description' => 'Pembayaran awal yang akan diduplikasi',
             'dpp_amount' => '900000.00',
-        ]);
+        ]));
         $voucher = PaymentVoucher::firstOrFail();
 
-        // Non-permitted roles are blocked 403
-        foreach (['supplier', 'qc', 'ga', 'accounting'] as $role) {
+        foreach (['supplier', 'qc', 'accounting', 'employee'] as $role) {
             $actor = User::factory()->create([
                 'role' => $role,
                 'is_active' => true,
@@ -424,21 +530,36 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
 
             $this->actingAs($actor)->get(route('finance.payment-vouchers.index'))->assertForbidden();
             $this->actingAs($actor)->get(route('purchasing.payment-vouchers.index'))->assertForbidden();
+            $this->actingAs($actor)->get(route('ga.payment-vouchers.index'))->assertForbidden();
             $this->actingAs($actor)->get(route('finance.payment-vouchers.show', $voucher))->assertForbidden();
             $this->actingAs($actor)->get(route('purchasing.payment-vouchers.print', $voucher))->assertForbidden();
+            $this->actingAs($actor)->get(route('ga.payment-vouchers.print', $voucher))->assertForbidden();
         }
 
-        // Raw numeric ID on hashed routes returns 404
+        // Role route-prefix isolation: GA cannot hit finance/purchasing prefix, and vice versa
+        $this->actingAs($this->ga)->get(route('finance.payment-vouchers.index'))->assertForbidden();
+        $this->actingAs($this->ga)->get(route('purchasing.payment-vouchers.index'))->assertForbidden();
+        $this->actingAs($this->purchasing)->get(route('ga.payment-vouchers.index'))->assertForbidden();
+        $this->actingAs($this->finance)->get(route('ga.payment-vouchers.index'))->assertForbidden();
+
+        // Raw integer IDs rejected with 404 across all 3 prefixes
         $this->actingAs($this->finance)->get('/finance/payment-vouchers/'.$voucher->id)->assertNotFound();
         $this->actingAs($this->finance)->get('/finance/payment-vouchers/'.$voucher->id.'/print')->assertNotFound();
         $this->actingAs($this->purchasing)->get('/purchasing/payment-vouchers/'.$voucher->id)->assertNotFound();
+        $this->actingAs($this->ga)->get('/ga/payment-vouchers/'.$voucher->id)->assertNotFound();
 
-        // Admin is allowed via finance group
         $this->actingAs($this->admin)->get(route('finance.payment-vouchers.show', $voucher))->assertOk();
+        $this->actingAs($this->admin)->get(route('ga.payment-vouchers.show', $voucher))->assertOk();
 
-        // Duplicate prefill copies fields safely without copying voucher number
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.payment-vouchers.create', ['duplicate_from' => $voucher->hash]))
+            ->assertOk()
+            ->assertSee('PT Duplicate Source')
+            ->assertSee('MEMO/2026/10')
+            ->assertDontSee($voucher->voucher_number);
+
+        $this->actingAs($this->ga)
+            ->get(route('ga.payment-vouchers.create', ['duplicate_from' => $voucher->hash]))
             ->assertOk()
             ->assertSee('PT Duplicate Source')
             ->assertSee('MEMO/2026/10')
@@ -450,20 +571,44 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
         $invalid = UploadedFile::fake()->createWithContent('bad.pdf', 'not-a-pdf-payload');
 
         $this->actingAs($this->finance)
-            ->postJson(route('finance.payment-vouchers.store'), [
-                'payee_type' => PaymentVoucher::PAYEE_MANUAL,
+            ->postJson(route('finance.payment-vouchers.store'), $this->manualBankPayload([
                 'payee_name' => 'PT Invalid File',
-                'voucher_date' => '2026-11-11',
-                'payment_method' => PaymentVoucher::METHOD_KAS,
                 'description' => 'Upload gagal inspeksi',
                 'dpp_amount' => '100000.00',
                 'supporting' => $invalid,
-            ])
+            ]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('supporting');
 
         $this->assertSame(0, PaymentVoucher::count());
         $this->assertSame(0, PaymentVoucherDocument::count());
         $this->assertSame([], Storage::disk('private')->allFiles());
+    }
+
+    public function test_supporting_document_is_mandatory_for_every_payee_type_on_submit(): void
+    {
+        $payload = $this->manualBankPayload();
+        unset($payload['supporting']);
+
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('supporting');
+
+        $this->assertSame(0, PaymentVoucher::count());
+    }
+
+    public function test_relation_lookup_lists_active_local_suppliers_from_master_data(): void
+    {
+        $this->createVerifiedSupplier('PT Lokal Sejahtera');
+
+        $rows = $this->actingAs($this->finance)
+            ->getJson(route('finance.payment-vouchers.relations.search'))
+            ->assertOk()
+            ->json('data');
+
+        $this->assertContains('PT Lokal Sejahtera', array_column($rows, 'label'));
+        $row = collect($rows)->firstWhere('label', 'PT Lokal Sejahtera');
+        $this->assertSame(['company' => 'PT Lokal Sejahtera'], $row['dataset']);
     }
 }

@@ -23,6 +23,8 @@ return [
         'quality_charts' => 'Quality charts',
         'claim_status_actions' => 'Claim status actions',
         'recent_ga_claims' => 'Recent GA claims',
+        'employee_master_summary' => 'Employee master summary',
+        'recent_employees' => 'Recent employees',
         'outstanding_quotations' => 'Outstanding quotations',
         'supplier_metrics' => 'Supplier metrics',
         'purchase_orders_and_claim_responses' => 'Purchase orders and claim responses',

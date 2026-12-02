@@ -25,7 +25,9 @@ class LimitOperationalRequests
         if (! $request->isMethod('GET') && $request->routeIs(
             'purchasing.export.*', 'supplier.export.*', 'supplier.price-history.export',
             'qc.export.*', 'finance.master-invoices.export', 'finance.drp.export',
-            'finance.drp.export-transfer', 'accounting.reports.export'
+            'finance.drp.export-transfer', 'accounting.reports.export',
+            'finance.ga-claims.nominative-export', 'purchasing.payment-vouchers.nominative-export', 'ga.payment-vouchers.nominative-export',
+            'finance.payment-vouchers.export', 'purchasing.payment-vouchers.export', 'ga.payment-vouchers.export'
         )) {
             return 'exports';
         }
@@ -38,8 +40,13 @@ class LimitOperationalRequests
         // Polling and downloads never share the dispatch/upload budgets.
         if (! $request->isMethod('GET') && $request->routeIs(
             'local-supplier.invoices.store', 'local-supplier.invoices.resubmit',
-            'ga.claims.store', 'ga.claims.resubmit', 'supplier.register.store', 'supplier.registration.resubmit',
-            'finance.payment-vouchers.store', 'purchasing.payment-vouchers.store',
+            'finance.ga-claims.resubmit',
+            'employee.claims.store', 'employee.claims.resubmit',
+            'qc.claims.store', 'qc.claims.resubmit',
+            '*.claims.settlement.store', 'finance.ga-claims.settlement.store',
+            'purchasing.payment-vouchers.claims.resubmit', 'ga.payment-vouchers.claims.resubmit',
+            'supplier.register.store', 'supplier.registration.resubmit',
+            'finance.payment-vouchers.store', 'purchasing.payment-vouchers.store', 'ga.payment-vouchers.store',
             '*.documents.upload', '*.attachments.store', '*.claims.respond', '*.supplier-audits.result',
             '*.upload-po', '*.import.po.preview', '*.import.gr.preview', '*.quotations.import-preview', '*.requisitions.import-preview', 'finance.overpayments.refund'
         )) {

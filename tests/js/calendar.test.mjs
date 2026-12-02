@@ -181,3 +181,49 @@ test('calendar reposition clears stale desktop coordinates in mobile sheet mode 
     assert.match(appCss, /\.ui-calendar-panel--sheet\s*\{[^}]*inset-inline:\s*0;[^}]*left:\s*0;[^}]*right:\s*0;[^}]*top:\s*auto;/s);
     assert.match(appCss, /\.ui-calendar-panel--single\s*\{[^}]*width:\s*min\(312px,\s*calc\(100vw\s*-\s*1rem\)\)/s);
 });
+
+test('required date validation skips formnovalidate submitters and dates inside a disabled fieldset', () => {
+    // Regression: the payment voucher form keeps a required Entertainment date inside a hidden, disabled
+    // fieldset. Its submit listener ignored both the disabled ancestor and formnovalidate, so Save draft
+    // and Submit for every other claim type were silently cancelled.
+    const source = readFileSync(new URL('../../resources/js/calendar.js', import.meta.url), 'utf8');
+    const classSource = source.slice(source.indexOf('class CalendarController'), source.indexOf('export function initializeAdasiCalendars'));
+    const Controller = runInNewContext(`${classSource}; CalendarController`, { Date, t: (key) => key });
+
+    const build = ({ fieldsetDisabled = false } = {}) => {
+        const listeners = [];
+        const form = { noValidate: false, addEventListener: (type, fn) => listeners.push(fn) };
+        const controller = Object.create(Controller.prototype);
+        const errors = [];
+        controller.type = 'single';
+        controller.wrapper = {
+            classList: { contains: () => false },
+            dataset: { calendarRequired: 'true' },
+            closest: () => form,
+            scrollIntoView: () => { controller.revealed = true; },
+        };
+        controller.trigger = { disabled: false, focus: () => {} };
+        controller.native = [{ value: '', min: '', max: '', matches: (selector) => selector === ':disabled' && fieldsetDisabled }];
+        controller.setError = (message) => errors.push(message);
+        controller.installFormValidation();
+        const submit = (submitter = {}) => {
+            const event = { submitter, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+            listeners.forEach((fn) => fn(event));
+            return event.defaultPrevented;
+        };
+        return { controller, errors, submit };
+    };
+
+    const hidden = build({ fieldsetDisabled: true });
+    assert.equal(hidden.submit({ formNoValidate: false }), false, 'disabled fieldset date must not block submit');
+    assert.deepEqual(hidden.errors, []);
+
+    const draft = build();
+    assert.equal(draft.submit({ formNoValidate: true }), false, 'formnovalidate (Save draft) must not be blocked');
+    assert.deepEqual(draft.errors, []);
+
+    const visible = build();
+    assert.equal(visible.submit({ formNoValidate: false }), true, 'an empty visible required date still blocks submit');
+    assert.deepEqual(visible.errors, ['js.calendar.required']);
+    assert.equal(visible.controller.revealed, true, 'the blocking date is scrolled into view');
+});

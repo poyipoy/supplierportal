@@ -42,15 +42,6 @@
                     <x-ui.icon name="download" size="sm" />
                     <span>{{ __('exports.actions.recap') }}</span>
                 </x-ui.button>
-                <x-ui.button
-                    type="button"
-                    id="btnExportTransferSingle"
-                    :variant="$batch->status === \App\Models\PaymentBatch::STATUS_DRAFT ? 'outline' : 'primary'"
-                    size="sm"
-                >
-                    <x-ui.icon name="file-spreadsheet" size="sm" />
-                    <span>{{ __('exports.actions.transfer') }}</span>
-                </x-ui.button>
             @endif
             @if($batch->status === \App\Models\PaymentBatch::STATUS_DRAFT)
                 <x-ui.button
@@ -70,6 +61,16 @@
                         <span>{{ __('finance.drp.finalize') }}</span>
                     </x-ui.button>
                 </form>
+            @elseif(in_array($batch->batch_type, \App\Services\Payment\PaymentTransferGuard::ELIGIBLE_BATCH_TYPES, true) && in_array($batch->status, \App\Services\Payment\PaymentTransferGuard::ELIGIBLE_STATUSES, true))
+                <x-ui.button
+                    type="button"
+                    id="btnExportTransferSingle"
+                    variant="primary"
+                    size="sm"
+                >
+                    <x-ui.icon name="file-spreadsheet" size="sm" />
+                    <span>{{ __('exports.actions.transfer') }}</span>
+                </x-ui.button>
             @endif
         </x-slot:actions>
     </x-ui.page-header>
@@ -186,18 +187,24 @@
                         @if($group->status !== \App\Models\PaymentGroup::STATUS_CANCELLED)
                             <div class="tw:flex tw:items-center tw:gap-2">
                                 @if($batch->batch_type === \App\Models\PaymentBatch::TYPE_GA)
-                                    {{-- Assign Voucher Button --}}
-                                    <x-ui.button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        data-ui-modal-open="#voucherModal-{{ $group->id }}"
-                                    >
-                                        <x-ui.icon name="receipt" size="sm" />
-                                        <span>{{ __('common.labels_review.voucher') }}</span>
-                                    </x-ui.button>
-
-                                    {{-- Mark Paid Button (disabled — settlement centralized via DRP Paid) --}}
+                                    @php
+                                        $groupHasUnvoucheredClaim = $group->items->contains(
+                                            fn ($itm) => $itm->status === \App\Models\PaymentItem::STATUS_ACTIVE
+                                                && (! ($itm->payable instanceof \App\Models\GaClaim) || $itm->payable->paymentVoucher === null)
+                                        );
+                                    @endphp
+                                    @if($groupHasUnvoucheredClaim)
+                                        {{-- Legacy Assign Voucher Button (only when claim has no auto-issued VC voucher) --}}
+                                        <x-ui.button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            data-ui-modal-open="#voucherModal-{{ $group->id }}"
+                                        >
+                                            <x-ui.icon name="receipt" size="sm" />
+                                            <span>{{ __('common.labels_review.voucher') }}</span>
+                                        </x-ui.button>
+                                    @endif
                                 @endif
 
                                 {{-- Fee Override (Draft only) --}}
@@ -251,6 +258,11 @@
                                 <tr>
                                     <td class="tw:max-w-[20rem] tw:break-all">
                                         <strong class="ui-tabular-nums">{{ $item->item_reference }}</strong>
+                                        @if($item->payable instanceof \App\Models\GaClaim && $item->payable->paymentVoucher)
+                                            <span class="tw:block tw:text-ui-xs ui-tabular-nums tw:text-primary tw:font-semibold">
+                                                {{ $item->payable->paymentVoucher->voucher_number }}
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="ui-col-data-name">
                                         @if($batch->batch_type === 'SUPPLIER' && $item->payable)
@@ -350,6 +362,18 @@
                                                     </x-ui.button>
                                                 </form>
                                             @endif
+                                        @elseif($batch->batch_type === \App\Models\PaymentBatch::TYPE_GA && $item->status === \App\Models\PaymentItem::STATUS_ACTIVE)
+                                            <div class="tw:inline-flex tw:items-center tw:gap-1.5">
+                                                @if($item->payable instanceof \App\Models\GaClaim && $item->payable->paymentVoucher)
+                                                    <x-ui.button :href="route('finance.ga-claims.voucher.print', $item->payable)" variant="outline" size="sm" target="_blank" rel="noopener" :title="__('finance.voucher.print')">
+                                                        <x-ui.icon name="printer" size="sm" />
+                                                        <span>{{ __('finance.voucher.print_pdf') }}</span>
+                                                    </x-ui.button>
+                                                @endif
+                                                @if($batch->status === \App\Models\PaymentBatch::STATUS_DRAFT)
+                                                    <x-ui.button type="button" variant="danger-outline" size="sm" data-ui-modal-open="#removeItemModal-{{ $item->id }}">{{ __('common.actions.remove') }}</x-ui.button>
+                                                @endif
+                                            </div>
                                         @elseif($batch->status === \App\Models\PaymentBatch::STATUS_DRAFT)
                                             <x-ui.button type="button" variant="danger-outline" size="sm" data-ui-modal-open="#removeItemModal-{{ $item->id }}">{{ __('common.actions.remove') }}</x-ui.button>
                                         @endif
@@ -617,11 +641,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (window.AdasiAlert && typeof window.AdasiAlert.confirm === 'function') {
                 AdasiAlert.confirm({
                     title: @js(__('finance.drp_ui.transfer_title')),
+                    text: confirmMsg,
                     message: confirmMsg,
                     confirmText: @js(__('finance.drp_ui.export_yes')),
                     cancelText: @js(__('local_invoice.actions.cancel')),
-                }).then(confirmed => {
-                    if (confirmed) doExport();
+                }).then(result => {
+                    if (result === true || Boolean(result?.isConfirmed)) doExport();
                 });
             } else if (confirm(confirmMsg)) {
                 doExport();

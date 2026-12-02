@@ -2,18 +2,32 @@
 
 namespace App\Services\Payment;
 
+use App\Models\GaClaim;
 use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
 use App\Models\User;
+use App\Services\Ga\GaVerificationService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class PaymentTransferGuard
 {
+    public const ELIGIBLE_BATCH_TYPES = [
+        PaymentBatch::TYPE_SUPPLIER,
+        PaymentBatch::TYPE_GA,
+    ];
+
+    public const ELIGIBLE_STATUSES = [
+        PaymentBatch::STATUS_FINALIZED,
+        PaymentBatch::STATUS_PARTIALLY_PAID,
+        PaymentBatch::STATUS_PAID,
+    ];
+
     public function lockedBatches(array $ids): Collection
     {
         $ids = array_values(array_unique(array_map('intval', $ids)));
@@ -36,11 +50,28 @@ class PaymentTransferGuard
     public function assertEligible(Collection $batches): void
     {
         $items = new EloquentCollection($batches->flatMap(fn ($batch) => $batch->groups->flatMap(fn ($group) => $group->items))->all());
-        $items->loadMissing('payable');
+        $items->loadMissing([
+            'payable' => static function (MorphTo $morphTo): void {
+                $morphTo->morphWith([
+                    GaClaim::class => ['employee', 'bankAccount', 'paymentVoucher'],
+                ]);
+            },
+        ]);
+
+        $gaVerification = app(GaVerificationService::class);
+
         foreach ($batches as $batch) {
-            if ($batch->batch_type !== PaymentBatch::TYPE_SUPPLIER || ! in_array($batch->status, [PaymentBatch::STATUS_FINALIZED, PaymentBatch::STATUS_PARTIALLY_PAID, PaymentBatch::STATUS_PAID], true)) {
+            if (
+                ! in_array($batch->batch_type, self::ELIGIBLE_BATCH_TYPES, true)
+                || ! in_array($batch->status, self::ELIGIBLE_STATUSES, true)
+            ) {
                 throw ValidationException::withMessages(['batch_ids' => __('finance_controls.transfer_status')]);
             }
+
+            $expectedPayableType = $batch->batch_type === PaymentBatch::TYPE_SUPPLIER
+                ? LocalInvoice::class
+                : GaClaim::class;
+
             $available = false;
             foreach ($batch->groups as $group) {
                 if ($group->status === PaymentGroup::STATUS_CANCELLED) {
@@ -51,9 +82,20 @@ class PaymentTransferGuard
                     continue;
                 }
                 foreach ($active as $item) {
-                    if ($item->payable_type !== LocalInvoice::class || ! $item->payable
-                        || (! $item->payable->isReadyToPay() && ! $item->payable->isPaid())) {
+                    if (
+                        $item->payable_type !== $expectedPayableType
+                        || ! $item->payable
+                        || (! $item->payable->isReadyToPay() && ! $item->payable->isPaid())
+                    ) {
                         throw ValidationException::withMessages(['batch_ids' => __('finance_controls.transfer_partial')]);
+                    }
+
+                    if ($item->payable instanceof GaClaim && $item->payable->isReadyToPay()) {
+                        $employee = $item->payable->employee;
+                        if (! $employee) {
+                            throw ValidationException::withMessages(['batch_ids' => __('finance_controls.bank_snapshot')]);
+                        }
+                        $gaVerification->assertBankSnapshot($item->payable, $employee, $item->payable->bankAccount);
                     }
                 }
                 $available = true;

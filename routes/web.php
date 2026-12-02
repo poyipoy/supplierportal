@@ -32,6 +32,7 @@ use App\Http\Controllers\Auth\SupplierRegistrationController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\ContextSmartPanelController;
 use App\Http\Controllers\ConversationMessageController;
+use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\ExportDefinitionController;
 use App\Http\Controllers\ExportDownloadController;
 use App\Http\Controllers\ExportPresetController;
@@ -48,8 +49,13 @@ use App\Http\Controllers\Finance\LocalPoDocumentBatchController;
 use App\Http\Controllers\Finance\LocalProcurementController;
 use App\Http\Controllers\Finance\LocalProcurementImportController;
 use App\Http\Controllers\Finance\PaymentVoucherController as FinancePaymentVoucherController;
+use App\Http\Controllers\Ga\AdvanceSettlementController;
+use App\Http\Controllers\Ga\DeptHeadApprovalController;
+use App\Http\Controllers\Ga\EmployeeBankAccountController;
 use App\Http\Controllers\Ga\EmployeeController;
 use App\Http\Controllers\Ga\GaController;
+use App\Http\Controllers\Ga\PaymentVoucherController as GaPaymentVoucherController;
+use App\Http\Controllers\Ga\SelfServiceClaimController;
 use App\Http\Controllers\GaClaimDocumentController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\LocalGoodsReceiptTableController;
@@ -161,7 +167,24 @@ Route::prefix(PortalPath::prefix())->group(function () {
     });
     Route::get('/local-invoice-documents/{document}', [LocalInvoiceDocumentController::class, 'show'])->middleware(['auth', 'role:supplier,accounting,finance,admin,purchasing'])->name('local-invoice-documents.show');
     Route::get('/supplier-master-documents/{document}', [SupplierMasterDocumentController::class, 'show'])->middleware(['auth', 'role:supplier,finance,purchasing,admin'])->name('supplier-master-documents.show');
-    Route::get('/ga-claim-documents/{document}', [GaClaimDocumentController::class, 'show'])->middleware(['auth', 'role:ga,finance,admin'])->name('ga-claim-documents.show');
+    Route::get('/ga-claim-documents/{document}', [GaClaimDocumentController::class, 'show'])->middleware(['auth', 'role:ga,finance,admin,purchasing,qc,employee,accounting'])->name('ga-claim-documents.show');
+
+    // Department Head Approvals (Advance Payment requests — accessible to active Dept Heads of any internal role + Finance/Admin escalations)
+    Route::middleware(['auth', 'role:admin,finance,purchasing,ga,qc,employee,accounting'])
+        ->prefix('dept-head')
+        ->name('dept-head.')
+        ->group(function () {
+            Route::prefix('approvals')
+                ->name('approvals.')
+                ->controller(DeptHeadApprovalController::class)
+                ->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('/{claim}', 'show')->name('show');
+                    Route::post('/{claim}/approve', 'approve')->name('approve');
+                    Route::post('/{claim}/reject', 'reject')->name('reject');
+                    Route::get('/{claim}/voucher/print', 'printVoucher')->name('voucher.print');
+                });
+        });
     Route::get('/context-panel/{entityType}/{hash}', [ContextSmartPanelController::class, 'show'])
         ->middleware(['auth', 'throttle:120,1'])
         ->whereIn('entityType', ['import-pr', 'import-po', 'local-po', 'local-invoice', 'payment-batch'])
@@ -217,7 +240,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/drp-supplier', [FinanceDrpController::class, 'indexSupplier'])->name('drp.supplier');
         Route::post('/drp-supplier', [FinanceDrpController::class, 'createSupplierBatch'])->name('drp.supplier.create');
 
-        // DRP GA
+        // DRP Claim
         Route::get('/drp-ga', [FinanceDrpController::class, 'indexGa'])->name('drp.ga');
         Route::post('/drp-ga', [FinanceDrpController::class, 'createGaBatch'])->name('drp.ga.create');
 
@@ -227,9 +250,47 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // GA Claims Register & Verification
         Route::get('/ga-claims', [FinanceGaClaimController::class, 'index'])->name('ga-claims.index');
+        Route::post('/ga-claims/nominative-export', [FinanceGaClaimController::class, 'nominativeExport'])->name('ga-claims.nominative-export');
         Route::get('/ga-claims/{claim}', [FinanceGaClaimController::class, 'show'])->name('ga-claims.show');
         Route::post('/ga-claims/{claim}/verify', [FinanceGaClaimController::class, 'verify'])->name('ga-claims.verify');
+        Route::post('/ga-claims/{claim}/resubmit', [FinanceGaClaimController::class, 'resubmit'])->name('ga-claims.resubmit');
         Route::post('/ga-claims/{claim}/reverify-bank', [FinanceGaClaimController::class, 'reverifyBank'])->name('ga-claims.reverify-bank');
+        Route::post('/ga-claims/{claim}/cancel', [FinanceGaClaimController::class, 'cancel'])->name('ga-claims.cancel');
+        Route::get('/ga-claims/{claim}/settlement', [AdvanceSettlementController::class, 'create'])->name('ga-claims.settlement.create');
+        Route::post('/ga-claims/{claim}/settlement', [AdvanceSettlementController::class, 'store'])->name('ga-claims.settlement.store');
+        Route::delete('/ga-claims/{claim}/settlement/draft', [AdvanceSettlementController::class, 'destroyDraft'])->name('ga-claims.settlement.draft.destroy');
+        Route::post('/ga-claims/{claim}/settlement/verify', [AdvanceSettlementController::class, 'verify'])->name('ga-claims.settlement.verify');
+        Route::get('/ga-claims/{claim}/voucher/print', [FinanceGaClaimController::class, 'printVoucher'])->name('ga-claims.voucher.print');
+
+        // Employee Master & Account Provisioning (shared with GA)
+        Route::resource('employees', EmployeeController::class)->only(['index', 'show', 'store', 'update']);
+        Route::post('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
+        Route::post('/employees/{employee}/bank-accounts', [EmployeeBankAccountController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.store');
+        Route::put('/employees/{employee}/bank-accounts/{bankAccount}', [EmployeeBankAccountController::class, 'update'])
+            ->scopeBindings()
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.update');
+        Route::post('/employees/{employee}/bank-accounts/{bankAccount}/set-primary', [EmployeeBankAccountController::class, 'setPrimary'])
+            ->scopeBindings()
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.set-primary');
+        Route::post('/employees/{employee}/bank-accounts/{bankAccount}/toggle-status', [EmployeeBankAccountController::class, 'toggleStatus'])
+            ->scopeBindings()
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.toggle-status');
+
+        // Master Department (shared with Admin and Purchasing)
+        Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{department}', 'show')->name('show');
+            Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+            Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
+            Route::patch('/{department}/status', 'status')->middleware('throttle:30,1')->name('status');
+            Route::delete('/{department}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+            Route::post('/{department}/members', 'addMember')->middleware('throttle:30,1')->name('members.store');
+        });
 
         // DRP Bulk Transfer Export (multi-batch → single TARIKAN TRANSFER workbook)
         Route::post('/drp/export-transfer', [FinanceDrpController::class, 'exportTransferBulk'])->name('drp.export-transfer');
@@ -294,8 +355,13 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Standalone Payment Vouchers (Voucher Bayar shared with Purchasing)
         Route::prefix('payment-vouchers')->name('payment-vouchers.')->controller(FinancePaymentVoucherController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::match(['get', 'post'], '/export', 'export')->name('export');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
+            Route::get('/relations/search', 'relationSuggestions')->name('relations.search');
+            Route::get('/drafts/{draft}/edit', 'editDraft')->name('drafts.edit');
+            Route::delete('/drafts/{draft}', 'destroyDraft')->name('drafts.destroy');
+            Route::get('/drafts/{draft}/documents/{draftDocument}', 'showDraftDocument')->name('drafts.documents.show');
             Route::get('/{paymentVoucher}', 'show')->name('show');
             Route::get('/{paymentVoucher}/print', 'print')->name('print');
             Route::post('/{paymentVoucher}/void', 'void')->name('void');
@@ -323,25 +389,55 @@ Route::prefix(PortalPath::prefix())->group(function () {
     | General Affairs Routes
     |--------------------------------------------------------------------------
     */
-    Route::middleware(['auth', 'role:ga,admin,finance'])->prefix('ga')->name('ga.')->group(function () {
+    Route::middleware(['auth', 'role:admin,finance'])->prefix('ga')->name('ga.')->group(function () {
         Route::get('/claims/{claim}/receipt', [GaController::class, 'receipt'])->name('claims.receipt');
         Route::get('/claims/{claim}/receipt/print', [GaController::class, 'receiptPdf'])->name('claims.receipt.print');
     });
 
     Route::middleware(['auth', 'role:ga,admin'])->prefix('ga')->name('ga.')->group(function () {
         Route::get('/dashboard', [GaController::class, 'dashboard'])->name('dashboard');
-        Route::get('/claims', [GaController::class, 'index'])->name('claims.index');
-        Route::get('/claims/create', [GaController::class, 'create'])->name('claims.create');
-        Route::post('/claims', [GaController::class, 'store'])->name('claims.store');
-        Route::get('/claims/{claim}', [GaController::class, 'show'])->name('claims.show');
-        Route::get('/claims/{claim}/revision', [GaController::class, 'revision'])->name('claims.revision');
-        Route::post('/claims/{claim}/resubmit', [GaController::class, 'resubmit'])->name('claims.resubmit');
-        Route::post('/claims/{claim}/basic-verify', [GaController::class, 'basicVerify'])->name('claims.basic-verify');
 
         // Employee Master
-        Route::resource('employees', EmployeeController::class)->only(['index', 'store', 'update']);
+        Route::resource('employees', EmployeeController::class)->only(['index', 'show', 'store', 'update']);
         Route::post('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
+        Route::post('/employees/{employee}/bank-accounts', [EmployeeBankAccountController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.store');
+        Route::put('/employees/{employee}/bank-accounts/{bankAccount}', [EmployeeBankAccountController::class, 'update'])
+            ->scopeBindings()
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.update');
+        Route::post('/employees/{employee}/bank-accounts/{bankAccount}/set-primary', [EmployeeBankAccountController::class, 'setPrimary'])
+            ->scopeBindings()
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.set-primary');
+        Route::post('/employees/{employee}/bank-accounts/{bankAccount}/toggle-status', [EmployeeBankAccountController::class, 'toggleStatus'])
+            ->scopeBindings()
+            ->middleware('throttle:30,1')
+            ->name('employees.bank-accounts.toggle-status');
 
+        // Standalone Payment Vouchers & Unified Employee Claims (shared with Finance & Purchasing)
+        Route::prefix('payment-vouchers')->name('payment-vouchers.')->controller(GaPaymentVoucherController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::match(['get', 'post'], '/export', 'export')->name('export');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::post('/nominative-export', 'nominativeExport')->name('nominative-export');
+            Route::get('/claims/{claim}', 'showClaim')->name('claims.show');
+            Route::post('/claims/{claim}/resubmit', 'resubmitClaim')->name('claims.resubmit');
+            Route::get('/claims/{claim}/voucher/print', 'printClaimVoucher')->name('claims.voucher.print');
+            Route::get('/relations/search', 'relationSuggestions')->name('relations.search');
+            Route::get('/drafts/{draft}/edit', 'editDraft')->name('drafts.edit');
+            Route::delete('/drafts/{draft}', 'destroyDraft')->name('drafts.destroy');
+            Route::get('/drafts/{draft}/documents/{draftDocument}', 'showDraftDocument')->name('drafts.documents.show');
+            Route::get('/claims/{claim}/settlement', [AdvanceSettlementController::class, 'create'])->name('claims.settlement.create');
+            Route::post('/claims/{claim}/settlement', [AdvanceSettlementController::class, 'store'])->name('claims.settlement.store');
+            Route::delete('/claims/{claim}/settlement/draft', [AdvanceSettlementController::class, 'destroyDraft'])->name('claims.settlement.draft.destroy');
+            Route::get('/{paymentVoucher}', 'show')->name('show');
+            Route::get('/{paymentVoucher}/print', 'print')->name('print');
+            Route::post('/{paymentVoucher}/void', 'void')->name('void');
+            Route::get('/{paymentVoucher}/documents/{document}', 'showDocument')->name('documents.show');
+        });
     });
 
 });
@@ -428,6 +524,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
                 'supplier', 'accounting', 'finance' => redirect(PortalContext::dashboard($user)),
                 'ga' => redirect()->route('ga.dashboard'),
                 'qc' => redirect()->route('qc.dashboard'),
+                'employee' => redirect()->route('employee.claims.index'),
                 default => redirect()->route('login'),
             };
         })->name('dashboard');
@@ -443,7 +540,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::patch('/profile/workspace-shortcuts', [UserPreferenceController::class, 'updateWorkspaceShortcuts'])
             ->middleware('throttle:60,1')
             ->name('profile.workspace-shortcuts.update');
-        Route::middleware('role:admin,purchasing,supplier,qc,accounting,finance,ga')->group(function () {
+        Route::middleware('role:admin,purchasing,supplier,qc,accounting,finance,ga,employee')->group(function () {
             Route::get('/profile/notifications', [UserNotificationPreferenceController::class, 'index'])->name('profile.notifications');
             Route::patch('/profile/notifications', [UserNotificationPreferenceController::class, 'update'])->name('profile.notifications.update');
             Route::delete('/profile/notifications', [UserNotificationPreferenceController::class, 'reset'])->name('profile.notifications.reset');
@@ -474,7 +571,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         });
 
         // Notifications
-        Route::middleware('role:admin,purchasing,supplier,qc,accounting,finance,ga')->group(function () {
+        Route::middleware('role:admin,purchasing,supplier,qc,accounting,finance,ga,employee')->group(function () {
             Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
             Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
             Route::get('/notifications/summary', [NotificationController::class, 'summary'])->name('notifications.summary');
@@ -553,6 +650,17 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('exchange-rates/annual', [ExchangeRateController::class, 'storeAnnual'])->name('exchange-rates.annual.store');
         Route::resource('exchange-rates', ExchangeRateController::class)->only(['index', 'store']);
 
+        // Master Department (shared with Purchasing and Finance)
+        Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{department}', 'show')->name('show');
+            Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+            Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
+            Route::patch('/{department}/status', 'status')->middleware('throttle:30,1')->name('status');
+            Route::delete('/{department}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+            Route::post('/{department}/members', 'addMember')->middleware('throttle:30,1')->name('members.store');
+        });
+
         // Pengumuman
         Route::resource('announcements', AnnouncementController::class);
         Route::post('/announcements/{announcement}/toggle-publish', [AnnouncementController::class, 'togglePublish'])->name('announcements.toggle-publish');
@@ -611,6 +719,17 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::patch('/reference-prices/{referencePrice}/notes', [MaterialReferencePriceController::class, 'notes'])->name('reference-prices.notes');
         Route::post('exchange-rates/annual', [ExchangeRateController::class, 'storeAnnual'])->name('exchange-rates.annual.store');
         Route::resource('exchange-rates', ExchangeRateController::class)->only(['index', 'store']);
+
+        // Master Department (shared with Admin and Finance)
+        Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{department}', 'show')->name('show');
+            Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+            Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
+            Route::patch('/{department}/status', 'status')->middleware('throttle:30,1')->name('status');
+            Route::delete('/{department}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+            Route::post('/{department}/members', 'addMember')->middleware('throttle:30,1')->name('members.store');
+        });
     });
 
     Route::middleware(['auth', 'role:purchasing', 'purchasing.navigation'])->prefix('purchasing')->name('purchasing.')->group(function () {
@@ -785,11 +904,23 @@ Route::prefix(PortalPath::prefix())->group(function () {
         });
         Route::get('/vouchers/{voucher}/print', [PurchasingDrpController::class, 'printVoucher'])->name('vouchers.print');
 
-        // Standalone Payment Vouchers (Voucher Bayar shared with Finance)
+        // Standalone Payment Vouchers & Unified Employee Claims (shared with Finance & GA)
         Route::prefix('payment-vouchers')->name('payment-vouchers.')->controller(PurchasingPaymentVoucherController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::match(['get', 'post'], '/export', 'export')->name('export');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
+            Route::post('/nominative-export', 'nominativeExport')->name('nominative-export');
+            Route::get('/claims/{claim}', 'showClaim')->name('claims.show');
+            Route::post('/claims/{claim}/resubmit', 'resubmitClaim')->name('claims.resubmit');
+            Route::get('/claims/{claim}/voucher/print', 'printClaimVoucher')->name('claims.voucher.print');
+            Route::get('/relations/search', 'relationSuggestions')->name('relations.search');
+            Route::get('/drafts/{draft}/edit', 'editDraft')->name('drafts.edit');
+            Route::delete('/drafts/{draft}', 'destroyDraft')->name('drafts.destroy');
+            Route::get('/drafts/{draft}/documents/{draftDocument}', 'showDraftDocument')->name('drafts.documents.show');
+            Route::get('/claims/{claim}/settlement', [AdvanceSettlementController::class, 'create'])->name('claims.settlement.create');
+            Route::post('/claims/{claim}/settlement', [AdvanceSettlementController::class, 'store'])->name('claims.settlement.store');
+            Route::delete('/claims/{claim}/settlement/draft', [AdvanceSettlementController::class, 'destroyDraft'])->name('claims.settlement.draft.destroy');
             Route::get('/{paymentVoucher}', 'show')->name('show');
             Route::get('/{paymentVoucher}/print', 'print')->name('print');
             Route::post('/{paymentVoucher}/void', 'void')->name('void');
@@ -905,6 +1036,46 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/inspections/{id}/attachments', [QcInspectionController::class, 'storeAttachments'])->name('inspections.attachments.store');
         Route::get('/inspections', [QcInspectionController::class, 'index'])->name('inspections.index');
         Route::match(['get', 'post'], '/export/inspections', [QcExportController::class, 'inspections'])->name('export.inspections');
+
+        // Self-service Claim Voucher for QC staff
+        Route::prefix('claims')->name('claims.')->controller(SelfServiceClaimController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/relations/search', 'relationSuggestions')->name('relations.search');
+            Route::get('/drafts/{draft}/edit', 'editDraft')->name('drafts.edit');
+            Route::delete('/drafts/{draft}', 'destroyDraft')->name('drafts.destroy');
+            Route::get('/drafts/{draft}/documents/{draftDocument}', 'showDraftDocument')->name('drafts.documents.show');
+            Route::get('/{claim}', 'show')->name('show');
+            Route::post('/{claim}/resubmit', 'resubmit')->name('resubmit');
+            Route::get('/{claim}/voucher/print', 'printVoucher')->name('voucher.print');
+            Route::get('/{claim}/settlement', [AdvanceSettlementController::class, 'create'])->name('settlement.create');
+            Route::post('/{claim}/settlement', [AdvanceSettlementController::class, 'store'])->name('settlement.store');
+            Route::delete('/{claim}/settlement/draft', [AdvanceSettlementController::class, 'destroyDraft'])->name('settlement.draft.destroy');
+        });
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Employee Self-Service Claim Voucher Routes
+    |--------------------------------------------------------------------------
+    */
+    Route::middleware(['auth', 'role:employee'])->prefix('employee')->name('employee.')->group(function () {
+        Route::prefix('claims')->name('claims.')->controller(SelfServiceClaimController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/relations/search', 'relationSuggestions')->name('relations.search');
+            Route::get('/drafts/{draft}/edit', 'editDraft')->name('drafts.edit');
+            Route::delete('/drafts/{draft}', 'destroyDraft')->name('drafts.destroy');
+            Route::get('/drafts/{draft}/documents/{draftDocument}', 'showDraftDocument')->name('drafts.documents.show');
+            Route::get('/{claim}', 'show')->name('show');
+            Route::post('/{claim}/resubmit', 'resubmit')->name('resubmit');
+            Route::get('/{claim}/voucher/print', 'printVoucher')->name('voucher.print');
+            Route::get('/{claim}/settlement', [AdvanceSettlementController::class, 'create'])->name('settlement.create');
+            Route::post('/{claim}/settlement', [AdvanceSettlementController::class, 'store'])->name('settlement.store');
+            Route::delete('/{claim}/settlement/draft', [AdvanceSettlementController::class, 'destroyDraft'])->name('settlement.draft.destroy');
+        });
     });
 
     // Shared QC Inspection Detail (QC + Purchasing can access)

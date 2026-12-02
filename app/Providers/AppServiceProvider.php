@@ -287,8 +287,10 @@ class AppServiceProvider extends ServiceProvider
             'purchasing.po.show', 'supplier.po.show',
             'purchasing.quotations.show', 'supplier.quotations.show',
             'purchasing.shipments.show', 'supplier.shipments.show',
-            'ga.claims.index', 'ga.claims.show',
-            'finance.ga-claims.index', 'finance.ga-claims.show',
+            'employee.claims.index', 'employee.claims.create', 'employee.claims.show',
+            'dept-head.approvals.index', 'dept-head.approvals.show',
+            'finance.ga-claims.show',
+            'ga.settlements.form',
             'purchasing.comparison.inter-supplier',
             'purchasing.comparison.historical',
             'purchasing.comparison.vs-best',
@@ -324,13 +326,24 @@ class AppServiceProvider extends ServiceProvider
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
         });
 
+        View::composer('partials.sidebar', function ($view): void {
+            $user = auth()->user();
+            $canSee = $user instanceof User && $user->canAccessDeptHeadApprovals();
+            $view->with('canAccessDeptHeadApprovals', $canSee);
+            $view->with(
+                'deptHeadPendingCount',
+                $canSee ? app(\App\Services\Ga\GaDeptHeadApprovalService::class)->pendingCountFor($user) : 0
+            );
+        });
+
         View::composer([
             'admin.announcements.edit', 'admin.announcements.index', 'admin.exchange-rates.index',
             'admin.requisitions.show', 'admin.users.edit',
+            'departments.index', 'departments.show',
             'finance.drp._paid_table_content', 'finance.drp.ga', 'finance.drp.paid', 'finance.drp.show', 'finance.drp.supplier',
             'finance.local-procurement.form', 'finance.local-procurement.index', 'finance.local-procurement.show', 'finance.overpayments.index',
             'finance.vouchers.print', 'finance.vouchers.show', 'finance.vendors.index', 'finance.vendors.show',
-            'payment-vouchers.create', 'payment-vouchers.index', 'payment-vouchers.show',
+            'payment-vouchers.create', 'payment-vouchers.index', 'payment-vouchers.show', 'payment-vouchers._content',
             'ga.claims.receipt', 'ga.drp.draft',
             'local-supplier.purchase-orders.index',
             'local-supplier.purchase-orders.show', 'local-supplier.vendor-profile.show',

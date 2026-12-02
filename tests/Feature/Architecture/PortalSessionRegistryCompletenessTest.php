@@ -39,6 +39,7 @@ class PortalSessionRegistryCompletenessTest extends TestCase
         'admin.users.index',
         'admin.auth-audit-logs.index',
         'ga.employees.index',
+        'finance.employees.index',
         'finance.vendor-master.index',
         'finance.ga-claims.index',
         'purchasing.import-suppliers.index',

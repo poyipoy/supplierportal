@@ -25,6 +25,8 @@ class MasterDataAuditLog extends Model
 
     public const ENTITY_REFERENCE_PRICE_IMPORT = 'reference_price_import';
 
+    public const ENTITY_DEPARTMENT = 'department';
+
     public const CREATED = 'created';
 
     public const UPDATED = 'updated';
@@ -56,6 +58,7 @@ class MasterDataAuditLog extends Model
             $entity instanceof ReferencePriceRule => self::ENTITY_REFERENCE_PRICE_RULE,
             $entity instanceof HistoricalBenchmarkLine => self::ENTITY_HISTORICAL_BENCHMARK_LINE,
             $entity instanceof ReferencePriceImport => self::ENTITY_REFERENCE_PRICE_IMPORT,
+            $entity instanceof Department => self::ENTITY_DEPARTMENT,
             default => throw new InvalidArgumentException('Unsupported master data audit entity: '.$entity::class),
         };
 

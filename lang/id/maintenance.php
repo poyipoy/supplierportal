@@ -104,6 +104,7 @@ return [
             'overpayments_forecast' => 'Lebih Bayar Supplier & Proyeksi',
             'ga_claims' => 'Klaim GA',
             'ga_employees' => 'Master Data Karyawan',
+            'departments' => 'Master Departemen',
             'materials' => 'Material dan Kode HS',
             'reference_prices' => 'Harga Referensi',
             'exchange_rates' => 'Kurs',

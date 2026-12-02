@@ -5,6 +5,7 @@ import {
     formatIdrCents,
     computeVoucherTotals,
     shouldRequireBankFields,
+    paymentVoucherForm,
 } from '../../resources/js/payment-voucher-form.js';
 
 test('parseDecimalToCents converts valid decimal strings into integer cents safely', () => {
@@ -47,5 +48,108 @@ test('computeVoucherTotals flags zero or negative net totals', () => {
 test('shouldRequireBankFields only returns true when paymentMethod is BANK', () => {
     assert.equal(shouldRequireBankFields('BANK'), true);
     assert.equal(shouldRequireBankFields('KAS'), false);
+});
+
+test('paymentVoucherForm enforces BANK method, requires bank fields, and isolates Employee Claim totals', () => {
+    const form = paymentVoucherForm({
+        payeeType: 'EMPLOYEE',
+        dpp: '450000',
+        ppn: '49500',
+        pph: '9000',
+        bankFee: '2500',
+        employeeMap: {
+            '12': {
+                id: 12,
+                name: 'Siti Rahma',
+                department: 'QC',
+                bank_name: 'BCA',
+                account_number: '1122334455',
+                account_holder_name: 'Siti Rahma',
+            },
+        },
+        supplierMap: {
+            sup1: {
+                hash: 'sup1',
+                name: 'PT Unverified',
+                has_verified_bank: false,
+            },
+        },
+    });
+
+    assert.equal(form.paymentMethod, 'BANK');
+    assert.equal(form.needsBankFields, true);
+    assert.equal(form.isEmployeeClaim, true);
+    assert.equal(form.totals.netCents, 45000000);
+    assert.equal(form.formattedNet, '450.000,00');
+
+    form.handleFieldChange({ target: { name: 'payee_employee_id', value: '12' } });
+    form.handleFieldChange({ target: { name: 'claim_type', value: 'Business Travel' } });
+    assert.equal(form.selectedEmployee?.name, 'Siti Rahma');
+    assert.equal(form.claimType, 'Business Travel');
+
+    form.payeeType = 'SUPPLIER';
+    form.handleFieldChange({ target: { name: 'payee_supplier_hash', value: 'sup1' } });
+    assert.equal(form.isEmployeeClaim, false);
+    assert.equal(form.supplierMissingVerifiedBank, true);
+    assert.equal(form.totals.netCents, 48800000);
+});
+
+test('paymentVoucherForm syncs and switches multi-bank employee accounts cleanly', () => {
+    const form = paymentVoucherForm({
+        payeeType: 'EMPLOYEE',
+        employeeId: '10',
+        employeeMap: {
+            '10': {
+                id: 10,
+                name: 'Andi Saputra',
+                department: 'Finance',
+                bank_name: 'BCA',
+                account_number: '1111111111',
+                account_holder_name: 'Andi Saputra',
+                bank_accounts: [
+                    {
+                        id: 101,
+                        label: 'Payroll',
+                        bank_name: 'BCA',
+                        account_number: '1111111111',
+                        account_holder_name: 'Andi Saputra',
+                        is_primary: true,
+                    },
+                    {
+                        id: 102,
+                        label: 'Reimburse',
+                        bank_name: 'BANK MANDIRI',
+                        account_number: '2222222222',
+                        account_holder_name: 'Andi Saputra',
+                        is_primary: false,
+                    },
+                ],
+            },
+            '20': {
+                id: 20,
+                name: 'Rina Wijaya',
+                department: 'QC',
+                bank_name: 'BRI',
+                account_number: '3333333333',
+                account_holder_name: 'Rina Wijaya',
+                bank_accounts: [],
+            },
+        },
+    });
+
+    assert.equal(form.employeeBankAccountId, '101');
+    assert.equal(form.selectedEmployeeBankAccounts.length, 2);
+    assert.equal(form.selectedEmployeeBankAccount?.bank_name, 'BCA');
+
+    form.handleFieldChange({ target: { name: 'employee_bank_account_id', value: '102' } });
+    assert.equal(form.employeeBankAccountId, '102');
+    assert.equal(form.selectedEmployeeBankAccount?.bank_name, 'BANK MANDIRI');
+    assert.equal(form.selectedEmployeeBankAccount?.account_number, '2222222222');
+
+    // Switching to an employee with no EmployeeBankAccount rows falls back cleanly
+    form.handleFieldChange({ target: { name: 'payee_employee_id', value: '20' } });
+    assert.equal(form.employeeBankAccountId, '');
+    assert.equal(form.selectedEmployeeBankAccounts.length, 0);
+    assert.equal(form.selectedEmployeeBankAccount?.bank_name, 'BRI');
 });
 

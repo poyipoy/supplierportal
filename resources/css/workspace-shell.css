@@ -1102,6 +1102,11 @@ html[data-workspace-shell="true"] .top-navbar {
     animation: workspace-menu-enter 180ms var(--ui-easing-workspace, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
+.workspace-session-menu[popover] {
+    inset: auto;
+    margin: 0;
+}
+
 :root[data-theme="dark"] .workspace-session-menu {
     --workspace-menu-row-hover-bg: var(--md-surface-container-high);
     --workspace-menu-row-active-bg: var(--md-surface-container-highest);
@@ -1146,12 +1151,17 @@ html[data-workspace-shell="true"] .top-navbar {
         color var(--ui-motion-fast) var(--ui-easing-standard);
 }
 
-.workspace-session-menu__item--group-page:hover,
-.workspace-session-menu__item--group-page.is-current {
+/*
+ * The generic `.workspace-session-menu__item:hover / .is-current` fill is declared further down
+ * with the same specificity, so these overrides are scoped under the group-pages menu to win
+ * regardless of source order. The row paints hover/press feedback, not the button.
+ */
+.workspace-session-menu--group-pages .workspace-session-menu__item--group-page:hover,
+.workspace-session-menu--group-pages .workspace-session-menu__item--group-page.is-current {
     background: transparent;
 }
 
-.workspace-session-menu__item--group-page:active {
+.workspace-session-menu--group-pages .workspace-session-menu__item--group-page:active {
     background: var(--workspace-menu-row-active-bg);
 }
 
@@ -1709,6 +1719,54 @@ body.is-resizing-shortcuts {
     border-color: var(--ui-surface-divider);
 }
 
+.workspace-shortcuts__row.is-context-selected,
+.workspace-shortcuts__row.is-context-selected:hover,
+.workspace-shortcuts__row.is-context-selected:focus-within {
+    background: var(--md-primary);
+    border-color: var(--md-primary);
+    color: var(--md-on-primary);
+    transition: none;
+}
+
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item,
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item-label,
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item-meta,
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item-icon,
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__action,
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__action.is-active {
+    color: var(--md-on-primary);
+}
+
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__action {
+    transition: none;
+}
+
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__action:hover {
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__open-badge {
+    background: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item:focus-visible,
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__action:focus-visible {
+    outline: 2px solid var(--md-on-primary);
+    outline-offset: -2px;
+}
+
+.workspace-shortcuts__empty {
+    margin: 0.25rem 0;
+    padding: 0.75rem 0.625rem;
+    border: 1px dashed var(--ui-surface-divider);
+    border-radius: var(--md-shape-sm);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs, 0.8125rem);
+    line-height: 1.4;
+}
+
 .workspace-shortcuts__item {
     flex: 1 1 auto;
     min-width: 0;
@@ -1759,6 +1817,7 @@ body.is-resizing-shortcuts {
 
 .workspace-shortcuts__row:hover .workspace-shortcuts__action,
 .workspace-shortcuts__row:focus-within .workspace-shortcuts__action,
+.workspace-shortcuts__row.is-context-selected .workspace-shortcuts__action,
 .workspace-shortcuts__action.is-active {
     opacity: 1;
 }
@@ -1938,6 +1997,7 @@ body.is-resizing-shortcuts {
     .workspace-shortcuts__action {
         min-width: 2.5rem;
         min-height: 2.75rem;
+        opacity: 1;
     }
 
     .workspace-shortcuts-dock__item {
@@ -2204,6 +2264,23 @@ body.is-dragging-workspace-session .workspace-frame {
 
     .workspace-session-group.is-last-pinned::after {
         background: CanvasText;
+    }
+
+    .workspace-shortcuts__row.is-context-selected,
+    .workspace-shortcuts__row.is-context-selected:hover,
+    .workspace-shortcuts__row.is-context-selected:focus-within {
+        background: Highlight;
+        border-color: Highlight;
+        color: HighlightText;
+        forced-color-adjust: none;
+    }
+
+    .workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item,
+    .workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item-label,
+    .workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item-meta,
+    .workspace-shortcuts__row.is-context-selected .workspace-shortcuts__item-icon,
+    .workspace-shortcuts__row.is-context-selected .workspace-shortcuts__action {
+        color: HighlightText;
     }
 }
 

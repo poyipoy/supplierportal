@@ -39,8 +39,8 @@ return [
             'qc.charts' => ['slot' => 'charts', 'label' => 'dashboard.widgets.quality_charts', 'required' => false, 'span' => 12, 'kind' => 'chart'],
         ]],
         'ga' => ['route' => 'ga.dashboard', 'roles' => ['ga', 'admin'], 'context' => null, 'widgets' => [
-            'ga.statuses' => ['slot' => 'statuses', 'label' => 'dashboard.widgets.claim_status_actions', 'required' => true, 'span' => 12, 'kind' => 'metrics'],
-            'ga.claims' => ['slot' => 'claims', 'label' => 'dashboard.widgets.recent_ga_claims', 'required' => false, 'span' => 12, 'kind' => 'table'],
+            'ga.statuses' => ['slot' => 'statuses', 'label' => 'dashboard.widgets.employee_master_summary', 'required' => true, 'span' => 12, 'kind' => 'metrics'],
+            'ga.employees' => ['slot' => 'employees', 'label' => 'dashboard.widgets.recent_employees', 'required' => false, 'span' => 12, 'kind' => 'table'],
         ]],
         'supplier.import' => ['route' => 'supplier.dashboard', 'roles' => ['supplier'], 'context' => 'import', 'widgets' => [
             'supplier.import.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.supplier_metrics', 'required' => false, 'span' => 12, 'kind' => 'metrics'],

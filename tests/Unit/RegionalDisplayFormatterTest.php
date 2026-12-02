@@ -237,8 +237,8 @@ class RegionalDisplayFormatterTest extends TestCase
             'purchasing.po.show', 'supplier.po.show',
             'purchasing.quotations.show', 'supplier.quotations.show',
             'purchasing.shipments.show', 'supplier.shipments.show',
-            'ga.claims.index', 'ga.claims.show',
-            'finance.ga-claims.index', 'finance.ga-claims.show',
+            'employee.claims.index', 'employee.claims.show',
+            'finance.ga-claims.show',
             'exports.index',
         ] as $name) {
             $view = $factory->make($name);

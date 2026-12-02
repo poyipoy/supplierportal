@@ -21,6 +21,8 @@ import {
     resolveDragTargetZoneIndex,
     resolveGroupSessionMenuItems,
     resolveModuleKey,
+    resolveShortcutContextMenuItems,
+    resolveSidebarContextMenuItems,
     resolveShortcutsSplitterPair,
     resolveTransitionSettleMs,
     resolveVisibleShortcutsSplitters,
@@ -1034,8 +1036,10 @@ export function bootWorkspaceShell() {
     const buildCatalog = () => {
         const entries = [];
         const seenPaths = new Set();
-        let currentCategory = i18n.allModules || 'Modules';
-        const nodes = document.querySelectorAll('#sidebar .sidebar-heading, #sidebar a.sidebar-link[href]');
+        const fallbackCategory = i18n.allModules || 'Modules';
+        let currentCategory = fallbackCategory;
+        const nodes = Array.from(document.querySelectorAll('#sidebar .sidebar-heading, #sidebar a.sidebar-link[href]'));
+        const collectedLinks = [];
 
         for (const node of nodes) {
             if (node.classList.contains('sidebar-heading')) {
@@ -1043,7 +1047,16 @@ export function bootWorkspaceShell() {
                 if (headingText) currentCategory = headingText;
                 continue;
             }
+            collectedLinks.push({ node, headingCategory: currentCategory });
+        }
 
+        // Process primary module links before Quick Access shortcuts so real categories win.
+        const orderedLinks = [
+            ...collectedLinks.filter(({ node }) => !node.hasAttribute('data-quick-access')),
+            ...collectedLinks.filter(({ node }) => node.hasAttribute('data-quick-access')),
+        ];
+
+        for (const { node, headingCategory } of orderedLinks) {
             const target = resolveLinkTarget(node.getAttribute('href'));
             if (!target.url || !isSameOriginUrl(target.url, origin)) continue;
             if (isTopLevelOnlyUrl(target.url, origin, pathPrefix)) continue;
@@ -1056,13 +1069,19 @@ export function bootWorkspaceShell() {
                 || node.dataset.sidebarTooltip
                 || node.getAttribute('aria-label')
                 || node.textContent.trim();
+            const l1Group = node.closest?.('[data-sidebar-level="1"][data-sidebar-group]');
+            const l1TriggerLabel = l1Group?.querySelector?.(':scope > [data-sidebar-group-trigger] .sidebar-tree__label')?.textContent?.trim();
+            const category = l1TriggerLabel
+                || l1Group?.getAttribute('data-sidebar-group-label')?.trim()
+                || headingCategory
+                || fallbackCategory;
             const key = target.key || resolveModuleKey(target.url, [], origin);
             const iconSvg = node.querySelector('svg');
 
             entries.push({
                 key,
                 label,
-                category: currentCategory,
+                category,
                 href: canonicalizeUrl(target.url, origin),
                 normalizedPath: path,
                 iconSvg: iconSvg ? iconSvg.cloneNode(true) : null,
@@ -1288,6 +1307,12 @@ export function bootWorkspaceShell() {
         }
     };
 
+    const clearUsageEntries = () => {
+        writeJsonStorage(usageStorageKey, {});
+        scheduleShortcutsSync();
+        renderShortcuts();
+    };
+
     const readFavoritesList = () => {
         const hasKey = hasStorageKey(favoritesStorageKey);
         if (!hasKey) {
@@ -1326,6 +1351,23 @@ export function bootWorkspaceShell() {
         scheduleShortcutsSync();
         renderShortcuts();
         return !exists;
+    };
+
+    const removeFavoritePath = (path) => {
+        const cleanPath = canonicalShortcutPath(String(path || '')) || String(path || '').trim();
+        if (!cleanPath) return false;
+        const current = readFavoritesList();
+        if (!current.includes(cleanPath)) return false;
+        writeJsonStorage(favoritesStorageKey, current.filter((p) => p !== cleanPath));
+        scheduleShortcutsSync();
+        renderShortcuts();
+        return true;
+    };
+
+    const clearFavoritesList = () => {
+        writeJsonStorage(favoritesStorageKey, []);
+        scheduleShortcutsSync();
+        renderShortcuts();
     };
 
     const canonicalizeBookmarkUrl = (rawUrl) => {
@@ -1398,6 +1440,12 @@ export function bootWorkspaceShell() {
         if (!clean) return;
         const next = readBookmarksList().filter((item) => item.url !== clean);
         writeJsonStorage(bookmarksStorageKey, next);
+        scheduleShortcutsSync();
+        renderShortcuts();
+    };
+
+    const clearBookmarksList = () => {
+        writeJsonStorage(bookmarksStorageKey, []);
         scheduleShortcutsSync();
         renderShortcuts();
     };
@@ -1610,6 +1658,8 @@ export function bootWorkspaceShell() {
     let initialReadyDone = false;
     let lastMenuOpener = null;
     let tabMenuCloseTimer = 0;
+    let tabMenuCloseTransitionHandler = null;
+    let pendingSidebarContextMenuClosed = false;
     let activeLoaderToken = null;
     const trackedTriggerEls = new Set();
     const attachedReadinessPromises = new WeakSet();
@@ -1992,6 +2042,9 @@ export function bootWorkspaceShell() {
                 link.classList.remove('active');
                 link.removeAttribute('aria-current');
             });
+            window.dispatchEvent(new CustomEvent('ui-sidebar-sync-active', {
+                detail: { activeEl: null },
+            }));
             return;
         }
         const resolvedActive = resolveLinkTarget(activeUrl);
@@ -2010,12 +2063,20 @@ export function bootWorkspaceShell() {
             catalog,
             origin,
         });
+        let firstActiveLink = null;
         links.forEach((link, index) => {
             const active = Boolean(activeFlags[index]);
             link.classList.toggle('active', active);
-            if (active) link.setAttribute('aria-current', 'page');
-            else link.removeAttribute('aria-current');
+            if (active) {
+                link.setAttribute('aria-current', 'page');
+                if (!firstActiveLink) firstActiveLink = link;
+            } else {
+                link.removeAttribute('aria-current');
+            }
         });
+        window.dispatchEvent(new CustomEvent('ui-sidebar-sync-active', {
+            detail: { activeEl: firstActiveLink },
+        }));
     };
 
     const syncStageControls = () => {
@@ -2091,9 +2152,60 @@ export function bootWorkspaceShell() {
         return best;
     };
 
-    const createShortcutRow = (item, openCount, { showCategory = false, fallbackIcon = 'compass', actions = [] } = {}) => {
+    const shortcutRowMeta = new WeakMap();
+    let activeShortcutContextRowEl = null;
+
+    const getShortcutPaneListEl = (pane) => {
+        if (pane === 'favorites') return shortcutsFavoritesEl;
+        if (pane === 'bookmarks') return shortcutsBookmarksEl;
+        if (pane === 'frequent') return shortcutsFrequentEl;
+        return null;
+    };
+
+    const getShortcutPaneLabel = (pane) => {
+        if (pane === 'favorites') return i18n.favorites || 'Favorites';
+        if (pane === 'bookmarks') return i18n.bookmarks || 'Bookmarks';
+        return i18n.frequentlyUsed || 'Frequently Used';
+    };
+
+    const clearShortcutContextHighlight = () => {
+        if (activeShortcutContextRowEl?.classList) {
+            activeShortcutContextRowEl.classList.remove('is-context-selected');
+        }
+        activeShortcutContextRowEl = null;
+        shortcutsBoardEl?.querySelectorAll('[data-shortcuts-menu-trigger][aria-expanded="true"]').forEach((btn) => {
+            btn.setAttribute('aria-expanded', 'false');
+        });
+    };
+
+    const focusShortcutFallback = ({ pane, preferredIndex = 0 } = {}) => {
+        const listEl = getShortcutPaneListEl(pane);
+        const surviving = listEl ? Array.from(listEl.querySelectorAll('.workspace-shortcuts__item')) : [];
+        if (surviving.length > 0) {
+            const target = surviving[Math.min(Math.max(0, preferredIndex), surviving.length - 1)];
+            target?.focus?.();
+            return;
+        }
+        const toggleBtn = shortcutsPaneToggleEls[pane];
+        if (toggleBtn && shortcutsPaneEls[pane] && !shortcutsPaneEls[pane].classList.contains('is-minimized')) {
+            toggleBtn.focus();
+            return;
+        }
+        shortcutsSelectBtn?.focus?.();
+    };
+
+    const createShortcutEmptyRow = (message) => {
+        const li = document.createElement('li');
+        li.className = 'workspace-shortcuts__empty';
+        li.setAttribute('role', 'status');
+        li.textContent = message;
+        return li;
+    };
+
+    const createShortcutRow = (item, openCount, { pane = 'frequent', catalogPath = '', rowIndex = 0, showCategory = false, fallbackIcon = 'compass', actions = [] } = {}) => {
         const li = document.createElement('li');
         li.className = 'workspace-shortcuts__row';
+        li.dataset.shortcutPane = pane;
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -2146,38 +2258,78 @@ export function bootWorkspaceShell() {
 
         li.appendChild(btn);
 
-        if (actions.length > 0) {
-            const actionsWrap = document.createElement('div');
-            actionsWrap.className = 'workspace-shortcuts__item-actions';
+        const rowActions = [
+            ...actions,
+            {
+                label: fillI18n(i18n.shortcutActionsFor || 'Shortcut actions: :label', { label: item.label }),
+                iconName: 'ellipsis-vertical',
+                menuTrigger: true,
+                onClick: (event, triggerBtn) => {
+                    if (
+                        tabMenuEl
+                        && !tabMenuEl.hidden
+                        && activeMenuContext?.kind === 'shortcut-item'
+                        && activeMenuContext.row === li
+                    ) {
+                        closeTabMenu({ restoreFocus: true });
+                        return;
+                    }
+                    openShortcutContextMenu({
+                        row: li,
+                        anchorEl: triggerBtn,
+                        fromKeyboard: event?.detail === 0,
+                    });
+                },
+            },
+        ];
 
-            for (const action of actions) {
-                const actBtn = document.createElement('button');
-                actBtn.type = 'button';
-                actBtn.className = 'workspace-shortcuts__action ui-focus-ring';
-                if (action.active) actBtn.classList.add('is-active');
-                if (typeof action.pressed === 'boolean') {
-                    actBtn.setAttribute('aria-pressed', action.pressed ? 'true' : 'false');
-                }
-                actBtn.setAttribute('aria-label', action.label);
-                actBtn.title = action.label;
-                const actIcon = cloneTemplateIcon(action.iconName);
-                if (actIcon) actBtn.appendChild(actIcon);
-                else actBtn.textContent = action.iconName === 'x' ? '×' : '★';
-                actBtn.addEventListener('click', (event) => {
-                    event.stopPropagation();
-                    action.onClick();
-                });
-                actionsWrap.appendChild(actBtn);
+        const actionsWrap = document.createElement('div');
+        actionsWrap.className = 'workspace-shortcuts__item-actions';
+
+        for (const action of rowActions) {
+            const actBtn = document.createElement('button');
+            actBtn.type = 'button';
+            actBtn.className = 'workspace-shortcuts__action ui-focus-ring';
+            if (action.active) actBtn.classList.add('is-active');
+            if (typeof action.pressed === 'boolean') {
+                actBtn.setAttribute('aria-pressed', action.pressed ? 'true' : 'false');
             }
-
-            li.appendChild(actionsWrap);
+            if (action.menuTrigger) {
+                actBtn.setAttribute('aria-haspopup', 'menu');
+                actBtn.setAttribute('aria-expanded', 'false');
+                actBtn.dataset.shortcutsMenuTrigger = 'true';
+            }
+            actBtn.setAttribute('aria-label', action.label);
+            actBtn.title = action.label;
+            const actIcon = cloneTemplateIcon(action.iconName);
+            if (actIcon) actBtn.appendChild(actIcon);
+            else actBtn.textContent = action.menuTrigger ? '⋮' : (action.iconName === 'x' ? '×' : '★');
+            actBtn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                action.onClick(event, actBtn);
+            });
+            actionsWrap.appendChild(actBtn);
         }
+
+        li.appendChild(actionsWrap);
+
+        shortcutRowMeta.set(li, {
+            pane,
+            item,
+            catalogPath: catalogPath || item.normalizedPath || '',
+            rowIndex,
+            openBtn: btn,
+        });
 
         return li;
     };
 
     const renderShortcuts = () => {
         if (!shortcutsPanel) return;
+
+        if (activeMenuContext?.kind === 'shortcut-item') {
+            closeTabMenu({ restoreFocus: false, immediate: true });
+        }
 
         const catalogByPath = new Map(catalog.map((item) => [item.normalizedPath, item]));
         const openCounts = openCountsByPath();
@@ -2192,8 +2344,11 @@ export function bootWorkspaceShell() {
 
         if (shortcutsFavoritesEl) {
             shortcutsFavoritesEl.replaceChildren();
-            for (const item of favoriteItems) {
+            favoriteItems.forEach((item, index) => {
                 shortcutsFavoritesEl.appendChild(createShortcutRow(item, openCounts.get(item.normalizedPath) || 0, {
+                    pane: 'favorites',
+                    catalogPath: item.normalizedPath,
+                    rowIndex: index,
                     showCategory: true,
                     actions: [
                         {
@@ -2203,7 +2358,7 @@ export function bootWorkspaceShell() {
                         },
                     ],
                 }));
-            }
+            });
         }
 
         // 2. Bookmarks (Contextual / Document / Filtered URL level)
@@ -2217,14 +2372,18 @@ export function bootWorkspaceShell() {
                 label: bm.label,
                 category: matchedCatalog?.label || matchedCatalog?.category || '',
                 href: bm.url,
+                catalogPath: matchedCatalog?.normalizedPath || '',
                 iconSvg: matchedCatalog?.iconSvg || null,
             });
         }
 
         if (shortcutsBookmarksEl) {
             shortcutsBookmarksEl.replaceChildren();
-            for (const bmItem of visibleBookmarks) {
+            visibleBookmarks.forEach((bmItem, index) => {
                 shortcutsBookmarksEl.appendChild(createShortcutRow(bmItem, openUrlCounts.get(bmItem.href) || 0, {
+                    pane: 'bookmarks',
+                    catalogPath: bmItem.catalogPath,
+                    rowIndex: index,
                     showCategory: true,
                     fallbackIcon: 'bookmark',
                     actions: [
@@ -2235,7 +2394,7 @@ export function bootWorkspaceShell() {
                         },
                     ],
                 }));
-            }
+            });
         }
 
         // 3. Frequently Used (Usage frequency + recency)
@@ -2255,28 +2414,37 @@ export function bootWorkspaceShell() {
 
         if (shortcutsFrequentEl) {
             shortcutsFrequentEl.replaceChildren();
-            for (const item of frequentItems) {
-                const isFav = favoriteSet.has(item.normalizedPath);
-                shortcutsFrequentEl.appendChild(createShortcutRow(item, openCounts.get(item.normalizedPath) || 0, {
-                    showCategory: true,
-                    actions: [
-                        {
-                            label: `${isFav ? (i18n.removeFavorite || 'Remove from Favorites') : (i18n.addFavorite || 'Add to Favorites')}: ${item.label}`,
-                            iconName: 'star',
-                            active: isFav,
-                            pressed: isFav,
-                            onClick: () => toggleFavoritePath(item.normalizedPath),
-                        },
-                        {
-                            label: `${i18n.removeFrequent || 'Remove from history'}: ${item.label}`,
-                            iconName: 'x',
-                            onClick: () => {
-                                removeUsageEntry(item.normalizedPath);
-                                renderShortcuts();
+            if (frequentItems.length === 0) {
+                shortcutsFrequentEl.appendChild(
+                    createShortcutEmptyRow(i18n.emptyFrequent || 'Recently opened modules appear here automatically.'),
+                );
+            } else {
+                frequentItems.forEach((item, index) => {
+                    const isFav = favoriteSet.has(item.normalizedPath);
+                    shortcutsFrequentEl.appendChild(createShortcutRow(item, openCounts.get(item.normalizedPath) || 0, {
+                        pane: 'frequent',
+                        catalogPath: item.normalizedPath,
+                        rowIndex: index,
+                        showCategory: true,
+                        actions: [
+                            {
+                                label: `${isFav ? (i18n.removeFavorite || 'Remove from Favorites') : (i18n.addFavorite || 'Add to Favorites')}: ${item.label}`,
+                                iconName: 'star',
+                                active: isFav,
+                                pressed: isFav,
+                                onClick: () => toggleFavoritePath(item.normalizedPath),
                             },
-                        },
-                    ],
-                }));
+                            {
+                                label: `${i18n.removeFrequent || 'Remove from history'}: ${item.label}`,
+                                iconName: 'x',
+                                onClick: () => {
+                                    removeUsageEntry(item.normalizedPath);
+                                    renderShortcuts();
+                                },
+                            },
+                        ],
+                    }));
+                });
             }
         }
     };
@@ -3898,20 +4066,51 @@ export function bootWorkspaceShell() {
             window.clearTimeout(tabMenuCloseTimer);
             tabMenuCloseTimer = 0;
         }
+        if (tabMenuCloseTransitionHandler) {
+            tabMenuEl.removeEventListener('transitionend', tabMenuCloseTransitionHandler);
+            tabMenuCloseTransitionHandler = null;
+        }
+        const shouldNotifyFlyoutClose = pendingSidebarContextMenuClosed
+            || Boolean(activeMenuContext?.kind === 'sidebar-leaf' && activeMenuContext?.inFlyout);
+        pendingSidebarContextMenuClosed = false;
         activeMenuContext = null;
+        clearShortcutContextHighlight();
+        tabMenuEl.setAttribute('aria-label', i18n.sessionActions || i18n.tabActions || 'Session actions');
         tabMenuEl.classList.remove('is-closing', 'workspace-session-menu--group-pages');
+        if (tabMenuEl.hasAttribute('popover')) {
+            try {
+                if (tabMenuEl.matches?.(':popover-open')) {
+                    tabMenuEl.hidePopover();
+                }
+            } catch {}
+            tabMenuEl.removeAttribute('popover');
+        }
         tabMenuEl.hidden = true;
         tabMenuEl.replaceChildren();
+        if (shouldNotifyFlyoutClose) {
+            window.dispatchEvent(new CustomEvent('ui-sidebar-context-menu-closed'));
+        }
     };
 
     const closeTabMenu = ({ restoreFocus = false, immediate = false } = {}) => {
         clearHoverMenuCloseTimer();
         tabMenuOpenedByHover = false;
+        if (activeMenuContext?.kind === 'sidebar-leaf' && activeMenuContext?.inFlyout) {
+            pendingSidebarContextMenuClosed = true;
+        }
         activeMenuContext = null;
-        if (!tabMenuEl || tabMenuEl.hidden) return;
+        clearShortcutContextHighlight();
+        if (!tabMenuEl || tabMenuEl.hidden) {
+            pendingSidebarContextMenuClosed = false;
+            return;
+        }
         if (tabMenuCloseTimer) {
             window.clearTimeout(tabMenuCloseTimer);
             tabMenuCloseTimer = 0;
+        }
+        if (tabMenuCloseTransitionHandler) {
+            tabMenuEl.removeEventListener('transitionend', tabMenuCloseTransitionHandler);
+            tabMenuCloseTransitionHandler = null;
         }
         tablistEl.querySelectorAll('[aria-expanded="true"]').forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
         if (switcherBtn) switcherBtn.setAttribute('aria-expanded', 'false');
@@ -3927,26 +4126,27 @@ export function bootWorkspaceShell() {
         tabMenuEl.classList.add('is-closing');
         const onEnd = (event) => {
             if (event.target === tabMenuEl && event.propertyName === 'opacity') {
-                tabMenuEl.removeEventListener('transitionend', onEnd);
                 finalizeTabMenuClose();
             }
         };
+        tabMenuCloseTransitionHandler = onEnd;
         tabMenuEl.addEventListener('transitionend', onEnd);
         tabMenuCloseTimer = window.setTimeout(() => {
-            tabMenuEl.removeEventListener('transitionend', onEnd);
             finalizeTabMenuClose();
         }, 140);
     };
 
-    const dismissTopOverlaysForMenu = (exceptToggle = null) => {
-        window.AdasiDismissDropdowns?.(exceptToggle);
+    const dismissTopOverlaysForMenu = (exceptToggle = null, { keepSidebarFlyout = false } = {}) => {
+        window.AdasiDismissDropdowns?.(exceptToggle, { keepSidebarFlyout });
         window.AdasiCalendar?.closeActive?.();
-        window.dispatchEvent(new CustomEvent('adasi:dismiss-overlays'));
+        window.dispatchEvent(new CustomEvent('adasi:dismiss-overlays', {
+            detail: { keepSidebarFlyout },
+        }));
     };
 
-    const dismissFloatingOverlays = ({ restoreFocus = false, excludeEmbedWindow = null, keepTopDropdownToggle = null, immediate = false } = {}) => {
+    const dismissFloatingOverlays = ({ restoreFocus = false, excludeEmbedWindow = null, keepTopDropdownToggle = null, immediate = false, keepSidebarFlyout = false } = {}) => {
         closeTabMenu({ restoreFocus, immediate });
-        dismissTopOverlaysForMenu(keepTopDropdownToggle);
+        dismissTopOverlaysForMenu(keepTopDropdownToggle, { keepSidebarFlyout });
         dismissEmbedOverlays(excludeEmbedWindow);
     };
 
@@ -3970,8 +4170,22 @@ export function bootWorkspaceShell() {
             window.clearTimeout(tabMenuCloseTimer);
             tabMenuCloseTimer = 0;
         }
+        if (tabMenuCloseTransitionHandler) {
+            tabMenuEl.removeEventListener('transitionend', tabMenuCloseTransitionHandler);
+            tabMenuCloseTransitionHandler = null;
+        }
         tabMenuEl.classList.remove('is-closing');
         tabMenuEl.hidden = false;
+        if (typeof tabMenuEl.showPopover === 'function') {
+            try {
+                tabMenuEl.setAttribute('popover', 'manual');
+                if (!tabMenuEl.matches?.(':popover-open')) {
+                    tabMenuEl.showPopover();
+                }
+            } catch {
+                tabMenuEl.removeAttribute('popover');
+            }
+        }
         clampOpenTabMenuPosition(anchorEl, clientX, clientY);
         if (focusFirst) {
             tabMenuEl.querySelector(MENU_ITEM_SELECTOR)?.focus();
@@ -4473,6 +4687,336 @@ export function bootWorkspaceShell() {
         }
 
         positionAndShowTabMenu(anchorEl, clientX, clientY);
+    };
+
+    const findSidebarLinkForShortcut = (rawHref, fallbackPath = '') => {
+        const resolvedTarget = resolveLinkTarget(rawHref);
+        const desiredPaths = new Set(
+            [
+                canonicalShortcutPath(resolvedTarget.url || rawHref),
+                normalizedPath(resolvedTarget.url || rawHref, origin),
+                canonicalShortcutPath(fallbackPath),
+                normalizedPath(fallbackPath, origin),
+            ].filter((p) => p && p !== '/'),
+        );
+
+        const allLinks = Array.from(document.querySelectorAll('#sidebar a.sidebar-link[href]'));
+        const orderedLinks = [
+            ...allLinks.filter((el) => !el.hasAttribute('data-quick-access')),
+            ...allLinks.filter((el) => el.hasAttribute('data-quick-access')),
+        ];
+
+        return orderedLinks.find((anchor) => {
+            const anchorTarget = resolveLinkTarget(anchor.getAttribute('href'));
+            const anchorUrl = anchorTarget.url || anchor.getAttribute('href') || '';
+            const aCanon = canonicalShortcutPath(anchorUrl);
+            const aNorm = normalizedPath(anchorUrl, origin);
+            return desiredPaths.has(aCanon) || desiredPaths.has(aNorm);
+        }) || null;
+    };
+
+    const openShortcutInNewWindow = (item) => {
+        const target = resolveLinkTarget(item.href);
+        const resolvedUrl = target.url || stripEmbedParam(item.href, origin);
+        const safeHref = safeWebUrl(resolvedUrl, origin);
+        if (!safeHref || !isSameOriginUrl(safeHref, origin)) return false;
+        recordModuleUse(safeHref);
+        renderShortcuts();
+        if (typeof window.open === 'function') {
+            window.open(safeHref, '_blank', 'noopener,noreferrer');
+        }
+        return true;
+    };
+
+    const locateShortcutInSidebar = (item, catalogPath, returnFocusEl) => {
+        const linkEl = findSidebarLinkForShortcut(item.href, catalogPath || item.normalizedPath);
+        if (!linkEl) return false;
+
+        window.dispatchEvent(new CustomEvent('ui-sidebar-locate', {
+            detail: {
+                targetEl: linkEl,
+                returnFocus: returnFocusEl instanceof HTMLElement ? returnFocusEl : null,
+            },
+        }));
+        announceLiveStatus(fillI18n(
+            i18n.locatedInMenuAnnouncement || 'Located :label in navigation menu',
+            { label: item.label },
+        ));
+        return true;
+    };
+
+    const deleteShortcutRowItem = ({ pane, item, rowIndex = 0 }) => {
+        const paneLabel = getShortcutPaneLabel(pane);
+        if (pane === 'favorites') {
+            removeFavoritePath(item.normalizedPath);
+        } else if (pane === 'bookmarks') {
+            removeBookmarkUrl(item.href);
+        } else {
+            removeUsageEntry(item.normalizedPath);
+            renderShortcuts();
+        }
+        announceLiveStatus(fillI18n(
+            i18n.removedFromPaneAnnouncement || 'Removed :label from :pane',
+            { label: item.label, pane: paneLabel },
+        ));
+        focusShortcutFallback({ pane, preferredIndex: rowIndex });
+    };
+
+    const requestDeleteAllShortcutItems = async ({ pane, returnFocusEl = null }) => {
+        closeTabMenu({ restoreFocus: false, immediate: true });
+        const paneLabel = getShortcutPaneLabel(pane);
+        const title = fillI18n(i18n.deleteAllConfirmTitle || 'Delete all items from :pane?', { pane: paneLabel });
+        const text = fillI18n(i18n.deleteAllConfirmText || 'All shortcuts in the :pane list will be removed.', { pane: paneLabel });
+        const confirmText = i18n.deleteAllConfirmAction || 'Delete All';
+        const cancelText = i18n.cancel || 'Cancel';
+
+        let confirmed = false;
+        if (window.AdasiAlert && typeof window.AdasiAlert.confirmDanger === 'function') {
+            const res = await window.AdasiAlert.confirmDanger({ title, text, confirmText, cancelText });
+            confirmed = Boolean(res?.isConfirmed);
+        } else if (window.AdasiAlert && typeof window.AdasiAlert.confirm === 'function') {
+            const res = await window.AdasiAlert.confirm({ title, text, confirmText, cancelText, confirmVariant: 'danger' });
+            confirmed = Boolean(res?.isConfirmed);
+        } else if (typeof window.confirm === 'function') {
+            confirmed = window.confirm(`${title}\n\n${text}`);
+        }
+
+        if (!confirmed) {
+            if (returnFocusEl?.isConnected) {
+                returnFocusEl.focus();
+            } else {
+                focusShortcutFallback({ pane, preferredIndex: 0 });
+            }
+            return false;
+        }
+
+        if (pane === 'favorites') clearFavoritesList();
+        else if (pane === 'bookmarks') clearBookmarksList();
+        else clearUsageEntries();
+
+        announceLiveStatus(fillI18n(i18n.clearedPaneAnnouncement || 'Cleared all items from :pane', { pane: paneLabel }));
+        focusShortcutFallback({ pane, preferredIndex: 0 });
+        return true;
+    };
+
+    const openShortcutContextMenu = ({ row, anchorEl = null, clientX = null, clientY = null }) => {
+        if (!tabMenuEl || !row) return;
+        const meta = shortcutRowMeta.get(row);
+        if (!meta) return;
+
+        const { pane, item, catalogPath, rowIndex, openBtn } = meta;
+        const favTargetPath = catalogPath || item.normalizedPath || '';
+        const isFav = favTargetPath ? isFavoritePath(favTargetPath) : false;
+        const canLocateInMenu = Boolean(findSidebarLinkForShortcut(item.href, favTargetPath));
+        const canFavorite = Boolean(favTargetPath);
+        const sections = resolveShortcutContextMenuItems({
+            pane,
+            isFavorite: isFav,
+            canLocateInMenu,
+            canFavorite,
+        });
+
+        dismissFloatingOverlays({ restoreFocus: false, immediate: true });
+        lastMenuOpener = anchorEl || openBtn || document.activeElement;
+        activeMenuContext = { kind: 'shortcut-item', pane, row };
+        activeShortcutContextRowEl = row;
+        row.classList.add('is-context-selected');
+        if (anchorEl?.dataset?.shortcutsMenuTrigger) {
+            anchorEl.setAttribute('aria-expanded', 'true');
+        }
+
+        tabMenuEl.setAttribute(
+            'aria-label',
+            fillI18n(i18n.shortcutActionsFor || 'Shortcut actions: :label', { label: item.label }),
+        );
+
+        const buildMenuItemForId = (entry) => {
+            switch (entry.id) {
+                case 'open-item':
+                    return createMenuButtonItem({
+                        label: i18n.openItem || 'Open Item',
+                        iconName: entry.iconName,
+                        onSelect: () => openNewWorkspace({
+                            moduleKey: item.key || null,
+                            label: item.label,
+                            url: item.href,
+                            triggerEl: openBtn,
+                        }),
+                    });
+                case 'open-new-window':
+                    return createMenuButtonItem({
+                        label: i18n.openItemNewWindow || 'Open Item in new Window',
+                        iconName: entry.iconName,
+                        onSelect: () => openShortcutInNewWindow(item),
+                    });
+                case 'locate-in-menu':
+                    return createMenuButtonItem({
+                        label: i18n.locateInMenu || 'Locate in menu',
+                        iconName: entry.iconName,
+                        onSelect: () => locateShortcutInSidebar(item, favTargetPath, openBtn),
+                    });
+                case 'delete-item':
+                    return createMenuButtonItem({
+                        label: i18n.deleteItem || 'Delete Item',
+                        iconName: entry.iconName,
+                        onSelect: () => deleteShortcutRowItem({ pane, item, rowIndex }),
+                    });
+                case 'delete-all-items':
+                    return createMenuButtonItem({
+                        label: i18n.deleteAllItems || 'Delete All Items...',
+                        iconName: entry.iconName,
+                        danger: true,
+                        onSelect: () => {
+                            void requestDeleteAllShortcutItems({ pane, returnFocusEl: openBtn });
+                        },
+                    });
+                case 'toggle-favorite':
+                    return createMenuButtonItem({
+                        label: entry.isFavorite
+                            ? (i18n.removeFavorite || 'Remove from Favorites')
+                            : (i18n.addFavorite || 'Add to Favorites'),
+                        iconName: entry.iconName,
+                        current: entry.isFavorite,
+                        onSelect: () => {
+                            const added = toggleFavoritePath(favTargetPath);
+                            announceLiveStatus(fillI18n(
+                                added
+                                    ? (i18n.addedFavoriteAnnouncement || 'Added :label to Favorites')
+                                    : (i18n.removedFromPaneAnnouncement || 'Removed :label from :pane'),
+                                { label: item.label, pane: i18n.favorites || 'Favorites' },
+                            ));
+                        },
+                    });
+                default:
+                    return null;
+            }
+        };
+
+        sections.forEach((section, sectionIdx) => {
+            if (sectionIdx > 0 && section.length > 0) {
+                const div = document.createElement('div');
+                div.className = 'workspace-session-menu__divider';
+                div.setAttribute('role', 'separator');
+                tabMenuEl.appendChild(div);
+            }
+            for (const entry of section) {
+                const btnEl = buildMenuItemForId(entry);
+                if (btnEl) {
+                    btnEl.dataset.shortcutMenuAction = entry.id;
+                    tabMenuEl.appendChild(btnEl);
+                }
+            }
+        });
+
+        positionAndShowTabMenu(anchorEl || openBtn, clientX, clientY, { focusFirst: true });
+    };
+
+    const openSidebarLeafContextMenu = ({ linkEl, anchorEl = null, clientX = null, clientY = null }) => {
+        if (!tabMenuEl || !linkEl) return false;
+        const rawHref = linkEl.getAttribute('href');
+        if (!rawHref) return false;
+
+        const target = resolveLinkTarget(rawHref);
+        const url = target.url || linkEl.href;
+        if (!url || !isSameOriginUrl(url, origin)) return false;
+        if (isTopLevelOnlyUrl(url, origin, pathPrefix)) return false;
+
+        const label = linkEl.querySelector('.sidebar-link-label, .sidebar-flyout__label')?.textContent?.trim()
+            || linkEl.dataset?.sidebarTooltip
+            || linkEl.getAttribute('aria-label')
+            || linkEl.textContent.trim();
+        const favTargetPath = canonicalShortcutPath(url) || normalizedPath(url, origin);
+        const isFav = favTargetPath ? isFavoritePath(favTargetPath) : false;
+        const canFavorite = Boolean(favTargetPath && favTargetPath !== '/');
+        const sections = resolveSidebarContextMenuItems({
+            isFavorite: isFav,
+            canFavorite,
+        });
+        const inFlyout = Boolean(linkEl.closest?.('#sidebarRailFlyoutHost'));
+
+        dismissFloatingOverlays({
+            restoreFocus: false,
+            immediate: true,
+            keepSidebarFlyout: inFlyout,
+        });
+
+        lastMenuOpener = anchorEl || linkEl;
+        activeMenuContext = { kind: 'sidebar-leaf', linkEl, inFlyout };
+        activeShortcutContextRowEl = linkEl;
+        linkEl.classList.add('is-context-selected');
+
+        const sidebarEl = document.getElementById('sidebar');
+        const actionsTemplate = sidebarEl?.dataset?.sidebarActionsLabel
+            || i18n.shortcutActionsFor
+            || 'Menu actions for :label';
+        tabMenuEl.setAttribute('aria-label', fillI18n(actionsTemplate, { label }));
+
+        const buildSidebarMenuItem = (entry) => {
+            switch (entry.id) {
+                case 'open-item':
+                    return createMenuButtonItem({
+                        label: i18n.openItem || 'Open Item',
+                        iconName: entry.iconName,
+                        onSelect: () => {
+                            window.dispatchEvent(new CustomEvent('ui-sidebar-flyout-dismiss'));
+                            window.dispatchEvent(new CustomEvent('ui-sidebar-close'));
+                            openNewWorkspace({
+                                moduleKey: target.key || resolveModuleForUrl(url),
+                                label,
+                                url,
+                                triggerEl: linkEl,
+                            });
+                        },
+                    });
+                case 'open-new-window':
+                    return createMenuButtonItem({
+                        label: i18n.openItemNewWindow || 'Open Item in new Window',
+                        iconName: entry.iconName,
+                        onSelect: () => {
+                            window.dispatchEvent(new CustomEvent('ui-sidebar-flyout-dismiss'));
+                            openShortcutInNewWindow({ href: url });
+                        },
+                    });
+                case 'toggle-favorite':
+                    return createMenuButtonItem({
+                        label: entry.isFavorite
+                            ? (i18n.removeFavorite || 'Remove from Favorites')
+                            : (i18n.addFavorite || 'Add to Favorites'),
+                        iconName: entry.iconName,
+                        current: entry.isFavorite,
+                        onSelect: () => {
+                            const added = toggleFavoritePath(favTargetPath);
+                            announceLiveStatus(fillI18n(
+                                added
+                                    ? (i18n.addedFavoriteAnnouncement || 'Added :label to Favorites')
+                                    : (i18n.removedFromPaneAnnouncement || 'Removed :label from :pane'),
+                                { label, pane: i18n.favorites || 'Favorites' },
+                            ));
+                        },
+                    });
+                default:
+                    return null;
+            }
+        };
+
+        sections.forEach((section, sectionIdx) => {
+            if (sectionIdx > 0 && section.length > 0) {
+                const div = document.createElement('div');
+                div.className = 'workspace-session-menu__divider';
+                div.setAttribute('role', 'separator');
+                tabMenuEl.appendChild(div);
+            }
+            for (const entry of section) {
+                const btnEl = buildSidebarMenuItem(entry);
+                if (btnEl) {
+                    btnEl.dataset.sidebarMenuAction = entry.id;
+                    tabMenuEl.appendChild(btnEl);
+                }
+            }
+        });
+
+        positionAndShowTabMenu(anchorEl || linkEl, clientX, clientY, { focusFirst: true });
+        return true;
     };
 
     // Hydrate persisted pinned sessions (hibernated) + SSR initial group & iframe seamlessly without double reload
@@ -5144,6 +5688,7 @@ export function bootWorkspaceShell() {
 
             if (event.key === 'Escape') {
                 event.preventDefault();
+                event.stopPropagation();
                 closeTabMenu({ restoreFocus: true });
                 return;
             }
@@ -5203,6 +5748,7 @@ export function bootWorkspaceShell() {
 
         if (event.key === 'Escape') {
             event.preventDefault();
+            event.stopPropagation();
             closeTabMenu({ restoreFocus: true });
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
@@ -5227,12 +5773,36 @@ export function bootWorkspaceShell() {
             tabMenuEl
             && !tabMenuEl.hidden
             && !tabMenuEl.contains(target)
-            && !target?.closest?.('[data-workspace-group-menu], [data-workspace-switcher]')
+            && !target?.closest?.('[data-workspace-group-menu], [data-workspace-switcher], [data-shortcuts-menu-trigger]')
         ) {
             closeTabMenu();
         }
         dismissEmbedOverlays();
     }, true);
+
+    shortcutsBoardEl?.addEventListener('contextmenu', (event) => {
+        const row = event.target?.closest?.('.workspace-shortcuts__row');
+        if (!row || !shortcutRowMeta.has(row)) return;
+        event.preventDefault();
+        const anchorEl = row.querySelector('.workspace-shortcuts__item') || row;
+        openShortcutContextMenu({
+            row,
+            anchorEl,
+            clientX: event.clientX,
+            clientY: event.clientY,
+        });
+    });
+
+    shortcutsBoardEl?.addEventListener('keydown', (event) => {
+        if (!((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu')) return;
+        const row = event.target?.closest?.('.workspace-shortcuts__row');
+        if (!row || !shortcutRowMeta.has(row)) return;
+        event.preventDefault();
+        const anchorEl = event.target instanceof HTMLElement
+            ? event.target
+            : (row.querySelector('.workspace-shortcuts__item') || row);
+        openShortcutContextMenu({ row, anchorEl });
+    });
 
     document.addEventListener('keydown', (event) => {
         if (
@@ -5245,7 +5815,20 @@ export function bootWorkspaceShell() {
             return;
         }
         event.preventDefault();
+        event.stopPropagation();
         closeTabMenu({ restoreFocus: !tabMenuOpenedByHover });
+    });
+
+    window.addEventListener('ui-sidebar-flyout-opened', () => {
+        if (tabMenuEl && !tabMenuEl.hidden) {
+            closeTabMenu({ restoreFocus: false, immediate: true });
+        }
+    });
+
+    window.addEventListener('ui-sidebar-flyout-closed', () => {
+        if (activeMenuContext?.kind === 'sidebar-leaf' && activeMenuContext?.inFlyout) {
+            closeTabMenu({ restoreFocus: false, immediate: true });
+        }
     });
 
     document.addEventListener('adasi:dropdown-show', (event) => {
@@ -5493,13 +6076,13 @@ export function bootWorkspaceShell() {
         if (active) requestRefreshFrame(active.frameId);
     });
 
-    // Sidebar click interception (capture phase): always opens a new workspace instance per Infor LN spec.
+    // Sidebar & collapsed rail flyout click interception (capture phase): always opens a new workspace instance per Infor LN spec.
     document.addEventListener('click', (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
             return;
         }
 
-        const anchor = event.target?.closest?.('#sidebar a[href]');
+        const anchor = event.target?.closest?.('#sidebar a[href], #sidebarRailFlyoutHost a[href]');
         if (!anchor) return;
         if (anchor.hasAttribute('download') || anchor.getAttribute('target') === '_blank') return;
 
@@ -5509,8 +6092,9 @@ export function bootWorkspaceShell() {
         if (isTopLevelOnlyUrl(url, origin, pathPrefix)) return;
 
         event.preventDefault();
+        window.dispatchEvent(new CustomEvent('ui-sidebar-flyout-dismiss'));
         window.dispatchEvent(new CustomEvent('ui-sidebar-close'));
-        const label = anchor.querySelector('.sidebar-link-label')?.textContent?.trim()
+        const label = anchor.querySelector('.sidebar-link-label, .sidebar-flyout__label')?.textContent?.trim()
             || anchor.dataset.sidebarTooltip
             || anchor.getAttribute('title')
             || anchor.textContent.trim();
@@ -5522,6 +6106,27 @@ export function bootWorkspaceShell() {
             triggerEl: anchor,
         });
     }, true);
+
+    const SIDEBAR_CONTEXT_LEAF_SELECTOR = '#sidebar a.sidebar-link[href][data-sidebar-leaf="true"], #sidebarRailFlyoutHost a.sidebar-flyout__leaf[href][data-sidebar-leaf="true"]';
+
+    document.addEventListener('contextmenu', (event) => {
+        const linkEl = event.target?.closest?.(SIDEBAR_CONTEXT_LEAF_SELECTOR);
+        if (!linkEl) return;
+        if (openSidebarLeafContextMenu({ linkEl, clientX: event.clientX, clientY: event.clientY })) {
+            event.preventDefault();
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented) return;
+        const isContextKey = event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
+        if (!isContextKey) return;
+        const linkEl = event.target?.closest?.(SIDEBAR_CONTEXT_LEAF_SELECTOR);
+        if (!linkEl) return;
+        if (openSidebarLeafContextMenu({ linkEl, anchorEl: linkEl })) {
+            event.preventDefault();
+        }
+    });
 
     // Topbar link interception (bubble phase so drawer/AJAX handlers run first).
     document.addEventListener('click', (event) => {

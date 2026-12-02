@@ -19,6 +19,8 @@ class PaymentBatch extends Model
 
     public const TYPE_GA = 'GA';
 
+    public const TYPE_CLAIM = self::TYPE_GA;
+
     public const STATUS_DRAFT = 'DRAFT';
 
     public const STATUS_FINALIZED = 'FINALIZED';

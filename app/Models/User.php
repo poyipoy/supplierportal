@@ -26,6 +26,11 @@ class User extends Authenticatable implements OAuthenticatable
 
     private int $supplierScopeGeneration = -1;
 
+    /** @var list<int>|null Per-instance memo; see headedActiveDepartmentIds(). */
+    private ?array $headedActiveDepartmentIds = null;
+
+    private int $headedDepartmentsGeneration = -1;
+
     /** Bumped at the start of every request and job; see resetSupplierScopeMemos(). */
     private static int $scopeGeneration = 0;
 
@@ -118,6 +123,11 @@ class User extends Authenticatable implements OAuthenticatable
         return $this->hasOne(Supplier::class);
     }
 
+    public function employee(): HasOne
+    {
+        return $this->hasOne(Employee::class, 'user_id');
+    }
+
     public function preference(): HasOne
     {
         return $this->hasOne(UserPreference::class);
@@ -164,9 +174,64 @@ class User extends Authenticatable implements OAuthenticatable
         return $this;
     }
 
+    /**
+     * Active department IDs where this user's linked active employee is currently assigned as Department Head.
+     *
+     * @return list<int>
+     */
+    public function headedActiveDepartmentIds(): array
+    {
+        if (! $this->isAuthenticationEligible() || $this->isSupplier()) {
+            return [];
+        }
+
+        if ($this->headedActiveDepartmentIds === null || $this->headedDepartmentsGeneration !== self::$scopeGeneration) {
+            $employee = $this->relationLoaded('employee')
+                ? $this->employee
+                : $this->employee()->first(['id', 'user_id', 'is_active']);
+
+            $this->headedActiveDepartmentIds = ($employee !== null && $employee->is_active)
+                ? Department::query()
+                    ->where('is_active', true)
+                    ->where('head_employee_id', $employee->id)
+                    ->orderBy('id')
+                    ->pluck('id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all()
+                : [];
+            $this->headedDepartmentsGeneration = self::$scopeGeneration;
+        }
+
+        return $this->headedActiveDepartmentIds;
+    }
+
+    public function isActiveDepartmentHead(): bool
+    {
+        return $this->headedActiveDepartmentIds() !== [];
+    }
+
+    public function canAccessDeptHeadApprovals(): bool
+    {
+        if (! $this->isAuthenticationEligible() || $this->isSupplier()) {
+            return false;
+        }
+
+        return $this->isActiveDepartmentHead() || $this->isFinance() || $this->isAdmin();
+    }
+
+    public function forgetDepartmentHeadMemos(): static
+    {
+        $this->headedActiveDepartmentIds = null;
+        $this->headedDepartmentsGeneration = -1;
+
+        return $this;
+    }
+
     public function refresh()
     {
         $this->supplierScopeValues = null;
+        $this->headedActiveDepartmentIds = null;
+        $this->headedDepartmentsGeneration = -1;
 
         return parent::refresh();
     }
@@ -302,6 +367,11 @@ class User extends Authenticatable implements OAuthenticatable
     public function isQc(): bool
     {
         return $this->role === 'qc';
+    }
+
+    public function isEmployee(): bool
+    {
+        return $this->role === 'employee';
     }
 
     public function isImportEligible(): bool

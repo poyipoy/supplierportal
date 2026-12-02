@@ -1,6 +1,8 @@
-@props(['href', 'icon', 'active' => false, 'label' => null, 'disabled' => false, 'disabledHint' => null])
+@props(['href', 'icon', 'active' => false, 'label' => null, 'disabled' => false, 'disabledHint' => null, 'level' => 1])
 
 @php
+    $depth = max(1, (int) $level);
+    $iconSize = $depth >= 2 ? 'xs' : 'sm';
     $visibleLabel = html_entity_decode(trim(strip_tags((string) $slot)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $displayLabel = $label ?: $visibleLabel;
     // WCAG 2.5.3 Label in Name: the accessible name must contain the visible text; a longer
@@ -9,6 +11,7 @@
         ? $displayLabel
         : $visibleLabel;
     $typingSteps = max(6, min(24, mb_strlen($visibleLabel)));
+    $labelClass = $depth === 1 ? 'sidebar-link-label sidebar-type-text' : 'sidebar-link-label';
 @endphp
 
 @if($disabled)
@@ -21,30 +24,35 @@
         title="{{ $disabledHint ?: $displayLabel }}"
         data-sidebar-item
         data-sidebar-disabled
+        data-sidebar-level="{{ $depth }}"
         data-sidebar-tooltip
-        data-ui-tooltip="{{ $disabledHint ? $displayLabel.' — '.$disabledHint : $displayLabel }}"
-        {{ $attributes->class(['sidebar-link sidebar-link--disabled ui-motion ui-focus-ring']) }}
+        data-ui-tooltip="{{ $disabledHint ? $displayLabel.': '.$disabledHint : $displayLabel }}"
+        {{ $attributes->class(['sidebar-link', 'sidebar-link--l'.$depth, 'sidebar-link--disabled', 'ui-motion', 'ui-focus-ring']) }}
     >
         <span class="sidebar-link-icon" aria-hidden="true">
-            <x-ui.icon :name="$icon" size="sm" class="tw:shrink-0" />
+            <x-ui.icon :name="$icon" :size="$iconSize" class="tw:shrink-0" />
         </span>
-        <span class="sidebar-link-label sidebar-type-text" style="--sidebar-type-steps: {{ $typingSteps }};">{{ $slot }}</span>
-        <span class="sidebar-link-trailing" aria-hidden="true"><x-ui.icon name="lock" size="sm" /></span>
+        <span class="{{ $labelClass }}" @if($depth === 1) style="--sidebar-type-steps: {{ $typingSteps }};" @endif>{{ $slot }}</span>
+        <span class="sidebar-link-trailing" aria-hidden="true"><x-ui.icon name="lock" size="xs" /></span>
     </span>
 @else
 <a
     href="{{ $href }}"
     aria-label="{{ $accessibleName }}"
     data-sidebar-item
-    data-sidebar-tooltip
-    data-ui-tooltip="{{ $displayLabel }}"
+    data-sidebar-leaf="true"
+    data-sidebar-level="{{ $depth }}"
+    @if($depth === 1)
+        data-sidebar-tooltip
+        data-ui-tooltip="{{ $displayLabel }}"
+    @endif
     @if($active) aria-current="page" @endif
-    {{ $attributes->class(['sidebar-link ui-motion ui-focus-ring', 'active' => $active]) }}
+    {{ $attributes->class(['sidebar-link', 'sidebar-link--l'.$depth, 'ui-motion', 'ui-focus-ring', 'active' => $active]) }}
 >
     <span class="sidebar-link-icon" aria-hidden="true">
-        <x-ui.icon :name="$icon" size="sm" class="tw:shrink-0" />
+        <x-ui.icon :name="$icon" :size="$iconSize" class="tw:shrink-0" />
     </span>
-    <span class="sidebar-link-label sidebar-type-text" style="--sidebar-type-steps: {{ $typingSteps }};">{{ $slot }}</span>
+    <span class="{{ $labelClass }}" @if($depth === 1) style="--sidebar-type-steps: {{ $typingSteps }};" @endif>{{ $slot }}</span>
     @isset($trailing)<span class="sidebar-link-trailing">{{ $trailing }}</span>@endisset
 </a>
 @endif

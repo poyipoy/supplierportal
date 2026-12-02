@@ -54,11 +54,14 @@ class BankTransferMappingTest extends TestCase
             ['BTN', 'BTANIDJA'],
             ['PANIN', 'PINBIDJA'],
             ['OCBC NISP', 'NISPIDJA'],
-            ['MAYBANK', 'MABORIDJ'],
+            ['MAYBANK', 'IBBKIDJA'],
             ['MEGA', 'MEGAIDJA'],
-            ['SINARMAS', 'SABORIDJ'],
+            ['SINARMAS', 'SBJKIDJA'],
             ['BUKOPIN', 'BBUKIDJA'],
             ['BSI', 'BSMDIDJA'],
+            ['BANK JAGO', 'JAGBIDJA'],
+            ['BANK BJB', 'PDJBIDJA'],
+            ['SEABANK', 'SSPIIDJA'],
         ];
     }
 

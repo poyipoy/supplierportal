@@ -48,7 +48,7 @@
                     <tr><td class="field-label">{{ $label('finance.voucher.print_header.paid_to') }}</td><td class="field-colon">:</td><td class="field-value">{{ $voucher->supplier_name_snapshot }}</td></tr>
                     <tr><td class="field-label">{{ $label('finance.voucher.print_header.bank') }}</td><td class="field-colon">:</td><td class="field-value">{{ $voucher->bank_name_snapshot }} / {{ $voucher->bank_account_snapshot }}</td></tr>
                     <tr><td class="field-label">{{ $label('finance.voucher.print_header.account_holder') }}</td><td class="field-colon">:</td><td class="field-value">{{ $voucher->bank_account_holder_snapshot }}</td></tr>
-                    <tr><td class="field-label">{{ $label('finance.voucher.method') }}</td><td class="field-colon">:</td><td class="field-value">[{{ $voucher->payment_method === 'BANK' ? 'X' : ' ' }}] {{ $label('finance.voucher.print_header.bank') }} &nbsp; [{{ $voucher->payment_method === 'KAS' ? 'X' : ' ' }}] {{ $label('finance.voucher.cash') }}</td></tr>
+                    <tr><td class="field-label">{{ $label('finance.voucher.method') }}</td><td class="field-colon">:</td><td class="field-value">{{ $voucher->payment_method === 'KAS' ? $label('finance.voucher.cash') : $label('documents.voucher.bank_transfer') }}</td></tr>
                     <tr><td class="field-label">NPWP</td><td class="field-colon">:</td><td class="field-value">{{ $voucher->npwp_snapshot ?: '-' }}</td></tr>
                 </table>
             </td>

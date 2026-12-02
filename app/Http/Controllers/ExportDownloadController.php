@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\LocalInvoicesExport;
 use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
+use App\Exports\PaymentVouchersExport;
 use App\Models\ExportJob;
 use App\Services\ExportProgressService;
 use App\Support\Export\ExportOptions;
@@ -22,6 +23,14 @@ class ExportDownloadController extends Controller
         LocalInvoicesExport::class,
         PaymentBatchDrpExport::class,
         PaymentBatchTransferExport::class,
+    ];
+
+    /**
+     * Payment Voucher lists are shared by Finance, Purchasing, and GA, so the
+     * Local/Import split below must not hide or block them from any of those roles.
+     */
+    private const SHARED_STAFF_EXPORT_CLASSES = [
+        PaymentVouchersExport::class,
     ];
 
     private const FILTERABLE_STATUSES = [
@@ -48,7 +57,7 @@ class ExportDownloadController extends Controller
 
         $baseQuery = ExportJob::query()
             ->where('user_id', $request->user()->getKey())
-            ->when($request->user()->isLocalOperator(), fn ($query) => $query->whereIn('export_class', self::LOCAL_EXPORT_CLASSES))
+            ->when($request->user()->isLocalOperator(), fn ($query) => $query->whereIn('export_class', [...self::LOCAL_EXPORT_CLASSES, ...self::SHARED_STAFF_EXPORT_CLASSES]))
             ->when(! $request->user()->isLocalOperator() && ! $request->user()->isAdmin(), fn ($query) => $query->whereNotIn('export_class', self::LOCAL_EXPORT_CLASSES));
 
         $query = (clone $baseQuery)
@@ -237,7 +246,8 @@ class ExportDownloadController extends Controller
     private function authorizeDomain(Request $request, ExportJob $exportJob): void
     {
         $local = in_array($exportJob->export_class, self::LOCAL_EXPORT_CLASSES, true);
-        abort_if($request->user()->isLocalOperator() && ! $local, 403);
+        $shared = in_array($exportJob->export_class, self::SHARED_STAFF_EXPORT_CLASSES, true);
+        abort_if($request->user()->isLocalOperator() && ! $local && ! $shared, 403);
         abort_if($local && ! $request->user()->isLocalOperator() && ! $request->user()->isAdmin(), 403);
     }
 

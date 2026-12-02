@@ -7,12 +7,21 @@ use ValueError;
 enum GaClaimStatus: string
 {
     case SUBMITTED = 'SUBMITTED';
+    case PENDING_DEPT_HEAD = 'PENDING_DEPT_HEAD';
     case BASIC_VERIFIED = 'BASIC_VERIFIED';
     case UNDER_VERIFICATION = 'UNDER_VERIFICATION';
     case NEED_REVISION = 'NEED_REVISION';
     case READY_TO_PAY = 'READY_TO_PAY';
     case PAID = 'PAID';
     case CANCELLED = 'CANCELLED';
+
+    /**
+     * @return list<string>
+     */
+    public static function values(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
 
     /**
      * Resolve canonical and historical legacy synonym status values deterministically.
@@ -58,7 +67,14 @@ enum GaClaimStatus: string
     {
         return match ($this) {
             self::SUBMITTED => [
+                self::PENDING_DEPT_HEAD,
+                self::READY_TO_PAY,
                 self::BASIC_VERIFIED,
+                self::NEED_REVISION,
+                self::CANCELLED,
+            ],
+            self::PENDING_DEPT_HEAD => [
+                self::READY_TO_PAY,
                 self::CANCELLED,
             ],
             self::BASIC_VERIFIED => [
@@ -78,6 +94,7 @@ enum GaClaimStatus: string
             ],
             self::READY_TO_PAY => [
                 self::PAID,
+                self::CANCELLED,
             ],
             self::PAID,
             self::CANCELLED => [],
@@ -111,7 +128,8 @@ enum GaClaimStatus: string
             self::SUBMITTED,
             self::BASIC_VERIFIED,
             self::UNDER_VERIFICATION => 'info',
-            self::NEED_REVISION => 'warning',
+            self::NEED_REVISION,
+            self::PENDING_DEPT_HEAD => 'warning',
             self::CANCELLED => 'error',
         };
     }
@@ -120,6 +138,7 @@ enum GaClaimStatus: string
     {
         return match ($this) {
             self::SUBMITTED => 'send',
+            self::PENDING_DEPT_HEAD => 'user-check',
             self::BASIC_VERIFIED => 'shield-check',
             self::UNDER_VERIFICATION => 'file-search',
             self::NEED_REVISION => 'alert-triangle',

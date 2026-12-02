@@ -28,7 +28,6 @@ class RouteContractTest extends TestCase
             'local PO search' => ['/local-supplier/purchase-orders/search', 'local-supplier.purchase-orders.search', InvoiceController::class.'@searchPurchaseOrders'],
             'finance PO template' => ['/finance/local-procurement/import/po/template', 'finance.local-procurement.import.po.template', LocalProcurementController::class.'@poTemplate'],
             'purchasing GR template' => ['/purchasing/local-procurement/import/gr/template', 'purchasing.local-procurement.import.gr.template', LocalProcurementController::class.'@grTemplate'],
-            'GA claim creation' => ['/ga/claims/create', 'ga.claims.create', GaController::class.'@create'],
             'award consolidation' => ['/purchasing/purchase-orders/consolidate-awards', 'purchasing.purchase-orders.consolidate-awards', AwardConsolidationController::class.'@create'],
         ];
     }
@@ -44,8 +43,8 @@ class RouteContractTest extends TestCase
 
         $gaReceipt = $routes->getByName('ga.claims.receipt');
         $this->assertSame(GaController::class.'@receipt', $gaReceipt->getActionName());
-        $this->assertSame(['web', 'auth', 'role:ga,admin,finance'], $gaReceipt->gatherMiddleware());
-        $this->assertSame(['web', 'auth', 'role:ga,admin'], $routes->getByName('ga.claims.show')->gatherMiddleware());
+        $this->assertSame(['web', 'auth', 'role:admin,finance'], $gaReceipt->gatherMiddleware());
+        $this->assertNull($routes->getByName('ga.claims.show'));
     }
 
     public function test_password_assistance_is_available_without_a_guest_or_auth_guard(): void

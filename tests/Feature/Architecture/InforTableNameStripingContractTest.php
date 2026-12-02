@@ -58,7 +58,7 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/finance/drp/ga.blade.php',
             'resources/views/finance/drp/supplier.blade.php',
             'resources/views/finance/dashboard.blade.php',
-            'resources/views/ga/claims/index.blade.php',
+            'resources/views/employee/claims/index.blade.php',
             'resources/views/ga/dashboard.blade.php',
             'resources/views/ga/employees/index.blade.php',
             'resources/views/local-supplier/supplier-audits/index.blade.php',

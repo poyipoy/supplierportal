@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Exports\LocalInvoicesExport;
+use App\Exports\PaymentVouchersExport;
 use App\Exports\PurchaseOrdersExport;
 use App\Exports\QuotationsExport;
 use App\Exports\RequisitionsExport;
 use App\Exports\ShipmentsExport;
 use App\Http\Requests\Export\Filters\LocalInvoiceExportFilters;
+use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
 use App\Http\Requests\Export\Filters\PurchaseOrderExportFilters;
 use App\Http\Requests\Export\Filters\QuotationExportFilters;
 use App\Http\Requests\Export\Filters\RequisitionExportFilters;
 use App\Http\Requests\Export\Filters\ShipmentExportFilters;
 use App\Models\LocalInvoice;
+use App\Models\PaymentVoucher;
 use App\Models\PrItem;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
@@ -71,6 +74,7 @@ class ExportSearchSuggestionController extends Controller
             RequisitionsExport::class => $this->requisitionSuggestions($contextData, $like),
             ShipmentsExport::class => $this->shipmentSuggestions($contextData, $isSupplier, $forcedSupplierId, $like),
             LocalInvoicesExport::class => $this->localInvoiceSuggestions($contextData, str_starts_with($exportKey, 'accounting.'), $like),
+            PaymentVouchersExport::class => $this->paymentVoucherSuggestions($contextData, $like),
             default => [],
         };
 
@@ -436,6 +440,52 @@ class ExportSearchSuggestionController extends Controller
                         $poRef,
                         $invoice->receipt?->receipt_number,
                         $supplierName,
+                    ])),
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $contextData
+     * @return list<array<string, mixed>>
+     */
+    private function paymentVoucherSuggestions(array $contextData, ?string $like): array
+    {
+        $filters = $this->safeValidate(fn () => PaymentVoucherExportFilters::validated(
+            Request::create('/', 'GET', $contextData),
+        ));
+        unset($filters['q']);
+
+        $query = PaymentVoucher::query();
+        PaymentVoucherExportFilters::apply($query, $filters);
+
+        if ($like !== null) {
+            $query->where(fn (Builder $q) => $q->where('voucher_number', 'like', $like)
+                ->orWhere('payee_name_snapshot', 'like', $like)
+                ->orWhere('reference_number', 'like', $like));
+        }
+
+        return $query->orderByDesc('id')
+            ->limit(18)
+            ->get()
+            ->map(function (PaymentVoucher $voucher): array {
+                $subParts = array_filter([
+                    $voucher->payee_name_snapshot,
+                    $voucher->reference_number,
+                ]);
+                $status = (string) $voucher->status;
+
+                return [
+                    'value' => (string) $voucher->voucher_number,
+                    'label' => (string) $voucher->voucher_number,
+                    'sublabel' => $subParts !== [] ? implode(' · ', $subParts) : null,
+                    'badge' => StatusHelper::localFinanceLabel($status),
+                    'badgeTone' => $this->normalizeTone(StatusHelper::localFinanceTone($status)),
+                    'searchKeywords' => implode(' ', array_filter([
+                        $voucher->voucher_number,
+                        $voucher->payee_name_snapshot,
+                        $voucher->reference_number,
                     ])),
                 ];
             })

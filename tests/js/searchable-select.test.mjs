@@ -239,3 +239,57 @@ test('setExternalOptions replaces option list, syncs native select options, and 
         globalThis.Option = originalOption;
     }
 });
+
+test('toggle avoids flipping upwards into an unscrollable top ceiling inside scrollable modal bodies', () => {
+    const originalGetComputedStyle = globalThis.getComputedStyle;
+    const modalBody = {
+        tagName: 'DIV',
+        scrollTop: 0,
+        parentElement: null,
+        getBoundingClientRect: () => ({ top: 60, bottom: 440 }),
+    };
+    const fieldGroup = {
+        tagName: 'DIV',
+        parentElement: modalBody,
+    };
+
+    globalThis.getComputedStyle = (el) => {
+        if (el === modalBody) return { overflowY: 'auto' };
+        return { overflowY: 'visible' };
+    };
+
+    try {
+        const instance = searchableSelect({
+            selectedValue: '',
+            options: [{ value: 'BCA', label: 'BCA', searchKeywords: 'bca' }],
+        });
+        instance.$refs = {
+            nativeSelect: createFakeNativeSelect({ name: 'bank_name', filterName: 'bank_name' }),
+            triggerButton: {
+                parentElement: fieldGroup,
+                focus() {},
+                closest: () => modalBody,
+                getBoundingClientRect: () => ({ top: 240, bottom: 280 }),
+            },
+            searchInput: { focus() {} },
+            popover: { scrollIntoView() {} },
+        };
+        instance.$watch = () => {};
+        instance.$nextTick = (fn) => fn();
+
+        // spaceAbove = 180, spaceBelow = 160, scrollTop = 0 -> maxScrollableAbove = 180 (< 280) -> stays downwards
+        instance.toggle();
+        assert.equal(instance.open, true);
+        assert.equal(instance.openUpwards, false);
+
+        // Close, then simulate scrolled down 150px so maxScrollableAbove = 330 (>= 280) -> flips upwards safely
+        instance.close(false);
+        modalBody.scrollTop = 150;
+        instance.toggle();
+        assert.equal(instance.open, true);
+        assert.equal(instance.openUpwards, true);
+    } finally {
+        if (originalGetComputedStyle === undefined) delete globalThis.getComputedStyle;
+        else globalThis.getComputedStyle = originalGetComputedStyle;
+    }
+});

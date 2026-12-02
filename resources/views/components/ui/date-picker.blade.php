@@ -37,7 +37,7 @@
 @endphp
 
 <div
-    {{ $attributes->only('class')->class(['ui-calendar ui-date-picker tw:grid tw:gap-1.5', 'ui-calendar--sm' => $size === 'sm']) }}
+    {{ $attributes->only('class')->class(['ui-calendar ui-date-picker tw:grid tw:content-start tw:gap-1.5', 'ui-calendar--sm' => $size === 'sm']) }}
     data-adasi-date-picker
     data-calendar-required="{{ $required ? 'true' : 'false' }}"
     @if($allowedDaysAttr !== null) data-calendar-allowed-days="{{ $allowedDaysAttr }}" @endif

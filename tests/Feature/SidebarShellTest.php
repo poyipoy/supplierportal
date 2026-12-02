@@ -27,7 +27,10 @@ class SidebarShellTest extends TestCase
         $this->assertStringContainsString('sidebar-search-empty', $sidebar);
         $this->assertStringContainsString('data-sidebar-search-live', $sidebar);
         $this->assertStringContainsString('brand-text sidebar-type-text', $sidebar);
-        $this->assertStringContainsString('sidebar-heading-label sidebar-type-text', $sidebar);
+        $this->assertStringContainsString('id="sidebarRailFlyoutHost"', $sidebar);
+        $this->assertStringContainsString('data-sidebar-flyout-host', $sidebar);
+        $this->assertStringContainsString('data-sidebar-flyout-arrow', $sidebar);
+        $this->assertStringContainsString('x-ui.sidebar-group', $sidebar);
         $this->assertStringContainsString('navigation.search_menu', $sidebar);
         $this->assertStringContainsString('data-workspace-sidebar-toggle', $sessionBar);
         $this->assertStringContainsString('ui-sidebar-toggle', $sessionBar);
@@ -86,6 +89,8 @@ class SidebarShellTest extends TestCase
         $this->assertStringContainsString('activateSidebarSearch()', $runtime);
         $this->assertStringContainsString('filterSidebarMenu()', $runtime);
         $this->assertStringContainsString('clearMenuSearch(', $runtime);
+        $this->assertStringContainsString('bindSidebarTree', $runtime);
+        $this->assertStringContainsString('initSidebarTree()', $runtime);
     }
 
     public function test_sidebar_styles_keep_compact_dimensions_and_reduced_motion_support(): void
@@ -147,6 +152,11 @@ class SidebarShellTest extends TestCase
         $this->assertStringContainsString('html[data-sidebar-resizing="true"]', $styles);
         $this->assertStringContainsString('overflow-x: clip;', $styles);
         $this->assertStringNotContainsString('data-sidebar-hover-peek', $styles);
+        $this->assertStringContainsString('.sidebar-tree__trigger--l1', $styles);
+        $this->assertStringContainsString('.sidebar-tree__trigger--l2', $styles);
+        $this->assertStringContainsString('.sidebar-flyout-host', $styles);
+        $this->assertStringContainsString('.sidebar-flyout-panel', $styles);
+        $this->assertStringContainsString('.sidebar-search-mark', $styles);
     }
 
     public function test_sidebar_includes_reusable_splitter_and_width_persistence(): void

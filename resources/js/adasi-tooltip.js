@@ -115,12 +115,33 @@ function restoreTitleAttribute(trigger) {
     }
 }
 
+/**
+ * `data-ui-tooltip-when="overflow"` limits a tooltip to labels cut off by an ellipsis, so it never
+ * repeats text the user can already read. The measured node is `[data-ui-tooltip-measure]` inside
+ * the trigger, or the trigger itself.
+ */
+function isTextTruncated(trigger) {
+    const measureEl = trigger.querySelector?.('[data-ui-tooltip-measure]') || trigger;
+    const scrollWidth = Number(measureEl?.scrollWidth);
+    const clientWidth = Number(measureEl?.clientWidth);
+    if (!Number.isFinite(scrollWidth) || !Number.isFinite(clientWidth)) return false;
+    return scrollWidth > clientWidth + 1;
+}
+
 function isEligibleTrigger(trigger, doc) {
     if (!trigger || trigger.isConnected === false) return false;
     const text = (trigger.getAttribute?.('data-ui-tooltip') || '').trim();
     if (!text) return false;
+    if (trigger.getAttribute?.('data-ui-tooltip-when') === 'overflow' && !isTextTruncated(trigger)) return false;
     if (trigger.hasAttribute?.('data-sidebar-tooltip')) {
-        return doc?.documentElement?.dataset?.sidebarCollapsed === 'true';
+        if (doc?.documentElement?.dataset?.sidebarCollapsed !== 'true') {
+            return false;
+        }
+        const flyoutHost = doc?.getElementById?.('sidebarRailFlyoutHost');
+        if (flyoutHost && (!flyoutHost.hidden || flyoutHost.matches?.(':popover-open'))) {
+            return false;
+        }
+        return true;
     }
     return true;
 }
@@ -244,7 +265,10 @@ function showTooltipNow(trigger, doc) {
                 tip.hidePopover();
             }
             tip.showPopover();
-        } catch {}
+        } catch {
+            hideTooltipNow(doc);
+            return;
+        }
     }
 
     const win = getWindow(doc);
@@ -294,9 +318,13 @@ export const AdasiTooltip = Object.freeze({
         if (doc) hideTooltipNow(getDoc(doc));
     },
     syncSidebarState(collapsed, doc = typeof document !== 'undefined' ? document : null) {
-        const resolvedDoc = getDoc(doc);
+        const isDocLike = collapsed && (collapsed.nodeType === 9 || collapsed.ownerDocument);
+        const resolvedDoc = getDoc(isDocLike ? collapsed : doc);
+        const isCollapsed = isDocLike
+            ? resolvedDoc?.documentElement?.dataset?.sidebarCollapsed === 'true'
+            : Boolean(collapsed);
         const state = resolvedDoc ? stateByDoc.get(resolvedDoc) : null;
-        if (!collapsed && state?.activeTrigger?.hasAttribute?.('data-sidebar-tooltip')) {
+        if (!isCollapsed && state?.activeTrigger?.hasAttribute?.('data-sidebar-tooltip')) {
             hideTooltipNow(resolvedDoc);
         }
     },

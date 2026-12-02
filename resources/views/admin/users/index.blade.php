@@ -50,6 +50,7 @@
                 <option value="qc">QC</option>
                 <option value="finance">{{ __('admin.copy.finance') }}</option>
                 <option value="ga">{{ __('admin.copy.general_affairs') }}</option>
+                <option value="employee">{{ __('admin.copy.employee') }}</option>
             </select>
         </x-slot:filters>
         <x-slot:advanced>

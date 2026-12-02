@@ -112,6 +112,11 @@
     font-weight: 700;
 }
 
+/* A decorative icon absolutely positioned over the control (left: 0.625rem) needs room inside the trigger. */
+.ui-select-leading-icon .ui-custom-select > .ui-custom-select__trigger {
+    padding-inline-start: 2rem;
+}
+
 .ui-custom-select--tabular .ui-custom-select__value,
 .ui-custom-select--tabular .ui-custom-select__option-label {
     font-variant-numeric: tabular-nums;

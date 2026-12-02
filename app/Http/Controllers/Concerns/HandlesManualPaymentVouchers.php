@@ -2,14 +2,34 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Enums\GaClaimStatus;
+use App\Exports\GaEntertainmentNominativeExport;
+use App\Exports\PaymentVouchersExport;
+use App\Http\Requests\Export\AdvancedExportRequest;
+use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
+use App\Http\Requests\Ga\ResubmitGaClaimRequest;
 use App\Http\Requests\Payment\StoreManualPaymentVoucherRequest;
 use App\Http\Requests\Payment\VoidManualPaymentVoucherRequest;
+use App\Models\Department;
+use App\Models\Employee;
+use App\Models\FormDraft;
+use App\Models\FormDraftDocument;
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\PaymentVoucherDocument;
+use App\Services\Drafts\FormDraftService;
 use App\Services\FileSecurity\FileAccessGuard;
+use App\Services\Ga\GaClaimService;
+use App\Services\Ga\GaRelationSuggestions;
 use App\Services\Payment\ManualPaymentVoucherService;
 use App\Support\BusinessTime;
+use App\Support\Export\ExportOptionsResolver;
+use App\Support\ExportConfirmation;
+use App\Support\ExportDispatcher;
+use App\Support\HashidCodec;
+use App\Support\PortalPath;
 use App\Support\Security\InlinePreviewResponse;
+use App\Support\ServerTabsResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -18,58 +38,245 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 trait HandlesManualPaymentVouchers
 {
     abstract protected function routePrefix(): string;
 
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
         Gate::authorize('viewAny', PaymentVoucher::class);
+
+        $tab = $request->query('tab') === 'claims' ? 'claims' : 'vouchers';
+        // Server tabs swap only the tab nav and table region, so full-page-only data (drafts) is skipped for fragments.
+        $wantsFragment = ServerTabsResponse::wants($request);
+        $user = $request->user();
+        $isFinanceOrAdmin = $user->isFinance() || $user->isAdmin();
+        $canExportNominative = $isFinanceOrAdmin || $user->isPurchasing() || $user->isGa();
+        $nominativeExportUrl = $isFinanceOrAdmin
+            ? route('finance.ga-claims.nominative-export')
+            : ($canExportNominative ? route($this->routePrefix().'.nominative-export') : null);
+
+        $linkedEmployeeId = Employee::where('user_id', $user->id)->value('id');
+        $claimsBaseQuery = GaClaim::query();
+        $vouchersBaseQuery = PaymentVoucher::query();
+
+        $voucherCount = (clone $vouchersBaseQuery)->count();
+        $actionableClaimsCount = $isFinanceOrAdmin
+            ? (clone $claimsBaseQuery)->whereIn('status', [GaClaim::STATUS_SUBMITTED, GaClaim::STATUS_BASIC_VERIFIED])->count()
+            : (clone $claimsBaseQuery)
+                ->where('status', GaClaim::STATUS_NEED_REVISION)
+                ->where(function ($sub) use ($user, $linkedEmployeeId): void {
+                    $sub->where('submitted_by', $user->id);
+                    if ($linkedEmployeeId !== null) {
+                        $sub->orWhere('employee_id', $linkedEmployeeId);
+                    }
+                })
+                ->count();
+        $totalClaimsCount = (clone $claimsBaseQuery)->count();
+        // Owner-only drafts (decision K6/K11): never visible to other users.
+        $drafts = $wantsFragment
+            ? collect()
+            : FormDraft::where('user_id', $user->id)->where('form_key', FormDraft::FORM_PAYMENT_VOUCHER)->latest('updated_at')->limit(50)->get();
+        $filterDepartments = Department::query()->orderBy('name')->get(['id', 'name', 'is_active']);
+
+        if ($tab === 'claims') {
+            $selectedClaimDepartment = $this->resolveDepartmentFilterParam($request, 'department');
+
+            $filters = $request->validate([
+                'q' => ['nullable', 'string', 'max:120'],
+                'status' => ['nullable', Rule::in(GaClaimStatus::values())],
+                'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
+                'date_from' => ['nullable', 'date_format:Y-m-d'],
+                'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            ]);
+
+            $claimQuery = (clone $claimsBaseQuery)->with(['employee', 'department:id,name', 'paymentVoucher']);
+
+            if (filled($filters['q'] ?? null)) {
+                $search = '%'.addcslashes(trim((string) $filters['q']), '%_').'%';
+                $claimQuery->where(function ($sub) use ($search): void {
+                    $sub->where('claim_number', 'like', $search)
+                        ->orWhere('description', 'like', $search)
+                        ->orWhereHas('department', fn ($dept) => $dept->where('name', 'like', $search))
+                        ->orWhereHas('employee', fn ($emp) => $emp->where('name', 'like', $search)->orWhere('department', 'like', $search));
+                });
+            }
+            if ($selectedClaimDepartment !== null) {
+                $claimQuery->where('department_id', $selectedClaimDepartment->id);
+            }
+            if (filled($filters['status'] ?? null)) {
+                $claimQuery->where('status', $filters['status']);
+            }
+            if (filled($filters['claim_type'] ?? null)) {
+                $claimQuery->where('claim_type', $filters['claim_type']);
+            }
+            if (filled($filters['date_from'] ?? null)) {
+                $claimQuery->where('claim_date', '>=', $filters['date_from']);
+            }
+            if (filled($filters['date_to'] ?? null)) {
+                $claimQuery->where('claim_date', '<=', $filters['date_to']);
+            }
+
+            $claims = $claimQuery->latest('id')->paginate(20)->withQueryString();
+
+            return $this->renderPaymentVoucherIndex($request, [
+                'tab' => 'claims',
+                'vouchers' => null,
+                'claims' => $claims,
+                'filters' => $filters,
+                'filterDepartments' => $filterDepartments,
+                'selectedClaimDepartment' => $selectedClaimDepartment,
+                'selectedPayeeDepartment' => null,
+                'routePrefix' => $this->routePrefix(),
+                'isFinanceOrAdmin' => $isFinanceOrAdmin,
+                'canExportNominative' => $canExportNominative,
+                'nominativeExportUrl' => $nominativeExportUrl,
+                'voucherCount' => $voucherCount,
+                'actionableClaimsCount' => $actionableClaimsCount,
+                'totalClaimsCount' => $totalClaimsCount,
+                'drafts' => $drafts,
+                'claimTypes' => GaClaim::CLAIM_TYPES,
+            ]);
+        }
+
+        $selectedPayeeDepartment = $this->resolveDepartmentFilterParam($request, 'payee_department');
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
             'department' => ['nullable', Rule::in(PaymentVoucher::DEPARTMENTS)],
             'status' => ['nullable', Rule::in(PaymentVoucher::STATUSES)],
-            'payment_method' => ['nullable', Rule::in(PaymentVoucher::METHODS)],
             'payee_type' => ['nullable', Rule::in(PaymentVoucher::PAYEE_TYPES)],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ]);
 
-        $query = PaymentVoucher::with(['creator', 'documents']);
+        $query = (clone $vouchersBaseQuery)->with(['creator', 'documents', 'gaClaim', 'payeeDepartment:id,name']);
 
-        if (filled($filters['q'] ?? null)) {
-            $search = '%'.addcslashes(trim((string) $filters['q']), '%_').'%';
-            $query->where(function ($sub) use ($search): void {
-                $sub->where('voucher_number', 'like', $search)
-                    ->orWhere('payee_name_snapshot', 'like', $search)
-                    ->orWhere('reference_number', 'like', $search)
-                    ->orWhere('description', 'like', $search);
-            });
-        }
+        // Shared with the Advanced/Quick Export so a filtered list and its export always match.
+        PaymentVoucherExportFilters::apply($query, $filters);
 
-        foreach (['department' => 'source_department', 'status' => 'status', 'payment_method' => 'payment_method', 'payee_type' => 'payee_type'] as $inputKey => $column) {
-            if (filled($filters[$inputKey] ?? null)) {
-                $query->where($column, $filters[$inputKey]);
-            }
-        }
-
-        if (filled($filters['date_from'] ?? null)) {
-            $query->where('voucher_date', '>=', $filters['date_from']);
-        }
-        if (filled($filters['date_to'] ?? null)) {
-            $query->where('voucher_date', '<=', $filters['date_to']);
+        if ($selectedPayeeDepartment !== null) {
+            $query->where('payee_department_id', $selectedPayeeDepartment->id);
         }
 
         $vouchers = $query->latest('id')->paginate(20)->withQueryString();
 
-        return view('payment-vouchers.index', [
+        return $this->renderPaymentVoucherIndex($request, [
+            'tab' => 'vouchers',
             'vouchers' => $vouchers,
+            'claims' => null,
             'filters' => $filters,
+            'filterDepartments' => $filterDepartments,
+            'selectedClaimDepartment' => null,
+            'selectedPayeeDepartment' => $selectedPayeeDepartment,
             'routePrefix' => $this->routePrefix(),
+            'isFinanceOrAdmin' => $isFinanceOrAdmin,
+            'canExportNominative' => $canExportNominative,
+            'nominativeExportUrl' => $nominativeExportUrl,
+            'voucherCount' => $voucherCount,
+            'actionableClaimsCount' => $actionableClaimsCount,
+            'totalClaimsCount' => $totalClaimsCount,
+            'drafts' => $drafts,
+            'claimTypes' => GaClaim::CLAIM_TYPES,
         ]);
+    }
+
+    /**
+     * Full page, or (AdasiServerTabs request) the swapped table region plus the re-rendered tab nav so counts stay fresh.
+     *
+     * @param  array<string, mixed>  $viewData
+     */
+    private function renderPaymentVoucherIndex(Request $request, array $viewData): View|JsonResponse
+    {
+        if (ServerTabsResponse::wants($request)) {
+            return ServerTabsResponse::make(
+                view('payment-vouchers._content', $viewData)->render(),
+                $viewData['tab'],
+                $request,
+                ['nav' => view('payment-vouchers._tabs', $viewData)->render()],
+            )->header('Cache-Control', 'private, no-store');
+        }
+
+        return view('payment-vouchers.index', $viewData);
+    }
+
+    private function resolveDepartmentFilterParam(Request $request, string $paramName): ?Department
+    {
+        if (! $request->filled($paramName)) {
+            return null;
+        }
+
+        $rawValue = $request->query($paramName);
+        abort_unless(is_string($rawValue), 404);
+
+        $decodedId = HashidCodec::decode(trim($rawValue));
+        abort_if($decodedId === null, 404);
+
+        $department = Department::query()->find($decodedId);
+        abort_unless($department instanceof Department, 404);
+
+        return $department;
+    }
+
+    public function editDraft(Request $request, FormDraft $draft, ManualPaymentVoucherService $service): View
+    {
+        Gate::authorize('create', PaymentVoucher::class);
+        abort_unless($draft->form_key === FormDraft::FORM_PAYMENT_VOUCHER && $request->user()->can('view', $draft), 404);
+        $draft->load('documents');
+        $payload = (array) $draft->payload;
+
+        return view('payment-vouchers.create', array_merge(
+            $service->formOptions(null, $request->user()),
+            [
+                'routePrefix' => $this->routePrefix(),
+                'defaultDate' => $payload['voucher_date'] ?? BusinessTime::today()->toDateString(),
+                'initialPayeeType' => $payload['payee_type'] ?? null,
+                'draft' => $draft,
+                'draftPrefill' => $payload,
+                'draftFiles' => $draft->documents->map(fn (FormDraftDocument $doc): array => [
+                    'id' => 'd:'.$doc->id,
+                    'name' => (string) $doc->original_filename,
+                    'size' => (int) $doc->file_size,
+                    'url' => route($this->routePrefix().'.drafts.documents.show', [$draft, $doc]),
+                ])->values()->all(),
+            ]
+        ));
+    }
+
+    public function destroyDraft(Request $request, FormDraft $draft, FormDraftService $drafts): RedirectResponse
+    {
+        abort_unless($draft->form_key === FormDraft::FORM_PAYMENT_VOUCHER && $request->user()->can('delete', $draft), 404);
+        $drafts->discard($request->user(), $draft);
+
+        return redirect()->route($this->routePrefix().'.index')->with('success', __('ga.drafts.discarded'));
+    }
+
+    public function showDraftDocument(Request $request, FormDraft $draft, FormDraftDocument $draftDocument): Response
+    {
+        abort_unless($request->user()->can('view', $draft) && (int) $draftDocument->form_draft_id === (int) $draft->id, 404);
+        app(FileAccessGuard::class)->assertReadable($draftDocument);
+
+        return InlinePreviewResponse::diskResponse(
+            Storage::disk('private'),
+            $draftDocument->file_path,
+            $draftDocument->original_filename ?: basename($draftDocument->file_path),
+            $draftDocument->mime_type,
+            $request->boolean('inline')
+        );
+    }
+
+    public function relationSuggestions(Request $request): JsonResponse
+    {
+        Gate::authorize('create', PaymentVoucher::class);
+        $term = trim((string) $request->query('q', ''));
+
+        $suggestions = app(GaRelationSuggestions::class);
+        $history = mb_strlen($term) < 2 ? [] : $suggestions->forUser($request->user(), $term);
+
+        return response()->json(['data' => [...$history, ...$suggestions->localSuppliers($term)]]);
     }
 
     public function create(Request $request, ManualPaymentVoucherService $service): View
@@ -83,24 +290,114 @@ trait HandlesManualPaymentVouchers
             $resolved = (new PaymentVoucher)->resolveRouteBinding($hash);
             abort_unless($resolved instanceof PaymentVoucher, 404);
             Gate::authorize('view', $resolved);
+            abort_if($resolved->isGaClaimVoucher(), 403);
             $duplicate = $resolved;
         }
 
+        $requestedPayeeType = $request->query('payee_type');
+        $initialPayeeType = in_array($requestedPayeeType, PaymentVoucher::PAYEE_TYPES, true)
+            ? $requestedPayeeType
+            : null;
+
         return view('payment-vouchers.create', array_merge(
-            $service->formOptions($duplicate),
+            $service->formOptions($duplicate, $request->user()),
             [
                 'routePrefix' => $this->routePrefix(),
                 'defaultDate' => BusinessTime::today()->toDateString(),
+                'initialPayeeType' => $initialPayeeType,
             ]
         ));
     }
 
-    public function store(StoreManualPaymentVoucherRequest $request, ManualPaymentVoucherService $service): JsonResponse|RedirectResponse
-    {
+    public function store(
+        StoreManualPaymentVoucherRequest $request,
+        ManualPaymentVoucherService $service,
+        GaClaimService $gaClaimService
+    ): JsonResponse|RedirectResponse {
+        $validated = $request->validated();
+        $user = $request->user();
+        $drafts = app(FormDraftService::class);
+        $draft = $drafts->resolveOwned($user, $request->input('draft'), FormDraft::FORM_PAYMENT_VOUCHER);
+        $kept = array_values(array_filter((array) $request->input('kept_document_ids', []), 'is_string'));
+
+        if ($request->isDraftIntent()) {
+            $saved = $drafts->save($user, FormDraft::FORM_PAYMENT_VOUCHER, $validated + $request->only(['payee_type', 'payee_supplier_hash', 'payee_employee_id', 'employee_bank_account_id', 'claim_type', 'advance_category', 'voucher_date', 'reference_number', 'description', 'notes', 'dpp_amount', 'ppn_amount', 'pph_amount', 'bank_fee', 'payee_name', 'npwp', 'bank_name', 'account_number', 'account_holder_name']), $request->allFiles(), $kept, $draft);
+            $redirect = route($this->routePrefix().'.drafts.edit', $saved);
+            if ($request->expectsJson()) {
+                $request->session()->flash('success', __('ga.drafts.saved'));
+
+                return response()->json(['redirect' => $redirect]);
+            }
+
+            return redirect($redirect)->with('success', __('ga.drafts.saved'));
+        }
+        if (($validated['payee_type'] ?? null) === PaymentVoucher::PAYEE_EMPLOYEE) {
+            try {
+                $claim = $gaClaimService->submitClaim(
+                    $user,
+                    [
+                        'employee_id' => (int) $validated['payee_employee_id'],
+                        'employee_bank_account_id' => $validated['employee_bank_account_id'] ?? null,
+                        'claim_type' => (string) $validated['claim_type'],
+                        'claim_date' => (string) $validated['voucher_date'],
+                        'amount' => $validated['dpp_amount'],
+                        'description' => $validated['description'],
+                        'advance_category' => $validated['advance_category'] ?? null,
+                        'entertainment' => $validated['entertainment'] ?? null,
+                        'relations' => $validated['relations'] ?? [],
+                    ],
+                    $request->allFiles(),
+                    directToDrp: true,
+                    draft: $draft,
+                    keptDraftDocumentIds: $kept
+                );
+            } catch (ValidationException $e) {
+                $errors = $e->errors();
+                if (isset($errors['amount'])) {
+                    $errors['dpp_amount'] = array_merge($errors['dpp_amount'] ?? [], $errors['amount']);
+                    unset($errors['amount']);
+                }
+                throw ValidationException::withMessages($errors);
+            }
+
+            $voucherNumber = $claim->paymentVoucher?->voucher_number;
+            if ($claim->isPendingDeptHead() && $voucherNumber) {
+                $message = $claim->dept_head_escalated
+                    ? __('payment_voucher.feedback.employee_advance_pending_escalation', [
+                        'claim' => $claim->claim_number,
+                        'voucher' => $voucherNumber,
+                    ])
+                    : __('payment_voucher.feedback.employee_advance_pending_dept_head', [
+                        'claim' => $claim->claim_number,
+                        'voucher' => $voucherNumber,
+                    ]);
+            } else {
+                $message = $voucherNumber
+                    ? __('payment_voucher.feedback.employee_claim_direct_drp', [
+                        'claim' => $claim->claim_number,
+                        'voucher' => $voucherNumber,
+                    ])
+                    : __('ga.feedback.submitted', ['number' => $claim->claim_number]);
+            }
+            $redirect = ($user->isFinance() || $user->isAdmin())
+                ? route('finance.ga-claims.show', $claim)
+                : route($this->routePrefix().'.claims.show', $claim);
+
+            if ($request->expectsJson()) {
+                $request->session()->flash('success', $message);
+
+                return response()->json(['redirect' => $redirect]);
+            }
+
+            return redirect($redirect)->with('success', $message);
+        }
+
         $voucher = $service->issue(
-            $request->user(),
-            $request->validated(),
-            $request->file('supporting')
+            $user,
+            $validated,
+            $request->file('supporting'),
+            $draft,
+            $kept
         );
 
         $message = __('payment_voucher.feedback.created', ['number' => $voucher->voucher_number]);
@@ -115,11 +412,86 @@ trait HandlesManualPaymentVouchers
         return redirect($redirect)->with('success', $message);
     }
 
+    public function nominativeExport(Request $request): JsonResponse|RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            $user !== null
+            && $user->is_active
+            && ($user->isFinance() || $user->isAdmin() || $user->isPurchasing() || $user->isGa()),
+            403
+        );
+
+        $data = $request->validateWithBag('nominativeExport', [
+            'date_from' => ['required', 'date_format:Y-m-d'],
+            'date_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        ]);
+
+        $job = ExportDispatcher::dispatch(
+            __('ga.nominative_export.job_label', ['from' => $data['date_from'], 'to' => $data['date_to']]),
+            GaEntertainmentNominativeExport::class,
+            [$user->id, $data['date_from'], $data['date_to']],
+            'Daftar_Nominatif_'.$data['date_from'].'_'.$data['date_to'].'.xlsx'
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json(['job' => $job->hash, 'message' => __('ga.nominative_export.queued')], 202);
+        }
+
+        return back()->with('success', __('ga.nominative_export.queued'));
+    }
+
+    /**
+     * Advanced + Quick Export of the Payment Voucher list (vouchers tab). The export
+     * key is the route prefix, fixed per controller, so audience never comes from the request.
+     */
+    public function export(AdvancedExportRequest $request): JsonResponse|RedirectResponse|View
+    {
+        Gate::authorize('viewAny', PaymentVoucher::class);
+
+        $user = $request->user();
+        $exportKey = $this->routePrefix();
+        $filters = PaymentVoucherExportFilters::validated($request);
+
+        if ($request->isMethod('get')) {
+            return ExportConfirmation::make($request, __('exports.job_labels.payment_voucher_list'));
+        }
+
+        $job = ExportDispatcher::dispatch(
+            __('exports.job_labels.payment_voucher_list'),
+            PaymentVouchersExport::class,
+            [$user->id, $filters],
+            'payment-vouchers-'.now()->format('Ymd-His').'.xlsx', // biz-time:ignore instant filename
+            $request->exportOptions($exportKey) ?? ExportOptionsResolver::resolve($exportKey, $user, []),
+        );
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => __('payment_voucher.feedback.export_queued'),
+                'export_job_id' => $job->getRouteKey(),
+                'exports_url' => PortalPath::routePath('exports.index', [], $request),
+                'status_url' => PortalPath::routePath('exports.status', $job, $request),
+                'cancel_url' => PortalPath::routePath('exports.cancel', $job, $request),
+            ], 202);
+        }
+
+        return redirect()->route('exports.index')->with('success', __('payment_voucher.feedback.export_queued'));
+    }
+
     public function show(PaymentVoucher $paymentVoucher): View
     {
         Gate::authorize('view', $paymentVoucher);
 
-        $paymentVoucher->load(['supplierUser.supplier', 'employee', 'creator', 'voider', 'documents']);
+        $paymentVoucher->load([
+            'supplierUser.supplier',
+            'employee',
+            'gaClaim.department.head.user',
+            'gaClaim.deptHeadApprover',
+            'gaClaim.deptHeadRejector',
+            'creator',
+            'voider',
+            'documents',
+        ]);
 
         return view('payment-vouchers.show', [
             'voucher' => $paymentVoucher,
@@ -127,14 +499,69 @@ trait HandlesManualPaymentVouchers
         ]);
     }
 
+    public function showClaim(GaClaim $claim): View
+    {
+        Gate::authorize('view', $claim);
+        $claim->load([
+            'employee',
+            'department.head.user',
+            'documents',
+            'statusHistories.actor',
+            'paymentVoucher',
+            'deptHeadApprover',
+            'deptHeadRejector',
+        ]);
+
+        return view('employee.claims.show', [
+            'claim' => $claim,
+            'routePrefix' => $this->routePrefix().'.claims',
+            'backUrl' => route($this->routePrefix().'.index', ['tab' => 'claims']),
+            'claimTypes' => GaClaim::CLAIM_TYPES,
+        ]);
+    }
+
+    public function resubmitClaim(ResubmitGaClaimRequest $request, GaClaim $claim, GaClaimService $service): JsonResponse|RedirectResponse
+    {
+        $service->resubmitClaim($request->user(), $claim, $request->validated(), $request->allFiles());
+
+        $message = __('ga.feedback.resubmitted', ['number' => $claim->claim_number]);
+        $redirect = route($this->routePrefix().'.claims.show', $claim);
+
+        if ($request->expectsJson()) {
+            $request->session()->flash('success', $message);
+
+            return response()->json(['redirect' => $redirect]);
+        }
+
+        return redirect($redirect)->with('success', $message);
+    }
+
+    public function printClaimVoucher(Request $request, GaClaim $claim): Response
+    {
+        Gate::authorize('view', $claim);
+        $voucher = $claim->paymentVoucher()
+            ->with(['creator', 'voider', 'gaClaim.deptHeadApprover', 'gaClaim.department'])
+            ->first();
+        abort_unless($voucher instanceof PaymentVoucher, 404);
+        Gate::authorize('print', $voucher);
+
+        return $this->streamOrDownloadVoucherPdf($request, $voucher);
+    }
+
     public function print(Request $request, PaymentVoucher $paymentVoucher): Response
     {
         Gate::authorize('print', $paymentVoucher);
 
-        $paymentVoucher->load(['creator', 'voider']);
-        $filename = 'Payment_Voucher_'.preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $paymentVoucher->voucher_number).'.pdf';
+        $paymentVoucher->load(['creator', 'voider', 'gaClaim.deptHeadApprover', 'gaClaim.department']);
 
-        $pdf = Pdf::loadView('pdf.manual-payment-voucher', ['voucher' => $paymentVoucher])
+        return $this->streamOrDownloadVoucherPdf($request, $paymentVoucher);
+    }
+
+    private function streamOrDownloadVoucherPdf(Request $request, PaymentVoucher $voucher): Response
+    {
+        $filename = 'Payment_Voucher_'.preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $voucher->voucher_number).'.pdf';
+
+        $pdf = Pdf::loadView('pdf.manual-payment-voucher', ['voucher' => $voucher])
             ->setPaper('a4', 'portrait');
 
         if ($request->boolean('download')) {

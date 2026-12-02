@@ -154,13 +154,14 @@ class DocumentFormStyleTest extends TestCase
         }
     }
 
-    public function test_ga_claim_receipt_and_pdf_refuse_another_ga_users_claim(): void
+    public function test_ga_claim_receipt_and_pdf_restrict_access_to_finance_and_admin(): void
     {
         Storage::fake('private');
 
-        $owner = User::factory()->create(['role' => 'ga', 'is_active' => true]);
-        $otherGa = User::factory()->create(['role' => 'ga', 'is_active' => true]);
+        $gaUser = User::factory()->create(['role' => 'ga', 'is_active' => true]);
+        $purchasing = User::factory()->create(['role' => 'purchasing', 'is_active' => true]);
         $finance = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
 
         $employee = Employee::create([
             'name' => 'Budi GA',
@@ -171,18 +172,19 @@ class DocumentFormStyleTest extends TestCase
             'is_active' => true,
         ]);
 
-        $claim = app(GaClaimService::class)->submitClaim($owner, [
+        $claim = app(GaClaimService::class)->submitClaim($finance, [
             'employee_id' => $employee->id,
             'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
             'claim_date' => '2026-09-20',
             'amount' => 500000,
             'description' => 'Operasional Test',
-        ], ['supporting' => NativeFileFixtures::upload('note.pdf', 100)]);
+        ], ['supporting' => NativeFileFixtures::upload('note.pdf', 100)], true);
 
         foreach (['ga.claims.receipt', 'ga.claims.receipt.print'] as $name) {
-            $this->actingAs($otherGa)->get(route($name, $claim))->assertForbidden();
-            $this->actingAs($owner)->get(route($name, $claim))->assertOk();
+            $this->actingAs($gaUser)->get(route($name, $claim))->assertForbidden();
+            $this->actingAs($purchasing)->get(route($name, $claim))->assertForbidden();
             $this->actingAs($finance)->get(route($name, $claim))->assertOk();
+            $this->actingAs($admin)->get(route($name, $claim))->assertOk();
         }
     }
 

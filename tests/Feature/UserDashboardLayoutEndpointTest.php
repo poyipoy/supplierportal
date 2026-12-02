@@ -22,7 +22,7 @@ class UserDashboardLayoutEndpointTest extends TestCase
             ...$defaults,
             'theme' => 'dark', 'accent' => 'slate', 'locale' => 'id', 'timezone' => 'Asia/Jakarta',
             'sidebar_state' => 'collapsed', 'quick_access' => ['admin.users'],
-            'dashboard_preferences' => ['ga' => ['hidden' => ['ga.claims'], 'order' => []]],
+            'dashboard_preferences' => ['ga' => ['hidden' => ['ga.employees'], 'order' => []]],
         ]);
         $bystander->preference()->create([...$defaults, 'theme' => 'light']);
         $before = $admin->preference()->first()->getAttributes();
@@ -35,7 +35,7 @@ class UserDashboardLayoutEndpointTest extends TestCase
         $after = $admin->preference()->first();
         $this->assertSame(self::ADMIN_ORDER, $after->dashboard_preferences['admin']['order']);
         $this->assertSame(['admin.notifications'], $after->dashboard_preferences['admin']['hidden']);
-        $this->assertSame(['ga.claims'], $after->dashboard_preferences['ga']['hidden'], 'another audience of the same user is preserved');
+        $this->assertSame(['ga.employees'], $after->dashboard_preferences['ga']['hidden'], 'another audience of the same user is preserved');
         $this->assertSame($before['revision'] + 1, $after->revision);
         $this->assertSame($before['sidebar_revision'], $after->sidebar_revision, 'the sidebar token only moves on a sidebar change');
 

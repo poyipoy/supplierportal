@@ -7,7 +7,9 @@ use App\Exports\PaymentBatchTransferExport;
 use App\Exports\PaymentBatchTransferSheetRenderer;
 use App\Jobs\GenerateWorkbookJob;
 use App\Jobs\ProcessExportJob;
+use App\Models\Employee;
 use App\Models\ExportJob;
+use App\Models\GaClaim;
 use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
@@ -16,6 +18,8 @@ use App\Models\Supplier;
 use App\Models\SupplierScope;
 use App\Models\User;
 use App\Services\ExportProgressService;
+use App\Services\Ga\GaClaimService;
+use App\Services\Payment\PaymentBatchService;
 use App\Support\BankTransferMapping;
 use App\Support\ExportDispatcher;
 use Carbon\Carbon;
@@ -308,40 +312,38 @@ class PaymentBatchTransferExportTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_ga_batch_rejected(): void
+    public function test_drp_claim_batch_accepted_and_draft_claim_batch_rejected(): void
     {
-        $gaBatch = PaymentBatch::create([
-            'batch_number' => 'DRP-GA-001',
-            'batch_type' => PaymentBatch::TYPE_GA,
-            'status' => PaymentBatch::STATUS_FINALIZED,
-            'total_subtotal' => 1000000,
-            'total_bank_fee' => 0,
-            'total_net_amount' => 1000000,
-            'created_by' => $this->finance->id,
-        ]);
-        $group = $gaBatch->groups()->create([
-            'payee_type' => 'supplier',
-            'payee_id' => $this->supplierUser->id,
-            'payee_name' => 'Test',
+        $employee = Employee::create([
+            'name' => 'Budi Santoso',
+            'department' => 'Finance',
             'bank_name' => 'BCA',
-            'account_number' => '111',
-            'account_holder_name' => 'Test',
-            'subtotal_amount' => 1000000,
-            'bank_fee' => 0,
-            'net_payment_amount' => 1000000,
-            'status' => PaymentGroup::STATUS_UNPAID,
-        ]);
-        $inv = $this->createInvoice();
-        $group->items()->create([
-            'payable_type' => LocalInvoice::class,
-            'payable_id' => $inv->id,
-            'amount' => 1000000,
-            'status' => PaymentItem::STATUS_ACTIVE,
+            'account_number' => '1112223334',
+            'account_holder_name' => 'Budi Santoso',
+            'is_active' => true,
         ]);
 
+        $claim = app(GaClaimService::class)->submitClaim($this->finance, [
+            'employee_id' => $employee->id,
+            'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
+            'claim_date' => now()->toDateString(),
+            'amount' => 1000000,
+        ], [], true);
+
+        $batchService = app(PaymentBatchService::class);
+        $claimBatch = $batchService->createGaBatch($this->finance, [$claim->id]);
+
+        // DRAFT DRP Claim batch must be rejected (422)
         $this->actingAs($this->finance)
-            ->postJson(route('finance.drp.export-transfer'), ['batch_ids' => [$gaBatch->hash]])
+            ->postJson(route('finance.drp.export-transfer'), ['batch_ids' => [$claimBatch->hash]])
             ->assertStatus(422);
+
+        // Once finalized, DRP Claim batch must be accepted (202)
+        $claimBatch = $batchService->finalizeBatch($claimBatch, $this->finance);
+
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.drp.export-transfer'), ['batch_ids' => [$claimBatch->hash]])
+            ->assertStatus(202);
     }
 
     public function test_cancelled_batch_rejected(): void
@@ -360,10 +362,10 @@ class PaymentBatchTransferExportTest extends TestCase
     {
         [$validBatch] = $this->createBatchWithGroup('DRP-2026-00001');
 
-        $gaBatch = PaymentBatch::create([
-            'batch_number' => 'DRP-GA-002',
-            'batch_type' => PaymentBatch::TYPE_GA,
-            'status' => PaymentBatch::STATUS_FINALIZED,
+        $draftClaimBatch = PaymentBatch::create([
+            'batch_number' => 'DRP-CLM-2026-00099',
+            'batch_type' => PaymentBatch::TYPE_CLAIM,
+            'status' => PaymentBatch::STATUS_DRAFT,
             'total_subtotal' => 1000000,
             'total_bank_fee' => 0,
             'total_net_amount' => 1000000,
@@ -372,7 +374,7 @@ class PaymentBatchTransferExportTest extends TestCase
 
         $this->actingAs($this->finance)
             ->postJson(route('finance.drp.export-transfer'), [
-                'batch_ids' => [$validBatch->hash, $gaBatch->hash],
+                'batch_ids' => [$validBatch->hash, $draftClaimBatch->hash],
             ])
             ->assertStatus(422);
 

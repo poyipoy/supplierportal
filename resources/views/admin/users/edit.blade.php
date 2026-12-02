@@ -24,6 +24,7 @@
                     'finance' => __('admin.copy.role_finance'),
                     'accounting' => __('admin.copy.role_accounting'),
                     'ga' => __('admin.copy.role_ga'),
+                    'employee' => __('admin.copy.role_employee'),
                     default => __('admin.copy.role_unknown'),
                 } }}
             </x-ui.status-chip>
@@ -91,6 +92,7 @@
                         <option value="qc" {{ old('role', $user->role) == 'qc' ? 'selected' : '' }}>{{ __('admin.copy.quality_control_inspections_claims') }}</option>
                         <option value="finance" {{ old('role', $user->role) == 'finance' ? 'selected' : '' }}>{{ __('admin.copy.finance_accounts_payable_drp') }}</option>
                         <option value="ga" {{ old('role', $user->role) == 'ga' ? 'selected' : '' }}>{{ __('admin.copy.general_affairs_claims_employees') }}</option>
+                        <option value="employee" {{ old('role', $user->role) == 'employee' ? 'selected' : '' }}>{{ __('admin.copy.employee_claim_vouchers') }}</option>
                     </select>
                     @error('role')
                         <div class="ui-field-error">{{ $message }}</div>

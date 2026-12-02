@@ -19,7 +19,10 @@ class LocalInvoiceSettlementController extends Controller
 {
     public function finalizeVoucher(Request $request, PaymentItem $item, LocalInvoiceVoucherService $service)
     {
-        $data = $request->validate(['voucher_date' => ['required', 'date_format:Y-m-d'], 'payment_method' => ['required', Rule::in(['BANK', 'KAS'])], 'remarks' => ['nullable', 'string', 'max:1000'], 'override_reason' => ['nullable', 'string', 'max:1000']]);
+        if (! $request->filled('payment_method')) {
+            $request->merge(['payment_method' => LocalInvoiceVoucher::METHOD_BANK]);
+        }
+        $data = $request->validate(['voucher_date' => ['required', 'date_format:Y-m-d'], 'payment_method' => ['required', Rule::in([LocalInvoiceVoucher::METHOD_BANK])], 'remarks' => ['nullable', 'string', 'max:1000'], 'override_reason' => ['nullable', 'string', 'max:1000']]);
         $voucher = $service->finalize($item, $data, $request->user());
 
         return redirect()->route('finance.vouchers.show', $voucher)->with('success', __('finance.feedback.voucher_finalized'));
@@ -27,9 +30,12 @@ class LocalInvoiceSettlementController extends Controller
 
     public function generateVoucher(Request $request, PaymentItem $item, LocalInvoiceVoucherService $service)
     {
+        if (! $request->filled('payment_method')) {
+            $request->merge(['payment_method' => LocalInvoiceVoucher::METHOD_BANK]);
+        }
         $data = $request->validate([
             'voucher_date' => ['required', 'date_format:Y-m-d'],
-            'payment_method' => ['required', Rule::in(['BANK', 'KAS'])],
+            'payment_method' => ['required', Rule::in([LocalInvoiceVoucher::METHOD_BANK])],
             'remarks' => ['nullable', 'string', 'max:1000'],
             'override_reason' => ['nullable', 'string', 'max:1000'],
         ]);

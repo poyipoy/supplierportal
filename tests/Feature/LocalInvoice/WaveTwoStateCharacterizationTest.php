@@ -152,7 +152,11 @@ class WaveTwoStateCharacterizationTest extends TestCase
         $executionService = app(PaymentExecutionService::class);
         $financeChecker = User::factory()->create(['role' => 'finance', 'is_active' => true]);
 
+        $emp1User = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $emp2User = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+
         $emp1 = Employee::create([
+            'user_id' => $emp1User->id,
             'name' => 'Emp One',
             'department' => 'GA',
             'bank_name' => 'BCA',
@@ -162,6 +166,7 @@ class WaveTwoStateCharacterizationTest extends TestCase
         ]);
 
         $emp2 = Employee::create([
+            'user_id' => $emp2User->id,
             'name' => 'Emp Two',
             'department' => 'GA',
             'bank_name' => 'MANDIRI',
@@ -170,14 +175,14 @@ class WaveTwoStateCharacterizationTest extends TestCase
             'is_active' => true,
         ]);
 
-        $claim1 = $claimService->submitClaim($this->gaMaker, [
+        $claim1 = $claimService->submitClaim($emp1User, [
             'employee_id' => $emp1->id,
             'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
             'claim_date' => '2026-09-10',
             'amount' => 300000,
         ]);
 
-        $claim2 = $claimService->submitClaim($this->gaMaker, [
+        $claim2 = $claimService->submitClaim($emp2User, [
             'employee_id' => $emp2->id,
             'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
             'claim_date' => '2026-09-10',
@@ -185,31 +190,28 @@ class WaveTwoStateCharacterizationTest extends TestCase
         ]);
 
         $this->assertSame(GaClaim::STATUS_SUBMITTED, $claim1->status);
-        $claim1 = $claimService->basicVerify($claim1, $this->gaChecker, 'OK');
-        $this->assertSame(GaClaim::STATUS_BASIC_VERIFIED, $claim1->status);
 
-        // Request revision -> NEED_REVISION -> Resubmit -> SUBMITTED -> BASIC_VERIFIED -> READY_TO_PAY
+        // Request revision -> NEED_REVISION -> Resubmit -> SUBMITTED -> Finance Verify -> READY_TO_PAY
         $claim1 = $verificationService->financeVerify($claim1, $this->finance, false, 'Mohon lampirkan detail');
         $this->assertSame(GaClaim::STATUS_NEED_REVISION, $claim1->status);
 
-        $claim1 = $claimService->resubmitClaim($this->gaMaker, $claim1, [
+        $claim1 = $claimService->resubmitClaim($emp1User, $claim1, [
             'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
             'claim_date' => '2026-09-10',
             'amount' => 300000,
         ]);
         $this->assertSame(GaClaim::STATUS_SUBMITTED, $claim1->status);
 
-        $claim1 = $claimService->basicVerify($claim1, $this->gaChecker, 'OK 2');
         $claim1 = $verificationService->financeVerify($claim1, $this->finance, true);
         $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $claim1->status);
         $this->assertTrue($claim1->isReadyToPay());
 
-        $claim2 = $claimService->basicVerify($claim2, $this->gaChecker, 'OK');
         $claim2 = $verificationService->financeVerify($claim2, $this->finance, true);
         $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $claim2->status);
 
         // Create and cancel a draft batch first
         $draftBatch = $batchService->createGaBatch($this->finance, [$claim1->id]);
+        $this->assertStringStartsWith('DRP-CLM-', $draftBatch->batch_number);
         $this->assertTrue($draftBatch->isDraft());
         $cancelledBatch = $batchService->cancelBatch($draftBatch, $this->finance, 'Testing cancel');
         $this->assertTrue($cancelledBatch->isCancelled());

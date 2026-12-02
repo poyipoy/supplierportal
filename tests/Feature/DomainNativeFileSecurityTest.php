@@ -69,7 +69,7 @@ class DomainNativeFileSecurityTest extends TestCase
 
     public function test_ga_service_rejects_malformed_files_without_creating_a_claim(): void
     {
-        $actor = User::factory()->create(['role' => 'ga', 'is_active' => true]);
+        $actor = User::factory()->create(['role' => 'finance', 'is_active' => true]);
         $employee = Employee::create([
             'name' => 'Native file inspection employee', 'department' => 'GA',
             'bank_name' => 'BCA', 'account_number' => '1234567890',
@@ -79,7 +79,7 @@ class DomainNativeFileSecurityTest extends TestCase
         try {
             app(GaClaimService::class)->submitClaim($actor, [
                 'employee_id' => $employee->id,
-                'claim_type' => GaClaim::TYPE_ENTERTAINMENT,
+                'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
                 'claim_date' => '2026-10-09', 'amount' => '1000.00',
             ], ['supporting' => UploadedFile::fake()->createWithContent('proof.pdf', "%PDF-1.4\nincomplete")]);
             $this->fail('Malformed supporting file must not publish a claim.');

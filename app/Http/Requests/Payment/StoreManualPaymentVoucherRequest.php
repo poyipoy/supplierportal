@@ -2,7 +2,11 @@
 
 namespace App\Http\Requests\Payment;
 
+use App\Http\Requests\Ga\StoreGaClaimRequest;
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
+use App\Services\Drafts\FormDraftService;
+use App\Support\Ga\ClaimRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,10 +19,15 @@ class StoreManualPaymentVoucherRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $isEmployeeClaim = (string) $this->input('payee_type') === PaymentVoucher::PAYEE_EMPLOYEE;
+
         $this->merge([
-            'ppn_amount' => $this->filled('ppn_amount') ? $this->input('ppn_amount') : '0',
-            'pph_amount' => $this->filled('pph_amount') ? $this->input('pph_amount') : '0',
-            'bank_fee' => $this->filled('bank_fee') ? $this->input('bank_fee') : '0',
+            'payment_method' => $this->filled('payment_method')
+                ? $this->input('payment_method')
+                : PaymentVoucher::METHOD_BANK,
+            'ppn_amount' => (! $isEmployeeClaim && $this->filled('ppn_amount')) ? $this->input('ppn_amount') : '0',
+            'pph_amount' => (! $isEmployeeClaim && $this->filled('pph_amount')) ? $this->input('pph_amount') : '0',
+            'bank_fee' => (! $isEmployeeClaim && $this->filled('bank_fee')) ? $this->input('bank_fee') : '0',
         ]);
     }
 
@@ -28,11 +37,18 @@ class StoreManualPaymentVoucherRequest extends FormRequest
     public function rules(): array
     {
         $payeeType = (string) $this->input('payee_type');
-        $method = (string) $this->input('payment_method');
-        $manualBankRequired = $payeeType === PaymentVoucher::PAYEE_MANUAL
-            && $method === PaymentVoucher::METHOD_BANK;
+        $isEmployeeClaim = $payeeType === PaymentVoucher::PAYEE_EMPLOYEE;
+        $isManual = $payeeType === PaymentVoucher::PAYEE_MANUAL;
 
-        return [
+        if ($this->isDraftIntent()) {
+            return [
+                ...ClaimRules::draft(),
+                'payee_type' => ['nullable', Rule::in(PaymentVoucher::PAYEE_TYPES)],
+                'intent' => ['required', Rule::in(['draft'])],
+            ];
+        }
+
+        $rules = [
             'payee_type' => ['required', Rule::in(PaymentVoucher::PAYEE_TYPES)],
             'payee_supplier_hash' => [
                 Rule::requiredIf($payeeType === PaymentVoucher::PAYEE_SUPPLIER),
@@ -41,37 +57,47 @@ class StoreManualPaymentVoucherRequest extends FormRequest
                 'max:64',
             ],
             'payee_employee_id' => [
-                Rule::requiredIf($payeeType === PaymentVoucher::PAYEE_EMPLOYEE),
+                Rule::requiredIf($isEmployeeClaim),
+                'nullable',
+                'integer',
+                Rule::exists('employees', 'id')->where(fn ($query) => $query->where('is_active', true)),
+            ],
+            'employee_bank_account_id' => [
                 'nullable',
                 'integer',
             ],
+            'claim_type' => [
+                Rule::requiredIf($isEmployeeClaim),
+                'nullable',
+                Rule::in(GaClaim::CLAIM_TYPES),
+            ],
             'payee_name' => [
-                Rule::requiredIf($payeeType === PaymentVoucher::PAYEE_MANUAL),
+                Rule::requiredIf($isManual),
                 'nullable',
                 'string',
                 'max:150',
             ],
             'npwp' => ['nullable', 'string', 'max:50'],
             'bank_name' => [
-                Rule::requiredIf($manualBankRequired),
+                Rule::requiredIf($isManual),
                 'nullable',
                 'string',
                 'max:100',
             ],
             'account_number' => [
-                Rule::requiredIf($manualBankRequired),
+                Rule::requiredIf($isManual),
                 'nullable',
                 'string',
                 'max:50',
             ],
             'account_holder_name' => [
-                Rule::requiredIf($manualBankRequired),
+                Rule::requiredIf($isManual),
                 'nullable',
                 'string',
                 'max:150',
             ],
             'voucher_date' => ['required', 'date_format:Y-m-d'],
-            'payment_method' => ['required', Rule::in(PaymentVoucher::METHODS)],
+            'payment_method' => ['required', Rule::in([PaymentVoucher::METHOD_BANK])],
             'reference_number' => ['nullable', 'string', 'max:150'],
             'description' => ['required', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:1000'],
@@ -79,7 +105,43 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             'ppn_amount' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
             'pph_amount' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
             'bank_fee' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
-            'supporting' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'],
+            'supporting' => [
+                Rule::requiredIf($this->input('intent') !== 'draft'
+                    && FormDraftService::parseKeptIds((array) $this->input('kept_document_ids', []))['d'] === []),
+                'nullable',
+            ],
+            'intent' => ['nullable', Rule::in(['draft', 'submit'])],
+            'draft' => ['nullable', 'string', 'max:64'],
+            'kept_document_ids' => ['nullable', 'array', 'max:30'],
+            'kept_document_ids.*' => ['string', 'max:32'],
+        ];
+
+        $fileRules = ['file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'];
+        if (is_array($this->file('supporting'))) {
+            $rules['supporting'] = [...$rules['supporting'], 'array', 'max:'.(int) config('ga_claims.evidence_max_files', 5)];
+            $rules['supporting.*'] = $fileRules;
+        } else {
+            $rules['supporting'] = [...$rules['supporting'], ...$fileRules];
+        }
+
+        return $isEmployeeClaim
+            ? array_merge($rules, StoreGaClaimRequest::typeRules((string) $this->input('claim_type')))
+            : $rules;
+    }
+
+    public function isDraftIntent(): bool
+    {
+        return $this->input('intent') === 'draft';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'payment_method.in' => __('payment_voucher.validation.bank_only'),
+            'supporting.required' => __('ga.validation.supporting_required'),
         ];
     }
 
@@ -92,6 +154,8 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             'payee_type' => __('payment_voucher.fields.payee_type'),
             'payee_supplier_hash' => __('payment_voucher.fields.supplier'),
             'payee_employee_id' => __('payment_voucher.fields.employee'),
+            'employee_bank_account_id' => __('ga.bank_accounts.destination_account'),
+            'claim_type' => __('ga.fields.claim_type'),
             'payee_name' => __('payment_voucher.fields.payee_name'),
             'bank_name' => __('payment_voucher.fields.bank_name'),
             'account_number' => __('payment_voucher.fields.account_number'),

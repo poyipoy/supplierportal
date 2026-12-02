@@ -23,6 +23,7 @@
             <exclude>tests/Feature/Pricing/AnnualExchangeRateConcurrencyTest.php</exclude>
             <exclude>tests/Feature/AdvancedExportPerformanceTest.php</exclude>
             <exclude>tests/Feature/AdvancedExportQueuedCsvBaselineTest.php</exclude>
+            <exclude>tests/Feature/Department/DepartmentMigrationTest.php</exclude>
             <exclude>tests/Feature/GaClaimTypeMigrationTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/CancelledRecoveryConcurrencyTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/LegacyDatabaseUpgradeTest.php</exclude>
@@ -63,6 +64,7 @@
             <file>tests/Feature/Pricing/AnnualExchangeRateConcurrencyTest.php</file>
             <file>tests/Feature/AdvancedExportPerformanceTest.php</file>
             <file>tests/Feature/AdvancedExportQueuedCsvBaselineTest.php</file>
+            <file>tests/Feature/Department/DepartmentMigrationTest.php</file>
             <file>tests/Feature/GaClaimTypeMigrationTest.php</file>
             <file>tests/Feature/LocalInvoice/CancelledRecoveryConcurrencyTest.php</file>
             <file>tests/Feature/LocalInvoice/LegacyDatabaseUpgradeTest.php</file>

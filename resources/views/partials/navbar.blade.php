@@ -132,7 +132,7 @@
                 </button>
                 <ul id="topbarUserMenuPopover" popover="auto" data-ui-dropdown-menu @if(config('portal_session.logout_all_devices')) data-ui-auto-close="outside" @endif class="dropdown-menu dropdown-menu-end tw:shadow-ui-1 tw:border tw:border-outline-variant">
                     <li>
-                        <div class="dropdown-item-text tw:text-ui-xs tw:text-on-surface-variant tw:flex tw:items-center tw:justify-between tw:gap-2">
+                        <div class="dropdown-item-text tw:px-3.5 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant tw:flex tw:items-center tw:justify-between tw:gap-2">
                             <span class="tw:truncate">{{ auth()->user()->email }}</span>
                             <span class="role-badge role-badge-{{ auth()->user()->role }} topbar-menu-role-badge tw:text-ui-xs">
                                 {{ __('navigation.roles.'.auth()->user()->role) }}
@@ -140,7 +140,7 @@
                         </div>
                     </li>
                     <li class="topbar-menu-lang-row">
-                        <div class="dropdown-item-text tw:py-1.5 tw:flex tw:items-center tw:justify-between tw:gap-2 tw:bg-surface-low tw:rounded-ui-xs tw:mx-1 tw:my-1">
+                        <div class="dropdown-item-text tw:px-3.5 tw:py-1.5 tw:flex tw:items-center tw:justify-between tw:gap-2 tw:bg-surface-low tw:rounded-ui-xs tw:mx-1 tw:my-1">
                             <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('customization.language.label') }}</span>
                             <form action="{{ route('locale.switch') }}" method="POST" data-locale-switcher data-managed-submit data-track-unsaved="false" class="lang-toggle-track tw:inline-flex tw:items-center tw:gap-0.5 tw:p-0.5 tw:rounded-ui-sm tw:bg-surface tw:border tw:border-outline tw:m-0" role="group" aria-label="{{ __('customization.language.label') }}">
                                 @csrf
@@ -176,23 +176,27 @@
                     <hr class="dropdown-divider tw:my-1">
                 </li>
                 <li>
-                    <a href="{{ route('profile.edit') }}" class="dropdown-item tw:py-1.5 tw:text-ui-xs">
-                        <x-ui.icon name="user-cog" class="tw:me-2" />{{ __('navigation.profile') }}
+                    <a href="{{ route('profile.edit') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                        <x-ui.icon name="user-cog" size="sm" class="tw:shrink-0" />
+                        <span>{{ __('navigation.profile') }}</span>
                     </a>
                 </li>
                 <li>
-                    <a href="{{ route('profile.security') }}" class="dropdown-item tw:py-1.5 tw:text-ui-xs">
-                        <x-ui.icon name="shield-check" class="tw:me-2" />{{ __('navigation.security') }}
+                    <a href="{{ route('profile.security') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                        <x-ui.icon name="shield-check" size="sm" class="tw:shrink-0" />
+                        <span>{{ __('navigation.security') }}</span>
                     </a>
                 </li>
                 <li>
-                    <a href="{{ route('profile.notifications') }}" class="dropdown-item tw:py-1.5 tw:text-ui-xs">
-                        <x-ui.icon name="bell" class="tw:me-2" />{{ __('common.notification.title') }}
+                    <a href="{{ route('profile.notifications') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                        <x-ui.icon name="bell" size="sm" class="tw:shrink-0" />
+                        <span>{{ __('common.notification.title') }}</span>
                     </a>
                 </li>
                 <li>
-                    <a href="{{ route('profile.customization') }}" class="dropdown-item tw:py-1.5 tw:text-ui-xs">
-                        <x-ui.icon name="sliders-horizontal" class="tw:me-2" />{{ __('navigation.customization') }}
+                    <a href="{{ route('profile.customization') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                        <x-ui.icon name="sliders-horizontal" size="sm" class="tw:shrink-0" />
+                        <span>{{ __('navigation.customization') }}</span>
                     </a>
                 </li>
                 <li>
@@ -202,7 +206,7 @@
                     <form action="{{ route('logout') }}" method="POST" data-logout-form>
                         @csrf
                         @if(config('portal_session.logout_all_devices'))
-                            <label class="tw:flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:text-ui-xs tw:cursor-pointer" for="logout-all-devices">
+                            <label class="tw:flex tw:min-h-9 tw:items-center tw:gap-2 tw:px-3.5 tw:py-1.5 tw:text-ui-xs tw:text-on-surface tw:cursor-pointer tw:hover:bg-surface-high" for="logout-all-devices">
                                 <input id="logout-all-devices" type="checkbox" name="logout_all" value="1" class="ui-check tw:m-0">
                                 <span>{{ __('navigation.logout_all_devices') }}</span>
                             </label>
@@ -210,7 +214,7 @@
                         <button type="submit"
                             class="dropdown-item ui-focus-ring tw:text-error tw:flex tw:min-h-9 tw:items-center tw:gap-2 tw:whitespace-nowrap tw:py-1.5 tw:text-ui-xs"
                             data-loading-text="{{ __('navigation.logging_out') }}">
-                            <x-ui.icon name="log-out" size="sm" />
+                            <x-ui.icon name="log-out" size="sm" class="tw:shrink-0" />
                             <span>{{ __('navigation.logout') }}</span>
                         </button>
                     </form>

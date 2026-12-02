@@ -27,6 +27,12 @@ return [
                 'route' => 'admin.exchange-rates.index',
                 'active' => 'admin.exchange-rates.*',
             ],
+            'admin.departments' => [
+                'label' => 'navigation.quick.departments',
+                'icon' => 'network',
+                'route' => 'admin.departments.index',
+                'active' => 'admin.departments.*',
+            ],
             'admin.materials' => [
                 'label' => 'navigation.quick.materials',
                 'icon' => 'boxes',
@@ -169,6 +175,12 @@ return [
                 'route' => 'purchasing.master-data.exchange-rates.index',
                 'active' => 'purchasing.master-data.exchange-rates.*',
             ],
+            'purchasing.departments' => [
+                'label' => 'navigation.quick.departments',
+                'icon' => 'network',
+                'route' => 'purchasing.master-data.departments.index',
+                'active' => 'purchasing.master-data.departments.*',
+            ],
         ],
         'supplier' => [
             'local' => [
@@ -285,11 +297,11 @@ return [
                 'route' => 'finance.invoices.index',
                 'active' => 'finance.invoices.*',
             ],
-            'finance.ga-claims' => [
-                'label' => 'navigation.quick.ga_claims',
-                'icon' => 'file-text',
-                'route' => 'finance.ga-claims.index',
-                'active' => 'finance.ga-claims.*',
+            'finance.payment-vouchers' => [
+                'label' => 'navigation.payment_vouchers',
+                'icon' => 'receipt',
+                'route' => 'finance.payment-vouchers.index',
+                'active' => ['finance.payment-vouchers.*', 'finance.ga-claims.*'],
             ],
             'finance.drp-supplier' => [
                 'label' => 'navigation.quick.drp_supplier',
@@ -338,6 +350,18 @@ return [
                 'icon' => 'building-2',
                 'route' => 'finance.vendor-master.index',
                 'active' => 'finance.vendor-master.*',
+            ],
+            'finance.employees' => [
+                'label' => 'navigation.quick.employees',
+                'icon' => 'users',
+                'route' => 'finance.employees.index',
+                'active' => 'finance.employees.*',
+            ],
+            'finance.departments' => [
+                'label' => 'navigation.quick.departments',
+                'icon' => 'network',
+                'route' => 'finance.departments.index',
+                'active' => 'finance.departments.*',
             ],
             'finance.exports' => [
                 'label' => 'navigation.quick.exports',
@@ -391,29 +415,23 @@ return [
                 'route' => 'ga.dashboard',
                 'active' => 'ga.dashboard',
             ],
-            'ga.claims' => [
-                'label' => 'navigation.quick.ga_claims',
-                'icon' => 'receipt',
-                'route' => 'ga.claims.index',
-                'active' => ['ga.claims.index', 'ga.claims.show', 'ga.claims.receipt'],
-            ],
-            'ga.claim-create' => [
-                'label' => 'navigation.quick.claim_create',
-                'icon' => 'file-plus',
-                'route' => 'ga.claims.create',
-                'active' => 'ga.claims.create',
-            ],
             'ga.employees' => [
                 'label' => 'navigation.quick.employees',
                 'icon' => 'users',
                 'route' => 'ga.employees.index',
                 'active' => 'ga.employees.*',
             ],
-            'ga.drp-draft' => [
-                'label' => 'navigation.quick.drp_draft',
-                'icon' => 'wallet',
-                'route' => 'ga.drp-draft',
-                'active' => 'ga.drp-draft*',
+            'ga.payment-vouchers' => [
+                'label' => 'navigation.payment_vouchers',
+                'icon' => 'receipt',
+                'route' => 'ga.payment-vouchers.index',
+                'active' => 'ga.payment-vouchers.*',
+            ],
+            'ga.exports' => [
+                'label' => 'navigation.quick.exports',
+                'icon' => 'file-spreadsheet',
+                'route' => 'exports.index',
+                'active' => 'exports.*',
             ],
         ],
         'qc' => [
@@ -429,11 +447,31 @@ return [
                 'route' => 'qc.inspections.index',
                 'active' => 'qc.inspections.*',
             ],
+            'qc.claims' => [
+                'label' => 'navigation.quick.claim_vouchers',
+                'icon' => 'receipt',
+                'route' => 'qc.claims.index',
+                'active' => 'qc.claims.*',
+            ],
             'qc.exports' => [
                 'label' => 'navigation.quick.exports',
                 'icon' => 'file-spreadsheet',
                 'route' => 'exports.index',
                 'active' => 'exports.*',
+            ],
+        ],
+        'employee' => [
+            'employee.claims' => [
+                'label' => 'navigation.quick.claim_vouchers',
+                'icon' => 'receipt',
+                'route' => 'employee.claims.index',
+                'active' => ['employee.claims.index', 'employee.claims.show'],
+            ],
+            'employee.claim-create' => [
+                'label' => 'navigation.quick.claim_create',
+                'icon' => 'file-plus',
+                'route' => 'employee.claims.create',
+                'active' => 'employee.claims.create',
             ],
         ],
     ],

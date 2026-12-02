@@ -30,6 +30,7 @@ import { navigateInWorkspaceOrTop } from './workspace-navigation';
 import { adasiFileUploadComponent } from './file-upload';
 import { searchableSelect } from './searchable-select';
 import { bindSidebarSplitter } from './splitter';
+import { bindSidebarTree } from './sidebar-tree';
 import { registerToastCenter } from './toast-center';
 
 window.Alpine = Alpine;
@@ -65,6 +66,10 @@ const pageComponents = [
         .then((module) => Alpine.data('paymentVoucherForm', module.paymentVoucherForm))],
     ['[x-data^="psiForm"]', () => import('./psi-form')
         .then((module) => Alpine.data('psiForm', module.psiForm))],
+    ['[x-data^="gaClaimForm"]', () => import('./ga-claim-form')
+        .then((module) => Alpine.data('gaClaimForm', module.gaClaimForm))],
+    ['[x-data^="gaSettlementForm"]', () => import('./ga-claim-form')
+        .then((module) => Alpine.data('gaSettlementForm', module.gaSettlementForm))],
 ].filter(([selector]) => hasMarker(selector)).map(([, load]) => load());
 
 // Calendars initialize asynchronously (the engine itself is lazy), so this module loads on demand.
@@ -208,6 +213,10 @@ Alpine.data('adasiShell', () => ({
     menuSearchMatchCount: null,
     menuSearchStatusText: '',
     sidebarSplitterController: null,
+    sidebarTreeController: null,
+    locatedItemTimer: 0,
+    _onViewportChange: null,
+    _onPageShow: null,
 
     get sidebarIsExpanded() {
         return this.viewportIsDesktop ? !this.desktopCollapsed : this.mobileOpen;
@@ -229,16 +238,53 @@ Alpine.data('adasiShell', () => ({
         this.viewportQuery = window.matchMedia('(min-width: 992px)');
         this.syncViewport();
         this.initSidebarSplitter();
+        this.initSidebarTree();
         this.$nextTick(() => window.requestAnimationFrame(() => {
             document.documentElement.dataset.sidebarMotionReady = 'true';
         }));
-        this.viewportQuery.addEventListener('change', () => this.syncViewport());
-        window.addEventListener('pageshow', () => this.syncViewport(), { passive: true });
+        this._onViewportChange = () => this.syncViewport();
+        this._onPageShow = () => this.syncViewport();
+        this.viewportQuery.addEventListener('change', this._onViewportChange);
+        window.addEventListener('pageshow', this._onPageShow, { passive: true });
     },
 
     destroy() {
+        if (this.locatedItemTimer) {
+            window.clearTimeout(this.locatedItemTimer);
+            this.locatedItemTimer = 0;
+        }
+        if (this._onViewportChange) {
+            this.viewportQuery?.removeEventListener('change', this._onViewportChange);
+            this._onViewportChange = null;
+        }
+        if (this._onPageShow) {
+            window.removeEventListener('pageshow', this._onPageShow);
+            this._onPageShow = null;
+        }
         this.sidebarSplitterController?.destroy?.();
         this.sidebarSplitterController = null;
+        this.sidebarTreeController?.destroy?.();
+        this.sidebarTreeController = null;
+    },
+
+    initSidebarTree() {
+        if (this.sidebarTreeController || document.documentElement.dataset.workspaceEmbed === 'true') {
+            return;
+        }
+
+        const sidebarEl = document.getElementById('sidebar');
+        if (!sidebarEl) {
+            return;
+        }
+
+        this.sidebarTreeController = bindSidebarTree({
+            sidebarEl,
+            isRailActive: () => this.viewportIsDesktop && this.desktopCollapsed,
+            onSearchStateChange: ({ matchCount, statusText }) => {
+                this.menuSearchMatchCount = matchCount;
+                this.menuSearchStatusText = statusText;
+            },
+        });
     },
 
     initSidebarSplitter() {
@@ -274,7 +320,13 @@ Alpine.data('adasiShell', () => ({
                 if (changed || document.documentElement.dataset.sidebarCollapsed !== String(this.viewportIsDesktop && nextCollapsed)) {
                     const isCollapsedDesktop = this.viewportIsDesktop && nextCollapsed;
                     document.documentElement.dataset.sidebarCollapsed = String(isCollapsedDesktop);
+                    if (isCollapsedDesktop && this.menuSearchQuery) {
+                        this.menuSearchQuery = '';
+                        this.sidebarTreeController?.clearSearch?.();
+                    }
                     this.syncSidebarTooltips();
+                    this.sidebarTreeController?.closeFlyout?.({ restoreFocus: false });
+                    this.sidebarTreeController?.syncRailPresentation?.();
                 }
             },
             getIsDesktop: () => this.viewportIsDesktop,
@@ -322,13 +374,19 @@ Alpine.data('adasiShell', () => ({
     applySidebarState() {
         const isCollapsedDesktop = this.viewportIsDesktop && this.desktopCollapsed;
         document.documentElement.dataset.sidebarCollapsed = String(isCollapsedDesktop);
+        if (isCollapsedDesktop && this.menuSearchQuery) {
+            this.menuSearchQuery = '';
+            this.sidebarTreeController?.clearSearch?.();
+        }
         this.syncSidebarTooltips();
         this.sidebarSplitterController?.sync?.();
+        this.sidebarTreeController?.closeFlyout?.({ restoreFocus: false });
+        this.sidebarTreeController?.syncRailPresentation?.();
     },
 
     syncSidebarTooltips() {
         this.$nextTick(() => window.requestAnimationFrame(() => {
-            window.AdasiTooltip?.syncSidebarState?.(document);
+            window.AdasiTooltip?.syncSidebarState?.(this.viewportIsDesktop && this.desktopCollapsed, document);
         }));
     },
 
@@ -346,7 +404,7 @@ Alpine.data('adasiShell', () => ({
             this.sidebarReturnFocus = trigger instanceof HTMLElement
                 ? trigger
                 : document.activeElement;
-            this.$nextTick(() => document.querySelector('#sidebar .sidebar-menu a[href]')?.focus());
+            this.$nextTick(() => document.querySelector('#sidebar .sidebar-menu a[href], #sidebar .sidebar-menu button.sidebar-tree__trigger')?.focus());
         } else {
             this.$nextTick(() => this.sidebarReturnFocus?.focus?.());
         }
@@ -371,6 +429,11 @@ Alpine.data('adasiShell', () => ({
     },
 
     filterSidebarMenu() {
+        if (this.sidebarTreeController) {
+            this.sidebarTreeController.filter(this.menuSearchQuery);
+            return;
+        }
+
         const nav = document.querySelector('#sidebar .sidebar-menu');
         if (!nav) return;
 
@@ -429,17 +492,75 @@ Alpine.data('adasiShell', () => ({
         event?.preventDefault?.();
         event?.stopPropagation?.();
         this.menuSearchQuery = '';
-        this.filterSidebarMenu();
+        if (this.sidebarTreeController) {
+            this.sidebarTreeController.clearSearch();
+        } else {
+            this.filterSidebarMenu();
+        }
         this.$nextTick(() => document.getElementById('sidebarMenuSearch')?.focus());
+    },
+
+    locateSidebarItem({ targetEl = null, returnFocus = null } = {}) {
+        this.sidebarTreeController?.closeFlyout?.({ restoreFocus: false });
+
+        if (this.viewportIsDesktop && this.desktopCollapsed) {
+            this.desktopCollapsed = false;
+            this.storeDesktopSidebarState();
+            this.applySidebarState();
+        } else if (!this.viewportIsDesktop && !this.mobileOpen) {
+            this.sidebarReturnFocus = returnFocus instanceof HTMLElement
+                ? returnFocus
+                : document.activeElement;
+            this.mobileOpen = true;
+        }
+
+        if (this.menuSearchQuery) {
+            this.menuSearchQuery = '';
+            this.filterSidebarMenu();
+        }
+
+        if (!(targetEl instanceof HTMLElement)) {
+            return;
+        }
+
+        this.sidebarTreeController?.revealTarget?.(targetEl);
+
+        if (this.locatedItemTimer) {
+            window.clearTimeout(this.locatedItemTimer);
+            this.locatedItemTimer = 0;
+        }
+
+        this.$nextTick(() => window.requestAnimationFrame(() => {
+            document.querySelectorAll('#sidebar a.sidebar-link.is-located').forEach((el) => {
+                el.classList.remove('is-located');
+            });
+            targetEl.classList.add('is-located');
+            try {
+                const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+                targetEl.scrollIntoView({
+                    block: 'center',
+                    inline: 'nearest',
+                    behavior: reduced ? 'auto' : 'smooth',
+                });
+            } catch {
+                // Ignore scrollIntoView errors in synthetic DOM environments.
+            }
+            targetEl.focus({ preventScroll: true });
+            this.locatedItemTimer = window.setTimeout(() => {
+                targetEl.classList.remove('is-located');
+                this.locatedItemTimer = 0;
+            }, 3200);
+        }));
     },
 
     trapSidebarFocus(event) {
         if (this.viewportIsDesktop || !this.mobileOpen) return;
 
+        const sidebarFocusables = [...document.querySelectorAll('#sidebar a[href], #sidebar button:not([disabled]), #sidebar input:not([disabled]):not([type="hidden"]), #sidebar select:not([disabled]), #sidebar textarea:not([disabled]), #sidebar [tabindex]:not([tabindex="-1"])')]
+            .filter((el) => !el.hidden && !el.closest('[hidden], [inert]') && el.offsetParent !== null);
         const toggle = document.querySelector('.sidebar-toggle--mobile');
-        const sidebarControls = [...document.querySelectorAll('#sidebar .sidebar-control input, #sidebar .sidebar-control button:not([disabled]), #sidebar .sidebar-menu a[href], #sidebar .sidebar-menu button:not([disabled]), #sidebar .sidebar-menu [tabindex]:not([tabindex="-1"])')]
-            .filter((el) => !el.hidden && el.offsetParent !== null);
-        const items = toggle ? [toggle, ...sidebarControls] : sidebarControls;
+        const toggleVisible = Boolean(toggle && !toggle.hidden && !toggle.closest('[hidden], [inert]') && toggle.offsetParent !== null);
+        const items = toggleVisible ? [...sidebarFocusables, toggle] : sidebarFocusables;
         if (!items.length) return;
 
         const first = items[0];
@@ -458,9 +579,12 @@ Alpine.start();
 bootAdasiSelects(document);
 window.AdasiCalendar.initialize(document);
 
-window.AdasiDismissDropdowns = (exceptToggle = null) => {
+window.AdasiDismissDropdowns = (exceptToggle = null, options = {}) => {
     window.AdasiDropdown?.dismissAll?.(exceptToggle, document);
     window.AdasiSelect?.closeAll?.(null, document);
+    if (!options?.keepSidebarFlyout) {
+        window.dispatchEvent(new CustomEvent('ui-sidebar-flyout-dismiss'));
+    }
 };
 
 document.addEventListener('pointerdown', (event) => {

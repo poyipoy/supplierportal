@@ -5,6 +5,7 @@ namespace App\Services\Export;
 use App\Exports\Advanced\ExportDefinition;
 use App\Exports\InspectionsExport;
 use App\Exports\LocalInvoicesExport;
+use App\Exports\PaymentVouchersExport;
 use App\Exports\PurchaseOrdersExport;
 use App\Exports\PurchasingHistoricalPriceExport;
 use App\Exports\QuotationsExport;
@@ -12,6 +13,7 @@ use App\Exports\RequisitionsExport;
 use App\Exports\ShipmentsExport;
 use App\Http\Requests\Export\Filters\InspectionExportFilters;
 use App\Http\Requests\Export\Filters\LocalInvoiceExportFilters;
+use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
 use App\Http\Requests\Export\Filters\PurchaseOrderExportFilters;
 use App\Http\Requests\Export\Filters\PurchasingPriceHistoryExportFilters;
 use App\Http\Requests\Export\Filters\QuotationExportFilters;
@@ -223,6 +225,7 @@ class ExportPresetService
         $normalized = match ($definition->exportClass()) {
             InspectionsExport::class => InspectionExportFilters::validated($request),
             LocalInvoicesExport::class => LocalInvoiceExportFilters::validated($request, accounting: str_starts_with($definition->key(), 'accounting.')),
+            PaymentVouchersExport::class => PaymentVoucherExportFilters::validated($request),
             QuotationsExport::class => QuotationExportFilters::validated($request, supplier: str_starts_with($definition->key(), 'supplier.')),
             RequisitionsExport::class => RequisitionExportFilters::validated($request),
             ShipmentsExport::class => ShipmentExportFilters::validated($request),

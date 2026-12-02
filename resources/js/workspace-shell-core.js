@@ -10,8 +10,8 @@ export const DEFAULT_STEP_INTERVAL_MS = 220;
 export const DEFAULT_MAX_PINNED_SESSIONS = 8;
 export const DEFAULT_MAX_RECENTLY_CLOSED = 10;
 
-const DOWNLOAD_BINARY_SUFFIX_RE = /(\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|import-template|\/import\/(?:po|gr)\/template$)/i;
-const TOP_LEVEL_SUFFIX_RE = /(\/login|\/logout|\/confirm-password|\/forgot-password|\/two-factor-challenge|\/oauth\/|\/sso\/|\/profile\/security|\/profile\/two-factor|\/supplier-context|\/admin\/users\/create|\/admin\/users\/[^/]+\/edit|\/finance\/vendor-master\/[^/]+\/payment-term|\/verify-receipt\/|\/supplier\/register|\/supplier\/registration|\/locale\/|\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|\/print$|import-template|\/import\/(?:po|gr)\/template$)/i;
+const DOWNLOAD_BINARY_SUFFIX_RE = /(\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/drafts\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|import-template|\/import\/(?:po|gr)\/template$|\/benchmark\/template$)/i;
+const TOP_LEVEL_SUFFIX_RE = /(\/login|\/logout|\/confirm-password|\/forgot-password|\/two-factor-challenge|\/oauth\/|\/sso\/|\/profile\/security|\/profile\/two-factor|\/supplier-context|\/admin\/users\/create|\/admin\/users\/[^/]+\/edit|\/finance\/vendor-master\/[^/]+\/payment-term|\/verify-receipt\/|\/supplier\/register|\/supplier\/registration|\/locale\/|\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/drafts\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|\/print$|import-template|\/import\/(?:po|gr)\/template$|\/benchmark\/template$)/i;
 const UUID_SEGMENT_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NON_MUTATING_POST_SUFFIX_RE = /(\/material-calculations\/(?:totals|preview)|\/import-preview|\/import\/(?:po|gr)\/preview|\/export-form|\/revalidate)$/i;
 
@@ -2679,4 +2679,76 @@ export function resolveDragTargetZoneIndex({
     }
 
     return targetIndex;
+}
+
+/**
+ * Build the ordered context-menu sections for a right-clicked or keyboard-invoked
+ * Shortcuts item across Favorites, Bookmarks, and Frequently Used panes.
+ */
+export function resolveShortcutContextMenuItems({
+    pane = 'frequent',
+    isFavorite = false,
+    canLocateInMenu = true,
+    canFavorite = true,
+} = {}) {
+    const normalizedPane = SHORTCUTS_PANE_KEYS.includes(pane) ? pane : 'frequent';
+    const sections = [];
+
+    const navigationGroup = [
+        { id: 'open-item', iconName: 'arrow-up-right', danger: false, current: false },
+        { id: 'open-new-window', iconName: 'external-link', danger: false, current: false },
+    ];
+    if (canLocateInMenu) {
+        navigationGroup.push({ id: 'locate-in-menu', iconName: 'panel-left', danger: false, current: false });
+    }
+    sections.push(navigationGroup);
+
+    sections.push([
+        { id: 'delete-item', iconName: 'trash-2', danger: false, current: false },
+        { id: 'delete-all-items', iconName: 'trash-2', danger: true, current: false },
+    ]);
+
+    if (normalizedPane !== 'favorites' && canFavorite) {
+        sections.push([
+            {
+                id: 'toggle-favorite',
+                iconName: 'star',
+                danger: false,
+                current: Boolean(isFavorite),
+                isFavorite: Boolean(isFavorite),
+            },
+        ]);
+    }
+
+    return sections;
+}
+
+/**
+ * Build the ordered context-menu sections for a right-clicked or keyboard-invoked
+ * sidebar navigation leaf (in either the expanded tree or collapsed 64px rail flyout).
+ */
+export function resolveSidebarContextMenuItems({
+    isFavorite = false,
+    canFavorite = true,
+} = {}) {
+    const sections = [
+        [
+            { id: 'open-item', iconName: 'arrow-up-right', danger: false, current: false },
+            { id: 'open-new-window', iconName: 'external-link', danger: false, current: false },
+        ],
+    ];
+
+    if (canFavorite) {
+        sections.push([
+            {
+                id: 'toggle-favorite',
+                iconName: 'star',
+                danger: false,
+                current: Boolean(isFavorite),
+                isFavorite: Boolean(isFavorite),
+            },
+        ]);
+    }
+
+    return sections;
 }

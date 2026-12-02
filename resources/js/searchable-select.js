@@ -298,6 +298,8 @@ export function searchableSelect(config = {}) {
                 badge,
                 badgeTone: item.badgeTone ? String(item.badgeTone) : 'neutral',
                 searchKeywords: keywords.toLowerCase(),
+                // Remote rows may carry data for the parent form (e.g. a suggested relation row).
+                dataset: item?.dataset && typeof item.dataset === 'object' ? { ...item.dataset } : {},
             });
         },
 
@@ -376,12 +378,33 @@ export function searchableSelect(config = {}) {
                 }
                 const triggerRect = this.$refs?.triggerButton?.getBoundingClientRect?.();
                 const dialogBody = this.$refs?.triggerButton?.closest?.('dialog.ui-native-dialog .modal-body, dialog.ui-native-dialog, [role="dialog"] .modal-body, [role="dialog"] .tw\\:overflow-y-auto, [role="dialog"]');
-                const boundsBottom = dialogBody?.getBoundingClientRect?.().bottom ?? globalThis.innerHeight ?? 800;
-                const boundsTop = dialogBody?.getBoundingClientRect?.().top ?? 0;
+                let scrollBoundsEl = dialogBody;
+                if (typeof globalThis.getComputedStyle === 'function') {
+                    let node = this.$refs?.triggerButton?.parentElement || null;
+                    while (node) {
+                        const oy = globalThis.getComputedStyle(node)?.overflowY;
+                        if (oy === 'auto' || oy === 'scroll') {
+                            scrollBoundsEl = node;
+                            break;
+                        }
+                        if (node.tagName === 'DIALOG') break;
+                        node = node.parentElement;
+                    }
+                }
+                const boundsEl = scrollBoundsEl || dialogBody;
+                const boundsBottom = boundsEl?.getBoundingClientRect?.().bottom ?? globalThis.innerHeight ?? 800;
+                const boundsTop = boundsEl?.getBoundingClientRect?.().top ?? 0;
                 if (triggerRect) {
                     const spaceBelow = boundsBottom - triggerRect.bottom;
                     const spaceAbove = triggerRect.top - boundsTop;
-                    this.openUpwards = spaceBelow < 240 && spaceAbove > spaceBelow;
+                    const overflowY = boundsEl && typeof globalThis.getComputedStyle === 'function'
+                        ? globalThis.getComputedStyle(boundsEl)?.overflowY
+                        : '';
+                    const isScrollContainer = overflowY === 'auto' || overflowY === 'scroll';
+                    const maxScrollableAbove = isScrollContainer
+                        ? spaceAbove + Math.max(0, Number(boundsEl.scrollTop) || 0)
+                        : Number.POSITIVE_INFINITY;
+                    this.openUpwards = spaceBelow < 240 && spaceAbove > spaceBelow && maxScrollableAbove >= 280;
                 } else {
                     this.openUpwards = false;
                 }

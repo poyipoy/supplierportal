@@ -6,16 +6,25 @@
 @php
     use App\Models\PaymentVoucher;
 
-    $initialPayeeType = old('payee_type', $duplicatePrefill['payee_type'] ?? PaymentVoucher::PAYEE_SUPPLIER);
+    $duplicatePrefill = array_merge($duplicatePrefill ?? [], $draftPrefill ?? []);
+    $resolvedPayeeType = old('payee_type', $initialPayeeType ?? $duplicatePrefill['payee_type'] ?? PaymentVoucher::PAYEE_SUPPLIER);
     $initialSupplierHash = old('payee_supplier_hash', $duplicatePrefill['payee_supplier_hash'] ?? '');
     $initialEmployeeId = old('payee_employee_id', $duplicatePrefill['payee_employee_id'] ?? '');
-    $initialMethod = old('payment_method', $duplicatePrefill['payment_method'] ?? PaymentVoucher::METHOD_BANK);
+    $initialEmployeeBankAccountId = old('employee_bank_account_id', $duplicatePrefill['employee_bank_account_id'] ?? '');
+    $initialClaimType = old('claim_type', $duplicatePrefill['claim_type'] ?? '');
     $initialDate = old('voucher_date', $defaultDate);
     $initialDpp = old('dpp_amount', $duplicatePrefill['dpp_amount'] ?? '');
     $initialPpn = old('ppn_amount', $duplicatePrefill['ppn_amount'] ?? '0');
     $initialPph = old('pph_amount', $duplicatePrefill['pph_amount'] ?? '0');
     $initialBankFee = old('bank_fee', $duplicatePrefill['bank_fee'] ?? '0');
     $forceBreakdown = $errors->hasAny(['ppn_amount', 'pph_amount', 'bank_fee']);
+    $gaJsLabels = [
+        'relationAdded' => __('ga.entertainment.relation_added'),
+        'relationRemoved' => __('ga.entertainment.relation_removed'),
+        'rowLabel' => __('ga.entertainment.row_label'),
+        'removeRelation' => __('ga.entertainment.remove_relation'),
+        'completenessCount' => __('ga.entertainment.completeness_count'),
+    ];
 @endphp
 
 <div class="tw:mx-auto tw:max-w-4xl tw:pb-20">
@@ -40,10 +49,11 @@
         data-async-submit
         class="tw:grid tw:gap-6"
         x-data="paymentVoucherForm({
-            payeeType: @js($initialPayeeType),
+            payeeType: @js($resolvedPayeeType),
             supplierHash: @js($initialSupplierHash),
             employeeId: @js((string) $initialEmployeeId),
-            paymentMethod: @js($initialMethod),
+            employeeBankAccountId: @js((string) $initialEmployeeBankAccountId),
+            claimType: @js((string) $initialClaimType),
             dpp: @js((string) $initialDpp),
             ppn: @js((string) $initialPpn),
             pph: @js((string) $initialPph),
@@ -56,6 +66,20 @@
         @adasi:reveal-field="if (['ppn_amount', 'pph_amount', 'bank_fee'].includes($event.detail?.key)) { showBreakdown = true }"
     >
         @csrf
+        @isset($draft)
+            <input type="hidden" name="draft" value="{{ $draft->hash }}">
+        @endisset
+        <input type="hidden" name="payment_method" value="{{ PaymentVoucher::METHOD_BANK }}">
+
+        @if($errors->any())
+            <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
+                <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </x-ui.alert>
+        @endif
 
         {{-- Section 1: Payee & Bank Snapshot --}}
         <x-ui.form-section
@@ -71,7 +95,7 @@
                     <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2.5">
                         @foreach([
                             PaymentVoucher::PAYEE_SUPPLIER => __('payment_voucher.payee_types.supplier'),
-                            PaymentVoucher::PAYEE_EMPLOYEE => __('payment_voucher.payee_types.employee'),
+                            PaymentVoucher::PAYEE_EMPLOYEE => __('payment_voucher.payee_types.employee_claim'),
                             PaymentVoucher::PAYEE_MANUAL => __('payment_voucher.payee_types.manual'),
                         ] as $typeValue => $typeLabel)
                             <label
@@ -124,7 +148,7 @@
                                     </div>
                                 </template>
                                 <template x-if="!selectedSupplier.has_verified_bank">
-                                    <div class="tw:text-error tw:font-semibold" x-show="needsBankFields">
+                                    <div class="tw:text-error tw:font-semibold">
                                         {{ __('payment_voucher.labels.bank_preview_missing') }}
                                     </div>
                                 </template>
@@ -133,18 +157,130 @@
                     </div>
                 </div>
 
-                {{-- Active Employee Select + Authoritative Bank Preview --}}
+                {{-- Active Employee Select + GA Claim Type --}}
                 <div x-show="payeeType === 'EMPLOYEE'" x-cloak class="tw:grid tw:gap-3">
-                    <x-ui.searchable-select
-                        name="payee_employee_id"
-                        :label="__('payment_voucher.fields.employee')"
-                        :placeholder="__('payment_voucher.fields.employee_placeholder')"
-                        :emptyMessage="__('payment_voucher.fields.employee_empty')"
-                        :helper="__('payment_voucher.fields.employee_helper')"
-                        :value="(string) $initialEmployeeId"
-                        :options="$employeeOptions"
-                        showSublabel="true"
-                    />
+                    <div class="tw:rounded-ui-sm tw:border tw:border-primary/20 tw:bg-primary/5 tw:p-3 tw:flex tw:items-start tw:gap-2.5 tw:text-ui-xs tw:text-on-surface">
+                        <x-ui.icon name="info" size="sm" class="tw:text-primary tw:shrink-0 tw:mt-0.5" />
+                        <span>{{ __('payment_voucher.labels.employee_claim_flow_notice') }}</span>
+                    </div>
+
+                    <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4">
+                        <x-ui.searchable-select
+                            name="payee_employee_id"
+                            :label="__('payment_voucher.fields.employee')"
+                            :placeholder="__('payment_voucher.fields.employee_placeholder')"
+                            :emptyMessage="__('payment_voucher.fields.employee_empty')"
+                            :helper="__('payment_voucher.fields.employee_helper')"
+                            :value="(string) $initialEmployeeId"
+                            :options="$employeeOptions"
+                            showSublabel="true"
+                        />
+
+                        <div class="tw:grid tw:content-start tw:gap-1.5">
+                            <label for="pv-claim-type" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                {{ __('ga.labels.claim_type') }}
+                                <span class="tw:text-error" aria-hidden="true">*</span>
+                            </label>
+                            <select
+                                id="pv-claim-type"
+                                name="claim_type"
+                                x-model="claimType"
+                                class="ui-select tw:min-h-[var(--ui-control-height-md)] @error('claim_type') is-invalid @enderror"
+                                @error('claim_type') aria-invalid="true" aria-describedby="pv-claim-type-error" @enderror
+                            >
+                                <option value="">{{ __('ga.form.type_option') }}</option>
+                                @foreach($claimTypeOptions as $opt)
+                                    <option value="{{ $opt['value'] }}" @selected($initialClaimType === $opt['value'])>
+                                        {{ $opt['label'] }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('claim_type')
+                                <p id="pv-claim-type-error" class="ui-field-error tw:m-0" role="alert">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ADVANCE_PAYMENT)" x-cloak x-bind:disabled="!(isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ADVANCE_PAYMENT))">
+                        <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.advance.category') }} <span class="tw:text-error" aria-hidden="true">*</span></legend>
+                        <div class="tw:flex tw:flex-wrap tw:gap-4">
+                            @foreach(\App\Models\GaClaim::ADVANCE_CATEGORIES as $category)
+                                <label class="tw:inline-flex tw:items-center tw:gap-2 tw:text-ui-sm tw:text-on-surface">
+                                    <input type="radio" name="advance_category" value="{{ $category }}" required @checked(old('advance_category', $duplicatePrefill['advance_category'] ?? '') === $category)>
+                                    {{ \App\Models\GaClaim::advanceCategoryLabel($category) }}
+                                </label>
+                            @endforeach
+                        </div>
+                        <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.advance.category_help') }}</p>
+                        <div class="tw:mt-3" x-show="selectedEmployee && selectedEmployee.dept_head" x-cloak aria-live="polite">
+                            <template x-if="selectedEmployee && selectedEmployee.dept_head && !selectedEmployee.dept_head.is_valid">
+                                <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error/10 tw:p-3 tw:text-ui-xs tw:text-error">
+                                    <span x-text="selectedEmployee.dept_head.has_head ? @js(__('ga.advance.dept_head_inactive')) : @js(__('ga.advance.dept_head_required'))"></span>
+                                </div>
+                            </template>
+                            <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && selectedEmployee.dept_head.is_self_head">
+                                <div class="tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5 tw:p-3 tw:text-ui-xs tw:text-on-surface">
+                                    <span x-text="@js(__('ga.advance.dept_head_escalation_notice', ['department' => '__DEPT__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-')"></span>
+                                </div>
+                            </template>
+                            <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && !selectedEmployee.dept_head.is_self_head">
+                                <div class="tw:rounded-ui-sm tw:border tw:border-warning/30 tw:bg-warning/10 tw:p-3 tw:text-ui-xs tw:text-on-surface">
+                                    <span x-text="@js(__('ga.advance.dept_head_target_notice', ['department' => '__DEPT__', 'head' => '__HEAD__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-').replace('__HEAD__', selectedEmployee.dept_head.head_name || '-')"></span>
+                                    <span class="tw:block tw:mt-0.5 tw:text-on-surface-variant">{{ __('ga.form.advance_pending_hint') }}</span>
+                                </div>
+                            </template>
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ENTERTAINMENT_SALES)" x-cloak x-bind:disabled="!(isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ENTERTAINMENT_SALES))">
+                        <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.entertainment.section_event') }}</legend>
+                        <div x-data="gaClaimForm({ claimType: @js(\App\Models\GaClaim::TYPE_ENTERTAINMENT_SALES), relations: @js(old('relations', $duplicatePrefill['relations'] ?? [])), maxRelations: @js((int) config('ga_claims.max_relations', 20)), labels: @js($gaJsLabels) })"
+                            x-on:change="$event.target.name === 'relation_lookup' && pickSuggestion($event)">
+                            @include('ga.claims.partials.entertainment-fields', [
+                                'prefill' => $duplicatePrefill,
+                                'idPrefix' => 'pv-ent',
+                                'showValue' => false,
+                                'relationSearchUrl' => route($routePrefix.'.relations.search'),
+                                'relationAllowCustom' => true,
+                                'today' => $defaultDate,
+                            ])
+                        </div>
+                    </fieldset>
+
+                    <template x-if="selectedEmployeeBankAccounts.length === 1">
+                        <input
+                            type="hidden"
+                            name="employee_bank_account_id"
+                            :value="selectedEmployeeBankAccounts[0].id"
+                            :disabled="!isEmployeeClaim"
+                        >
+                    </template>
+
+                    <div x-show="selectedEmployeeBankAccounts.length > 1" x-cloak class="tw:grid tw:content-start tw:gap-1.5">
+                        <label for="pv-employee-bank-account" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            {{ __('ga.bank_accounts.destination_account') }}
+                            <span class="tw:text-error" aria-hidden="true">*</span>
+                        </label>
+                        <select
+                            id="pv-employee-bank-account"
+                            name="employee_bank_account_id"
+                            x-model="employeeBankAccountId"
+                            :disabled="!isEmployeeClaim || selectedEmployeeBankAccounts.length <= 1"
+                            class="ui-select tw:min-h-[var(--ui-control-height-md)] @error('employee_bank_account_id') is-invalid @enderror"
+                            @error('employee_bank_account_id') aria-invalid="true" aria-describedby="pv-employee-bank-account-error" @enderror
+                        >
+                            <template x-for="acc in selectedEmployeeBankAccounts" :key="acc.id">
+                                <option
+                                    :value="acc.id"
+                                    :selected="String(acc.id) === String(employeeBankAccountId)"
+                                    x-text="`${acc.bank_name} · ${acc.account_number} (${acc.account_holder_name})${acc.label ? ' [' + acc.label + ']' : ''}${acc.is_primary ? ' (' + @js(__('ga.bank_accounts.primary_badge')) + ')' : ''}`"
+                                ></option>
+                            </template>
+                        </select>
+                        @error('employee_bank_account_id')
+                            <p id="pv-employee-bank-account-error" class="ui-field-error tw:m-0" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
 
                     <div x-show="selectedEmployee !== null" x-cloak aria-live="polite">
                         <template x-if="selectedEmployee">
@@ -152,18 +288,21 @@
                                 <div class="tw:font-semibold tw:text-on-surface">
                                     <span x-text="selectedEmployee.name"></span> · <span x-text="selectedEmployee.department"></span>
                                 </div>
-                                <div class="tw:text-on-surface-variant">
-                                    <span class="tw:font-semibold tw:text-on-surface" x-text="selectedEmployee.bank_name"></span>
-                                    · <span class="ui-tabular-nums" x-text="selectedEmployee.account_number"></span>
-                                    (<span x-text="selectedEmployee.account_holder_name"></span>)
+                                <div class="tw:text-on-surface-variant" x-show="selectedEmployeeBankAccount">
+                                    <span class="tw:font-semibold tw:text-on-surface" x-text="selectedEmployeeBankAccount?.bank_name"></span>
+                                    · <span class="ui-tabular-nums" x-text="selectedEmployeeBankAccount?.account_number"></span>
+                                    (<span x-text="selectedEmployeeBankAccount?.account_holder_name"></span>)
+                                    <template x-if="selectedEmployeeBankAccount?.label">
+                                        <span class="tw:ms-1 tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:bg-surface tw:border tw:border-outline-variant tw:text-on-surface" x-text="selectedEmployeeBankAccount.label"></span>
+                                    </template>
                                 </div>
                             </div>
                         </template>
                     </div>
                 </div>
 
-                {{-- Manual Payee Inputs --}}
-                <div x-show="payeeType === 'MANUAL'" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-4">
+                {{-- Manual Payee Inputs (Bank always mandatory) --}}
+                <div x-show="payeeType === 'MANUAL'" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4">
                     <x-ui.input
                         name="payee_name"
                         :label="__('payment_voucher.fields.payee_name')"
@@ -179,8 +318,8 @@
                         maxlength="32"
                     />
 
-                    <div class="tw:md:col-span-2" x-show="needsBankFields" x-cloak>
-                        <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:gap-4">
+                    <div class="tw:md:col-span-2">
+                        <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:items-start tw:gap-4">
                             <x-ui.searchable-select
                                 name="bank_name"
                                 :label="__('payment_voucher.fields.bank_name')"
@@ -194,53 +333,40 @@
                                 name="account_number"
                                 :label="__('payment_voucher.fields.account_number')"
                                 :value="$duplicatePrefill['account_number'] ?? null"
-                                maxlength="60"
+                                inputmode="numeric"
+                                autocomplete="off"
+                                autocorrect="off"
+                                spellcheck="false"
+                                maxlength="50"
                                 class="ui-tabular-nums"
                             />
                             <x-ui.input
                                 name="account_holder_name"
                                 :label="__('payment_voucher.fields.account_holder')"
                                 :value="$duplicatePrefill['account_holder_name'] ?? null"
-                                maxlength="120"
+                                maxlength="150"
                             />
                         </div>
                     </div>
                 </div>
 
-                {{-- Payment Method Radio & Date --}}
-                <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-4 tw:border-t tw:border-outline-variant tw:pt-4">
-                    <fieldset class="tw:m-0 tw:border-0 tw:p-0">
-                        <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                {{-- Fixed Bank Transfer Indicator & Date --}}
+                <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4 tw:border-t tw:border-outline-variant tw:pt-4">
+                    <div class="tw:grid tw:content-start tw:gap-1.5">
+                        <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('payment_voucher.fields.payment_method') }}
-                            <span class="tw:text-error" aria-hidden="true">*</span>
-                        </legend>
-                        <div class="tw:grid tw:grid-cols-2 tw:gap-2.5">
-                            @foreach([
-                                PaymentVoucher::METHOD_BANK => __('payment_voucher.methods.bank'),
-                                PaymentVoucher::METHOD_KAS => __('payment_voucher.methods.kas'),
-                            ] as $methodValue => $methodLabel)
-                                <label
-                                    class="ui-motion tw:flex tw:min-h-11 tw:cursor-pointer tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:px-3 tw:py-2 tw:text-ui-sm tw:font-semibold"
-                                    :class="paymentMethod === @js($methodValue) ? 'tw:border-primary tw:bg-primary-container tw:text-primary-container-foreground' : 'tw:border-outline-strong tw:bg-surface tw:text-on-surface'"
-                                >
-                                    <input
-                                        type="radio"
-                                        name="payment_method"
-                                        value="{{ $methodValue }}"
-                                        x-model="paymentMethod"
-                                        class="ui-focus-ring tw:h-4 tw:w-4"
-                                    >
-                                    <span>{{ $methodLabel }}</span>
-                                </label>
-                            @endforeach
+                        </span>
+                        <div class="ui-control-readout tw:flex tw:min-h-[var(--ui-control-height-md)] tw:items-center tw:justify-between tw:gap-2.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3 tw:py-1">
+                            <div class="tw:flex tw:items-center tw:gap-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                <x-ui.icon name="building-2" size="sm" class="tw:text-primary" />
+                                <span>{{ __('payment_voucher.methods.bank') }}</span>
+                            </div>
+                            <x-ui.status-chip tone="info">{{ __('payment_voucher.labels.bank_standard_badge') }}</x-ui.status-chip>
                         </div>
-                        <p x-show="!needsBankFields" x-cloak class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:text-on-surface-variant">
-                            {{ __('payment_voucher.labels.kas_no_bank_notice') }}
-                        </p>
                         @error('payment_method')
-                            <p class="tw:m-0 tw:mt-1.5 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</p>
+                            <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</p>
                         @enderror
-                    </fieldset>
+                    </div>
 
                     <x-ui.date-picker
                         name="voucher_date"
@@ -252,19 +378,21 @@
             </div>
         </x-ui.form-section>
 
-        {{-- Section 2: Voucher Information & Purpose --}}
+        {{-- Section 2: Voucher / Claim Information & Purpose --}}
         <x-ui.form-section
             :title="__('payment_voucher.sections.details')"
             :description="__('payment_voucher.sections.details_help')"
         >
             <div class="tw:grid tw:gap-4">
-                <x-ui.input
-                    name="reference_number"
-                    :label="__('payment_voucher.fields.reference_number')"
-                    :placeholder="__('payment_voucher.fields.reference_placeholder')"
-                    :value="$duplicatePrefill['reference_number'] ?? null"
-                    maxlength="120"
-                />
+                <div x-show="!isEmployeeClaim" x-cloak>
+                    <x-ui.input
+                        name="reference_number"
+                        :label="__('payment_voucher.fields.reference_number')"
+                        :placeholder="__('payment_voucher.fields.reference_placeholder')"
+                        :value="$duplicatePrefill['reference_number'] ?? null"
+                        maxlength="120"
+                    />
+                </div>
 
                 <x-ui.textarea
                     name="description"
@@ -276,14 +404,16 @@
                     required
                 />
 
-                <x-ui.textarea
-                    name="notes"
-                    :label="__('payment_voucher.fields.notes')"
-                    :placeholder="__('payment_voucher.fields.notes_placeholder')"
-                    :value="$duplicatePrefill['notes'] ?? null"
-                    rows="2"
-                    maxlength="1000"
-                />
+                <div x-show="!isEmployeeClaim" x-cloak>
+                    <x-ui.textarea
+                        name="notes"
+                        :label="__('payment_voucher.fields.notes')"
+                        :placeholder="__('payment_voucher.fields.notes_placeholder')"
+                        :value="$duplicatePrefill['notes'] ?? null"
+                        rows="2"
+                        maxlength="1000"
+                    />
+                </div>
             </div>
         </x-ui.form-section>
 
@@ -295,6 +425,8 @@
             <x-slot:actions>
                 <button
                     type="button"
+                    x-show="!isEmployeeClaim"
+                    x-cloak
                     @click="showBreakdown = !showBreakdown"
                     :aria-expanded="showBreakdown"
                     aria-controls="pv-tax-breakdown-fields"
@@ -305,30 +437,40 @@
             </x-slot:actions>
 
             <div class="tw:grid tw:gap-4">
-                <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-4">
-                    <x-ui.input
-                        name="dpp_amount"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        :label="__('payment_voucher.fields.dpp_amount')"
-                        :value="$initialDpp"
-                        x-model="dpp"
-                        required
-                        class="ui-tabular-nums"
-                    />
+                <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4">
+                    <div class="tw:grid tw:content-start tw:gap-1.5">
+                        <label for="pv-dpp-amount" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <span x-text="isEmployeeClaim ? @js(__('ga.form.amount')) : @js(__('payment_voucher.fields.dpp_amount'))"></span>
+                            <span class="tw:text-error" aria-hidden="true">*</span>
+                        </label>
+                        <input
+                            id="pv-dpp-amount"
+                            name="dpp_amount"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            value="{{ $initialDpp }}"
+                            x-model="dpp"
+                            required
+                            class="ui-input ui-tabular-nums tw:min-h-[var(--ui-control-height-md)] @error('dpp_amount') is-invalid @enderror"
+                            @error('dpp_amount') aria-invalid="true" aria-describedby="pv-dpp-error" @enderror
+                        >
+                        @error('dpp_amount')
+                            <p id="pv-dpp-error" class="ui-field-error tw:m-0" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
 
-                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3.5 tw:flex tw:flex-col tw:justify-center" aria-live="polite" aria-atomic="true">
-                        <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
+                    <div class="tw:grid tw:content-start tw:gap-1.5">
+                        <span id="pv-net-amount-label" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('payment_voucher.fields.net_amount') }}
                         </span>
-                        <span class="ui-tabular-nums tw:mt-0.5 tw:text-lg tw:font-bold" :class="totals.isPositive ? 'tw:text-on-surface' : 'tw:text-error'">
-                            Rp <span x-text="formattedNet">0,00</span>
-                        </span>
+                        <output aria-labelledby="pv-net-amount-label" aria-live="polite" aria-atomic="true" class="ui-control-readout ui-tabular-nums tw:flex tw:min-h-[var(--ui-control-height-md)] tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3 tw:py-1 tw:text-ui-sm tw:font-bold" :class="totals.isPositive ? 'tw:text-on-surface' : 'tw:text-error'">
+                            Rp&nbsp;<span x-text="formattedNet">0,00</span>
+                        </output>
                     </div>
                 </div>
 
-                <div id="pv-tax-breakdown-fields" x-show="showBreakdown" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:gap-4 tw:border-t tw:border-outline-variant tw:pt-4">
+                <div id="pv-tax-breakdown-fields" x-show="!isEmployeeClaim && showBreakdown" x-cloak class="tw:grid tw:grid-cols-1 tw:md:grid-cols-3 tw:items-start tw:gap-4 tw:border-t tw:border-outline-variant tw:pt-4">
                     <x-ui.input
                         name="ppn_amount"
                         type="number"
@@ -337,6 +479,7 @@
                         :label="__('payment_voucher.fields.ppn_amount')"
                         :value="$initialPpn"
                         x-model="ppn"
+                        x-bind:disabled="isEmployeeClaim"
                         class="ui-tabular-nums"
                     />
                     <x-ui.input
@@ -347,6 +490,7 @@
                         :label="__('payment_voucher.fields.pph_amount')"
                         :value="$initialPph"
                         x-model="pph"
+                        x-bind:disabled="isEmployeeClaim"
                         class="ui-tabular-nums"
                     />
                     <x-ui.input
@@ -357,6 +501,7 @@
                         :label="__('payment_voucher.fields.bank_fee')"
                         :value="$initialBankFee"
                         x-model="bankFee"
+                        x-bind:disabled="isEmployeeClaim"
                         class="ui-tabular-nums"
                     />
                 </div>
@@ -367,7 +512,7 @@
             </div>
         </x-ui.form-section>
 
-        {{-- Section 4: Optional Supporting Document --}}
+        {{-- Section 4: Supporting Document (mandatory on submit for every payee type) --}}
         <x-ui.form-section
             :title="__('payment_voucher.sections.supporting')"
             :description="__('payment_voucher.sections.supporting_help')"
@@ -379,6 +524,10 @@
                 accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx"
                 :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'doc', 'docx']"
                 :maxSizeMb="10"
+                :multiple="true"
+                :maxFiles="(int) config('ga_claims.evidence_max_files', 5)"
+                :existingFiles="$draftFiles ?? []"
+                required
             />
         </x-ui.form-section>
 
@@ -389,13 +538,15 @@
                 </x-ui.button>
             </x-slot:left>
             <x-slot:right>
-                <x-ui.button type="submit" size="md" variant="primary">
+                <x-ui.button type="submit" name="intent" value="draft" size="md" variant="secondary" formnovalidate>{{ __('ga.drafts.save') }}</x-ui.button>
+                <x-ui.button type="submit" name="intent" value="submit" size="md" variant="primary">
                     <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
-                    {{ __('payment_voucher.actions.submit') }}
+                    <span x-text="isEmployeeClaim ? @js(__('payment_voucher.actions.submit_employee_claim')) : @js(__('payment_voucher.actions.submit'))">
+                        {{ __('payment_voucher.actions.submit') }}
+                    </span>
                 </x-ui.button>
             </x-slot:right>
         </x-ui.action-bar>
     </form>
 </div>
 @endsection
-

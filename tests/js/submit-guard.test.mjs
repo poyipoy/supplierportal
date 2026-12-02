@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
 
 function makeClassList(initial = []) {
     const names = new Set(initial);
@@ -244,4 +248,203 @@ test('submitForm locks against double-submit, activates button spinner, disables
     assert.equal(form.dataset.submitting, 'false');
     assert.equal(submitBtn.disabled, false);
     assert.equal(siblingBtn.disabled, false);
+});
+
+function loadInlineScriptsForSubmitFlow(confirmImpl) {
+    const testDir = path.dirname(fileURLToPath(import.meta.url));
+    const rootDir = path.resolve(testDir, '../..');
+
+    const appBlade = fs.readFileSync(path.join(rootDir, 'resources/views/layouts/app.blade.php'), 'utf8');
+    const layoutMatch = appBlade.match(/Global: Pencegahan Double Submit & Single-Button Spinner[\s\S]*?<script>([\s\S]*?)<\/script>/);
+    assert.ok(layoutMatch, 'layout global submit guard script block must exist');
+
+    const employeeBlade = fs.readFileSync(path.join(rootDir, 'resources/views/ga/employees/index.blade.php'), 'utf8');
+    const empMatch = employeeBlade.match(/@push\('scripts'\)\s*<script>([\s\S]*?)<\/script>\s*@endpush/);
+    assert.ok(empMatch, 'employee index confirmation script block must exist');
+
+    class SandboxElement extends FakeNode {
+        hasAttribute(name) {
+            return this.attrs.has(name);
+        }
+        get innerHTML() {
+            return this.textContent;
+        }
+        set innerHTML(val) {
+            this.textContent = val;
+        }
+    }
+
+    class SandboxForm extends SandboxElement {
+        constructor(id = 'toggleForm') {
+            super('form', { id });
+            this.id = id;
+            this.nativeSubmits = 0;
+        }
+        submit() {
+            this.nativeSubmits += 1;
+        }
+    }
+
+    const listeners = { DOMContentLoaded: [], submitCapture: [], submitBubble: [] };
+    const sandboxDoc = {
+        readyState: 'loading',
+        createElement: (tag) => new SandboxElement(tag),
+        addEventListener(type, fn, capture = false) {
+            if (type === 'DOMContentLoaded') listeners.DOMContentLoaded.push(fn);
+            if (type === 'submit') {
+                (capture ? listeners.submitCapture : listeners.submitBubble).push(fn);
+            }
+        },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+    };
+
+    const sandboxWindow = {
+        AdasiButton: window.AdasiButton,
+        AdasiAlert: confirmImpl,
+        confirm: () => false,
+    };
+
+    const context = vm.createContext({
+        window: sandboxWindow,
+        document: sandboxDoc,
+        HTMLElement: SandboxElement,
+        HTMLFormElement: SandboxForm,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        confirm: sandboxWindow.confirm,
+    });
+
+    vm.runInContext(layoutMatch[1], context);
+    vm.runInContext(empMatch[1], context);
+    listeners.DOMContentLoaded.forEach((fn) => fn());
+
+    function dispatchSubmit(form, submitter = null) {
+        let immediateStopped = false;
+        const pending = [];
+        const event = {
+            target: form,
+            submitter,
+            defaultPrevented: false,
+            preventDefault() {
+                this.defaultPrevented = true;
+            },
+            stopImmediatePropagation() {
+                immediateStopped = true;
+            },
+        };
+
+        for (const fn of listeners.submitCapture) {
+            if (immediateStopped) break;
+            const res = fn(event);
+            if (res && typeof res.then === 'function') pending.push(res);
+        }
+        if (!immediateStopped) {
+            for (const fn of listeners.submitBubble) {
+                if (immediateStopped) break;
+                const res = fn(event);
+                if (res && typeof res.then === 'function') pending.push(res);
+            }
+        }
+        if (!event.defaultPrevented) {
+            form.submit();
+        }
+        return { event, done: Promise.all(pending) };
+    }
+
+    function wireRequestSubmit(form) {
+        form.requestSubmit = function (submitter = null) {
+            return dispatchSubmit(form, submitter);
+        };
+    }
+
+    return { SandboxElement, SandboxForm, sandboxWindow, dispatchSubmit, wireRequestSubmit, listeners };
+}
+
+test('employee toggle confirmation cancel leaves form unlocked so second confirm submits properly', async () => {
+    let confirmCalls = [];
+    let nextConfirm = false;
+
+    const { SandboxElement, SandboxForm, dispatchSubmit, wireRequestSubmit } = loadInlineScriptsForSubmitFlow({
+        confirmDanger: async (opts) => {
+            confirmCalls.push({ kind: 'danger', opts });
+            return { isConfirmed: nextConfirm };
+        },
+        confirm: async (opts) => {
+            confirmCalls.push({ kind: 'normal', opts });
+            return { isConfirmed: nextConfirm };
+        },
+    });
+
+    const form = new SandboxForm('empToggle1');
+    wireRequestSubmit(form);
+
+    const btn = new SandboxElement('button', { type: 'submit', 'data-employee-toggle-confirm': '' }, ['ui-data-action']);
+    btn.form = form;
+    btn.dataset = {
+        confirmDanger: '1',
+        confirmTitle: 'Deactivate Employee?',
+        confirmText: 'Budi will be deactivated',
+        confirmLabel: 'Yes, Deactivate',
+        confirmCancel: 'Cancel',
+    };
+    const labelSpan = new SandboxElement('span');
+    labelSpan.textContent = 'Deactivate';
+    btn.appendChild(labelSpan);
+    form.appendChild(btn);
+
+    // 1. User clicks Deactivate, then cancels dialog
+    const firstAttempt = dispatchSubmit(form, btn);
+    await firstAttempt.done;
+    assert.equal(firstAttempt.event.defaultPrevented, true);
+    assert.equal(confirmCalls.length, 1);
+    assert.equal(confirmCalls[0].kind, 'danger');
+    assert.equal(form.nativeSubmits, 0);
+    assert.notEqual(form.dataset.submitting, 'true', 'cancelled confirmation must never lock form.dataset.submitting');
+    assert.equal(btn.disabled, false, 'cancelled confirmation must keep trigger button enabled for focus restoration');
+    assert.equal(btn.getAttribute('aria-busy'), null);
+
+    // 2. User clicks Deactivate again and confirms
+    nextConfirm = true;
+    const secondAttempt = dispatchSubmit(form, btn);
+    await secondAttempt.done;
+    assert.equal(confirmCalls.length, 2);
+    assert.equal(form.nativeSubmits, 1, 'confirmed toggle must submit form once');
+    assert.equal(form.dataset.submitting, 'true', 'confirmed submission should activate double-submit lock');
+    assert.equal(btn.disabled, true, 'confirmed submission should disable submit button while posting');
+});
+
+test('layout submit guard skips generic prevented submits but preserves loading guard for async-form-submit', async () => {
+    const { SandboxElement, SandboxForm, listeners } = loadInlineScriptsForSubmitFlow({});
+
+    // Case 1: Third-party confirmation/validation called preventDefault() on a normal form
+    const preventedForm = new SandboxForm('preventedForm');
+    const preventedBtn = new SandboxElement('button', { type: 'submit' });
+    preventedForm.appendChild(preventedBtn);
+    const preventedEvent = {
+        target: preventedForm,
+        submitter: preventedBtn,
+        defaultPrevented: true,
+        preventDefault() {},
+    };
+    for (const fn of listeners.submitBubble) fn(preventedEvent);
+
+    assert.notEqual(preventedForm.dataset.submitting, 'true');
+    assert.equal(preventedBtn.disabled, false);
+
+    // Case 2: async-form-submit called preventDefault() AND marked dataset.asyncSubmitting = 'true'
+    const asyncForm = new SandboxForm('asyncForm');
+    asyncForm.dataset.asyncSubmitting = 'true';
+    const asyncBtn = new SandboxElement('button', { type: 'submit' });
+    asyncForm.appendChild(asyncBtn);
+    const asyncEvent = {
+        target: asyncForm,
+        submitter: asyncBtn,
+        defaultPrevented: true,
+        preventDefault() {},
+    };
+    for (const fn of listeners.submitBubble) fn(asyncEvent);
+
+    assert.equal(asyncForm.dataset.submitting, 'true');
+    assert.equal(asyncBtn.disabled, true);
 });

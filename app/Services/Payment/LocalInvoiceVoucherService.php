@@ -23,7 +23,8 @@ class LocalInvoiceVoucherService
     public function finalize(PaymentItem $item, array $data, User $actor): LocalInvoiceVoucher
     {
         $this->authorize($actor);
-        if (! in_array($data['payment_method'] ?? null, [LocalInvoiceVoucher::METHOD_BANK, LocalInvoiceVoucher::METHOD_KAS], true)) {
+        $method = (string) ($data['payment_method'] ?? LocalInvoiceVoucher::METHOD_BANK);
+        if ($method !== LocalInvoiceVoucher::METHOD_BANK) {
             throw ValidationException::withMessages(['payment_method' => __('finance.validation.voucher_method')]);
         }
         if (blank($data['voucher_date'] ?? null)) {
@@ -85,7 +86,7 @@ class LocalInvoiceVoucherService
                 'payment_item_id' => $lockedItem->id,
                 'voucher_number' => $this->numbers->nextVoucherNumber(),
                 'voucher_date' => $data['voucher_date'],
-                'payment_method' => $data['payment_method'],
+                'payment_method' => LocalInvoiceVoucher::METHOD_BANK,
                 'status' => LocalInvoiceVoucher::STATUS_FINAL,
                 'supplier_name_snapshot' => $profile?->company_name ?: $supplier->name,
                 'bank_name_snapshot' => $group->bank_name,

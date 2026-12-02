@@ -70,4 +70,34 @@ class GaClaimTypeMigrationTest extends TestCase
         }
         DB::table('ga_claims')->whereIn('id', array_keys($ids))->delete();
     }
+
+    public function test_december_migration_renames_entertainment_and_refuses_lossy_rollback(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $migration = require database_path('migrations/2026_12_02_000001_rename_and_extend_ga_claim_types.php');
+        $migration->down();
+        $this->assertSame("enum('Entertainment','Business Travel','Reimburse/Claim')", DB::selectOne("SHOW COLUMNS FROM ga_claims LIKE 'claim_type'")->Type);
+
+        $legacy = GaClaim::create([...$this->data('Entertainment'), 'claim_number' => 'CLM-DEC-1',
+            'status' => GaClaim::STATUS_PAID, 'submitted_by' => $finance->id, 'submitted_at' => now(),
+        ]);
+        $migration->up();
+        $migration->up();
+        $this->assertDatabaseHas('ga_claims', ['id' => $legacy->id, 'claim_type' => 'Entertainment Sales', 'status' => GaClaim::STATUS_PAID]);
+        $this->assertSame(
+            "enum('Entertainment Sales','Business Travel','Reimburse/Claim','UPD Employee','UPD Sales','Advance Payment')",
+            DB::selectOne("SHOW COLUMNS FROM ga_claims LIKE 'claim_type'")->Type
+        );
+
+        GaClaim::create([...$this->data(GaClaim::TYPE_ADVANCE_PAYMENT), 'claim_number' => 'CLM-DEC-2', 'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'status' => GaClaim::STATUS_SUBMITTED, 'submitted_by' => $finance->id, 'submitted_at' => now(),
+        ]);
+        try {
+            $migration->down();
+            $this->fail('Rollback must refuse to drop claim types that are in use.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Advance Payment', $e->getMessage());
+        }
+        DB::table('ga_claims')->whereIn('claim_number', ['CLM-DEC-1', 'CLM-DEC-2'])->delete();
+    }
 }

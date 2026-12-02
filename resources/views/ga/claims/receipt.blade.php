@@ -10,12 +10,7 @@
     >
         <x-slot:actions>
             @php
-                $currentUser = auth()->user();
-                $resolvedDetailUrl = $detailUrl ?? (
-                    ($currentUser && $currentUser->isFinance())
-                        ? route('finance.ga-claims.show', $claim)
-                        : route('ga.claims.show', $claim)
-                );
+                $resolvedDetailUrl = $detailUrl ?? route('finance.ga-claims.show', $claim);
             @endphp
             <x-ui.button :href="$resolvedDetailUrl" variant="outline" size="sm" class="tw:print:hidden">
                 <x-ui.icon name="arrow-left" size="sm" />
@@ -44,16 +39,17 @@
                 <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ \App\Models\GaClaim::claimTypeLabel($claim->claim_type) }}</dd>
 
                 <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.labels.claim_date') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $regionalFormatter->date($claim->claim_date, 'human') }}</dd>
+                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $regionalFormatter->fixedDate($claim->claim_date, 'd M Y') }}</dd>
 
                 <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.labels.claim_amount') }}</dt>
                 <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0"><strong class="ui-tabular-nums tw:text-ui-sm">Rp {{ number_format($claim->amount, 0, ',', '.') }}</strong></dd>
 
+                @php $claimBank = $claim->resolvedBankDetails(); @endphp
                 <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.receipt.bank_account') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $claim->employee?->bank_name }} - {{ $claim->employee?->account_number }} {{ __('finance.drp_surface.account_holder') }} {{ $claim->employee?->account_holder_name }}</dd>
+                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $claimBank['bank_name'] }} - {{ $claimBank['account_number'] }} {{ __('finance.drp_surface.account_holder') }} {{ $claimBank['account_holder_name'] }}</dd>
 
                 <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('local_invoice.labels.submitted_time') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $regionalFormatter->timestamp($claim->created_at, 'datetime') }}</dd>
+                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $regionalFormatter->businessTime($claim->created_at, 'd M Y H:i') }}</dd>
             </dl>
 
             @if(isset($qrCode))

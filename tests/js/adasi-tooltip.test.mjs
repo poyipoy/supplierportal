@@ -166,6 +166,14 @@ test('AdasiTooltip gates sidebar tooltips strictly on data-sidebar-collapsed="tr
     docEl.dataset.sidebarCollapsed = 'false';
     AdasiTooltip.syncSidebarState(false, doc);
     assert.equal(tip.hidden, true);
+
+    // Also guard legacy single-argument call passing Document directly
+    docEl.dataset.sidebarCollapsed = 'true';
+    doc.dispatchEvent({ type: 'focusin', target: sidebarItem });
+    assert.equal(tip.hidden, false);
+    docEl.dataset.sidebarCollapsed = 'false';
+    AdasiTooltip.syncSidebarState(doc);
+    assert.equal(tip.hidden, true);
 });
 
 test('AdasiTooltip aligns CSS anchor attribute, skips touch hover, deduplicates identical aria-label, and supports 4 placements', () => {
@@ -206,4 +214,33 @@ test('AdasiTooltip aligns CSS anchor attribute, skips touch hover, deduplicates 
     assert.equal(tip.hidden, false);
     assert.equal(iconBtn.getAttribute('data-ui-tooltip-open'), 'true');
     assert.equal(iconBtn.getAttribute('aria-describedby'), null);
+});
+
+test('AdasiTooltip overflow-gated triggers show only while their label is truncated', () => {
+    const { doc, body } = makeDoc();
+    bootAdasiTooltips(doc);
+
+    const row = makeNode('A', {
+        attrs: {
+            'data-ui-tooltip': 'Master Data Local PO & GR',
+            'data-ui-tooltip-when': 'overflow',
+            'data-ui-tooltip-placement': 'top',
+        },
+        parentElement: body,
+    });
+    row.ownerDocument = doc;
+
+    // Label fits: no tooltip, because it would only repeat readable text.
+    row.scrollWidth = 180;
+    row.clientWidth = 180;
+    doc.dispatchEvent({ type: 'focusin', target: row });
+    assert.equal(AdasiTooltip.getElement(doc)?.hidden ?? true, true);
+
+    // Label cut off by an ellipsis: the full name appears above the row.
+    row.scrollWidth = 260;
+    doc.dispatchEvent({ type: 'focusin', target: row });
+    const tip = AdasiTooltip.getElement(doc);
+    assert.equal(tip.hidden, false);
+    assert.equal(tip.textContent, 'Master Data Local PO & GR');
+    assert.equal(tip.getAttribute('data-ui-placement'), 'top');
 });

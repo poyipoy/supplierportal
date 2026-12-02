@@ -80,6 +80,7 @@ jobs:
           tests/Feature/SupplierDataIsolationTest.php
           tests/Feature/LocalInvoice/LocalInvoiceScopeIsolationTest.php
           tests/Feature/HashidUrlSecurityTest.php
+          tests/Feature/Department/DepartmentAccessTest.php
           tests/Feature/SupplierScopeMemoTest.php
           tests/Feature/Auth
           tests/Feature/SupplierRegistration
@@ -133,6 +134,10 @@ jobs:
           tests/Feature/Finance/FinancialSecurityControlsTest.php
           tests/Feature/Finance/PaymentBatchSettlementTest.php
           tests/Feature/GaClaimWorkflowTest.php
+          tests/Feature/Department/DepartmentMasterTest.php
+          tests/Feature/Department/DepartmentHeadTest.php
+          tests/Feature/Department/DepartmentMembershipTest.php
+          tests/Feature/Department/DepartmentSnapshotFilterTest.php
 
   node:
     runs-on: ubuntu-24.04

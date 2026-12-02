@@ -155,10 +155,11 @@
                                 </span>
                             </td>
                             <td><strong class="ui-tabular-nums tw:text-ui-sm">Rp {{ $regionalFormatter->number(number_format($claim->amount, 0, ',', '.'), 'indonesian') }}</strong></td>
+                            @php $claimBank = $claim->resolvedBankDetails(); @endphp
                             <td>
-                                <span class="tw:font-semibold">{{ $claim->employee?->bank_name }}</span> ·
-                                <span class="ui-tabular-nums">{{ $claim->employee?->account_number }}</span>
-                                <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ __('finance.drp_surface.account_holder') }} {{ $claim->employee?->account_holder_name }}</span>
+                                <span class="tw:font-semibold">{{ $claimBank['bank_name'] }}</span> ·
+                                <span class="ui-tabular-nums">{{ $claimBank['account_number'] }}</span>
+                                <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ __('finance.drp_surface.account_holder') }} {{ $claimBank['account_holder_name'] }}</span>
                             </td>
                             <td>
                                 <x-ui.status-chip :tone="\App\Support\StatusHelper::gaClaimTone($claim->status)">

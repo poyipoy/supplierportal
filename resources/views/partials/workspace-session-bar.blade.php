@@ -258,6 +258,15 @@
     <template data-workspace-icon="trash-2">
         <x-ui.icon name="trash-2" size="xs" />
     </template>
+    <template data-workspace-icon="arrow-up-right">
+        <x-ui.icon name="arrow-up-right" size="xs" />
+    </template>
+    <template data-workspace-icon="panel-left">
+        <x-ui.icon name="panel-left" size="xs" />
+    </template>
+    <template data-workspace-icon="ellipsis-vertical">
+        <x-ui.icon name="ellipsis-vertical" size="xs" />
+    </template>
 
     <span
         class="tw:sr-only"

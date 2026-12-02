@@ -20,7 +20,7 @@ class LocalizationLocalRenderingTest extends TestCase
     public function test_local_role_registers_render_the_account_language_without_changing_destinations(): void
     {
         $cases = [
-            ['ga', 'ga.claims.index', 'GA Claim Register', 'Daftar Klaim GA'],
+            ['ga', 'ga.employees.index', 'Master Data Employee', 'Master Data Karyawan'],
             ['finance', 'finance.invoices.index', 'Invoice', 'Invoice'],
             ['accounting', 'accounting.invoices.index', 'Invoice', 'Invoice'],
         ];

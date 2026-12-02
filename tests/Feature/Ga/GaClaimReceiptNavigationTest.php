@@ -33,17 +33,17 @@ class GaClaimReceiptNavigationTest extends TestCase
         $this->supplier = User::factory()->create(['role' => 'supplier', 'is_active' => true]);
 
         $employee = Employee::create([
-            'name' => 'Budi GA',
+            'name' => 'Budi Karyawan',
             'department' => 'Operations',
             'bank_name' => 'BCA',
             'account_number' => '1234567890',
-            'account_holder_name' => 'Budi GA',
+            'account_holder_name' => 'Budi Karyawan',
             'is_active' => true,
         ]);
 
         $service = app(GaClaimService::class);
         $this->claim = $service->submitClaim(
-            $this->ga,
+            $this->finance,
             [
                 'employee_id' => $employee->id,
                 'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
@@ -53,43 +53,34 @@ class GaClaimReceiptNavigationTest extends TestCase
             ],
             [
                 'supporting' => NativeFileFixtures::upload('note.pdf', 100),
-            ]
+            ],
+            directToDrp: true
         );
     }
 
-    public function test_finance_can_open_ga_claim_receipt_without_403_and_return_to_detail(): void
+    public function test_finance_can_open_claim_receipt_without_403_and_return_to_detail(): void
     {
-        // 1. Finance views the detail page and sees the receipt button
         $detailResponse = $this->actingAs($this->finance)
             ->get(route('finance.ga-claims.show', $this->claim));
 
         $detailResponse->assertOk();
         $detailResponse->assertSee(route('ga.claims.receipt', $this->claim));
 
-        // 2. Finance clicks the receipt button -> Must NOT return 403 Forbidden
         $receiptResponse = $this->actingAs($this->finance)
             ->get(route('ga.claims.receipt', $this->claim));
 
         $receiptResponse->assertOk();
-
-        // 3. Receipt view contains link back to Finance detail
         $receiptResponse->assertSee(route('finance.ga-claims.show', $this->claim));
     }
 
-    public function test_ga_can_open_receipt_and_see_link_back_to_ga_detail(): void
+    public function test_ga_and_supplier_cannot_access_claim_receipt_after_ga_claim_removal(): void
     {
-        $receiptResponse = $this->actingAs($this->ga)
-            ->get(route('ga.claims.receipt', $this->claim));
+        $this->actingAs($this->ga)
+            ->get(route('ga.claims.receipt', $this->claim))
+            ->assertForbidden();
 
-        $receiptResponse->assertOk();
-        $receiptResponse->assertSee(route('ga.claims.show', $this->claim));
-    }
-
-    public function test_unauthorized_user_cannot_access_ga_claim_receipt(): void
-    {
-        $response = $this->actingAs($this->supplier)
-            ->get(route('ga.claims.receipt', $this->claim));
-
-        $response->assertForbidden();
+        $this->actingAs($this->supplier)
+            ->get(route('ga.claims.receipt', $this->claim))
+            ->assertForbidden();
     }
 }

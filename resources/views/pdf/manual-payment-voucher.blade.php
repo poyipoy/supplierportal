@@ -10,17 +10,19 @@
     $deptHeading = match ($voucher->source_department) {
         PaymentVoucher::DEPT_FINANCE => $label('finance.copy_review.finance_department'),
         PaymentVoucher::DEPT_PURCHASING => $label('documents.voucher.purchasing_department'),
+        PaymentVoucher::DEPT_GA => $label('documents.voucher.ga_department'),
         default => $label('documents.voucher.admin_department'),
     };
 
     $deptNameEn = match ($voucher->source_department) {
         PaymentVoucher::DEPT_FINANCE => $label('documents.voucher.dept_finance'),
         PaymentVoucher::DEPT_PURCHASING => $label('documents.voucher.dept_purchasing'),
+        PaymentVoucher::DEPT_GA => $label('documents.voucher.dept_ga'),
         default => $label('documents.voucher.dept_admin'),
     };
 
     $voucherDate = $voucher->voucher_date
-        ? BusinessTime::toBusiness($voucher->voucher_date)->locale('en')->translatedFormat('d M Y')
+        ? $voucher->voucher_date->locale('en')->translatedFormat('d M Y')
         : '-';
     $issuedAt = $voucher->issued_at
         ? BusinessTime::toBusiness($voucher->issued_at)->locale('en')->translatedFormat('d M Y H:i')
@@ -28,6 +30,11 @@
     $voidedAt = $voucher->voided_at
         ? BusinessTime::toBusiness($voucher->voided_at)->locale('en')->translatedFormat('d M Y H:i')
         : '-';
+    $gaClaim = $voucher->gaClaim;
+    $deptHeadApprovedAt = $gaClaim?->dept_head_approved_at
+        ? BusinessTime::toBusiness($gaClaim->dept_head_approved_at)->locale('en')->translatedFormat('d M Y H:i')
+        : null;
+    $pendingDepartmentName = $voucher->payee_department_snapshot ?: ($gaClaim?->resolvedDepartmentName() ?: '-');
 
     $letterheadOverrides = [
         'department' => $deptHeading,
@@ -37,7 +44,11 @@
     $documentNumber = $voucher->voucher_number;
     $documentNumberLabel = $label('documents.voucher.number_heading');
     $formKey = 'manual_payment_voucher';
-    $copyMark = $voucher->isCancelled() ? $label('documents.voucher.void_status') : null;
+    $copyMark = match (true) {
+        $voucher->isCancelled() => $label('documents.voucher.void_status'),
+        $voucher->isPendingApproval() => $label('documents.voucher.pending_approval_status'),
+        default => null,
+    };
 
     $stamp = FormDocument::barcode($voucher->voucher_number);
     $stampImage = $stamp['barcode'];
@@ -61,6 +72,19 @@
                         @if($voucher->voider)
                             ({{ $voucher->voider->name }} - {{ $voidedAt }})
                         @endif
+                    </div>
+                </td>
+            </tr>
+        </table>
+    @elseif($voucher->isPendingApproval())
+        <table style="width: 188.6mm; border-collapse: collapse; margin-bottom: 3mm">
+            <tr>
+                <td style="border: 1pt solid #000; padding: 1.8mm 2.4mm">
+                    <div style="font-weight: bold">{{ $label('documents.voucher.pending_approval_notice') }}</div>
+                    <div style="margin-top: 0.6mm; font-size: 8pt">
+                        {{ $gaClaim?->dept_head_escalated
+                            ? $label('documents.voucher.pending_approval_escalated', ['department' => $pendingDepartmentName])
+                            : $label('documents.voucher.pending_approval_department', ['department' => $pendingDepartmentName]) }}
                     </div>
                 </td>
             </tr>
@@ -123,7 +147,7 @@
                     <tr>
                         <td class="field-label">{{ $label('finance.voucher.method') }}</td>
                         <td class="field-colon">:</td>
-                        <td class="field-value">[{{ $voucher->isBankMethod() ? 'X' : ' ' }}] {{ $label('finance.voucher.print_header.bank') }} &nbsp; [{{ $voucher->isBankMethod() ? ' ' : 'X' }}] {{ $label('finance.voucher.cash') }}</td>
+                        <td class="field-value">{{ $voucher->isBankMethod() ? $label('documents.voucher.bank_transfer') : $label('finance.voucher.cash') }}</td>
                     </tr>
                     <tr>
                         <td class="field-label">NPWP</td>
@@ -208,6 +232,14 @@
             <td class="note-label">{{ $label('documents.voucher.issued_by') }}</td>
             <td>{{ $voucher->creator?->name ?? '-' }} ({{ $issuedAt }})</td>
         </tr>
+        @if($deptHeadApprovedAt !== null)
+            <tr>
+                <td class="note-label">{{ $label('documents.voucher.dept_head_approved') }}</td>
+                <td>
+                    {{ $gaClaim?->deptHeadApprover?->name ?? '-' }} ({{ $deptHeadApprovedAt }})@if($gaClaim?->dept_head_escalated) [{{ $label('documents.voucher.escalated_tag') }}]@endif
+                </td>
+            </tr>
+        @endif
         @if($voucher->notes)
             <tr>
                 <td class="note-label">{{ $label('documents.voucher.notes') }}</td>
@@ -247,4 +279,3 @@
         </tr>
     </table>
 @endsection
-

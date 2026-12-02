@@ -20,7 +20,7 @@
             </x-ui.button>
             <x-ui.button :href="route('finance.drp.ga')" variant="outline" size="sm">
                 <x-ui.icon name="credit-card" size="sm" />
-                <span>DRP GA</span>
+                <span>{{ __('navigation.drp_ga') }}</span>
             </x-ui.button>
             <x-ui.button :href="route('finance.overpayments.index')" variant="outline" size="sm" class="tw:relative">
                 <x-ui.icon name="alert-circle" size="sm" class="{{ ($openOverpaymentsCount ?? 0) > 0 ? 'tw:text-warning' : '' }}" />
@@ -149,7 +149,7 @@
             $drpPaidChips[] = [
                 'key' => 'type',
                 'label' => __('finance.drp.type'),
-                'value' => $type === 'SUPPLIER' ? __('local_invoice.labels.supplier') : __('navigation.general_affairs'),
+                'value' => $type === 'SUPPLIER' ? __('local_invoice.labels.supplier') : __('finance.closure.batch_type_ga'),
                 'removeUrl' => $drpPaidRemoveUrl(['type']),
             ];
         }
@@ -217,7 +217,7 @@
             <select id="drp-type" name="type" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-40">
                 <option value="">{{ __('local_invoice.labels.all_types') }}</option>
                 <option value="SUPPLIER" @selected($type === 'SUPPLIER')>{{ __('local_invoice.labels.supplier') }}</option>
-                <option value="GA" @selected($type === 'GA')>{{ __('navigation.general_affairs') }}</option>
+                <option value="GA" @selected($type === 'GA')>{{ __('finance.closure.batch_type_ga') }}</option>
             </select>
         </x-slot:filters>
 
@@ -631,11 +631,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (window.AdasiAlert && typeof window.AdasiAlert.confirm === 'function') {
             AdasiAlert.confirm({
                 title: @js(__('finance.async_copy.export_title')),
+                text: confirmMsg,
                 message: confirmMsg,
                 confirmText: @js(__('finance.async_copy.export_yes')),
                 cancelText: @js(__('finance.async_copy.cancel')),
-            }).then(confirmed => {
-                if (confirmed) {
+            }).then(result => {
+                if (result === true || Boolean(result?.isConfirmed)) {
                     dispatchExport(batchIds);
                 }
             });

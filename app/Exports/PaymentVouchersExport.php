@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Exports;
+
+use App\Contracts\AcceptsExportOptions;
+use App\Contracts\TracksExportProgress;
+use App\Exports\Advanced\Concerns\UsesColumnCatalog;
+use App\Exports\Concerns\InteractsWithExportProgress;
+use App\Exports\Concerns\StylesOperationalWorkbook;
+use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
+use App\Models\PaymentVoucher;
+use App\Models\User;
+use Illuminate\Contracts\Translation\HasLocalePreference;
+use Illuminate\Support\Facades\Gate;
+use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
+use Maatwebsite\Excel\Concerns\WithCustomCsvSettings;
+use Maatwebsite\Excel\Concerns\WithCustomQuerySize;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStyles;
+
+/**
+ * Payment Voucher list export, one row per voucher. Constructor arguments are
+ * JSON-serializable (actor id + validated filters); columns and format arrive
+ * through applyOptions(), so there is no non-catalog (legacy) shape.
+ */
+class PaymentVouchersExport implements AcceptsExportOptions, FromQuery, HasLocalePreference, TracksExportProgress, WithColumnWidths, WithCustomChunkSize, WithCustomCsvSettings, WithCustomQuerySize, WithHeadings, WithMapping, WithStyles
+{
+    use InteractsWithExportProgress;
+    use StylesOperationalWorkbook;
+    use UsesColumnCatalog;
+
+    public function __construct(private int $actorId, private array $filters = []) {}
+
+    public function query()
+    {
+        $actor = User::findOrFail($this->actorId);
+        abort_unless(Gate::forUser($actor)->allows('viewAny', PaymentVoucher::class), 403);
+
+        $query = PaymentVoucher::query()->setEagerLoads([])->with($this->catalogEagerLoads());
+        PaymentVoucherExportFilters::apply($query, $this->filters);
+
+        return $query->orderBy('id');
+    }
+
+    public function headings(): array
+    {
+        return $this->catalogHeadings();
+    }
+
+    public function map($voucher): array
+    {
+        return $this->catalogMap($voucher);
+    }
+
+    public function chunkSize(): int
+    {
+        return 500;
+    }
+
+    public function progressTotalRows(): int
+    {
+        return $this->querySize();
+    }
+
+    public function columnWidths(): array
+    {
+        return $this->catalogWidths();
+    }
+
+    protected function workbookPresentationEnabled(): bool
+    {
+        return $this->catalogStylesEnabled();
+    }
+
+    protected function workbookWrappedColumns(): array
+    {
+        return $this->catalogWrappedColumns();
+    }
+
+    protected function workbookNumberFormats(): array
+    {
+        return $this->catalogNumberFormats();
+    }
+}

@@ -20,6 +20,7 @@ use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
 use App\Support\HashidCodec;
 use App\Support\PortalPath;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -96,9 +97,10 @@ class FinanceDrpController extends Controller
             ->when(isset($filters['q']) && $filters['q'] !== '', function ($query) use ($filters) {
                 $search = '%'.addcslashes($filters['q'], '\\%_').'%';
                 $query->where(fn ($q) => $q->where('claim_number', 'like', $search)
-                    ->orWhereHas('employee', fn ($employee) => $employee->where('name', 'like', $search)));
+                    ->orWhereHas('employee', fn ($employee) => $employee->where('name', 'like', $search)->orWhere('department', 'like', $search))
+                    ->orWhereHas('paymentVoucher', fn ($voucher) => $voucher->where('voucher_number', 'like', $search)));
             })
-            ->with('employee')
+            ->with(['employee', 'bankAccount', 'paymentVoucher'])
             ->orderBy('ready_to_pay_at')->orderBy('id')
             ->paginate(25, ['*'], 'candidate_page')->withQueryString();
 
@@ -119,7 +121,17 @@ class FinanceDrpController extends Controller
 
     public function show(PaymentBatch $batch, PaymentVoucherService $voucherService)
     {
-        $batch->load(['groups.items.payable', 'groups.items.localInvoicePayment.overpayment', 'groups.items.localInvoiceVoucher.payment.transfers', 'creator', 'finalizer']);
+        $batch->load([
+            'groups.items.payable' => static function (MorphTo $morphTo): void {
+                $morphTo->morphWith([
+                    GaClaim::class => ['employee', 'paymentVoucher', 'bankAccount'],
+                ]);
+            },
+            'groups.items.localInvoicePayment.overpayment',
+            'groups.items.localInvoiceVoucher.payment.transfers',
+            'creator',
+            'finalizer',
+        ]);
 
         return view('finance.drp.show', [
             'batch' => $batch,
@@ -261,7 +273,7 @@ class FinanceDrpController extends Controller
             abort(422, __('finance.export_validation.missing_ids'));
         }
 
-        // Load all batches with eager loading
+        // Load all batches with eager loading (supports both DRP Supplier and DRP Claim)
         $batches = PaymentBatch::query()
             ->whereIn('id', $resolvedIds)
             ->with([
@@ -271,9 +283,15 @@ class FinanceDrpController extends Controller
                     ->with([
                         'items' => fn ($q) => $q
                             ->where('status', PaymentItem::STATUS_ACTIVE)
-                            ->where('payable_type', LocalInvoice::class)
+                            ->whereIn('payable_type', [LocalInvoice::class, GaClaim::class])
                             ->orderBy('id')
-                            ->with('payable'),
+                            ->with([
+                                'payable' => static function (MorphTo $morphTo): void {
+                                    $morphTo->morphWith([
+                                        GaClaim::class => ['paymentVoucher', 'employee', 'bankAccount'],
+                                    ]);
+                                },
+                            ]),
                     ]),
             ])
             ->orderBy('created_at')
@@ -287,10 +305,10 @@ class FinanceDrpController extends Controller
             abort(422, __('finance.export_validation.missing_batches', ['ids' => implode(', ', $missing)]));
         }
 
-        // Validate: all batches must be TYPE_SUPPLIER
-        $nonSupplier = $batches->filter(fn ($b) => $b->batch_type !== PaymentBatch::TYPE_SUPPLIER);
-        if ($nonSupplier->isNotEmpty()) {
-            $names = $nonSupplier->pluck('batch_number')->join(', ');
+        // Validate: all batches must be eligible batch types (SUPPLIER or CLAIM/GA)
+        $ineligibleType = $batches->filter(fn ($b) => ! in_array($b->batch_type, PaymentTransferGuard::ELIGIBLE_BATCH_TYPES, true));
+        if ($ineligibleType->isNotEmpty()) {
+            $names = $ineligibleType->pluck('batch_number')->join(', ');
             abort(422, __('finance.export_validation.non_supplier', ['numbers' => $names]));
         }
 
@@ -301,12 +319,22 @@ class FinanceDrpController extends Controller
             abort(422, __('finance.export_validation.cancelled_batches', ['numbers' => $names]));
         }
 
-        // Validate: every batch must have at least one active supplier item
+        // Validate: only FINALIZED, PARTIALLY_PAID, or PAID batches can be exported
+        $ineligibleStatus = $batches->filter(fn ($b) => ! in_array($b->status, PaymentTransferGuard::ELIGIBLE_STATUSES, true));
+        if ($ineligibleStatus->isNotEmpty()) {
+            abort(422, __('finance_controls.transfer_status'));
+        }
+
+        // Validate: every batch must have at least one active item matching its batch type
         foreach ($batches as $batch) {
-            $hasActiveItems = $batch->groups->contains(function (PaymentGroup $group) {
+            $expectedType = $batch->batch_type === PaymentBatch::TYPE_SUPPLIER
+                ? LocalInvoice::class
+                : GaClaim::class;
+
+            $hasActiveItems = $batch->groups->contains(function (PaymentGroup $group) use ($expectedType) {
                 return $group->items->contains(
                     fn (PaymentItem $item) => $item->status === PaymentItem::STATUS_ACTIVE
-                        && $item->payable_type === LocalInvoice::class
+                        && $item->payable_type === $expectedType
                 );
             });
 
@@ -324,7 +352,7 @@ class FinanceDrpController extends Controller
             abort(422, __('finance.export_validation.unknown_banks', ['details' => $details]));
         }
 
-        // All validation passed — dispatch single export job
+        // All validation passed; dispatch single export job
         $fileName = 'DRP_TRANSFER_'.now()->format('Ymd').'.xlsx'; // biz-time:ignore instant filename
         $batchNumbers = $batches->pluck('batch_number')->join(', ');
         $label = __('exports.job_labels.drp_transfer', ['numbers' => $batchNumbers]);
@@ -337,8 +365,12 @@ class FinanceDrpController extends Controller
         $exportJob = DB::transaction(function () use ($request, $resolvedIds, $label, $fileName) {
             $guard = app(PaymentTransferGuard::class);
             $lockedBatches = $guard->lockedBatches($resolvedIds);
-            if (BankTransferMapping::validateBatches($lockedBatches) !== []) {
-                abort(422, __('finance.export_validation.unknown_banks', ['details' => '']));
+            $lockedBankFailures = BankTransferMapping::validateBatches($lockedBatches);
+            if ($lockedBankFailures !== []) {
+                $details = collect($lockedBankFailures)
+                    ->map(fn ($f) => "[{$f['batch_number']}] bank: {$f['bank_name']}")
+                    ->join('; ');
+                abort(422, __('finance.export_validation.unknown_banks', ['details' => $details]));
             }
             $job = ExportDispatcher::dispatch($label, PaymentBatchTransferExport::class, [$request->user()->id, $resolvedIds], $fileName);
             $guard->markExported($lockedBatches, $request->user());

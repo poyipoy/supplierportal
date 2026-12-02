@@ -11,11 +11,14 @@ class PaymentVoucher extends Model
 {
     use HasHashids;
 
+    public const STATUS_PENDING_APPROVAL = 'PENDING_APPROVAL';
+
     public const STATUS_FINAL = 'FINAL';
 
     public const STATUS_CANCELLED = 'CANCELLED';
 
     public const STATUSES = [
+        self::STATUS_PENDING_APPROVAL,
         self::STATUS_FINAL,
         self::STATUS_CANCELLED,
     ];
@@ -45,11 +48,14 @@ class PaymentVoucher extends Model
 
     public const DEPT_PURCHASING = 'PURCHASING';
 
+    public const DEPT_GA = 'GA';
+
     public const DEPT_ADMIN = 'ADMIN';
 
     public const DEPARTMENTS = [
         self::DEPT_FINANCE,
         self::DEPT_PURCHASING,
+        self::DEPT_GA,
         self::DEPT_ADMIN,
     ];
 
@@ -62,6 +68,8 @@ class PaymentVoucher extends Model
         'payee_type',
         'payee_supplier_id',
         'payee_employee_id',
+        'payee_department_id',
+        'ga_claim_id',
         'payee_name_snapshot',
         'payee_department_snapshot',
         'bank_name_snapshot',
@@ -87,6 +95,7 @@ class PaymentVoucher extends Model
     protected function casts(): array
     {
         return [
+            'payee_department_id' => 'integer',
             'voucher_date' => 'date',
             'dpp_amount' => 'decimal:2',
             'ppn_amount' => 'decimal:2',
@@ -108,6 +117,21 @@ class PaymentVoucher extends Model
         return $this->belongsTo(Employee::class, 'payee_employee_id');
     }
 
+    public function payeeDepartment(): BelongsTo
+    {
+        return $this->belongsTo(Department::class, 'payee_department_id');
+    }
+
+    public function gaClaim(): BelongsTo
+    {
+        return $this->belongsTo(GaClaim::class, 'ga_claim_id');
+    }
+
+    public function isGaClaimVoucher(): bool
+    {
+        return $this->ga_claim_id !== null;
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -121,6 +145,11 @@ class PaymentVoucher extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(PaymentVoucherDocument::class)->orderBy('id');
+    }
+
+    public function isPendingApproval(): bool
+    {
+        return $this->status === self::STATUS_PENDING_APPROVAL;
     }
 
     public function isFinal(): bool
@@ -153,6 +182,9 @@ class PaymentVoucher extends Model
         if ($user->isFinance()) {
             return self::DEPT_FINANCE;
         }
+        if ($user->isGa()) {
+            return self::DEPT_GA;
+        }
 
         return self::DEPT_ADMIN;
     }
@@ -162,6 +194,7 @@ class PaymentVoucher extends Model
         return match ($department) {
             self::DEPT_FINANCE => __('payment_voucher.departments.finance'),
             self::DEPT_PURCHASING => __('payment_voucher.departments.purchasing'),
+            self::DEPT_GA => __('payment_voucher.departments.ga'),
             self::DEPT_ADMIN => __('payment_voucher.departments.admin'),
             default => $department,
         };

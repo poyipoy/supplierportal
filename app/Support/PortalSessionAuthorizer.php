@@ -59,6 +59,10 @@ final class PortalSessionAuthorizer
             }
         }
 
+        if (Str::is('dept-head.approvals.*', $routeName) && ! $user->canAccessDeptHeadApprovals()) {
+            return false;
+        }
+
         return self::passesSupplierDomainRules($user, $routeName, $activeSupplierScope);
     }
 
@@ -82,7 +86,7 @@ final class PortalSessionAuthorizer
 
     private static function passesSupplierDomainRules(User $user, string $routeName, ?string $activeSupplierScope): bool
     {
-        if ($user->isLocalOperator() && Str::is(['attachments.*', 'conversations.*', 'shared.pdf.*'], $routeName)) {
+        if (($user->isLocalOperator() || $user->isEmployee()) && Str::is(['attachments.*', 'conversations.*', 'shared.pdf.*'], $routeName)) {
             return false;
         }
 

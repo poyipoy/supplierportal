@@ -25,6 +25,7 @@
     };
 
     $employee = $claim->employee;
+    $claimBank = $claim->resolvedBankDetails();
     $receipt = $claim->receipt;
 
     $documentTitle = $label('ga_title');
@@ -53,7 +54,7 @@
         <tr>
             <td class="field-label">{{ $label('claim_type') }}</td>
             <td>:</td>
-            <td>{{ $claim->claim_type ?: '-' }}</td>
+            <td>{{ $claim->claim_type ? \App\Models\GaClaim::claimTypeLabel((string) $claim->claim_type, 'en') : '-' }}</td>
         </tr>
         <tr>
             <td class="field-label">{{ $label('claim_date') }}</td>
@@ -63,7 +64,7 @@
         <tr>
             <td class="field-label">{{ $label('bank_account') }}</td>
             <td>:</td>
-            <td>{{ $employee?->bank_name ?: '-' }} {{ $maskAccount($employee?->account_number) }} / {{ $employee?->account_holder_name ?: '-' }}</td>
+            <td>{{ ($claimBank['bank_name'] ?? '') !== '' ? $claimBank['bank_name'] : '-' }} {{ $maskAccount($claimBank['account_number'] ?? null) }} / {{ ($claimBank['account_holder_name'] ?? '') !== '' ? $claimBank['account_holder_name'] : '-' }}</td>
         </tr>
         <tr>
             <td class="field-label">{{ $label('submitted_at') }}</td>

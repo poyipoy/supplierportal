@@ -15,7 +15,7 @@ final readonly class ExportOptions
         public string $csvDelimiter = ',',
     ) {
         if (! in_array($format, ['xlsx', 'csv'], true)
-            || ! in_array($audience, ['purchasing', 'supplier', 'qc', 'finance', 'accounting', 'admin'], true)
+            || ! in_array($audience, ['purchasing', 'supplier', 'qc', 'finance', 'accounting', 'ga', 'admin'], true)
             || ! in_array($csvDelimiter, self::ALLOWED_CSV_DELIMITERS, true)
             || ! array_is_list($columns)
             || count($columns) !== count(array_unique($columns, SORT_REGULAR))) {

@@ -2,77 +2,613 @@
 
 namespace App\Http\Controllers\Ga;
 
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
+use App\Models\Department;
 use App\Models\Employee;
+use App\Models\GaClaim;
+use App\Models\User;
+use App\Services\Employee\DepartmentService;
+use App\Services\Ga\EmployeeAccountService;
+use App\Services\Ga\EmployeeBankAccountService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
+use App\Support\HashidCodec;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeController extends Controller
 {
-    public function index(Request $request)
+    private function routePrefix(Request $request): string
     {
-        $query = Employee::query();
+        return $request->routeIs('finance.employees.*') ? 'finance.employees' : 'ga.employees';
+    }
 
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('department', 'like', "%{$search}%")
-                    ->orWhere('account_number', 'like', "%{$search}%");
+    private function resolveDepartmentFilter(Request $request): ?Department
+    {
+        if (! $request->filled('department')) {
+            return null;
+        }
+
+        $rawValue = $request->query('department');
+        abort_unless(is_string($rawValue), 404);
+
+        $decodedId = HashidCodec::decode(trim($rawValue));
+        abort_if($decodedId === null, 404);
+
+        $department = Department::query()->find($decodedId);
+        abort_unless($department instanceof Department, 404);
+
+        return $department;
+    }
+
+    public function index(Request $request, EmployeeAccountService $accounts)
+    {
+        $selectedDepartment = $this->resolveDepartmentFilter($request);
+
+        $query = Employee::with([
+            'user:id,name,email,role,is_active',
+            'bankAccounts',
+            'departmentRef:id,name,is_active',
+        ])->withCount('activeBankAccounts');
+
+        $rawSearch = $request->input('search');
+        if (is_string($rawSearch) && trim($rawSearch) !== '') {
+            $escaped = '%'.addcslashes(trim($rawSearch), '%_').'%';
+            $query->where(function ($q) use ($escaped) {
+                $q->where('name', 'like', $escaped)
+                    ->orWhere('department', 'like', $escaped)
+                    ->orWhere('account_number', 'like', $escaped)
+                    ->orWhereHas('departmentRef', fn ($d) => $d->where('name', 'like', $escaped))
+                    ->orWhereHas('bankAccounts', fn ($b) => $b
+                        ->where('account_number', 'like', $escaped)
+                        ->orWhere('bank_name', 'like', $escaped)
+                        ->orWhere('label', 'like', $escaped))
+                    ->orWhereHas('user', fn ($u) => $u->where('email', 'like', $escaped));
             });
         }
 
-        if ($request->filled('status')) {
-            $query->where('is_active', $request->input('status') === 'active');
+        $rawStatus = $request->input('status', '');
+        $status = is_string($rawStatus) ? $rawStatus : '';
+        if (in_array($status, ['active', 'inactive'], true)) {
+            $query->where('is_active', $status === 'active');
         }
 
+        if ($selectedDepartment !== null) {
+            $query->where('department_id', $selectedDepartment->id);
+        }
+
+        $actor = $request->user();
+        $allowedLinkRoles = EmployeeAccountService::linkableRolesFor($actor);
         $employees = $query->orderBy('name')->paginate(20)->withQueryString();
+        $availableUsers = $accounts->availableInternalUsers(null, $actor);
+        $allLinkableUsers = User::query()
+            ->whereIn('role', $allowedLinkRoles)
+            ->where('is_active', true)
+            ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
+            ->with('employee:id,user_id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'role']);
+        $activeDepartments = Department::query()->active()->orderBy('name')->get(['id', 'name']);
+        $filterDepartments = Department::query()->orderBy('name')->get(['id', 'name', 'is_active']);
+        $canEditDepartment = $actor->isFinance() || $actor->isAdmin();
+        $routePrefix = $this->routePrefix($request);
 
-        return view('ga.employees.index', compact('employees'));
+        return view('ga.employees.index', compact(
+            'employees',
+            'availableUsers',
+            'allLinkableUsers',
+            'activeDepartments',
+            'filterDepartments',
+            'selectedDepartment',
+            'canEditDepartment',
+            'routePrefix',
+        ));
     }
 
-    public function store(Request $request)
+    public function show(Request $request, Employee $employee, EmployeeBankAccountService $bankAccountService)
     {
+        $employee->load(['user:id,name,email,role,is_active', 'bankAccounts', 'departmentRef:id,name,is_active']);
+
+        $frozenClaimRows = GaClaim::query()
+            ->where('employee_id', $employee->id)
+            ->whereIn('status', GaClaim::FROZEN_BANK_STATUSES)
+            ->get(['employee_bank_account_id']);
+
+        $frozenAccountIds = [];
+        $hasLegacyFrozen = false;
+        foreach ($frozenClaimRows as $row) {
+            if ($row->employee_bank_account_id !== null) {
+                $frozenAccountIds[(int) $row->employee_bank_account_id] = true;
+            } else {
+                $hasLegacyFrozen = true;
+            }
+        }
+        if ($hasLegacyFrozen) {
+            $primary = $employee->bankAccounts->firstWhere('is_primary', true);
+            if ($primary) {
+                $frozenAccountIds[(int) $primary->id] = true;
+            }
+        }
+
+        $activeBankCount = $employee->bankAccounts->where('is_active', true)->count();
+        $duplicateWarnings = $bankAccountService->crossEmployeeDuplicatesFor($employee);
+        $routePrefix = $this->routePrefix($request);
+
+        return view('ga.employees.show', compact(
+            'employee',
+            'frozenAccountIds',
+            'activeBankCount',
+            'duplicateWarnings',
+            'routePrefix'
+        ));
+    }
+
+    public function store(Request $request, EmployeeAccountService $accounts, EmployeeBankAccountService $bankAccounts)
+    {
+        $rawAccountMode = $request->input('account_mode', EmployeeAccountService::MODE_NONE);
+        $accountMode = is_string($rawAccountMode) ? $rawAccountMode : EmployeeAccountService::MODE_NONE;
+        $allowedLinkRoles = EmployeeAccountService::linkableRolesFor($request->user());
+        $resolvedDepartmentId = null;
+
         $validated = $request->validate([
-            'name' => 'required|string|max:150',
-            'department' => 'required|string|max:100',
-            'bank_name' => 'required|string|max:100',
-            'account_number' => 'required|string|max:50',
-            'account_holder_name' => 'required|string|max:150',
+            'name' => ['required', 'string', 'max:150'],
+            'department_id' => [
+                'bail',
+                'required',
+                'string',
+                function (string $attribute, mixed $value, callable $fail) use (&$resolvedDepartmentId): void {
+                    if (! is_string($value)) {
+                        return;
+                    }
+
+                    $decoded = HashidCodec::decode(trim($value));
+                    if ($decoded === null || ! Department::query()->whereKey($decoded)->where('is_active', true)->exists()) {
+                        $fail(__('departments.validation.department_invalid'));
+
+                        return;
+                    }
+
+                    $resolvedDepartmentId = $decoded;
+                },
+            ],
+            'bank_name' => ['required', 'string', 'max:100'],
+            'account_number' => ['required', 'string', 'max:50'],
+            'account_holder_name' => ['required', 'string', 'max:150'],
+            'bank_label' => ['nullable', 'string', 'max:60'],
+            'account_mode' => ['nullable', Rule::in([
+                EmployeeAccountService::MODE_NONE,
+                EmployeeAccountService::MODE_CREATE_NEW,
+                EmployeeAccountService::MODE_LINK_EXISTING,
+            ])],
+            'account_email' => [
+                'exclude_unless:account_mode,'.EmployeeAccountService::MODE_CREATE_NEW,
+                Rule::requiredIf($accountMode === EmployeeAccountService::MODE_CREATE_NEW),
+                'nullable',
+                'string',
+                'email',
+                'max:255',
+                'unique:users,email',
+            ],
+            'account_password' => [
+                'exclude_unless:account_mode,'.EmployeeAccountService::MODE_CREATE_NEW,
+                Rule::requiredIf($accountMode === EmployeeAccountService::MODE_CREATE_NEW),
+                'nullable',
+                'string',
+                Password::defaults(),
+                'confirmed',
+            ],
+            'linked_user_id' => [
+                'exclude_unless:account_mode,'.EmployeeAccountService::MODE_LINK_EXISTING,
+                Rule::requiredIf($accountMode === EmployeeAccountService::MODE_LINK_EXISTING),
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where(fn ($q) => $q
+                    ->whereIn('role', $allowedLinkRoles)
+                    ->where('is_active', true)
+                    ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)),
+                Rule::unique('employees', 'user_id'),
+            ],
         ]);
 
-        DB::transaction(function () use ($request, $validated): void {
-            $employee = Employee::create(array_merge($validated, ['is_active' => true]));
+        DB::transaction(function () use ($request, $validated, $resolvedDepartmentId, $accounts, $bankAccounts): void {
+            // Lock order: departments -> employees.
+            $lockedDepartment = Department::query()
+                ->whereKey($resolvedDepartmentId)
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedDepartment instanceof Department) {
+                throw ValidationException::withMessages([
+                    'department_id' => __('departments.validation.department_invalid'),
+                ]);
+            }
+
+            $employee = new Employee([
+                'name' => $validated['name'],
+                'department_id' => $lockedDepartment->id,
+                'department' => $lockedDepartment->name,
+                'bank_name' => trim((string) $validated['bank_name']),
+                'account_number' => trim((string) $validated['account_number']),
+                'account_holder_name' => trim((string) $validated['account_holder_name']),
+                'is_active' => true,
+            ]);
+            $employee->skipInitialBankProvision = true;
+            $employee->save();
+
+            $bankAccounts->create($employee, [
+                'bank_name' => $validated['bank_name'],
+                'account_number' => $validated['account_number'],
+                'account_holder_name' => $validated['account_holder_name'],
+                'label' => $validated['bank_label'] ?? null,
+            ], $request->user(), makePrimary: true);
+
             app(LocalFinanceAuditService::class)->record($employee, 'employee_created', $request->user(), null, $employee->toArray());
+
+            $accounts->applyAccountConfiguration($employee, $validated, $request->user());
         });
 
-        return back()->with('success', __('ga.feedback.employee_added', ['name' => $validated['name']]));
+        return redirect()
+            ->route($this->routePrefix($request).'.index')
+            ->with('success', __('ga.feedback.employee_added', ['name' => $validated['name']]));
     }
 
-    public function update(Request $request, Employee $employee)
-    {
+    public function update(
+        Request $request,
+        Employee $employee,
+        EmployeeAccountService $accounts,
+        EmployeeBankAccountService $bankAccounts,
+        DepartmentService $departmentService,
+    ) {
+        $actor = $request->user();
+        $canEditDepartment = $actor->isFinance() || $actor->isAdmin();
+        $rawAccountMode = $request->input('account_mode', EmployeeAccountService::MODE_KEEP);
+        $accountMode = is_string($rawAccountMode) ? $rawAccountMode : EmployeeAccountService::MODE_KEEP;
+        $allowedLinkRoles = EmployeeAccountService::linkableRolesFor($actor);
+        $resolvedTargetDepartmentId = $employee->department_id !== null ? (int) $employee->department_id : null;
+
+        $departmentRule = $canEditDepartment
+            ? [
+                'bail',
+                'required',
+                'string',
+                function (string $attribute, mixed $value, callable $fail) use ($employee, &$resolvedTargetDepartmentId): void {
+                    if (! is_string($value)) {
+                        return;
+                    }
+
+                    $decoded = HashidCodec::decode(trim($value));
+                    if ($decoded === null) {
+                        $fail(__('departments.validation.department_invalid'));
+
+                        return;
+                    }
+
+                    $target = Department::query()->find($decoded);
+                    if (! $target instanceof Department) {
+                        $fail(__('departments.validation.department_invalid'));
+
+                        return;
+                    }
+
+                    if ($decoded !== (int) $employee->department_id && ! $target->is_active) {
+                        $fail(__('departments.validation.department_invalid'));
+
+                        return;
+                    }
+
+                    $resolvedTargetDepartmentId = $decoded;
+                },
+            ]
+            : [
+                'bail',
+                'nullable',
+                'string',
+                function (string $attribute, mixed $value, callable $fail) use ($employee): void {
+                    if ($value === null || ! is_string($value) || trim($value) === '') {
+                        return;
+                    }
+
+                    $decoded = HashidCodec::decode(trim($value));
+                    if ($decoded === null || $decoded !== (int) $employee->department_id) {
+                        $fail(__('departments.validation.ga_cannot_change_department'));
+                    }
+                },
+            ];
+
         $validated = $request->validate([
-            'name' => 'required|string|max:150',
-            'department' => 'required|string|max:100',
-            'bank_name' => 'required|string|max:100',
-            'account_number' => 'required|string|max:50',
-            'account_holder_name' => 'required|string|max:150',
-            'is_active' => 'required|boolean',
+            'name' => ['required', 'string', 'max:150'],
+            'department_id' => $departmentRule,
+            'bank_name' => ['sometimes', 'required_with:account_number,account_holder_name', 'string', 'max:100'],
+            'account_number' => ['sometimes', 'required_with:bank_name,account_holder_name', 'string', 'max:50'],
+            'account_holder_name' => ['sometimes', 'required_with:bank_name,account_number', 'string', 'max:150'],
+            'is_active' => ['required', 'boolean'],
+            'account_mode' => ['nullable', Rule::in([
+                EmployeeAccountService::MODE_KEEP,
+                EmployeeAccountService::MODE_NONE,
+                EmployeeAccountService::MODE_CREATE_NEW,
+                EmployeeAccountService::MODE_LINK_EXISTING,
+                EmployeeAccountService::MODE_UNLINK,
+            ])],
+            'account_email' => [
+                'exclude_unless:account_mode,'.EmployeeAccountService::MODE_CREATE_NEW,
+                Rule::requiredIf($accountMode === EmployeeAccountService::MODE_CREATE_NEW),
+                'nullable',
+                'string',
+                'email',
+                'max:255',
+                'unique:users,email',
+            ],
+            'account_password' => [
+                'exclude_unless:account_mode,'.EmployeeAccountService::MODE_CREATE_NEW,
+                Rule::requiredIf($accountMode === EmployeeAccountService::MODE_CREATE_NEW),
+                'nullable',
+                'string',
+                Password::defaults(),
+                'confirmed',
+            ],
+            'linked_user_id' => [
+                'exclude_unless:account_mode,'.EmployeeAccountService::MODE_LINK_EXISTING,
+                Rule::requiredIf($accountMode === EmployeeAccountService::MODE_LINK_EXISTING),
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where(fn ($q) => $q
+                    ->whereIn('role', $allowedLinkRoles)
+                    ->where('is_active', true)
+                    ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)),
+                Rule::unique('employees', 'user_id')->ignore($employee->id),
+            ],
         ]);
 
-        DB::transaction(function () use ($employee, $validated, $request): void {
-            $locked = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
-            $locked->bankChangeActor = $request->user();
-            $locked->update($validated);
-        });
+        // Defense-in-depth: block legacy free-text `department` tampering by GA.
+        $rawLegacyDepartment = $request->input('department');
+        if (! $canEditDepartment
+            && $request->filled('department')
+            && (! is_string($rawLegacyDepartment)
+                || Department::normalizedKey($rawLegacyDepartment) !== Department::normalizedKey((string) $employee->department))) {
+            throw ValidationException::withMessages([
+                'department_id' => __('departments.validation.ga_cannot_change_department'),
+            ]);
+        }
 
-        return back()->with('success', __('ga.feedback.employee_updated', ['name' => $employee->name]));
+        $hasBankFields = array_key_exists('bank_name', $validated)
+            && array_key_exists('account_number', $validated)
+            && array_key_exists('account_holder_name', $validated);
+
+        $committed = false;
+        for ($attempt = 0; $attempt < 2 && ! $committed; $attempt++) {
+            $expectedCurrentDeptId = Employee::query()->whereKey($employee->id)->value('department_id');
+
+            $committed = DB::transaction(function () use (
+                $employee,
+                $validated,
+                $actor,
+                $accounts,
+                $bankAccounts,
+                $departmentService,
+                $hasBankFields,
+                $canEditDepartment,
+                $resolvedTargetDepartmentId,
+                $accountMode,
+                $expectedCurrentDeptId
+            ): bool {
+                $deptIdsToLock = array_values(array_unique(array_filter([
+                    $expectedCurrentDeptId !== null ? (int) $expectedCurrentDeptId : null,
+                    $canEditDepartment && $resolvedTargetDepartmentId !== null ? (int) $resolvedTargetDepartmentId : null,
+                ])));
+                sort($deptIdsToLock, SORT_NUMERIC);
+
+                // Lock order: departments (ascending id) -> employees.
+                $lockedDepartments = $deptIdsToLock === []
+                    ? collect()
+                    : Department::query()
+                        ->whereIn('id', $deptIdsToLock)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get()
+                        ->keyBy('id');
+
+                $locked = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+
+                $actualCurrentDeptId = $locked->department_id !== null ? (int) $locked->department_id : null;
+                if ($actualCurrentDeptId !== ($expectedCurrentDeptId !== null ? (int) $expectedCurrentDeptId : null)
+                    && $actualCurrentDeptId !== null
+                    && ! $lockedDepartments->has($actualCurrentDeptId)) {
+                    return false;
+                }
+
+                $wasActive = (bool) $locked->is_active;
+                $nextActive = (bool) $validated['is_active'];
+
+                $effectiveDeptId = $canEditDepartment
+                    ? $resolvedTargetDepartmentId
+                    : $actualCurrentDeptId;
+                $effectiveDept = $effectiveDeptId !== null ? $lockedDepartments->get($effectiveDeptId) : null;
+                $isMovingDepartment = $canEditDepartment && $effectiveDeptId !== $actualCurrentDeptId;
+
+                if ($isMovingDepartment && (! $effectiveDept instanceof Department || ! $effectiveDept->is_active)) {
+                    throw ValidationException::withMessages([
+                        'department_id' => __('departments.validation.department_invalid'),
+                    ]);
+                }
+
+                if ($wasActive && ! $nextActive) {
+                    $departmentService->assertNotHead($locked);
+                }
+
+                if (! $wasActive && $nextActive) {
+                    if (! $effectiveDept instanceof Department) {
+                        throw new BusinessRuleException(__('departments.errors.cannot_activate_employee_without_department'));
+                    }
+                    if (! $effectiveDept->is_active) {
+                        throw new BusinessRuleException(
+                            __('departments.errors.cannot_activate_employee_inactive_department', ['department' => $effectiveDept->name])
+                        );
+                    }
+                }
+
+                if ($locked->user_id !== null
+                    && in_array($accountMode, [EmployeeAccountService::MODE_UNLINK, EmployeeAccountService::MODE_NONE], true)) {
+                    $departmentService->assertNotHead($locked);
+                }
+
+                $beforeDepartment = [
+                    'department_id' => $locked->department_id,
+                    'department' => $locked->department,
+                ];
+
+                $updatePayload = [
+                    'name' => $validated['name'],
+                    'is_active' => $nextActive,
+                ];
+
+                if ($isMovingDepartment && $effectiveDept instanceof Department) {
+                    $updatePayload['department_id'] = $effectiveDept->id;
+                    $updatePayload['department'] = $effectiveDept->name;
+                }
+
+                $locked->update($updatePayload);
+
+                if ($isMovingDepartment) {
+                    app(LocalFinanceAuditService::class)->record(
+                        $locked,
+                        'employee_department_changed',
+                        $actor,
+                        $beforeDepartment,
+                        [
+                            'department_id' => $locked->department_id,
+                            'department' => $locked->department,
+                        ],
+                    );
+                }
+
+                if ($hasBankFields) {
+                    $primary = $locked->primaryBankAccount()->lockForUpdate()->first();
+                    if ($primary) {
+                        $bankAccounts->update($locked, $primary, [
+                            'bank_name' => $validated['bank_name'],
+                            'account_number' => $validated['account_number'],
+                            'account_holder_name' => $validated['account_holder_name'],
+                            'label' => $primary->label,
+                        ], $actor);
+                    } else {
+                        $bankAccounts->create($locked, [
+                            'bank_name' => $validated['bank_name'],
+                            'account_number' => $validated['account_number'],
+                            'account_holder_name' => $validated['account_holder_name'],
+                        ], $actor, makePrimary: true);
+                    }
+                }
+
+                $updated = $accounts->applyAccountConfiguration($locked->fresh(), $validated, $actor);
+                if ($wasActive !== $nextActive) {
+                    $accounts->syncEmployeeActiveState($updated, $actor);
+                }
+
+                return true;
+            });
+        }
+
+        if (! $committed) {
+            throw new BusinessRuleException(__('departments.errors.target_inactive'));
+        }
+
+        return redirect()
+            ->route($this->routePrefix($request).'.index')
+            ->with('success', __('ga.feedback.employee_updated', ['name' => $validated['name']]));
     }
 
-    public function toggleStatus(Employee $employee)
-    {
-        $employee->update(['is_active' => ! $employee->is_active]);
+    public function toggleStatus(
+        Request $request,
+        Employee $employee,
+        EmployeeAccountService $accounts,
+        DepartmentService $departmentService,
+    ) {
+        $validated = $request->validate([
+            'target_active' => ['sometimes', 'required', 'boolean'],
+        ]);
+        $hasExplicitTarget = array_key_exists('target_active', $validated);
 
-        return back()->with('success', __($employee->is_active ? 'ga.feedback.employee_activated' : 'ga.feedback.employee_deactivated', ['name' => $employee->name]));
+        $result = null;
+        for ($attempt = 0; $attempt < 2 && $result === null; $attempt++) {
+            $expectedDeptId = Employee::query()->whereKey($employee->id)->value('department_id');
+
+            $result = DB::transaction(function () use (
+                $employee,
+                $request,
+                $accounts,
+                $departmentService,
+                $hasExplicitTarget,
+                $validated,
+                $expectedDeptId
+            ): ?array {
+                // Lock order: departments -> employees.
+                $lockedDepartment = $expectedDeptId !== null
+                    ? Department::query()->whereKey($expectedDeptId)->lockForUpdate()->first()
+                    : null;
+
+                $locked = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+
+                $actualDeptId = $locked->department_id !== null ? (int) $locked->department_id : null;
+                if ($actualDeptId !== ($expectedDeptId !== null ? (int) $expectedDeptId : null)) {
+                    return null;
+                }
+
+                $beforeActive = (bool) $locked->is_active;
+                $targetActive = $hasExplicitTarget
+                    ? filter_var($validated['target_active'], FILTER_VALIDATE_BOOLEAN)
+                    : ! $beforeActive;
+
+                if ($hasExplicitTarget && $beforeActive === $targetActive) {
+                    throw new BusinessRuleException(__($targetActive
+                        ? 'ga.validation.employee_already_active'
+                        : 'ga.validation.employee_already_inactive', ['name' => $locked->name]));
+                }
+
+                if ($beforeActive && ! $targetActive) {
+                    $departmentService->assertNotHead($locked);
+                }
+
+                if (! $beforeActive && $targetActive) {
+                    if (! $lockedDepartment instanceof Department) {
+                        throw new BusinessRuleException(__('departments.errors.cannot_activate_employee_without_department'));
+                    }
+                    if (! $lockedDepartment->is_active) {
+                        throw new BusinessRuleException(
+                            __('departments.errors.cannot_activate_employee_inactive_department', ['department' => $lockedDepartment->name])
+                        );
+                    }
+                }
+
+                $locked->update(['is_active' => $targetActive]);
+                app(LocalFinanceAuditService::class)->record(
+                    $locked,
+                    $targetActive ? 'employee_activated' : 'employee_deactivated',
+                    $request->user(),
+                    ['is_active' => $beforeActive],
+                    ['is_active' => $targetActive]
+                );
+                $accounts->syncEmployeeActiveState($locked->fresh(), $request->user());
+
+                return [
+                    'is_active' => $targetActive,
+                    'name' => $locked->name,
+                ];
+            });
+        }
+
+        if ($result === null) {
+            throw new BusinessRuleException(__('departments.errors.cannot_activate_employee_without_department'));
+        }
+
+        return back(302, [], route($this->routePrefix($request).'.index'))->with(
+            'success',
+            __($result['is_active'] ? 'ga.feedback.employee_activated' : 'ga.feedback.employee_deactivated', [
+                'name' => $result['name'],
+            ])
+        );
     }
 }

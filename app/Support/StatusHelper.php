@@ -51,7 +51,7 @@ class StatusHelper
 
         return match (strtoupper($status)) {
             'OPEN', 'AVAILABLE', 'FINAL', 'FINALIZED', 'SETTLED', 'PAID', 'VERIFIED', 'APPROVED', 'ACTIVE', 'CONSUMED' => 'success',
-            'RESERVED', 'CORRECTION_REQUIRED', 'PARTIALLY_PAID', 'UNPAID', 'PENDING' => 'warning',
+            'RESERVED', 'CORRECTION_REQUIRED', 'PARTIALLY_PAID', 'UNPAID', 'PENDING', 'PENDING_APPROVAL' => 'warning',
             'INVOICED', 'CLOSED', 'DRAFT' => 'info',
             'CANCELLED', 'REJECTED', 'EXPIRED', 'REMOVED' => 'error',
             'RELEASED', 'INACTIVE' => 'neutral',

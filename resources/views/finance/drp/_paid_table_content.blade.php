@@ -37,8 +37,10 @@
                 @forelse($batches as $batch)
                     <tr>
                         <td>
-                            @if($batch->batch_type === \App\Models\PaymentBatch::TYPE_SUPPLIER && $batch->status !== \App\Models\PaymentBatch::STATUS_CANCELLED)
-                                <input type="checkbox" class="ui-check batch-checkbox-paid" value="{{ $batch->hash }}" data-batch-number="{{ $batch->batch_number }}">
+                            @if(in_array($batch->batch_type, \App\Services\Payment\PaymentTransferGuard::ELIGIBLE_BATCH_TYPES, true) && in_array($batch->status, \App\Services\Payment\PaymentTransferGuard::ELIGIBLE_STATUSES, true))
+                                <input type="checkbox" class="ui-check batch-checkbox-paid" value="{{ $batch->hash }}" data-batch-number="{{ $batch->batch_number }}" aria-label="{{ __('finance.drp_surface.select_batch_export', ['number' => $batch->batch_number]) }}">
+                            @elseif(in_array($batch->batch_type, \App\Services\Payment\PaymentTransferGuard::ELIGIBLE_BATCH_TYPES, true) && $batch->status === \App\Models\PaymentBatch::STATUS_DRAFT)
+                                <input type="checkbox" class="ui-check tw:opacity-40 tw:cursor-not-allowed" disabled title="{{ __('finance.paid_ui.finalize_required') }}" aria-label="{{ __('finance.drp_surface.finalize_before_export', ['number' => $batch->batch_number]) }}">
                             @endif
                         </td>
                         <td>

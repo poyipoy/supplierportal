@@ -130,6 +130,11 @@
                                 <tr>
                                     <td>
                                         <strong class="ui-tabular-nums">{{ $item->item_reference }}</strong>
+                                        @if($item->payable instanceof \App\Models\GaClaim && $item->payable->paymentVoucher)
+                                            <span class="tw:block tw:text-ui-xs ui-tabular-nums tw:text-primary tw:font-semibold">
+                                                {{ $item->payable->paymentVoucher->voucher_number }}
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="ui-col-data-name">
                                         @if($batch->batch_type === 'SUPPLIER' && $item->payable)
@@ -197,12 +202,17 @@
                                     </td>
                                     <td class="tw:text-end">
                                         @if($item->localInvoiceVoucher)
-                                            <x-ui.button :href="route('purchasing.vouchers.print', $item->localInvoiceVoucher)" variant="outline" size="sm" target="_blank" :title="__('finance.voucher.print')">
+                                            <x-ui.button :href="route('purchasing.vouchers.print', $item->localInvoiceVoucher)" variant="outline" size="sm" target="_blank" rel="noopener" :title="__('finance.voucher.print')">
+                                                <x-ui.icon name="printer" size="sm" />
+                                                <span>{{ __('finance.voucher.print_pdf') }}</span>
+                                            </x-ui.button>
+                                        @elseif($item->payable instanceof \App\Models\GaClaim && $item->payable->paymentVoucher)
+                                            <x-ui.button :href="route('purchasing.payment-vouchers.claims.voucher.print', $item->payable)" variant="outline" size="sm" target="_blank" rel="noopener" :title="__('finance.voucher.print')">
                                                 <x-ui.icon name="printer" size="sm" />
                                                 <span>{{ __('finance.voucher.print_pdf') }}</span>
                                             </x-ui.button>
                                         @else
-                                            <span class="tw:text-ui-xs tw:text-on-surface-variant">—</span>
+                                            <span class="tw:text-ui-xs tw:text-on-surface-variant">-</span>
                                         @endif
                                     </td>
                                 </tr>

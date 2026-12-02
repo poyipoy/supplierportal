@@ -468,7 +468,10 @@ class WorkspaceShellSecurityTest extends TestCase
             ->postJson(route('purchasing.payment-vouchers.store'), [
                 'payee_type' => PaymentVoucher::PAYEE_MANUAL,
                 'payee_name' => 'PT Ekspedisi Test',
-                'payment_method' => PaymentVoucher::METHOD_KAS,
+                'bank_name' => 'BANK BCA',
+                'account_number' => '5220011223',
+                'account_holder_name' => 'PT Ekspedisi Test',
+                'payment_method' => PaymentVoucher::METHOD_BANK,
                 'voucher_date' => '2026-11-19',
                 'description' => 'Pembayaran uji embed redirect',
                 'dpp_amount' => '500000.00',

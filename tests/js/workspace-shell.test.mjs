@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
     bootEmbedReadiness,
     createEmbedReadinessController,
@@ -40,6 +40,8 @@ import {
     resolveDragTargetZoneIndex,
     resolveGroupSessionMenuItems,
     resolveModuleKey,
+    resolveShortcutContextMenuItems,
+    resolveSidebarContextMenuItems,
     resolveShortcutsSplitterPair,
     resolveTransitionSettleMs,
     resolveVisibleShortcutsSplitters,
@@ -2241,6 +2243,34 @@ test('Session actions group dropdown implements Infor LN checklist, per-session 
     assert.equal(wsCss.includes('transition: all'), false, 'Must never use transition: all');
 });
 
+test('group-pages menu marks the current page by the check icon alone, with no fill that the generic menu item rule can win back', () => {
+    const css = readFileSync(new URL('../../resources/css/workspace-shell.css', import.meta.url), 'utf8');
+    const scope = '.workspace-session-menu--group-pages';
+    const currentBlock = new RegExp(
+        `${scope.replaceAll('.', '\\.')} \\.workspace-session-menu__item--group-page:hover,\\s*`
+        + `${scope.replaceAll('.', '\\.')} \\.workspace-session-menu__item--group-page\\.is-current \\{\\s*background: transparent;`,
+    );
+    assert.match(css, currentBlock, 'Current/hovered group-page button must be transparent under a scoped selector');
+
+    // Hover/focus feedback on the current row must stay: no override may blank the row fill.
+    for (const selector of [
+        `${scope} .workspace-session-menu__row.is-current`,
+        `${scope} .workspace-session-menu__row.is-current:hover`,
+        `${scope} .workspace-session-menu__row.is-current:focus-within`,
+    ]) {
+        assert.equal(css.includes(selector), false, `${selector} would suppress the hover/focus fill on the current row`);
+    }
+    assert.match(css, /\.workspace-session-menu__row:hover,\s*\.workspace-session-menu__row:focus-within \{\s*background: var\(--workspace-menu-row-hover-bg\);/);
+
+    // The unscoped override used to lose to `.workspace-session-menu__item.is-current` (same specificity, declared later).
+    assert.equal(
+        /^\.workspace-session-menu__item--group-page\.is-current\s*[,{]/m.test(css),
+        false,
+        'Unscoped .is-current override is defeated by source order; keep it scoped under the group-pages menu',
+    );
+    assert.equal(css.includes('.workspace-session-menu__item.is-current'), true, 'Generic current fill still exists for the other menus');
+});
+
 test('canonicalizeShortcutModulePath and mergeWorkspaceShortcutsState preserve Frequently Used, Favorites, Bookmarks, and Layout across logout and prefix switches', () => {
     // 1. Path canonicalization across prefix on/off
     assert.equal(
@@ -3025,4 +3055,652 @@ test('bootWorkspaceEmbedBridge preserves _embed=1 on un-prevented [data-server-t
         if (saved.HTMLFormElement === undefined) delete globalThis.HTMLFormElement;
         else globalThis.HTMLFormElement = saved.HTMLFormElement;
     }
+});
+
+test('resolveShortcutContextMenuItems matches Infor LN section grouping across all three panes', () => {
+    const frequentNotFav = resolveShortcutContextMenuItems({
+        pane: 'frequent',
+        isFavorite: false,
+        canLocateInMenu: true,
+        canFavorite: true,
+    });
+    assert.deepEqual(
+        frequentNotFav.map((group) => group.map((item) => item.id)),
+        [
+            ['open-item', 'open-new-window', 'locate-in-menu'],
+            ['delete-item', 'delete-all-items'],
+            ['toggle-favorite'],
+        ],
+    );
+    assert.equal(frequentNotFav[1][1].danger, true);
+    assert.equal(frequentNotFav[2][0].isFavorite, false);
+
+    const frequentFav = resolveShortcutContextMenuItems({
+        pane: 'frequent',
+        isFavorite: true,
+        canLocateInMenu: true,
+        canFavorite: true,
+    });
+    assert.equal(frequentFav[2][0].isFavorite, true);
+    assert.equal(frequentFav[2][0].current, true);
+
+    const bookmarkNoSidebarMatch = resolveShortcutContextMenuItems({
+        pane: 'bookmarks',
+        isFavorite: false,
+        canLocateInMenu: false,
+        canFavorite: true,
+    });
+    assert.deepEqual(
+        bookmarkNoSidebarMatch.map((group) => group.map((item) => item.id)),
+        [
+            ['open-item', 'open-new-window'],
+            ['delete-item', 'delete-all-items'],
+            ['toggle-favorite'],
+        ],
+    );
+
+    const favoritePane = resolveShortcutContextMenuItems({
+        pane: 'favorites',
+        isFavorite: true,
+        canLocateInMenu: true,
+        canFavorite: true,
+    });
+    assert.deepEqual(
+        favoritePane.map((group) => group.map((item) => item.id)),
+        [
+            ['open-item', 'open-new-window', 'locate-in-menu'],
+            ['delete-item', 'delete-all-items'],
+        ],
+    );
+});
+
+test('Shortcuts item contextmenu CSS, templates, locate-in-menu wiring, and contrast rules stay intact', () => {
+    const testDir = dirname(fileURLToPath(import.meta.url));
+    const repoRoot = resolve(testDir, '../..');
+    const wsCss = readFileSync(resolve(repoRoot, 'resources/css/workspace-shell.css'), 'utf8');
+    const appCss = readFileSync(resolve(repoRoot, 'resources/css/app.css'), 'utf8');
+    const sessionBarBlade = readFileSync(resolve(repoRoot, 'resources/views/partials/workspace-session-bar.blade.php'), 'utf8');
+    const appBlade = readFileSync(resolve(repoRoot, 'resources/views/layouts/app.blade.php'), 'utf8');
+
+    assert.equal(wsCss.includes('.workspace-shortcuts__row.is-context-selected'), true);
+    assert.equal(wsCss.includes('outline: 2px solid var(--md-on-primary);'), true);
+    assert.equal(wsCss.includes('.workspace-shortcuts__empty'), true);
+    assert.equal(wsCss.includes('@media (forced-colors: active)'), true);
+    assert.equal(appCss.includes('.sidebar-link.is-located'), true);
+    assert.equal(appCss.includes(':root[data-shell="slate"] .sidebar .sidebar-link.is-located'), true);
+
+    for (const icon of ['arrow-up-right', 'external-link', 'panel-left', 'ellipsis-vertical', 'trash-2', 'star']) {
+        assert.equal(sessionBarBlade.includes(`data-workspace-icon="${icon}"`), true, `missing icon template ${icon}`);
+    }
+    assert.equal(appBlade.includes('x-on:ui-sidebar-locate.window'), true);
+});
+
+test('bootWorkspaceShell supports right-click, Shift+F10, row trigger, and all six shortcut context actions cleanly', async () => {
+    const testDir = dirname(fileURLToPath(import.meta.url));
+    const repoRoot = resolve(testDir, '../..');
+    const saved = {
+        window: globalThis.window,
+        document: globalThis.document,
+        HTMLElement: globalThis.HTMLElement,
+        HTMLButtonElement: globalThis.HTMLButtonElement,
+        CustomEvent: globalThis.CustomEvent,
+        localStorage: globalThis.localStorage,
+        CSS: globalThis.CSS,
+    };
+
+    class MiniClassList {
+        constructor(el, initial = []) {
+            this.el = el;
+            this.set = new Set(initial.filter(Boolean));
+        }
+        add(...names) { names.forEach((n) => this.set.add(n)); }
+        remove(...names) { names.forEach((n) => this.set.delete(n)); }
+        toggle(name, force) {
+            if (force === undefined) {
+                if (this.set.has(name)) this.set.delete(name);
+                else this.set.add(name);
+            } else if (force) this.set.add(name);
+            else this.set.delete(name);
+        }
+        contains(name) { return this.set.has(name); }
+        toString() { return Array.from(this.set).join(' '); }
+    }
+
+    function simpleMatch(el, token) {
+        if (!token || token === '*') return true;
+        const attrNot = token.match(/:not\(\[([^\]]+)\]\)/);
+        let base = token;
+        let excludedAttr = null;
+        if (attrNot) {
+            excludedAttr = attrNot[1];
+            base = token.replace(attrNot[0], '');
+        }
+        if (excludedAttr && el.hasAttribute(excludedAttr)) return false;
+
+        const idMatch = base.match(/#([A-Za-z0-9_-]+)/);
+        if (idMatch && el.id !== idMatch[1]) return false;
+
+        const classMatches = Array.from(base.matchAll(/\.([A-Za-z0-9_-]+)/g)).map((m) => m[1]);
+        const attrMatches = Array.from(base.matchAll(/\[([^\]=]+)(?:="([^"]*)")?\]/g)).map((m) => [m[1], m[2]]);
+        const tagPart = base
+            .replace(/#[A-Za-z0-9_-]+/g, '')
+            .replace(/\.[A-Za-z0-9_-]+/g, '')
+            .replace(/\[[^\]]+\]/g, '')
+            .trim();
+
+        if (tagPart && el.tagName.toLowerCase() !== tagPart.toLowerCase()) return false;
+        if (classMatches.some((cls) => !el.classList.contains(cls))) return false;
+        for (const [k, v] of attrMatches) {
+            if (!el.hasAttribute(k)) return false;
+            if (v !== undefined && el.getAttribute(k) !== v) return false;
+        }
+        return true;
+    }
+
+    function selectorMatches(el, selector) {
+        return selector.split(',').some((part) => {
+            const tokens = part.trim().replace(/:scope\s*>\s*/g, '').split(/\s+/).filter(Boolean);
+            if (!tokens.length || !simpleMatch(el, tokens[tokens.length - 1])) return false;
+            let cur = el.parentNode;
+            for (let i = tokens.length - 2; i >= 0; i -= 1) {
+                while (cur && !simpleMatch(cur, tokens[i])) cur = cur.parentNode;
+                if (!cur) return false;
+                cur = cur.parentNode;
+            }
+            return true;
+        });
+    }
+
+    class MiniElement {
+        constructor(tagName = 'div') {
+            this.tagName = String(tagName).toUpperCase();
+            this.attrs = new Map();
+            this.classList = new MiniClassList(this);
+            this.style = { setProperty: () => {}, removeProperty: () => {} };
+            this.children = [];
+            this.parentNode = null;
+            this.listeners = new Map();
+            this.hidden = false;
+            this.disabled = false;
+            this.tabIndex = 0;
+            this._text = '';
+            this.dataset = new Proxy({}, {
+                get: (_t, prop) => {
+                    const attr = `data-${String(prop).replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+                    return this.attrs.get(attr);
+                },
+                set: (_t, prop, val) => {
+                    const attr = `data-${String(prop).replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+                    this.attrs.set(attr, String(val));
+                    return true;
+                },
+                deleteProperty: (_t, prop) => {
+                    const attr = `data-${String(prop).replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+                    this.attrs.delete(attr);
+                    return true;
+                },
+            });
+        }
+        get className() { return this.classList.toString(); }
+        set className(val) { this.classList = new MiniClassList(this, String(val || '').split(/\s+/)); }
+        get parentElement() { return this.parentNode; }
+        get firstElementChild() { return this.children[0] || null; }
+        get firstChild() { return this.children[0] || null; }
+        get isConnected() {
+            let cur = this;
+            while (cur) {
+                if (cur === doc.body || cur === doc.documentElement) return true;
+                cur = cur.parentNode;
+            }
+            return false;
+        }
+        get id() { return this.getAttribute('id') || ''; }
+        set id(v) { this.setAttribute('id', v); }
+        get textContent() { return this.children.length ? this._text + this.children.map((c) => c.textContent).join('') : this._text; }
+        set textContent(v) { this._text = String(v ?? ''); this.children = []; }
+        get attributes() {
+            return Array.from(this.attrs.entries()).map(([name, value]) => ({ name, value }));
+        }
+        setAttribute(k, v) {
+            if (k === 'hidden') this.hidden = true;
+            this.attrs.set(k, String(v));
+        }
+        getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+        hasAttribute(k) { return k === 'hidden' ? this.hidden || this.attrs.has('hidden') : this.attrs.has(k); }
+        removeAttribute(k) {
+            if (k === 'hidden') this.hidden = false;
+            this.attrs.delete(k);
+        }
+        appendChild(child) {
+            if (child.parentNode) child.remove();
+            child.parentNode = this;
+            this.children.push(child);
+            return child;
+        }
+        append(...nodes) { nodes.forEach((n) => this.appendChild(n)); }
+        before(node) {
+            if (!this.parentNode) return;
+            const idx = this.parentNode.children.indexOf(this);
+            if (idx !== -1) {
+                node.parentNode = this.parentNode;
+                this.parentNode.children.splice(idx, 0, node);
+            }
+        }
+        remove() {
+            if (!this.parentNode) return;
+            const idx = this.parentNode.children.indexOf(this);
+            if (idx !== -1) this.parentNode.children.splice(idx, 1);
+            this.parentNode = null;
+        }
+        replaceChildren(...nodes) {
+            this.children.forEach((c) => { c.parentNode = null; });
+            this.children = [];
+            nodes.forEach((n) => this.appendChild(n));
+        }
+        cloneNode(deep = false) {
+            const copy = new MiniElement(this.tagName);
+            copy.className = this.className;
+            for (const [k, v] of this.attrs) copy.attrs.set(k, v);
+            copy._text = this._text;
+            if (deep) this.children.forEach((c) => copy.appendChild(c.cloneNode(true)));
+            return copy;
+        }
+        querySelectorAll(selector) {
+            const out = [];
+            const walk = (node) => {
+                for (const c of node.children) {
+                    if (selectorMatches(c, selector)) out.push(c);
+                    walk(c);
+                }
+            };
+            walk(this);
+            return out;
+        }
+        querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+        matches(selector) { return selectorMatches(this, selector); }
+        closest(selector) {
+            let cur = this;
+            while (cur) {
+                if (selectorMatches(cur, selector)) return cur;
+                cur = cur.parentNode;
+            }
+            return null;
+        }
+        contains(node) {
+            let cur = node;
+            while (cur) {
+                if (cur === this) return true;
+                cur = cur.parentNode;
+            }
+            return false;
+        }
+        getBoundingClientRect() { return { left: 100, top: 200, width: 200, height: 180, right: 300, bottom: 380 }; }
+        addEventListener(type, fn, capture = false) {
+            const arr = this.listeners.get(type) ?? [];
+            arr.push({ fn, capture: Boolean(capture) });
+            this.listeners.set(type, arr);
+        }
+        removeEventListener(type, fn) {
+            const arr = this.listeners.get(type) ?? [];
+            this.listeners.set(type, arr.filter((entry) => entry.fn !== fn));
+        }
+        dispatchEvent(evt) {
+            evt.target ??= this;
+            const chain = [];
+            let cur = this;
+            while (cur) {
+                chain.unshift(cur);
+                cur = cur.parentNode;
+            }
+            chain.unshift(doc);
+            for (const node of chain) {
+                if (evt._stopped) break;
+                for (const h of node.listeners?.get(evt.type) ?? []) {
+                    if (h.capture && !evt._stoppedImmediately) h.fn(evt);
+                }
+            }
+            for (let i = chain.length - 1; i >= 0; i -= 1) {
+                if (evt._stopped) break;
+                for (const h of chain[i].listeners?.get(evt.type) ?? []) {
+                    if (!h.capture && !evt._stoppedImmediately) h.fn(evt);
+                }
+            }
+            return !evt.defaultPrevented;
+        }
+        focus() { doc.activeElement = this; }
+        click() {
+            this.dispatchEvent({
+                type: 'click',
+                target: this,
+                button: 0,
+                detail: 1,
+                defaultPrevented: false,
+                preventDefault() { this.defaultPrevented = true; },
+                stopPropagation() { this._stopped = true; },
+                stopImmediatePropagation() { this._stopped = true; this._stoppedImmediately = true; },
+            });
+        }
+    }
+
+    class MiniButton extends MiniElement { constructor() { super('button'); } }
+
+    const storeData = new Map();
+    const fakeStorage = {
+        getItem: (k) => (storeData.has(k) ? storeData.get(k) : null),
+        setItem: (k, v) => storeData.set(k, String(v)),
+    };
+
+    const doc = {
+        hidden: false,
+        title: 'ADASI Portal',
+        activeElement: null,
+        documentElement: new MiniElement('html'),
+        body: new MiniElement('body'),
+        listeners: new Map(),
+        createElement: (tag) => (tag === 'button' ? new MiniButton() : new MiniElement(tag)),
+        addEventListener(type, fn, capture = false) {
+            const arr = this.listeners.get(type) ?? [];
+            arr.push({ fn, capture: Boolean(capture) });
+            this.listeners.set(type, arr);
+        },
+        removeEventListener(type, fn) {
+            const arr = this.listeners.get(type) ?? [];
+            this.listeners.set(type, arr.filter((entry) => entry.fn !== fn));
+        },
+        querySelector: (s) => doc.body.querySelector(s),
+        querySelectorAll: (s) => doc.body.querySelectorAll(s),
+        getElementById: (id) => doc.body.querySelector(`[id="${id}"]`),
+    };
+    doc.documentElement.appendChild(doc.body);
+
+    function el(tag, attrs = {}, children = []) {
+        const node = tag === 'button' ? new MiniButton() : new MiniElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+            if (k === 'class') node.className = v;
+            else node.setAttribute(k, v);
+        }
+        for (const child of children) {
+            if (typeof child === 'string') node.textContent = child;
+            else node.appendChild(child);
+        }
+        return node;
+    }
+
+    const qaShipLink = el('a', { href: `${ORIGIN}${PREFIX}/purchasing/shipments`, class: 'sidebar-link', 'data-quick-access': '' }, ['Shipments QA']);
+    const canonicalShipLink = el('a', { href: `${ORIGIN}${PREFIX}/purchasing/shipments`, class: 'sidebar-link' }, ['Shipments']);
+    const poLink = el('a', { href: `${ORIGIN}${PREFIX}/purchasing/purchase-orders`, class: 'sidebar-link' }, ['Purchase Orders']);
+    const sidebarEl = el('aside', { id: 'sidebar' }, [
+        el('div', { class: 'sidebar-heading' }, ['Procurement']),
+        qaShipLink,
+        canonicalShipLink,
+        poLink,
+    ]);
+    const tabMenuEl = el('div', { class: 'workspace-session-menu', hidden: '', role: 'menu', 'aria-label': 'Session actions', 'data-workspace-session-menu': '' });
+    const shortcutsSelectBtn = el('button', { type: 'button', role: 'tab', 'aria-selected': 'true', 'data-workspace-shortcuts-select': '' }, ['Shortcuts']);
+    const shortcutsListEl = el('div', { 'data-workspace-sessionlist': '' });
+    const tabbarEl = el('div', { 'data-workspace-sessionbar': '' }, [shortcutsSelectBtn, shortcutsListEl]);
+    const shortcutsFavUl = el('ul', { 'data-shortcuts-favorites': '' });
+    const shortcutsBmUl = el('ul', { 'data-shortcuts-bookmarks': '' });
+    const shortcutsFreqUl = el('ul', { 'data-shortcuts-frequent': '' });
+    const favToggleBtn = el('button', { type: 'button', 'data-shortcuts-pane-toggle': 'favorites' }, ['Minimize']);
+    const freqToggleBtn = el('button', { type: 'button', 'data-shortcuts-pane-toggle': 'frequent' }, ['Minimize']);
+    const shortcutsPanel = el('section', { 'data-workspace-panel': 'shortcuts' }, [
+        el('div', { 'data-shortcuts-board': '' }, [
+            el('section', { 'data-shortcuts-pane': 'favorites' }, [favToggleBtn, shortcutsFavUl]),
+            el('section', { 'data-shortcuts-pane': 'bookmarks' }, [shortcutsBmUl]),
+            el('section', { 'data-shortcuts-pane': 'frequent' }, [freqToggleBtn, shortcutsFreqUl]),
+        ]),
+    ]);
+    const stageEl = el('main', { 'data-workspace-stage': '' }, [
+        el('div', { 'data-workspace-frames': '' }, [shortcutsPanel]),
+    ]);
+    const liveRegionEl = el('span', { 'data-workspace-live-region': '' });
+    const tplRoot = el('div');
+    ['x', 'check', 'layers', 'square-stack', 'chevron-down', 'chevron-right', 'copy', 'refresh-cw', 'external-link', 'compass', 'star', 'bookmark', 'pin', 'pin-off', 'rotate-ccw', 'arrow-left', 'arrow-right', 'trash-2', 'arrow-up-right', 'panel-left', 'ellipsis-vertical'].forEach((name) => {
+        const tpl = el('template', { 'data-workspace-icon': name });
+        tpl.content = { firstElementChild: el('svg', { class: 'ui-icon', 'aria-hidden': 'true' }) };
+        tplRoot.appendChild(tpl);
+    });
+    doc.body.append(sidebarEl, tabbarEl, tabMenuEl, stageEl, liveRegionEl, tplRoot);
+
+    const winListeners = new Map();
+    const openedWindows = [];
+    const locateEvents = [];
+    const shortTimers = new Map();
+    let timerSeq = 1;
+    let confirmAllResult = false;
+    const confirmCalls = [];
+    const flushShortTimers = () => {
+        for (const [id, fn] of Array.from(shortTimers.entries())) {
+            shortTimers.delete(id);
+            fn();
+        }
+    };
+
+    const scopeSuffix = '42:import';
+    fakeStorage.setItem(`adasi:workspace:usage:${scopeSuffix}`, JSON.stringify({
+        [`${PREFIX}/purchasing/shipments`]: { count: 9, lastUsedAt: 2000 },
+        [`${PREFIX}/purchasing/purchase-orders`]: { count: 3, lastUsedAt: 1000 },
+    }));
+    fakeStorage.setItem(`adasi:workspace:favorites:${scopeSuffix}`, JSON.stringify([]));
+    fakeStorage.setItem(`adasi:workspace:bookmarks:${scopeSuffix}`, JSON.stringify([
+        { url: `${ORIGIN}${PREFIX}/purchasing/purchase-orders?status=open`, label: 'Open POs', moduleKey: 'purchase-orders', createdAt: 500 },
+    ]));
+
+    class FakeCustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
+
+    const fakeWin = {
+        location: { origin: ORIGIN, href: `${ORIGIN}${PREFIX}/purchasing/dashboard`, assign: () => {} },
+        innerWidth: 1366,
+        innerHeight: 900,
+        document: doc,
+        localStorage: fakeStorage,
+        history: { replaceState: () => {}, pushState: () => {} },
+        matchMedia: () => ({ matches: false }),
+        getComputedStyle: () => ({ transitionDuration: '0ms', transitionDelay: '0ms', columnGap: '4px', gap: '4px', getPropertyValue: () => '' }),
+        requestAnimationFrame: (cb) => { cb(); return 1; },
+        setTimeout: (fn, ms = 0) => {
+            const id = timerSeq++;
+            if (ms <= 500 && typeof fn === 'function') shortTimers.set(id, fn);
+            return id;
+        },
+        clearTimeout: (id) => { shortTimers.delete(id); },
+        open: (url, target, features) => { openedWindows.push({ url, target, features }); return null; },
+        addEventListener: (type, fn) => {
+            const arr = winListeners.get(type) ?? [];
+            arr.push(fn);
+            winListeners.set(type, arr);
+        },
+        dispatchEvent: (evt) => {
+            if (evt.type === 'ui-sidebar-locate') locateEvents.push(evt.detail);
+            return true;
+        },
+        AdasiAlert: {
+            confirmDanger: async (opts) => {
+                confirmCalls.push(opts);
+                return { isConfirmed: confirmAllResult };
+            },
+        },
+        AdasiWorkspaceShellConfig: {
+            enabled: true,
+            initialMode: 'shortcuts',
+            userId: 42,
+            portalScope: 'import',
+            pathPrefix: PREFIX.slice(1),
+            menuPathTitles: {
+                [`${PREFIX}/purchasing/shipments`]: 'Shipments',
+                [`${PREFIX}/purchasing/purchase-orders`]: 'Purchase Orders',
+            },
+            indexPaths: [`${PREFIX}/purchasing/shipments`, `${PREFIX}/purchasing/purchase-orders`],
+            i18n: {
+                favorites: 'Favorites',
+                bookmarks: 'Bookmarks',
+                frequentlyUsed: 'Frequently Used',
+                openItem: 'Open Item',
+                openItemNewWindow: 'Open Item in new Window',
+                locateInMenu: 'Locate in menu',
+                deleteItem: 'Delete Item',
+                deleteAllItems: 'Delete All Items...',
+                addFavorite: 'Add to Favorites',
+                removeFavorite: 'Remove from Favorites',
+                shortcutActionsFor: 'Shortcut actions: :label',
+                deleteAllConfirmTitle: 'Delete all items from :pane?',
+                deleteAllConfirmText: 'All shortcuts in the :pane list will be removed.',
+                deleteAllConfirmAction: 'Delete All',
+                cancel: 'Cancel',
+                emptyFavorites: 'No favorites yet.',
+                emptyBookmarks: 'No bookmarked sessions yet.',
+                emptyFrequent: 'No history yet.',
+            },
+        },
+    };
+
+    globalThis.window = fakeWin;
+    globalThis.document = doc;
+    globalThis.HTMLElement = MiniElement;
+    globalThis.HTMLButtonElement = MiniButton;
+    globalThis.CustomEvent = FakeCustomEvent;
+    globalThis.localStorage = fakeStorage;
+    globalThis.CSS = { escape: (s) => String(s) };
+
+    try {
+        const { bootWorkspaceShell } = await import(pathToFileURL(resolve(repoRoot, 'resources/js/workspace-shell.js')).href);
+        bootWorkspaceShell();
+
+        const firstFreqRow = shortcutsFreqUl.querySelector('.workspace-shortcuts__row');
+        const firstFreqBtn = firstFreqRow?.querySelector('.workspace-shortcuts__item');
+        assert.ok(firstFreqRow && firstFreqBtn);
+        assert.match(firstFreqBtn.textContent, /Shipments/);
+
+        // 1. Right-click opens context menu with all 3 groups and highlights row
+        let ctxDefaultPrevented = false;
+        firstFreqBtn.dispatchEvent({
+            type: 'contextmenu',
+            target: firstFreqBtn,
+            clientX: 240,
+            clientY: 310,
+            defaultPrevented: false,
+            preventDefault() { ctxDefaultPrevented = true; this.defaultPrevented = true; },
+            stopPropagation() { this._stopped = true; },
+            stopImmediatePropagation() { this._stopped = true; this._stoppedImmediately = true; },
+        });
+        assert.equal(ctxDefaultPrevented, true);
+        assert.equal(tabMenuEl.hidden, false);
+        assert.equal(firstFreqRow.classList.contains('is-context-selected'), true);
+        assert.deepEqual(
+            tabMenuEl.querySelectorAll('[role="menuitem"]').map((m) => m.dataset.shortcutMenuAction),
+            ['open-item', 'open-new-window', 'locate-in-menu', 'delete-item', 'delete-all-items', 'toggle-favorite'],
+        );
+        assert.equal(tabMenuEl.querySelectorAll('[role="separator"]').length, 2);
+
+        // 2. Open Item in new Window uses window.open with noopener,noreferrer and clean canonical URL
+        tabMenuEl.querySelector('[data-shortcut-menu-action="open-new-window"]').click();
+        assert.equal(tabMenuEl.classList.contains('is-closing'), true);
+        assert.equal(firstFreqRow.classList.contains('is-context-selected'), false);
+        flushShortTimers();
+        assert.equal(tabMenuEl.hidden, true);
+        assert.equal(openedWindows.length, 1);
+        assert.equal(openedWindows[0].url, `${ORIGIN}${PREFIX}/purchasing/shipments`);
+        assert.equal(openedWindows[0].target, '_blank');
+        assert.equal(openedWindows[0].features, 'noopener,noreferrer');
+
+        // 3. Keyboard Shift+F10 re-opens menu & Locate in menu targets canonical sidebar link (not Quick Access duplicate)
+        const currentFreqRow = shortcutsFreqUl.querySelector('.workspace-shortcuts__row');
+        const currentFreqBtn = currentFreqRow.querySelector('.workspace-shortcuts__item');
+        currentFreqBtn.focus();
+        currentFreqBtn.dispatchEvent({
+            type: 'keydown',
+            key: 'F10',
+            shiftKey: true,
+            target: currentFreqBtn,
+            defaultPrevented: false,
+            preventDefault() { this.defaultPrevented = true; },
+            stopPropagation() { this._stopped = true; },
+            stopImmediatePropagation() { this._stopped = true; this._stoppedImmediately = true; },
+        });
+        assert.equal(tabMenuEl.hidden, false);
+        tabMenuEl.querySelector('[data-shortcut-menu-action="locate-in-menu"]').click();
+        assert.equal(locateEvents.length, 1);
+        assert.equal(locateEvents[0].targetEl, canonicalShipLink);
+
+        // 4. Add to Favorites -> adds Shipments to Favorites, and row trigger toggles -> Remove from Favorites
+        const menuTrigger = shortcutsFreqUl.querySelector('[data-shortcuts-menu-trigger]');
+        menuTrigger.click();
+        assert.equal(menuTrigger.getAttribute('aria-expanded'), 'true');
+        tabMenuEl.querySelector('[data-shortcut-menu-action="toggle-favorite"]').click();
+        assert.equal(shortcutsFavUl.querySelectorAll('.workspace-shortcuts__row').length, 1);
+
+        const nextMenuTrigger = shortcutsFreqUl.querySelector('[data-shortcuts-menu-trigger]');
+        nextMenuTrigger.click();
+        assert.match(tabMenuEl.querySelector('[data-shortcut-menu-action="toggle-favorite"]').textContent, /Remove from Favorites/);
+
+        // 5. Delete Item removes ONLY Shipments from Frequently Used, preserves POs & Favorites, moves focus
+        tabMenuEl.querySelector('[data-shortcut-menu-action="delete-item"]').click();
+        assert.equal(shortcutsFreqUl.querySelectorAll('.workspace-shortcuts__row').length, 1);
+        assert.match(shortcutsFreqUl.querySelector('.workspace-shortcuts__item').textContent, /Purchase Orders/);
+        assert.equal(shortcutsFavUl.querySelectorAll('.workspace-shortcuts__row').length, 1);
+        assert.equal(doc.activeElement, shortcutsFreqUl.querySelector('.workspace-shortcuts__item'));
+
+        // 6. Delete All Items... opens confirmation; Cancel retains items, Confirm empties pane with empty-state notice
+        shortcutsFreqUl.querySelector('[data-shortcuts-menu-trigger]').click();
+        confirmAllResult = false;
+        tabMenuEl.querySelector('[data-shortcut-menu-action="delete-all-items"]').click();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.equal(confirmCalls.length, 1);
+        assert.match(confirmCalls[0].title, /Frequently Used/);
+        assert.equal(shortcutsFreqUl.querySelectorAll('.workspace-shortcuts__row').length, 1, 'cancelled bulk delete must keep rows');
+
+        shortcutsFreqUl.querySelector('[data-shortcuts-menu-trigger]').click();
+        confirmAllResult = true;
+        tabMenuEl.querySelector('[data-shortcut-menu-action="delete-all-items"]').click();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.equal(shortcutsFreqUl.querySelectorAll('.workspace-shortcuts__row').length, 0);
+        assert.ok(shortcutsFreqUl.querySelector('.workspace-shortcuts__empty'), 'emptied pane must render explicit empty state');
+        assert.equal(doc.activeElement, freqToggleBtn, 'focus moves safely to pane header control when last item is cleared');
+
+        // 7. Open Item launches inside Workspace Shell (iframe mounted with _embed=1 and commits tab group on load)
+        const api = fakeWin.AdasiWorkspaceShell;
+        shortcutsFavUl.querySelector('[data-shortcuts-menu-trigger]').click();
+        tabMenuEl.querySelector('[data-shortcut-menu-action="open-item"]').click();
+        const mountedFrame = stageEl.querySelector('iframe');
+        assert.ok(mountedFrame, 'Open Item must mount workspace iframe inside stage');
+        assert.match(String(mountedFrame.src || ''), /\/purchasing\/shipments\?_embed=1$/);
+        mountedFrame.contentWindow = { location: { href: mountedFrame.src }, document: { title: 'Shipments' } };
+        api.notifyEmbedReady(mountedFrame.contentWindow);
+        flushShortTimers();
+        assert.equal(shortcutsListEl.querySelectorAll('[data-workspace-group]').length, 1);
+    } finally {
+        if (saved.window === undefined) delete globalThis.window; else globalThis.window = saved.window;
+        if (saved.document === undefined) delete globalThis.document; else globalThis.document = saved.document;
+        if (saved.HTMLElement === undefined) delete globalThis.HTMLElement; else globalThis.HTMLElement = saved.HTMLElement;
+        if (saved.HTMLButtonElement === undefined) delete globalThis.HTMLButtonElement; else globalThis.HTMLButtonElement = saved.HTMLButtonElement;
+        if (saved.CustomEvent === undefined) delete globalThis.CustomEvent; else globalThis.CustomEvent = saved.CustomEvent;
+        if (saved.localStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved.localStorage;
+        if (saved.CSS === undefined) delete globalThis.CSS; else globalThis.CSS = saved.CSS;
+    }
+});
+
+test('resolveSidebarContextMenuItems returns Infor LN open/new-window/favorite sections for sidebar leaf links', () => {
+    const notFav = resolveSidebarContextMenuItems({ isFavorite: false, canFavorite: true });
+    assert.deepEqual(
+        notFav.map((group) => group.map((item) => item.id)),
+        [
+            ['open-item', 'open-new-window'],
+            ['toggle-favorite'],
+        ],
+    );
+    assert.equal(notFav[1][0].isFavorite, false);
+    assert.equal(notFav[1][0].current, false);
+
+    const fav = resolveSidebarContextMenuItems({ isFavorite: true, canFavorite: true });
+    assert.equal(fav[1][0].isFavorite, true);
+    assert.equal(fav[1][0].current, true);
+
+    const noFav = resolveSidebarContextMenuItems({ isFavorite: false, canFavorite: false });
+    assert.deepEqual(
+        noFav.map((group) => group.map((item) => item.id)),
+        [['open-item', 'open-new-window']],
+    );
 });

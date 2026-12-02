@@ -7,6 +7,7 @@ use App\Enums\PaymentGroupStatus;
 use App\Exceptions\BusinessRuleArgumentException;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Employee;
+use App\Models\EmployeeBankAccount;
 use App\Models\GaClaim;
 use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
@@ -178,14 +179,22 @@ class PaymentBatchService
         }
 
         return DB::transaction(function () use ($actor, $claimIds, $notes) {
-            $employeeIds = GaClaim::whereIn('id', $claimIds)->pluck('employee_id')->unique()->all();
+            $employeeIds = GaClaim::whereIn('id', $claimIds)->pluck('employee_id')->unique()->sort()->values()->all();
             $employees = Employee::whereIn('id', $employeeIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $lockedBankAccounts = EmployeeBankAccount::whereIn('employee_id', $employeeIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $bankAccountsById = $lockedBankAccounts->keyBy('id');
+            $primaryBankAccountsByEmployee = $lockedBankAccounts
+                ->where('is_primary', true)
+                ->keyBy('employee_id');
             $year = BusinessTime::now()->year;
             DB::table('local_invoice_sequences')->insertOrIgnore(['year' => $year, 'last_number' => 0]);
             $seq = DB::table('local_invoice_sequences')->where('year', $year)->lockForUpdate()->first();
             $num = $seq->last_number + 1;
             DB::table('local_invoice_sequences')->where('year', $year)->update(['last_number' => $num]);
-            $batchNumber = 'DRP-GA-'.$year.'-'.str_pad((string) $num, 5, '0', STR_PAD_LEFT);
+            $batchNumber = 'DRP-CLM-'.$year.'-'.str_pad((string) $num, 5, '0', STR_PAD_LEFT);
 
             $batch = PaymentBatch::create([
                 'batch_number' => $batchNumber,
@@ -195,7 +204,7 @@ class PaymentBatchService
                 'notes' => $notes,
             ]);
 
-            $claims = GaClaim::whereIn('id', $claimIds)->lockForUpdate()->get();
+            $claims = GaClaim::whereIn('id', $claimIds)->with('paymentVoucher')->lockForUpdate()->get();
 
             if ($claims->count() !== count($claimIds)) {
                 throw new BusinessRuleArgumentException(__('finance.batch_validation.claim_missing'));
@@ -219,15 +228,23 @@ class PaymentBatchService
                 if ($claim->status !== GaClaim::STATUS_READY_TO_PAY) {
                     throw new BusinessRuleException(__('finance.batch_validation.claim_status', ['number' => $claim->claim_number, 'status' => $claim->status]));
                 }
+                if ($claim->paymentVoucher !== null && ! $claim->paymentVoucher->isFinal()) {
+                    throw new BusinessRuleException(__('finance.batch_validation.claim_status', ['number' => $claim->claim_number, 'status' => $claim->status]));
+                }
 
                 $employee = $employees->get($claim->employee_id);
-                if (! $employee || collect([$employee->bank_name, $employee->account_number, $employee->account_holder_name])
-                    ->contains(fn ($value) => trim((string) $value) === '')) {
+                $bankAccount = $claim->employee_bank_account_id !== null
+                    ? $bankAccountsById->get($claim->employee_bank_account_id)
+                    : $primaryBankAccountsByEmployee->get($claim->employee_id);
+
+                $sourceDetails = $bankAccount ? $bankAccount->bankDetails() : ($employee ? $employee->bankDetails() : []);
+                $mirrorBlank = $bankAccount && $bankAccount->is_primary && $employee && in_array('', $employee->bankDetails(), true);
+                if (! $employee || ($bankAccount !== null && $bankAccount->employee_id !== $employee->id) || empty($sourceDetails) || in_array('', $sourceDetails, true) || $mirrorBlank) {
                     throw new BusinessRuleException(__('finance.batch_validation.employee_bank', ['number' => $claim->claim_number]));
                 }
-                $snapshot = app(GaVerificationService::class)->assertBankSnapshot($claim, $employee);
+                $snapshot = app(GaVerificationService::class)->assertBankSnapshot($claim, $employee, $bankAccount);
                 app(FinanceConfigurationGuard::class)->amount($claim->amount, 'ga_claim_max_amount', 'amount', '0.01');
-                $groupKey = (string) $employee->id;
+                $groupKey = $employee->id.'_'.($claim->employee_bank_account_id ?? $claim->approved_bank_hash);
 
                 if (! isset($grouped[$groupKey])) {
                     $grouped[$groupKey] = [
@@ -250,9 +267,16 @@ class PaymentBatchService
             foreach ($grouped as $groupData) {
                 $subtotal = Money::sum(collect($groupData['claims'])->pluck('amount'));
 
-                // Rule: GA bank fee is ALWAYS Rp 0 for all banks
+                // Rule: Claim batch bank fee is ALWAYS Rp 0 for all banks
                 $fee = Money::ZERO;
                 $net = $subtotal;
+
+                $vouchers = collect($groupData['claims'])
+                    ->map(static fn (GaClaim $clm) => $clm->paymentVoucher)
+                    ->filter()
+                    ->unique('id')
+                    ->values();
+                $singleVoucher = $vouchers->count() === 1 ? $vouchers->first() : null;
 
                 $group = $batch->groups()->create([
                     'payee_type' => 'employee',
@@ -264,6 +288,8 @@ class PaymentBatchService
                     'subtotal_amount' => $subtotal,
                     'bank_fee' => $fee,
                     'net_payment_amount' => $net,
+                    'voucher_number' => $singleVoucher?->voucher_number,
+                    'voucher_date' => $singleVoucher?->voucher_date?->toDateString(),
                     'status' => PaymentGroup::STATUS_UNPAID,
                 ]);
 
@@ -555,7 +581,10 @@ class PaymentBatchService
                     if (! $employee) {
                         throw new BusinessRuleException(__('finance_controls.bank_snapshot'));
                     }
-                    $snapshot = app(GaVerificationService::class)->assertBankSnapshot($clm, $employee);
+                    $lockedBank = $clm->employee_bank_account_id
+                        ? EmployeeBankAccount::whereKey($clm->employee_bank_account_id)->where('employee_id', $employee->id)->lockForUpdate()->first()
+                        : $employee->primaryBankAccount()->lockForUpdate()->first();
+                    $snapshot = app(GaVerificationService::class)->assertBankSnapshot($clm, $employee, $lockedBank);
                     $group = $item->group;
                     foreach (Employee::BANK_FIELDS as $field) {
                         if ((string) $group->{$field} !== $snapshot[$field]) {

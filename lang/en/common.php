@@ -42,7 +42,7 @@ return [
         'bank_fee' => 'Bank Fee: Rp :amount',
         'created_by' => 'By: :name',
         'transfer_date' => 'Transfer Date:',
-        'ga_workflow' => 'Finance selects verified employee claims that are Ready to Pay and creates the GA DRP batch, finalizes the batch to lock membership and destination accounts, then confirms payment after transfer. Bank fees for GA DRP are always :amount.',
+        'ga_workflow' => 'Finance selects Ready to Pay employee claims from Payment Vouchers to create a DRP Claim batch, finalizes the batch to lock destination accounts, exports the transfer sheet, and confirms payment via Mark Paid. Bank fees for DRP Claim are always :amount.',
     ],
     'errors.file_not_found' => 'File not found.',
     'errors.notification_forbidden' => 'You do not have access to this notification.',

@@ -188,20 +188,26 @@ class CalendarController {
         const form = this.wrapper.closest('form');
         if (!form) return;
 
+        // Mirror native constraint validation: skipped for formnovalidate submitters (Save draft)
+        // and for controls barred by a disabled ancestor fieldset (hidden conditional sections).
+        const skipsValidation = (event) => form.noValidate
+            || Boolean(event.submitter?.formNoValidate)
+            || this.isDisabled();
+
         form.addEventListener('submit', (event) => {
-            if (this.isDisabled() || !this.isRequired() || this.hasRequiredValue()) return;
+            if (skipsValidation(event) || !this.isRequired() || this.hasRequiredValue()) return;
             event.preventDefault();
-                this.setError(t('js.calendar.required'));
-            this.focusTrigger();
+            this.setError(t('js.calendar.required'));
+            this.focusTrigger({ reveal: true });
         });
 
         form.addEventListener('submit', (event) => {
-            if (this.isDisabled()) return;
+            if (skipsValidation(event)) return;
             const error = this.validationError();
             if (!error) return;
             event.preventDefault();
             this.setError(error);
-            this.focusTrigger();
+            this.focusTrigger({ reveal: true });
         });
     }
 
@@ -825,7 +831,8 @@ class CalendarController {
     isDisabled() {
         return this.wrapper.classList.contains('is-disabled')
             || this.wrapper.dataset.calendarDisabled === 'true'
-            || Boolean(this.trigger?.disabled);
+            || Boolean(this.trigger?.disabled)
+            || Boolean(this.native[0]?.matches?.(':disabled'));
     }
 
     isRequired() {
@@ -1230,11 +1237,13 @@ class CalendarController {
         window.setTimeout(() => this.dayGrid?.focus({ target: 'day', preventScroll: true }), 40);
     }
 
-    focusTrigger() {
+    /** `reveal` scrolls a blocking validation error into view, as native validation does. */
+    focusTrigger({ reveal = false } = {}) {
         const trigger = this.type === 'single'
             ? this.trigger
             : this.boundaryTriggers.find((button) => button.dataset.calendarBoundary === this.activeBoundary) || this.boundaryTriggers[0];
         trigger?.focus({ preventScroll: true });
+        if (reveal) this.wrapper.scrollIntoView?.({ block: 'center' });
     }
 
     isMobile() {

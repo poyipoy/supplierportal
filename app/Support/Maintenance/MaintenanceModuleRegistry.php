@@ -63,6 +63,7 @@ final class MaintenanceModuleRegistry
         'staff.overpayments_forecast' => self::SCOPE_STAFF,
         'staff.ga_claims' => self::SCOPE_STAFF,
         'staff.ga_employees' => self::SCOPE_STAFF,
+        'staff.departments' => self::SCOPE_STAFF,
         'staff.materials' => self::SCOPE_STAFF,
         'staff.reference_prices' => self::SCOPE_STAFF,
         'staff.exchange_rates' => self::SCOPE_STAFF,
@@ -82,6 +83,7 @@ final class MaintenanceModuleRegistry
         'finance' => [self::SCOPE_LOCAL],
         'accounting' => [self::SCOPE_LOCAL],
         'ga' => [self::SCOPE_LOCAL],
+        'employee' => [self::SCOPE_LOCAL],
     ];
 
     /**
@@ -93,16 +95,17 @@ final class MaintenanceModuleRegistry
     private const STAFF_MODULE_ROLES = [
         'staff.qc_inspections' => ['qc', 'purchasing'],
         'staff.drp' => ['finance', 'purchasing'],
-        'staff.payment_vouchers' => ['finance', 'purchasing'],
+        'staff.payment_vouchers' => ['finance', 'purchasing', 'ga'],
         'staff.overpayments_forecast' => ['finance', 'accounting'],
-        'staff.ga_claims' => ['ga', 'finance'],
-        'staff.ga_employees' => ['ga'],
+        'staff.ga_claims' => ['finance', 'purchasing', 'ga', 'qc', 'employee', 'accounting'],
+        'staff.ga_employees' => ['ga', 'finance'],
+        'staff.departments' => ['purchasing', 'finance'],
         'staff.materials' => ['purchasing'],
         'staff.reference_prices' => ['purchasing'],
         'staff.exchange_rates' => ['purchasing'],
         'staff.purchasing_reports' => ['purchasing'],
         'staff.supplier_registrations' => ['purchasing', 'finance'],
-        'staff.export_history' => ['finance', 'accounting'],
+        'staff.export_history' => ['finance', 'accounting', 'ga'],
     ];
 
     /**
@@ -137,6 +140,11 @@ final class MaintenanceModuleRegistry
         'local-supplier.information' => ['local.adasi_information'],
         'purchasing.kurs.update' => ['staff.exchange_rates'],
         'purchasing.vouchers.print' => ['staff.payment_vouchers'],
+        'purchasing.payment-vouchers.nominative-export' => ['staff.ga_claims', 'import.export_history'],
+        'ga.payment-vouchers.nominative-export' => ['staff.ga_claims', 'staff.export_history'],
+        'finance.payment-vouchers.export' => ['staff.payment_vouchers', 'staff.export_history'],
+        'purchasing.payment-vouchers.export' => ['staff.payment_vouchers', 'import.export_history'],
+        'ga.payment-vouchers.export' => ['staff.payment_vouchers', 'staff.export_history'],
         'finance.forecast' => ['staff.overpayments_forecast'],
     ];
 
@@ -201,12 +209,21 @@ final class MaintenanceModuleRegistry
         'finance.vouchers.*' => 'staff.payment_vouchers',
         'finance.settlements.*' => 'staff.payment_vouchers',
         'finance.payment-vouchers.*' => 'staff.payment_vouchers',
+        'purchasing.payment-vouchers.claims.*' => 'staff.ga_claims',
         'purchasing.payment-vouchers.*' => 'staff.payment_vouchers',
+        'ga.payment-vouchers.claims.*' => 'staff.ga_claims',
+        'ga.payment-vouchers.*' => 'staff.payment_vouchers',
         'finance.overpayments.*' => 'staff.overpayments_forecast',
         'finance.ga-claims.*' => 'staff.ga_claims',
         'ga.claims.*' => 'staff.ga_claims',
+        'employee.claims.*' => 'staff.ga_claims',
+        'qc.claims.*' => 'staff.ga_claims',
+        'dept-head.approvals.*' => 'staff.ga_claims',
         'ga-claim-documents.*' => 'staff.ga_claims',
         'ga.employees.*' => 'staff.ga_employees',
+        'finance.employees.*' => 'staff.ga_employees',
+        'finance.departments.*' => 'staff.departments',
+        'purchasing.master-data.departments.*' => 'staff.departments',
         'purchasing.master-data.material-hs-code.*' => 'staff.materials',
         'purchasing.master-data.material-masters.*' => 'staff.materials',
         'purchasing.master-data.hs-code-rules.*' => 'staff.materials',
@@ -266,7 +283,7 @@ final class MaintenanceModuleRegistry
      * routes under a module prefix follow their module first.
      */
     private const STAFF_PORTAL_ROUTES = [
-        'purchasing.*', 'qc.*', 'finance.*', 'ga.*', 'accounting.*',
+        'purchasing.*', 'qc.*', 'finance.*', 'ga.*', 'accounting.*', 'employee.*',
     ];
 
     public function keys(): array

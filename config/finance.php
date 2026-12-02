@@ -10,6 +10,7 @@ return [
         'batch_finalize' => env('FINANCE_MAKER_CHECKER_BATCH_FINALIZE', true),
         'voucher_settlement' => env('FINANCE_MAKER_CHECKER_VOUCHER_SETTLEMENT', true),
         'ga_basic_verify' => env('FINANCE_MAKER_CHECKER_GA_BASIC_VERIFY', true),
+        'dept_head_escalation' => env('FINANCE_MAKER_CHECKER_DEPT_HEAD_ESCALATION', true),
         'allow_admin_override' => env('FINANCE_MAKER_CHECKER_ALLOW_ADMIN_OVERRIDE', true),
     ],
 

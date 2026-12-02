@@ -9,14 +9,24 @@ class GaClaimDocumentPolicy
 {
     public function view(User $user, GaClaimDocument $document): bool
     {
-        if ($user->isFinance() || $user->isAdmin()) {
+        if (! $user->is_active) {
+            return false;
+        }
+
+        if ($user->isFinance() || $user->isAdmin() || $user->isPurchasing() || $user->isGa()) {
             return true;
         }
 
-        if ($user->isGa()) {
-            return (int) $document->claim?->submitted_by === (int) $user->id;
+        $claim = $document->claim;
+        if ($claim === null) {
+            return false;
         }
 
-        return false;
+        if ($claim->isScopedToDepartmentHead($user)) {
+            return true;
+        }
+
+        return ($user->isEmployee() || $user->isQc())
+            && $claim->isOwnedByUser($user);
     }
 }

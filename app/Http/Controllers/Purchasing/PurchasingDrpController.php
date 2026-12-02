@@ -6,11 +6,13 @@ namespace App\Http\Controllers\Purchasing;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Finance\LocalInvoiceSettlementController;
+use App\Models\GaClaim;
 use App\Models\LocalInvoiceVoucher;
 use App\Models\PaymentBatch;
 use App\Models\SupplierOverpaymentRefund;
 use App\Services\Payment\PaymentVoucherService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,7 +42,11 @@ class PurchasingDrpController extends Controller
     public function show(PaymentBatch $batch, PaymentVoucherService $voucherService): View
     {
         $batch->load([
-            'groups.items.payable',
+            'groups.items.payable' => static function (MorphTo $morphTo): void {
+                $morphTo->morphWith([
+                    GaClaim::class => ['employee', 'paymentVoucher', 'bankAccount'],
+                ]);
+            },
             'groups.items.localInvoicePayment.overpayment',
             'groups.items.localInvoiceVoucher.payment.transfers',
             'creator',

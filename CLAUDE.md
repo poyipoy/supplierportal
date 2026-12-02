@@ -39,7 +39,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 5. QC: `Qc\QcInspectionController` → `QcInspection` (OK/NG).
 6. Claims: `Purchasing\MaterialClaimController`, `Supplier\ClaimController` → `MaterialClaim`.
 - Dashboards: `PurchasingController@dashboard`, `SupplierController@dashboard`, `Qc\DashboardController`, `Finance\FinanceDashboardController`.
-- Local core (Indonesian-first): Local PO/GR → invoice → verification → DRP → voucher → settlement; GA claims share the payment engine. See AGENTS.md (Local Supplier, GA) and [context.md](context.md).
+- Local core (Indonesian-first): Local PO/GR → invoice → verification → DRP → voucher → settlement; GA claims share the payment engine; Entertainment Sales and Advance Payment requests get a voucher at submission, advances are closed by a settlement, and claim/settlement/voucher forms support drafts; employees link to Master Department (`Department` + `DepartmentService`, immutable snapshots on GA claims/vouchers). See AGENTS.md (Local Supplier, GA, Master Department) and [context.md](context.md).
 
 ### Critical conventions
 - Supplier ownership: `supplier_id` is `users.id`, not `suppliers.id`. Scope supplier-facing queries with `->where('supplier_id', auth()->id())` or the model's scope/policy.

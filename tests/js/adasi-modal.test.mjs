@@ -317,4 +317,15 @@ test('AdasiModal ignores stale queued native close events delivered after dialog
         false,
         'dialog.ui-native-dialog[open] must not create a containing block for position:fixed descendants',
     );
+
+    assert.match(
+        css,
+        /dialog\.ui-native-dialog\s*>\s*\.modal-dialog-scrollable\s+\.modal-body\s*\{[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior-y:\s*contain;/s,
+        'scrollable dialog body must scroll vertically without chaining',
+    );
+    assert.match(
+        css,
+        /@media\s*\(max-height:\s*480px\)\s*\{[^}]*\.ui-density-modal[^}]*>\s*\.modal-dialog-scrollable\s*>\s*form\s*>\s*\.modal-content\s*\{[^}]*overflow-y:\s*auto;/s,
+        'short viewport fallback must allow whole .modal-content scrolling for .ui-density-modal form dialogs',
+    );
 });

@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Events\AuthSecurityEvent;
 use App\Http\Controllers\Controller;
+use App\Models\Employee;
 use App\Models\LocalInvoice;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Auth\PasswordHistoryService;
 use App\Services\Auth\RememberTokenService;
+use App\Services\Ga\EmployeeAccountService;
+use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Services\NotificationService;
 use App\Support\BusinessTime;
 use App\Support\Ui\RowAction;
@@ -49,6 +52,7 @@ class UserController extends Controller
                         'accounting' => '<span class="ui-status-chip ui-status-chip--info">'.e(__('navigation.roles.accounting')).'</span>',
                         'finance' => '<span class="ui-status-chip ui-status-chip--info">'.e(__('admin.copy.finance')).'</span>',
                         'ga' => '<span class="ui-status-chip ui-status-chip--info">'.e(__('admin.copy.general_affairs')).'</span>',
+                        'employee' => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.employee')).'</span>',
                         default => '<span class="ui-status-chip ui-status-chip--neutral">'.e($user->role).'</span>',
                     };
                 })
@@ -111,7 +115,7 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => ['required', 'string', Password::defaults(), 'confirmed'],
-            'role' => 'required|in:admin,purchasing,supplier,qc,accounting,finance,ga',
+            'role' => 'required|in:admin,purchasing,supplier,qc,accounting,finance,ga,employee',
             'is_active' => 'boolean',
 
             // Supplier specific fields
@@ -206,7 +210,7 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'email' => ['sometimes', 'bail', 'string', Rule::in([$user->email])],
             'password' => ['nullable', 'string', Password::defaults(), 'confirmed'],
-            'role' => 'required|in:admin,purchasing,supplier,qc,accounting,finance,ga',
+            'role' => 'required|in:admin,purchasing,supplier,qc,accounting,finance,ga,employee',
             'is_active' => 'boolean',
 
             // Supplier specific fields
@@ -290,6 +294,20 @@ class UserController extends Controller
                 // We will delete it to keep data clean.
                 if ($user->supplier && ! LocalInvoice::where('supplier_id', $user->id)->exists()) {
                     $user->supplier()->delete();
+                }
+            }
+
+            if (! in_array($request->role, EmployeeAccountService::LINKABLE_ROLES, true)) {
+                $linkedEmployee = Employee::where('user_id', $user->id)->lockForUpdate()->first();
+                if ($linkedEmployee !== null) {
+                    $linkedEmployee->update(['user_id' => null]);
+                    app(LocalFinanceAuditService::class)->record(
+                        $linkedEmployee,
+                        'employee_account_unlinked',
+                        $request->user(),
+                        ['user_id' => $user->id],
+                        ['user_id' => null, 'reason' => 'user_role_changed']
+                    );
                 }
             }
 

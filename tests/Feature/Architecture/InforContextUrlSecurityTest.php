@@ -252,7 +252,7 @@ class InforContextUrlSecurityTest extends TestCase
             'purchasing' => [User::factory()->create(['role' => 'purchasing']), 'purchasing.purchase-orders.index'],
             'finance' => [User::factory()->create(['role' => 'finance']), 'finance.invoices.index'],
             'accounting' => [User::factory()->create(['role' => 'accounting']), 'accounting.invoices.index'],
-            'ga' => [User::factory()->create(['role' => 'ga']), 'ga.claims.index'],
+            'ga' => [User::factory()->create(['role' => 'ga']), 'ga.employees.index'],
             'qc' => [User::factory()->create(['role' => 'qc']), 'qc.inspections.index'],
             'admin' => [User::factory()->create(['role' => 'admin']), 'admin.users.index'],
             'supplier_import' => [User::factory()->create(['role' => 'supplier']), 'supplier.purchase-orders.index'],

@@ -54,6 +54,7 @@ class ImportEmployeesFromExcel extends Command
                     ['Total Baris Diproses', $result['total']],
                     ['Karyawan Baru Ditambahkan', $result['created']],
                     ['Karyawan Diperbarui (Existing)', $result['updated']],
+                    ['Perubahan Departemen Dilewati (GA)', $result['department_skipped']],
                 ]
             );
 

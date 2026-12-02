@@ -2,6 +2,8 @@
 
 namespace App\Exports;
 
+use App\Models\Employee;
+use App\Models\GaClaim;
 use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
@@ -288,9 +290,44 @@ class PaymentBatchTransferSheetRenderer
             $debitAccount = self::DEFAULT_DEBIT_ACCOUNT;
         }
 
+        $supplierUserIds = $batches
+            ->flatMap(fn (PaymentBatch $b) => $b->groups)
+            ->where('status', '!=', PaymentGroup::STATUS_CANCELLED)
+            ->where('payee_type', 'supplier')
+            ->pluck('payee_id')
+            ->unique()
+            ->values()
+            ->all();
+        $supplierEmails = empty($supplierUserIds)
+            ? []
+            : User::whereIn('id', $supplierUserIds)
+                ->with('supplier:id,user_id,pic_email')
+                ->get()
+                ->mapWithKeys(fn (User $user) => [$user->id => trim((string) ($user->supplier?->pic_email ?? ''))])
+                ->all();
+
+        $employeeIds = $batches
+            ->flatMap(fn (PaymentBatch $b) => $b->groups)
+            ->where('status', '!=', PaymentGroup::STATUS_CANCELLED)
+            ->where('payee_type', 'employee')
+            ->pluck('payee_id')
+            ->unique()
+            ->values()
+            ->all();
+        $employeeEmails = empty($employeeIds)
+            ? []
+            : Employee::whereIn('id', $employeeIds)
+                ->with('user:id,email')
+                ->get()
+                ->mapWithKeys(fn (Employee $employee) => [$employee->id => trim((string) ($employee->user?->email ?? ''))])
+                ->all();
+
         // Batches are already ordered by created_at ASC, id ASC from the query
         foreach ($batches as $batch) {
             $groupSeq = 1;
+            $expectedPayableType = $batch->batch_type === PaymentBatch::TYPE_SUPPLIER
+                ? LocalInvoice::class
+                : GaClaim::class;
             $activeGroups = $batch->groups
                 ->filter(fn ($g) => $g->status !== PaymentGroup::STATUS_CANCELLED)
                 ->sortBy('id');
@@ -298,7 +335,7 @@ class PaymentBatchTransferSheetRenderer
             foreach ($activeGroups as $group) {
                 $activeItems = $group->items
                     ->filter(fn ($item) => $item->status === PaymentItem::STATUS_ACTIVE
-                        && $item->payable_type === LocalInvoice::class)
+                        && $item->payable_type === $expectedPayableType)
                     ->sortBy('id');
 
                 if ($activeItems->isEmpty()) {
@@ -320,18 +357,24 @@ class PaymentBatchTransferSheetRenderer
                 $batchSuffix = str_replace('DRP-', '', $batch->batch_number);
                 $transactionId = sprintf('%s-%03d', $batchSuffix, $currentGroupSequence);
 
-                // Invoice references for Remark 1 / Remark 2
-                $invoiceNumbers = [];
+                // References for Remark 1 / Remark 2 (invoice number for supplier, VC voucher number with claim fallback for claim)
+                $references = [];
                 foreach ($activeItems as $item) {
-                    $invNum = $item->payable?->invoice_number ?? '';
-                    if ($invNum !== '') {
-                        $invoiceNumbers[] = $invNum;
+                    if ($item->payable instanceof LocalInvoice) {
+                        $ref = trim((string) ($item->payable->invoice_number ?? ''));
+                    } elseif ($item->payable instanceof GaClaim) {
+                        $ref = trim((string) ($item->payable->paymentVoucher?->voucher_number ?: ($item->payable->claim_number ?? '')));
+                    } else {
+                        $ref = '';
+                    }
+                    if ($ref !== '') {
+                        $references[] = $ref;
                     }
                 }
-                [$remark1, $remark2] = $this->buildRemarks($invoiceNumbers);
+                [$remark1, $remark2] = $this->buildRemarks($references);
 
-                // Supplier PIC email from the payee's supplier profile
-                $supplierEmail = $this->resolveSupplierEmail($group);
+                // Beneficiary email: supplier PIC email or linked employee account email
+                $beneficiaryEmail = $this->resolveBeneficiaryEmail($group, $supplierEmails, $employeeEmails);
 
                 $rows[] = [
                     'no' => $globalNo,
@@ -350,7 +393,7 @@ class PaymentBatchTransferSheetRenderer
                     'receiver_bank_name' => $bankMapping['bank_name'],
                     'receiver_name' => SpreadsheetCellSanitizer::text($group->account_holder_name, ''),
                     'receiver_cust_type' => '1', // 1 in TARIKAN TRANSFER.xlsx
-                    'beneficiary_email' => $supplierEmail,
+                    'beneficiary_email' => SpreadsheetCellSanitizer::text($beneficiaryEmail, ''),
                 ];
 
                 $globalNo++;
@@ -361,20 +404,20 @@ class PaymentBatchTransferSheetRenderer
     }
 
     /**
-     * Build Remark 1 and Remark 2 from invoice numbers.
+     * Build Remark 1 and Remark 2 from document references.
      *
-     * @param  list<string>  $invoiceNumbers
+     * @param  list<string>  $references
      * @return array{string, string} [remark_1, remark_2]
      */
-    private function buildRemarks(array $invoiceNumbers): array
+    private function buildRemarks(array $references): array
     {
-        if (empty($invoiceNumbers)) {
+        if (empty($references)) {
             return ['', ''];
         }
 
         // Sanitize once before measuring; explicit string cells also protect a
         // continuation that starts with a formula prefix after splitting.
-        $joined = SpreadsheetCellSanitizer::text(implode(', ', $invoiceNumbers), '');
+        $joined = SpreadsheetCellSanitizer::text(implode(', ', $references), '');
         $remark1 = mb_substr($joined, 0, self::MAX_REMARK_LENGTH, 'UTF-8');
         $remark2 = mb_substr($joined, self::MAX_REMARK_LENGTH, null, 'UTF-8');
         if (mb_strlen($remark2, 'UTF-8') > self::MAX_REMARK_LENGTH) {
@@ -385,22 +428,21 @@ class PaymentBatchTransferSheetRenderer
     }
 
     /**
-     * Resolve supplier PIC email from the PaymentGroup's payee.
+     * Resolve beneficiary email from preloaded supplier PIC or linked employee account maps.
+     *
+     * @param  array<int, string>  $supplierEmails
+     * @param  array<int, string>  $employeeEmails
      */
-    private function resolveSupplierEmail(PaymentGroup $group): string
+    private function resolveBeneficiaryEmail(PaymentGroup $group, array $supplierEmails, array $employeeEmails): string
     {
-        if ($group->payee_type !== 'supplier') {
-            return '';
+        if ($group->payee_type === 'supplier') {
+            return $supplierEmails[$group->payee_id] ?? '';
         }
 
-        // payee_id references users.id
-        $user = User::find($group->payee_id);
-        if ($user === null) {
-            return '';
+        if ($group->payee_type === 'employee') {
+            return $employeeEmails[$group->payee_id] ?? '';
         }
 
-        $supplier = $user->supplier;
-
-        return $supplier?->pic_email ?? '';
+        return '';
     }
 }

@@ -4,12 +4,18 @@ namespace App\Services\Payment;
 
 use App\Exceptions\BusinessRuleArgumentException;
 use App\Models\Employee;
+use App\Models\EmployeeBankAccount;
+use App\Models\FormDraft;
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\PaymentVoucherDocument;
 use App\Models\User;
+use App\Services\Drafts\FormDraftService;
 use App\Services\FileSecurity\FileInspectionService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Support\BankList;
+use App\Support\BusinessTime;
+use App\Support\FinanceConfigurationGuard;
 use App\Support\Money;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -27,20 +33,43 @@ class ManualPaymentVoucherService
     ) {}
 
     /**
-     * Issue a standalone FINAL payment voucher atomically.
+     * Issue a standalone FINAL payment voucher atomically (Supplier or Manual payee, Bank Transfer only).
      *
      * @param  array<string, mixed>  $data
      */
-    public function issue(User $actor, array $data, ?UploadedFile $supportingFile = null): PaymentVoucher
+    /**
+     * @param  UploadedFile|list<UploadedFile>|null  $supportingFile
+     * @param  list<string>  $keptDraftDocumentIds
+     */
+    public function issue(User $actor, array $data, UploadedFile|array|null $supportingFile = null, ?FormDraft $draft = null, array $keptDraftDocumentIds = []): PaymentVoucher
     {
-        if (! $actor->is_active || (! $actor->isFinance() && ! $actor->isPurchasing() && ! $actor->isAdmin())) {
+        if (! $actor->is_active || (! $actor->isFinance() && ! $actor->isPurchasing() && ! $actor->isGa() && ! $actor->isAdmin())) {
             throw new BusinessRuleArgumentException(__('payment_voucher.validation.role'));
+        }
+
+        $payeeType = (string) ($data['payee_type'] ?? '');
+        if ($payeeType === PaymentVoucher::PAYEE_EMPLOYEE) {
+            throw ValidationException::withMessages([
+                'payee_type' => __('payment_voucher.validation.employee_uses_ga_claim'),
+            ]);
+        }
+
+        $method = (string) ($data['payment_method'] ?? PaymentVoucher::METHOD_BANK);
+        if ($method !== PaymentVoucher::METHOD_BANK) {
+            throw ValidationException::withMessages([
+                'payment_method' => __('payment_voucher.validation.bank_only'),
+            ]);
         }
 
         $dpp = Money::normalize($data['dpp_amount'] ?? '0');
         $ppn = Money::normalize($data['ppn_amount'] ?? '0');
         $pph = Money::normalize($data['pph_amount'] ?? '0');
-        $bankFee = Money::normalize($data['bank_fee'] ?? '0');
+        $bankFee = app(FinanceConfigurationGuard::class)->amount(
+            $data['bank_fee'] ?? '0',
+            'bank_fee_max_amount',
+            'bank_fee',
+            '0.00'
+        );
 
         if (Money::compare($dpp, '0.01') < 0) {
             throw ValidationException::withMessages([
@@ -59,8 +88,6 @@ class ManualPaymentVoucherService
             ]);
         }
 
-        $payeeType = (string) ($data['payee_type'] ?? '');
-        $method = (string) ($data['payment_method'] ?? '');
         $supplierId = null;
 
         if ($payeeType === PaymentVoucher::PAYEE_SUPPLIER) {
@@ -79,28 +106,32 @@ class ManualPaymentVoucherService
             $supplierId = $supplier->id;
         }
 
-        if ($supportingFile !== null) {
-            $this->files->inspectUpload($supportingFile, 'payment_voucher', 'supporting');
+        $supportingFiles = array_values(array_filter(is_array($supportingFile) ? $supportingFile : [$supportingFile], fn ($file): bool => $file instanceof UploadedFile));
+        foreach ($supportingFiles as $file) {
+            $this->files->inspectUpload($file, 'payment_voucher', 'supporting');
         }
+        $orphanDraftFiles = [];
 
         $written = [];
 
         try {
-            return DB::transaction(function () use (
+            $issued = DB::transaction(function () use (
                 $actor,
                 $data,
                 $payeeType,
-                $method,
                 $supplierId,
                 $dpp,
                 $ppn,
                 $pph,
                 $bankFee,
                 $net,
-                $supportingFile,
+                $supportingFiles,
+                $draft,
+                $keptDraftDocumentIds,
+                &$orphanDraftFiles,
                 &$written
             ): PaymentVoucher {
-                $payee = $this->resolveLockedPayee($payeeType, $method, $supplierId, $data);
+                $payee = $this->resolveLockedPayee($payeeType, $supplierId, $data);
 
                 $voucherNumber = $this->numbers->nextVoucherNumber();
                 $terbilang = $this->numbers->terbilangFromDecimal($net);
@@ -110,10 +141,12 @@ class ManualPaymentVoucherService
                     'voucher_date' => $data['voucher_date'],
                     'source_department' => PaymentVoucher::departmentForUser($actor),
                     'status' => PaymentVoucher::STATUS_FINAL,
-                    'payment_method' => $method,
+                    'payment_method' => PaymentVoucher::METHOD_BANK,
                     'payee_type' => $payeeType,
                     'payee_supplier_id' => $payee['supplier_id'],
-                    'payee_employee_id' => $payee['employee_id'],
+                    'payee_employee_id' => null,
+                    'payee_department_id' => null,
+                    'ga_claim_id' => null,
                     'payee_name_snapshot' => $payee['name'],
                     'payee_department_snapshot' => $payee['department'],
                     'bank_name_snapshot' => $payee['bank_name'],
@@ -134,10 +167,10 @@ class ManualPaymentVoucherService
                     'net_amount' => $net,
                     'terbilang_snapshot' => $terbilang,
                     'created_by' => $actor->id,
-                    'issued_at' => now(),
+                    'issued_at' => BusinessTime::now(),
                 ]);
 
-                if ($supportingFile !== null) {
+                foreach ($supportingFiles as $supportingFile) {
                     $path = 'payment-vouchers/'.$voucher->id.'/'.$supportingFile->hashName(); // biz-time:ignore storage path
                     $written[] = $path;
 
@@ -155,6 +188,25 @@ class ManualPaymentVoucherService
                     ]);
                 }
 
+                if ($draft !== null) {
+                    $drafts = app(FormDraftService::class);
+                    $locked = $drafts->lockForSubmit($draft);
+                    $kept = $drafts->keptDocuments($locked, $keptDraftDocumentIds, 'supporting');
+                    foreach ($kept as $doc) {
+                        // Same path and inspection id: FileAccessGuard requires both to match.
+                        PaymentVoucherDocument::create([
+                            'payment_voucher_id' => $voucher->id,
+                            'document_type' => 'supporting',
+                            'file_path' => $doc->file_path,
+                            'original_filename' => $doc->original_filename,
+                            'mime_type' => $doc->mime_type,
+                            'file_size' => $doc->file_size,
+                            'file_inspection_id' => $doc->file_inspection_id,
+                            'uploaded_by' => $doc->uploaded_by,
+                        ]);
+                    }
+                    $orphanDraftFiles = $drafts->completeSubmit($locked, $kept->pluck('id')->map(fn ($id) => (int) $id)->all());
+                }
                 $fresh = $voucher->fresh(['documents', 'creator']);
                 $this->audit->record($voucher, 'manual_voucher_issued', $actor, null, $fresh->toArray());
 
@@ -167,6 +219,10 @@ class ManualPaymentVoucherService
 
             throw $e;
         }
+
+        app(FormDraftService::class)->deleteFiles($orphanDraftFiles);
+
+        return $issued;
     }
 
     /**
@@ -198,7 +254,7 @@ class ManualPaymentVoucherService
             $locked->update([
                 'status' => PaymentVoucher::STATUS_CANCELLED,
                 'voided_by' => $actor->id,
-                'voided_at' => now(),
+                'voided_at' => BusinessTime::now(),
                 'void_reason' => $cleanReason,
             ]);
 
@@ -210,11 +266,11 @@ class ManualPaymentVoucherService
     }
 
     /**
-     * Build searchable-select data and prefill state for the create form.
+     * Build searchable-select data and prefill state for the unified create form.
      *
      * @return array<string, mixed>
      */
-    public function formOptions(?PaymentVoucher $duplicate = null): array
+    public function formOptions(?PaymentVoucher $duplicate = null, ?User $actor = null): array
     {
         $suppliers = User::query()
             ->where('role', 'supplier')
@@ -245,7 +301,7 @@ class ManualPaymentVoucherService
                 'value' => $user->hash,
                 'label' => $displayName,
                 'sublabel' => implode(' · ', $sublabelParts),
-                'badge' => $verifiedBank ? __('payment_voucher.labels.verified_bank') : __('payment_voucher.methods.kas'),
+                'badge' => $verifiedBank ? __('payment_voucher.labels.verified_bank') : __('payment_voucher.labels.no_verified_bank_short'),
                 'badgeTone' => $verifiedBank ? 'info' : 'warning',
                 'searchKeywords' => strtolower(implode(' ', array_filter([
                     $displayName,
@@ -268,68 +324,116 @@ class ManualPaymentVoucherService
             ];
         }
 
-        $employees = Employee::active()->orderBy('name')->get();
+        $maskEmployeeBank = $actor !== null && ! $actor->isFinance() && ! $actor->isGa() && ! $actor->isAdmin();
+        $employees = Employee::active()
+            ->with(['activeBankAccounts', 'departmentRef.head.user'])
+            ->orderBy('name')
+            ->get();
         $employeeOptions = [];
         $employeeMap = [];
 
         foreach ($employees as $emp) {
+            $activeBanks = $emp->activeBankAccounts;
+            $primary = $activeBanks->first();
+            $primaryBankName = $primary?->bank_name ?? $emp->bank_name;
+            $primaryAccountNumber = $primary
+                ? ($maskEmployeeBank ? $primary->maskedAccountNumber() : $primary->account_number)
+                : ($maskEmployeeBank ? $emp->maskedAccountNumber() : $emp->account_number);
+            $primaryHolder = $primary?->account_holder_name ?? $emp->account_holder_name;
+
             $accountDetail = __('finance.drp_ui.bank_details', [
-                'bank' => $emp->bank_name,
-                'account' => $emp->account_number,
-                'holder' => $emp->account_holder_name,
+                'bank' => $primaryBankName,
+                'account' => $primaryAccountNumber,
+                'holder' => $primaryHolder,
             ]);
+            if ($activeBanks->count() > 1) {
+                $accountDetail .= ' (+'.($activeBanks->count() - 1).')';
+            }
+
+            $bankAccountsPayload = $activeBanks->map(static fn (EmployeeBankAccount $acc): array => [
+                'id' => (string) $acc->id,
+                'bank_name' => $acc->bank_name,
+                'account_number' => $maskEmployeeBank ? $acc->maskedAccountNumber() : $acc->account_number,
+                'account_holder_name' => $acc->account_holder_name,
+                'label' => $acc->label,
+                'is_primary' => (bool) $acc->is_primary,
+                'is_bca' => $acc->isBca(),
+            ])->values()->all();
+
+            $keywords = array_filter(array_merge(
+                [$emp->name, $emp->department, $primaryBankName, $primaryHolder],
+                $activeBanks->flatMap(static fn (EmployeeBankAccount $acc): array => [
+                    $acc->bank_name,
+                    $acc->account_holder_name,
+                    $acc->label,
+                ])->all()
+            ));
 
             $employeeOptions[] = [
                 'value' => (string) $emp->id,
                 'label' => $emp->name,
                 'sublabel' => $emp->department.' · '.$accountDetail,
-                'badge' => $emp->bank_name,
-                'badgeTone' => $emp->isBca() ? 'neutral' : 'warning',
-                'searchKeywords' => strtolower(implode(' ', array_filter([
-                    $emp->name,
-                    $emp->department,
-                    $emp->bank_name,
-                    $emp->account_number,
-                    $emp->account_holder_name,
-                ]))),
+                'badge' => $activeBanks->count() > 1
+                    ? $primaryBankName.' (+'.($activeBanks->count() - 1).')'
+                    : $primaryBankName,
+                'badgeTone' => ($primary ? $primary->isBca() : $emp->isBca()) ? 'neutral' : 'warning',
+                'searchKeywords' => strtolower(implode(' ', $keywords)),
             ];
+
+            $department = $emp->departmentRef;
+            $deptHeadValid = $department !== null && $department->is_active && $department->hasValidHead();
 
             $employeeMap[(string) $emp->id] = [
                 'name' => $emp->name,
                 'department' => $emp->department,
-                'bank_name' => $emp->bank_name,
-                'account_number' => $emp->account_number,
-                'account_holder_name' => $emp->account_holder_name,
+                'bank_name' => $primaryBankName,
+                'account_number' => $primaryAccountNumber,
+                'account_holder_name' => $primaryHolder,
+                'bank_accounts' => $bankAccountsPayload,
+                'dept_head' => [
+                    'has_department' => $department !== null && $department->is_active,
+                    'department_name' => $department?->name ?? $emp->department,
+                    'has_head' => $department?->head_employee_id !== null,
+                    'is_valid' => $deptHeadValid,
+                    'head_name' => $deptHeadValid ? ($department->head?->name ?? $department->head?->user?->name) : null,
+                    'is_self_head' => $deptHeadValid && (int) $department->head_employee_id === (int) $emp->id,
+                ],
             ];
         }
+
+        $claimTypeOptions = array_map(static fn (string $type): array => [
+            'value' => $type,
+            'label' => GaClaim::claimTypeLabel($type),
+        ], GaClaim::CLAIM_TYPES);
 
         $duplicatePrefill = [];
         if ($duplicate !== null) {
             $duplicate->loadMissing('supplierUser');
+            $duplicatePayeeType = $duplicate->payee_type === PaymentVoucher::PAYEE_EMPLOYEE
+                ? PaymentVoucher::PAYEE_MANUAL
+                : $duplicate->payee_type;
             $duplicatePrefill = [
-                'payee_type' => $duplicate->payee_type,
-                'payee_supplier_hash' => $duplicate->payee_type === PaymentVoucher::PAYEE_SUPPLIER
+                'payee_type' => $duplicatePayeeType,
+                'payee_supplier_hash' => $duplicatePayeeType === PaymentVoucher::PAYEE_SUPPLIER
                     ? $duplicate->supplierUser?->hash
                     : null,
-                'payee_employee_id' => $duplicate->payee_type === PaymentVoucher::PAYEE_EMPLOYEE
-                    ? (string) $duplicate->payee_employee_id
-                    : null,
-                'payee_name' => $duplicate->payee_type === PaymentVoucher::PAYEE_MANUAL
+                'payee_employee_id' => null,
+                'payee_name' => $duplicatePayeeType === PaymentVoucher::PAYEE_MANUAL
                     ? $duplicate->payee_name_snapshot
                     : null,
-                'npwp' => $duplicate->payee_type === PaymentVoucher::PAYEE_MANUAL
+                'npwp' => $duplicatePayeeType === PaymentVoucher::PAYEE_MANUAL
                     ? $duplicate->npwp_snapshot
                     : null,
-                'bank_name' => $duplicate->payee_type === PaymentVoucher::PAYEE_MANUAL
+                'bank_name' => $duplicatePayeeType === PaymentVoucher::PAYEE_MANUAL
                     ? $duplicate->bank_name_snapshot
                     : null,
-                'account_number' => $duplicate->payee_type === PaymentVoucher::PAYEE_MANUAL
+                'account_number' => $duplicatePayeeType === PaymentVoucher::PAYEE_MANUAL
                     ? $duplicate->bank_account_snapshot
                     : null,
-                'account_holder_name' => $duplicate->payee_type === PaymentVoucher::PAYEE_MANUAL
+                'account_holder_name' => $duplicatePayeeType === PaymentVoucher::PAYEE_MANUAL
                     ? $duplicate->bank_account_holder_snapshot
                     : null,
-                'payment_method' => $duplicate->payment_method,
+                'payment_method' => PaymentVoucher::METHOD_BANK,
                 'reference_number' => $duplicate->reference_number,
                 'description' => $duplicate->description,
                 'notes' => $duplicate->notes,
@@ -345,18 +449,19 @@ class ManualPaymentVoucherService
             'supplierMap' => $supplierMap,
             'employeeOptions' => $employeeOptions,
             'employeeMap' => $employeeMap,
+            'claimTypeOptions' => $claimTypeOptions,
             'bankOptions' => BankList::options(old('bank_name', $duplicatePrefill['bank_name'] ?? null)),
             'duplicatePrefill' => $duplicatePrefill,
         ];
     }
 
     /**
-     * Resolve authoritative payee + bank snapshot inside a transaction.
+     * Resolve authoritative payee + bank snapshot inside a transaction (Bank Transfer always required).
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function resolveLockedPayee(string $payeeType, string $method, ?int $supplierId, array $data): array
+    private function resolveLockedPayee(string $payeeType, ?int $supplierId, array $data): array
     {
         if ($payeeType === PaymentVoucher::PAYEE_SUPPLIER) {
             /** @var User|null $supplier */
@@ -375,20 +480,11 @@ class ManualPaymentVoucherService
                 ]);
             }
 
-            $bankName = null;
-            $accountNumber = null;
-            $accountHolder = null;
-
-            if ($method === PaymentVoucher::METHOD_BANK) {
-                $bank = $supplier->activeSupplierBankAccount()->lockForUpdate()->first();
-                if (! $bank) {
-                    throw ValidationException::withMessages([
-                        'payee_supplier_hash' => __('payment_voucher.validation.supplier_bank_required'),
-                    ]);
-                }
-                $bankName = trim((string) $bank->bank_name);
-                $accountNumber = trim((string) $bank->account_number);
-                $accountHolder = trim((string) $bank->account_holder_name);
+            $bank = $supplier->activeSupplierBankAccount()->lockForUpdate()->first();
+            if (! $bank) {
+                throw ValidationException::withMessages([
+                    'payee_supplier_hash' => __('payment_voucher.validation.supplier_bank_required'),
+                ]);
             }
 
             return [
@@ -397,54 +493,21 @@ class ManualPaymentVoucherService
                 'name' => trim((string) ($supplier->supplier?->company_name ?: $supplier->name)),
                 'department' => null,
                 'npwp' => $supplier->supplier?->npwp,
-                'bank_name' => $bankName,
-                'account_number' => $accountNumber,
-                'account_holder_name' => $accountHolder,
+                'bank_name' => trim((string) $bank->bank_name),
+                'account_number' => trim((string) $bank->account_number),
+                'account_holder_name' => trim((string) $bank->account_holder_name),
             ];
         }
 
-        if ($payeeType === PaymentVoucher::PAYEE_EMPLOYEE) {
-            /** @var Employee|null $employee */
-            $employee = Employee::whereKey($data['payee_employee_id'] ?? null)
-                ->where('is_active', true)
-                ->lockForUpdate()
-                ->first();
+        $bankName = trim((string) ($data['bank_name'] ?? ''));
+        $accountNumber = trim((string) ($data['account_number'] ?? ''));
+        $accountHolder = trim((string) ($data['account_holder_name'] ?? ''));
 
-            if (! $employee) {
-                throw ValidationException::withMessages([
-                    'payee_employee_id' => __('payment_voucher.validation.employee_invalid'),
-                ]);
-            }
-
-            $bankName = null;
-            $accountNumber = null;
-            $accountHolder = null;
-
-            if ($method === PaymentVoucher::METHOD_BANK) {
-                $bankDetails = $employee->bankDetails();
-                if (in_array('', $bankDetails, true)) {
-                    throw ValidationException::withMessages([
-                        'payee_employee_id' => __('payment_voucher.validation.bank_required'),
-                    ]);
-                }
-                $bankName = $bankDetails['bank_name'];
-                $accountNumber = $bankDetails['account_number'];
-                $accountHolder = $bankDetails['account_holder_name'];
-            }
-
-            return [
-                'supplier_id' => null,
-                'employee_id' => $employee->id,
-                'name' => trim((string) $employee->name),
-                'department' => trim((string) $employee->department),
-                'npwp' => null,
-                'bank_name' => $bankName,
-                'account_number' => $accountNumber,
-                'account_holder_name' => $accountHolder,
-            ];
+        if ($bankName === '' || $accountNumber === '' || $accountHolder === '') {
+            throw ValidationException::withMessages([
+                'bank_name' => __('payment_voucher.validation.bank_required'),
+            ]);
         }
-
-        $isBank = $method === PaymentVoucher::METHOD_BANK;
 
         return [
             'supplier_id' => null,
@@ -452,9 +515,9 @@ class ManualPaymentVoucherService
             'name' => trim((string) $data['payee_name']),
             'department' => null,
             'npwp' => filled($data['npwp'] ?? null) ? trim((string) $data['npwp']) : null,
-            'bank_name' => $isBank ? trim((string) $data['bank_name']) : null,
-            'account_number' => $isBank ? trim((string) $data['account_number']) : null,
-            'account_holder_name' => $isBank ? trim((string) $data['account_holder_name']) : null,
+            'bank_name' => $bankName,
+            'account_number' => $accountNumber,
+            'account_holder_name' => $accountHolder,
         ];
     }
 }

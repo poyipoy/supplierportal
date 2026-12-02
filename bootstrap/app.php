@@ -108,6 +108,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     'supplier', 'accounting', 'finance' => PortalContext::dashboard(auth()->user()),
                     'qc' => route('qc.dashboard', absolute: false),
                     'ga' => route('ga.dashboard', absolute: false),
+                    'employee' => route('employee.claims.index', absolute: false),
                     default => route('login', absolute: false),
                 };
             }
