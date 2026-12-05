@@ -541,4 +541,26 @@ return [
         'default' => true,
         'priority' => 'action_required',
     ],
+    // Advance Payment monitoring (2 Dec 2026): recipients are the employee account and the claimant.
+    'ga_advance_disbursed' => [
+        'class' => SystemNotification::class,
+        'source_event' => 'ga_claim.advance_disbursed',
+        'label' => 'notifications.events.ga_advance_disbursed.label',
+        'description' => 'notifications.events.ga_advance_disbursed.description',
+        'category' => 'notifications.categories.ga_claims',
+        'roles' => ['employee', 'qc', 'finance', 'purchasing', 'ga', 'admin'],
+        'supplier_scopes' => [],
+        'default' => true,
+    ],
+    'ga_advance_settlement_reminder' => [
+        'class' => SystemNotification::class,
+        'source_event' => 'ga_claim.advance_settlement_reminder',
+        'label' => 'notifications.events.ga_advance_settlement_reminder.label',
+        'description' => 'notifications.events.ga_advance_settlement_reminder.description',
+        'category' => 'notifications.categories.ga_claims',
+        'roles' => ['employee', 'qc', 'finance', 'purchasing', 'ga', 'admin'],
+        'supplier_scopes' => [],
+        'default' => true,
+        'priority' => 'action_required',
+    ],
 ];

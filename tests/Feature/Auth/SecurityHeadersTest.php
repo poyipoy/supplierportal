@@ -21,9 +21,14 @@ class SecurityHeadersTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-            ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
+            ->assertHeader('Cross-Origin-Resource-Policy', 'same-origin')
+            ->assertHeaderMissing('Reporting-Endpoints');
         $response->assertHeaderMissing('Content-Security-Policy-Report-Only');
         $policy = $response->headers->get('Content-Security-Policy');
+        $this->assertStringNotContainsString('report-uri', $policy);
+        $this->assertStringNotContainsString('report-to', $policy);
         $this->assertStringContainsString("default-src 'self'", $policy);
         $this->assertStringContainsString("'unsafe-inline'", $policy);
         $this->assertStringNotContainsString("script-src 'self' 'unsafe-inline'", $policy);
@@ -32,6 +37,9 @@ class SecurityHeadersTest extends TestCase
         $this->assertStringContainsString("'nonce-", $policy);
         $this->assertStringContainsString('https://cdn.jsdelivr.net', $policy);
         $this->assertStringNotContainsString('https://code.jquery.com', $policy);
+        $this->assertStringNotContainsString('https://fonts.googleapis.com', $policy);
+        $this->assertStringNotContainsString('https://fonts.gstatic.com', $policy);
+        $this->assertStringNotContainsString('https://fonts.bunny.net', $policy);
         $this->assertStringContainsString("connect-src 'self' ws: wss: https://challenges.cloudflare.com https://*.pusher.com wss://*.pusher.com https://cdn.jsdelivr.net", $policy);
         $this->assertStringContainsString("frame-src 'self' https://challenges.cloudflare.com", $policy);
         $this->assertStringContainsString("frame-ancestors 'none'", $policy);
@@ -117,9 +125,31 @@ class SecurityHeadersTest extends TestCase
         $this->actingAs($user)->getJson(route('notifications.unread-count'))
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Cross-Origin-Resource-Policy', 'same-origin')
+            ->assertHeaderMissing('Cross-Origin-Opener-Policy')
+            ->assertHeaderMissing('Reporting-Endpoints')
             ->assertHeaderMissing('X-Frame-Options')
             ->assertHeaderMissing('Content-Security-Policy-Report-Only')
             ->assertHeaderMissing('Content-Security-Policy');
+    }
+
+    public function test_reporting_endpoints_and_csp_report_to_are_emitted_only_for_valid_csp_report_uri(): void
+    {
+        config()->set('auth_security.headers.csp_report_uri', 'https://csp-report.example.test/collect');
+
+        $response = $this->get('/login')->assertOk();
+        $response->assertHeader('Reporting-Endpoints', 'csp-endpoint="https://csp-report.example.test/collect"');
+        $policy = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString('report-uri https://csp-report.example.test/collect', $policy);
+        $this->assertStringContainsString('report-to csp-endpoint', $policy);
+
+        config()->set('auth_security.headers.csp_report_uri', 'https://csp-report.example.test/"injected');
+
+        $invalidResponse = $this->get('/login')->assertOk();
+        $invalidResponse->assertHeaderMissing('Reporting-Endpoints');
+        $invalidPolicy = (string) $invalidResponse->headers->get('Content-Security-Policy');
+        $this->assertStringNotContainsString('report-uri', $invalidPolicy);
+        $this->assertStringNotContainsString('report-to', $invalidPolicy);
     }
 
     public function test_authenticated_and_json_responses_prevent_public_and_cdn_caching(): void

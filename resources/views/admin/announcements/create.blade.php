@@ -25,7 +25,7 @@
         >
             <div class="tw:grid tw:gap-4">
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="annTitle">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="annTitle">
                         {{ __('admin.copy.notice_title') }} <span class="tw:text-error">*</span>
                     </label>
                     <input
@@ -43,7 +43,7 @@
                 </div>
 
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="annContent">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="annContent">
                         {{ __('admin.copy.announcement_body_description') }} <span class="tw:text-error">*</span>
                     </label>
                     <textarea

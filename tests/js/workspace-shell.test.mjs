@@ -12,8 +12,10 @@ import {
     buildHistoryProjection,
     buildShortcutsHistoryProjection,
     encodeScv2Payload,
+    projectPortalLink,
     resolveContextUrl,
     resolvePopstateNavigation,
+    TYPE_RESOURCE,
 } from '../../resources/js/portal-context-url.js';
 import {
     appendEmbedParam,
@@ -3566,6 +3568,7 @@ test('bootWorkspaceShell supports right-click, Shift+F10, row trigger, and all s
     try {
         const { bootWorkspaceShell } = await import(pathToFileURL(resolve(repoRoot, 'resources/js/workspace-shell.js')).href);
         bootWorkspaceShell();
+        assert.equal(doc.title, 'Shortcuts – ADASI Supplier Portal');
 
         const firstFreqRow = shortcutsFreqUl.querySelector('.workspace-shortcuts__row');
         const firstFreqBtn = firstFreqRow?.querySelector('.workspace-shortcuts__item');
@@ -3671,6 +3674,11 @@ test('bootWorkspaceShell supports right-click, Shift+F10, row trigger, and all s
         api.notifyEmbedReady(mountedFrame.contentWindow);
         flushShortTimers();
         assert.equal(shortcutsListEl.querySelectorAll('[data-workspace-group]').length, 1);
+        assert.equal(doc.title, 'Shipments – ADASI Supplier Portal');
+
+        // 8. Switching back to Shortcuts updates document.title dynamically
+        shortcutsSelectBtn.click();
+        assert.equal(doc.title, 'Shortcuts – ADASI Supplier Portal');
     } finally {
         if (saved.window === undefined) delete globalThis.window; else globalThis.window = saved.window;
         if (saved.document === undefined) delete globalThis.document; else globalThis.document = saved.document;
@@ -3703,4 +3711,246 @@ test('resolveSidebarContextMenuItems returns Infor LN open/new-window/favorite s
         noFav.map((group) => group.map((item) => item.id)),
         [['open-item', 'open-new-window']],
     );
+});
+
+test('bootWorkspaceEmbedBridge waits for adasi:workspace-shell-ready when SSR initial iframe runs before parent shell finishes booting', async () => {
+    const previous = { window: globalThis.window, document: globalThis.document, HTMLFormElement: globalThis.HTMLFormElement };
+    const { bootWorkspaceEmbedBridge } = await import('../../resources/js/workspace-embed-bridge.js');
+    const bootedNotified = [];
+    const readyNotified = [];
+    const parentWin = new EventTarget();
+    Object.assign(parentWin, {
+        location: { origin: 'http://adasi_portal_supplier.test', href: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims' },
+        AdasiWorkspaceShell: null,
+    });
+    const childWin = new EventTarget();
+    const childDoc = Object.assign(new EventTarget(), {
+        title: 'Claim Detail',
+        documentElement: { dataset: { workspaceEmbed: 'true' } },
+    });
+    Object.assign(childWin, {
+        top: parentWin,
+        parent: parentWin,
+        document: childDoc,
+        location: {
+            origin: 'http://adasi_portal_supplier.test',
+            href: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q?_embed=1',
+            assign() {},
+        },
+        history: { pushState() {}, replaceState() {} },
+        AdasiPortal: { pathPrefix: 'v1/ADSI_DEV', httpPrefix: '/v1/ADSI_DEV' },
+    });
+    childWin.self = childWin;
+    globalThis.window = childWin;
+    globalThis.document = childDoc;
+    globalThis.HTMLFormElement = class {};
+
+    try {
+        assert.equal(bootWorkspaceEmbedBridge(), null, 'returns null while parent shell is not booted yet');
+
+        const shellApi = {
+            syncPreferencesFromEmbed() {},
+            notifyEmbedBooted(win) { bootedNotified.push(win); },
+            notifyEmbedReady(win) { readyNotified.push(win); },
+            notifyDirty() {},
+            notifyMutation() {},
+            notifyEmbedNavigated() {},
+            handleEmbedLinkClick: () => 'in-place',
+            breakoutToTop() {},
+            openSmartPanel() {},
+        };
+        parentWin.AdasiWorkspaceShell = shellApi;
+        parentWin.dispatchEvent(new Event('adasi:workspace-shell-ready'));
+
+        assert.equal(bootedNotified.length, 1, 'embed bridge finishes booting once parent shell emits ready event');
+        assert.equal(readyNotified.length, 1);
+        assert.equal(bootWorkspaceEmbedBridge(), shellApi, 'subsequent calls are idempotent');
+    } finally {
+        if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
+        if (previous.document === undefined) delete globalThis.document; else globalThis.document = previous.document;
+        if (previous.HTMLFormElement === undefined) delete globalThis.HTMLFormElement; else globalThis.HTMLFormElement = previous.HTMLFormElement;
+    }
+});
+
+test('isTopLevelOnlyUrl allows projected session context URLs inside shell while keeping resource and bare UUIDs top-level', () => {
+    const appUuid = '934f47ee-06a4-4f2d-a619-e7cf35e9d91b';
+    const sessionCtx = encodeScv2Payload('Create Local PO', 'finlpro100m000', '');
+    const resourceCtx = encodeScv2Payload('Security Settings', 'resprfsec0r000', '', TYPE_RESOURCE);
+
+    assert.equal(
+        isTopLevelOnlyUrl(`${ORIGIN}${PREFIX}/${appUuid}?favoriteContext=${encodeURIComponent(sessionCtx)}&LogicalId=lid%3A%2F%2Fadasi.portal.finance`, ORIGIN, PREFIX),
+        false,
+        'type=session context URL must stay inside workspace shell instead of breaking out to top'
+    );
+    assert.equal(
+        isTopLevelOnlyUrl(`${ORIGIN}${PREFIX}/${appUuid}?favoriteContext=${encodeURIComponent(resourceCtx)}&LogicalId=lid%3A%2F%2Fadasi.portal.shared`, ORIGIN, PREFIX),
+        true,
+        'type=resource context URL must remain top-level-only'
+    );
+    assert.equal(
+        isTopLevelOnlyUrl(`${ORIGIN}${PREFIX}/${appUuid}`, ORIGIN, PREFIX),
+        true,
+        'bare appUuid shortcuts URL remains top-level-only'
+    );
+});
+
+test('embed bridge projects anchors and keeps in-place, download, and security resource clicks off portal.page iframe 403', async () => {
+    const { bootWorkspaceEmbedBridge } = await import('../../resources/js/workspace-embed-bridge.js');
+    const previous = {
+        window: globalThis.window,
+        document: globalThis.document,
+        HTMLFormElement: globalThis.HTMLFormElement,
+    };
+
+    const appUuid = '934f47ee-06a4-4f2d-a619-e7cf35e9d91b';
+    const contextLinks = {
+        enabled: true,
+        linkProjection: true,
+        appUuid,
+        basePath: '',
+        pathPrefix: '/v1/ADSI_DEV',
+        sessionMap: [
+            {
+                action: 'finlpro100m000',
+                route: 'finance.local-procurement.create',
+                logicalId: 'lid://adasi.portal.finance',
+                pathTemplate: '/v1/ADSI_DEV/finance/local-procurement/create',
+                params: [],
+                queryAllowlist: [],
+                hashedKeys: [],
+                description: 'Create Local PO',
+            },
+        ],
+        resourceMap: [
+            {
+                action: 'resatt4100r000',
+                route: 'attachments.show',
+                logicalId: 'lid://adasi.portal.shared',
+                pathTemplate: '/v1/ADSI_DEV/attachments/{attachment}',
+                params: ['attachment'],
+                queryAllowlist: ['download'],
+                hashedKeys: ['attachment'],
+                description: 'Attachment Document',
+            },
+            {
+                action: 'resprfsec0r000',
+                route: 'profile.security',
+                logicalId: 'lid://adasi.portal.shared',
+                pathTemplate: '/v1/ADSI_DEV/profile/security',
+                params: [],
+                queryAllowlist: [],
+                hashedKeys: [],
+                description: 'Security Settings',
+            },
+        ],
+    };
+
+    const makeFakeAnchor = (href) => {
+        const attrs = new Map([['href', href]]);
+        const anchor = {
+            nodeType: 1,
+            tagName: 'A',
+            dataset: {},
+            textContent: 'Link',
+            get href() { return attrs.get('href') || ''; },
+            set href(val) { attrs.set('href', String(val)); },
+            getAttribute: (name) => attrs.get(name) ?? null,
+            setAttribute: (name, val) => attrs.set(name, String(val)),
+            hasAttribute: (name) => attrs.has(name),
+            closest: (sel) => (sel === 'a[href]' ? anchor : null),
+            matches: (sel) => sel === 'a[href]',
+            querySelector: () => null,
+        };
+        return anchor;
+    };
+
+    const createAnchor = makeFakeAnchor('http://adasi_portal_supplier.test/v1/ADSI_DEV/finance/local-procurement/create');
+    const downloadAnchor = makeFakeAnchor('http://adasi_portal_supplier.test/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1');
+    const securityAnchor = makeFakeAnchor('http://adasi_portal_supplier.test/v1/ADSI_DEV/profile/security');
+    const allAnchors = [createAnchor, downloadAnchor, securityAnchor];
+
+    const assignedUrls = [];
+    const breakoutUrls = [];
+    const embedClickArgs = [];
+
+    const parentWin = new EventTarget();
+    Object.assign(parentWin, {
+        location: { origin: ORIGIN, href: `${ORIGIN}/v1/ADSI_DEV/${appUuid}` },
+        AdasiWorkspaceShellConfig: { contextLinks },
+        AdasiWorkspaceShell: {
+            syncPreferencesFromEmbed() {},
+            notifyEmbedBooted() {},
+            notifyEmbedReady() {},
+            notifyDirty() {},
+            notifyMutation() {},
+            notifyEmbedNavigated() {},
+            handleEmbedLinkClick(_win, url) {
+                embedClickArgs.push(url);
+                return 'in-place';
+            },
+            breakoutToTop(url) { breakoutUrls.push(url); },
+            openSmartPanel() {},
+        },
+    });
+
+    const childWin = new EventTarget();
+    const childDoc = Object.assign(new EventTarget(), {
+        title: 'Local PO',
+        documentElement: { dataset: { workspaceEmbed: 'true' } },
+        querySelectorAll: (sel) => (sel === 'a[href]' ? allAnchors : []),
+    });
+    Object.assign(childWin, {
+        top: parentWin,
+        parent: parentWin,
+        document: childDoc,
+        location: {
+            origin: ORIGIN,
+            href: `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement?_embed=1`,
+            assign(url) { assignedUrls.push(url); },
+        },
+        history: { pushState() {}, replaceState() {} },
+        AdasiPortal: { pathPrefix: 'v1/ADSI_DEV', httpPrefix: '/v1/ADSI_DEV' },
+    });
+    childWin.self = childWin;
+    globalThis.window = childWin;
+    globalThis.document = childDoc;
+    globalThis.HTMLFormElement = class {};
+
+    try {
+        bootWorkspaceEmbedBridge();
+
+        // All 3 anchors are projected on boot
+        assert.equal(createAnchor.getAttribute('href'), projectPortalLink('http://adasi_portal_supplier.test/v1/ADSI_DEV/finance/local-procurement/create', ORIGIN, contextLinks));
+        assert.equal(downloadAnchor.getAttribute('href'), projectPortalLink('http://adasi_portal_supplier.test/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1', ORIGIN, contextLinks));
+        assert.equal(securityAnchor.getAttribute('href'), projectPortalLink('http://adasi_portal_supplier.test/v1/ADSI_DEV/profile/security', ORIGIN, contextLinks));
+
+        const dispatchClick = (anchor) => {
+            const ev = new Event('click', { cancelable: true });
+            Object.defineProperty(ev, 'target', { value: anchor });
+            Object.defineProperty(ev, 'button', { value: 0 });
+            childDoc.dispatchEvent(ev);
+            return ev;
+        };
+
+        // 1. In-place session link navigates iframe to internalUrl?_embed=1 (never portal.page&_embed=1)
+        const evCreate = dispatchClick(createAnchor);
+        assert.equal(evCreate.defaultPrevented, true);
+        assert.deepEqual(embedClickArgs, ['http://adasi_portal_supplier.test/v1/ADSI_DEV/finance/local-procurement/create']);
+        assert.equal(assignedUrls[0], 'http://adasi_portal_supplier.test/v1/ADSI_DEV/finance/local-procurement/create?_embed=1');
+        assert.ok(!assignedUrls[0].includes(appUuid), 'must never assign portal.page with _embed=1');
+
+        // 2. Projected resource download navigates iframe directly to internal download URL (avoids portal.page iframe 403)
+        const evDownload = dispatchClick(downloadAnchor);
+        assert.equal(evDownload.defaultPrevented, true);
+        assert.equal(assignedUrls[1], 'http://adasi_portal_supplier.test/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1');
+
+        // 3. Projected security resource breaks out to top window
+        const evSecurity = dispatchClick(securityAnchor);
+        assert.equal(evSecurity.defaultPrevented, true);
+        assert.deepEqual(breakoutUrls, ['http://adasi_portal_supplier.test/v1/ADSI_DEV/profile/security']);
+    } finally {
+        if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
+        if (previous.document === undefined) delete globalThis.document; else globalThis.document = previous.document;
+        if (previous.HTMLFormElement === undefined) delete globalThis.HTMLFormElement; else globalThis.HTMLFormElement = previous.HTMLFormElement;
+    }
 });

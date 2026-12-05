@@ -1547,13 +1547,44 @@
         const comparisonPrSearch = document.getElementById('comparisonPrSearch');
         const comparisonPrSuggestions = document.getElementById('comparisonPrSuggestions');
         const comparisonPrClear = document.getElementById('comparisonPrClear');
+        const comparisonPrStatus = document.getElementById('comparisonPrStatus');
 
         if (!comparisonFilterForm || !comparisonPrId || !comparisonPrSearch) return;
 
         const normalizeComparisonKeyword = (value) => String(value || '').toLowerCase().trim();
 
+        // WAI-ARIA combobox with list autocomplete: focus stays in the search box, the arrow keys move
+        // aria-activedescendant over the options, Enter selects the active option, Escape and Tab close.
+        let comparisonPrMatches = [];
+        let comparisonPrOptionButtons = [];
+        let comparisonPrActiveIndex = -1;
+
+        const setComparisonPrActive = (index, scroll = false) => {
+            comparisonPrActiveIndex = index;
+            comparisonPrOptionButtons.forEach((button, position) => {
+                button.setAttribute('aria-selected', position === index ? 'true' : 'false');
+            });
+            const active = comparisonPrOptionButtons[index];
+            if (!active) {
+                comparisonPrSearch.removeAttribute('aria-activedescendant');
+                return;
+            }
+            comparisonPrSearch.setAttribute('aria-activedescendant', active.id);
+            if (scroll) active.scrollIntoView?.({ block: 'nearest' });
+        };
+
+        const comparisonPrSuggestionsOpen = () => Boolean(comparisonPrSuggestions)
+            && !comparisonPrSuggestions.classList.contains('tw:hidden');
+
+        const showComparisonPrSuggestions = () => {
+            comparisonPrSuggestions.classList.remove('tw:hidden');
+            comparisonPrSearch.setAttribute('aria-expanded', 'true');
+        };
+
         const hideComparisonPrSuggestions = () => {
             if (comparisonPrSuggestions) comparisonPrSuggestions.classList.add('tw:hidden');
+            comparisonPrSearch.setAttribute('aria-expanded', 'false');
+            setComparisonPrActive(-1);
         };
 
         const toggleComparisonClear = () => {
@@ -1580,20 +1611,32 @@
             ).slice(0, 8);
 
             comparisonPrSuggestions.replaceChildren();
+            comparisonPrMatches = matches;
+            comparisonPrOptionButtons = [];
+            setComparisonPrActive(-1);
+            if (comparisonPrStatus) comparisonPrStatus.textContent = '';
 
             if (matches.length === 0) {
                 const empty = document.createElement('div');
+                empty.setAttribute('role', 'option');
+                empty.setAttribute('aria-disabled', 'true');
                 empty.className = 'tw:block tw:w-full tw:border-b tw:border-outline-variant tw:px-3 tw:py-2 tw:text-left tw:text-ui-xs tw:text-on-surface-variant';
                 empty.textContent = @json(__('purchasing.copy.no_matching_pr_was_found'));
                 comparisonPrSuggestions.appendChild(empty);
-                comparisonPrSuggestions.classList.remove('tw:hidden');
+                // The search box keeps focus, so announce the empty result through the live region.
+                if (comparisonPrStatus) comparisonPrStatus.textContent = empty.textContent;
+                showComparisonPrSuggestions();
                 return;
             }
 
-            matches.forEach((option) => {
+            matches.forEach((option, index) => {
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'ui-focus-ring tw:block tw:w-full tw:border-b tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-left tw:transition-colors tw:hover:bg-surface-container tw:cursor-pointer';
+                button.id = `comparisonPrOption-${index}`;
+                button.tabIndex = -1;
+                button.setAttribute('role', 'option');
+                button.setAttribute('aria-selected', 'false');
+                button.className = 'tw:block tw:w-full tw:border-b tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-left tw:transition-colors tw:cursor-pointer tw:aria-selected:bg-surface-container-high tw:aria-selected:ring-2 tw:aria-selected:ring-inset tw:aria-selected:ring-primary';
 
                 const title = document.createElement('div');
                 title.className = 'tw:font-semibold tw:text-ui-xs tw:text-on-surface';
@@ -1607,20 +1650,25 @@
                 const preview = document.createElement('div');
                 preview.className = 'tw:text-on-surface-variant tw:mt-1';
                 preview.style.fontSize = '.7rem';
-                preview.innerHTML = `<span class="tw:me-1">${comparisonIcons.package}</span>${option.previewMaterials || ''}`;
+                // Material names are user data (Material Master codes): append them as text, never as HTML.
+                const previewIcon = document.createElement('span');
+                previewIcon.className = 'tw:me-1';
+                previewIcon.innerHTML = comparisonIcons.package;
+                preview.append(previewIcon, option.previewMaterials || '');
 
                 button.appendChild(title);
                 button.appendChild(meta);
                 button.appendChild(preview);
-                button.addEventListener('mousedown', (event) => {
-                    event.preventDefault();
-                    selectComparisonPr(option);
-                });
+                // mousedown keeps focus in the search box; the pointer highlights the option it is over.
+                button.addEventListener('mousedown', (event) => event.preventDefault());
+                button.addEventListener('mouseenter', () => setComparisonPrActive(index));
+                button.addEventListener('click', () => selectComparisonPr(option));
 
                 comparisonPrSuggestions.appendChild(button);
+                comparisonPrOptionButtons.push(button);
             });
 
-            comparisonPrSuggestions.classList.remove('tw:hidden');
+            showComparisonPrSuggestions();
         };
 
         comparisonPrSearch.addEventListener('focus', renderComparisonPrSuggestions);
@@ -1632,9 +1680,36 @@
         });
 
         comparisonPrSearch.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') {
-                hideComparisonPrSuggestions();
+            if (event.isComposing || event.keyCode === 229) return;
+
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (!comparisonPrSuggestionsOpen()) renderComparisonPrSuggestions();
+                const total = comparisonPrOptionButtons.length;
+                if (total === 0) return;
+                const step = event.key === 'ArrowDown' ? 1 : -1;
+                const next = comparisonPrActiveIndex === -1
+                    ? (step === 1 ? 0 : total - 1)
+                    : (comparisonPrActiveIndex + step + total) % total;
+                setComparisonPrActive(next, true);
+                return;
             }
+
+            if (event.key === 'Enter' && comparisonPrSuggestionsOpen() && comparisonPrMatches[comparisonPrActiveIndex]) {
+                event.preventDefault();
+                selectComparisonPr(comparisonPrMatches[comparisonPrActiveIndex]);
+                return;
+            }
+
+            if (event.key === 'Escape' && comparisonPrSuggestionsOpen()) {
+                // Close only the list; do not let an enclosing dialog or drawer also react.
+                event.preventDefault();
+                event.stopPropagation();
+                hideComparisonPrSuggestions();
+                return;
+            }
+
+            if (event.key === 'Tab') hideComparisonPrSuggestions();
         });
 
         if (comparisonPrClear) {
@@ -3403,7 +3478,7 @@
             if (sortLib?.canReorderClientSide(latestPagination, dataRows.length)) {
                 // Scrolled .ui-table-sticky containers must reorder in place without ViewTransition snapshots,
                 // which lift tbody rows into a top-layer overlay above sticky headers.
-                reorderSupportingRows(tbody, [...dataRows].reverse());
+                reorderSupportingRows(tbody, dataRows.toReversed());
                 if (button && document.activeElement !== button) {
                     button.focus({ preventScroll: true });
                 }

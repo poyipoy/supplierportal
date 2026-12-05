@@ -49,6 +49,7 @@
             <exclude>tests/Feature/Procurement/PreshipmentMigrationTest.php</exclude>
             <exclude>tests/Feature/Procurement/ReferencePriceConcurrencyTest.php</exclude>
             <exclude>tests/Feature/Procurement/ShipmentSubmissionConcurrencyTest.php</exclude>
+            <exclude>tests/Feature/SupplierAudit/SupplierAuditScaleMigrationTest.php</exclude>
             <exclude>tests/Feature/SupplierRegistration/SupplierRegistrationSubmissionRaceTest.php</exclude>
             <exclude>tests/Feature/TestingEnvironmentDatabaseSafetyTest.php</exclude>
             <exclude>tests/Feature/UserLocalePreferenceMigrationTest.php</exclude>
@@ -90,6 +91,7 @@
             <file>tests/Feature/Procurement/PreshipmentMigrationTest.php</file>
             <file>tests/Feature/Procurement/ReferencePriceConcurrencyTest.php</file>
             <file>tests/Feature/Procurement/ShipmentSubmissionConcurrencyTest.php</file>
+            <file>tests/Feature/SupplierAudit/SupplierAuditScaleMigrationTest.php</file>
             <file>tests/Feature/SupplierRegistration/SupplierRegistrationSubmissionRaceTest.php</file>
             <file>tests/Feature/TestingEnvironmentDatabaseSafetyTest.php</file>
             <file>tests/Feature/UserLocalePreferenceMigrationTest.php</file>
@@ -112,6 +114,7 @@
         <env name="PORTAL_PATH_PREFIX_ENABLED" value="false" force="true"/>
         <env name="PORTAL_PAGE_REGISTRY_ENABLED" value="false" force="true"/>
         <env name="PORTAL_CONTEXT_URLS_ENABLED" value="false" force="true"/>
+        <env name="PORTAL_LINK_PROJECTION_ENABLED" value="false" force="true"/>
         <env name="AUTH_SPLASH_ENABLED" value="false" force="true"/>
         <env name="WORKSPACE_SHELL_ENABLED" value="false" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
@@ -139,6 +142,8 @@
         <env name="PROCUREMENT_SHIPMENT_INVOICE_REQUIRED" value="false"/>
         <env name="PROCUREMENT_REQUIRE_PSI" value="false"/>
         <env name="PROCUREMENT_PO_DOCUMENTS_READ_ONLY" value="false"/>
+        <!-- GA approval stage: general GA suites submit straight to Finance/DRP; GaApprovalTest turns it on. -->
+        <env name="GA_APPROVAL_ENABLED" value="false"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="mysql"/>

@@ -116,6 +116,8 @@ export function paymentVoucherForm(config = {}) {
         pph: config.pph ?? '0',
         bankFee: config.bankFee ?? '0',
         showBreakdown: Boolean(config.forceBreakdown || initialPpn > 0 || initialPph > 0 || initialBankFee > 0),
+        lastEntertainmentDetail: null,
+        lastUpdDetail: null,
         supplierMap: config.supplierMap || {},
         employeeMap,
 
@@ -150,20 +152,96 @@ export function paymentVoucherForm(config = {}) {
             if (!target || !target.name) {
                 return;
             }
-            if (target.name === 'payee_supplier_hash') {
+            if (target.name === 'payee_type') {
+                this.payeeType = String(target.value || '');
+                this.applyEntertainmentTotal();
+                this.applyUpdTotal();
+            } else if (target.name === 'payee_supplier_hash') {
                 this.supplierHash = String(target.value || '');
             } else if (target.name === 'payee_employee_id') {
                 this.employeeId = String(target.value || '');
                 this.syncDefaultEmployeeBankAccount();
+                this.syncSelectedEmployeeNpk();
             } else if (target.name === 'employee_bank_account_id') {
                 this.employeeBankAccountId = String(target.value || '');
             } else if (target.name === 'claim_type') {
                 this.claimType = String(target.value || '');
+                this.applyEntertainmentTotal();
+                this.applyUpdTotal();
+                this.syncSelectedEmployeeNpk();
+            }
+        },
+
+        syncSelectedEmployeeNpk() {
+            const npk = String(this.selectedEmployee?.npk || '');
+            const input = this.$el?.querySelector?.('input[name="upd_npk"]');
+            if (input && npk !== '') {
+                input.value = npk;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
             }
         },
 
         get isEmployeeClaim() {
             return this.payeeType === 'EMPLOYEE';
+        },
+
+        get isAdvanceEmployeeClaim() {
+            return this.isEmployeeClaim && this.claimType === 'Advance Payment';
+        },
+
+        get isEntertainmentEmployeeClaim() {
+            return this.isEmployeeClaim && this.claimType === 'Entertainment Sales';
+        },
+
+        get isUpdEmployeeClaim() {
+            return this.isEmployeeClaim && ['UPD Employee', 'UPD Sales'].includes(this.claimType);
+        },
+
+        get selectedEmployeeRequiresDeptHead() {
+            if (!this.isEmployeeClaim || !this.claimType) {
+                return false;
+            }
+            const requiredTypes = this.selectedEmployee?.dept_head?.required_types;
+            if (!Array.isArray(requiredTypes)) {
+                return this.claimType === 'Advance Payment';
+            }
+            return requiredTypes.includes(this.claimType);
+        },
+
+        applyEntertainmentTotal() {
+            if (!this.isEntertainmentEmployeeClaim || !this.lastEntertainmentDetail) {
+                return;
+            }
+            const detail = this.lastEntertainmentDetail;
+            const nextDecimal = typeof detail?.totalDecimal === 'string' ? detail.totalDecimal : '';
+            if (nextDecimal !== '') {
+                this.dpp = nextDecimal;
+            } else if (Number(detail?.totalCents ?? 0) === 0) {
+                this.dpp = '';
+            }
+        },
+
+        handleEntertainmentTotal(detail) {
+            this.lastEntertainmentDetail = detail || null;
+            this.applyEntertainmentTotal();
+        },
+
+        applyUpdTotal() {
+            if (!this.isUpdEmployeeClaim || !this.lastUpdDetail) {
+                return;
+            }
+            const detail = this.lastUpdDetail;
+            const nextDecimal = typeof detail?.totalDecimal === 'string' ? detail.totalDecimal : '';
+            if (nextDecimal !== '') {
+                this.dpp = nextDecimal;
+            } else if (Number(detail?.totalCents ?? 0) === 0) {
+                this.dpp = '';
+            }
+        },
+
+        handleUpdTotal(detail) {
+            this.lastUpdDetail = detail || null;
+            this.applyUpdTotal();
         },
 
         get selectedSupplier() {

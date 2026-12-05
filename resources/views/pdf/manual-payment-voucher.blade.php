@@ -35,20 +35,34 @@
         ? BusinessTime::toBusiness($gaClaim->dept_head_approved_at)->locale('en')->translatedFormat('d M Y H:i')
         : null;
     $pendingDepartmentName = $voucher->payee_department_snapshot ?: ($gaClaim?->resolvedDepartmentName() ?: '-');
+    // A PENDING_APPROVAL voucher waits for either the Department Head (advance requests) or GA (4 Dec 2026).
+    $pendingGa = $voucher->isPendingApproval() && (bool) $gaClaim?->isPendingGa();
+    $gaApprovedAt = $gaClaim?->ga_approved_at
+        ? BusinessTime::toBusiness($gaClaim->ga_approved_at)->locale('en')->translatedFormat('d M Y H:i')
+        : null;
+
+    $resolvedBranch = FormDocument::normalizeBranch(
+        isset($branch) && is_string($branch) && $branch !== ''
+            ? $branch
+            : $voucher->resolvedCompanyBranch()
+    );
+    $branchLetterhead = FormDocument::letterhead($resolvedBranch);
 
     $letterheadOverrides = [
         'department' => $deptHeading,
+        'name' => $branchLetterhead['name'],
+        'address' => $branchLetterhead['address'],
+        'phone' => $branchLetterhead['phone'],
+        'header_image' => $branchLetterhead['header_image'],
     ];
 
     $documentTitle = $label('finance.voucher.print_title');
     $documentNumber = $voucher->voucher_number;
     $documentNumberLabel = $label('documents.voucher.number_heading');
     $formKey = 'manual_payment_voucher';
-    $copyMark = match (true) {
-        $voucher->isCancelled() => $label('documents.voucher.void_status'),
-        $voucher->isPendingApproval() => $label('documents.voucher.pending_approval_status'),
-        default => null,
-    };
+    $copyMark = $voucher->isCancelled()
+        ? $label('documents.voucher.void_status')
+        : null;
 
     $stamp = FormDocument::barcode($voucher->voucher_number);
     $stampImage = $stamp['barcode'];
@@ -72,19 +86,6 @@
                         @if($voucher->voider)
                             ({{ $voucher->voider->name }} - {{ $voidedAt }})
                         @endif
-                    </div>
-                </td>
-            </tr>
-        </table>
-    @elseif($voucher->isPendingApproval())
-        <table style="width: 188.6mm; border-collapse: collapse; margin-bottom: 3mm">
-            <tr>
-                <td style="border: 1pt solid #000; padding: 1.8mm 2.4mm">
-                    <div style="font-weight: bold">{{ $label('documents.voucher.pending_approval_notice') }}</div>
-                    <div style="margin-top: 0.6mm; font-size: 8pt">
-                        {{ $gaClaim?->dept_head_escalated
-                            ? $label('documents.voucher.pending_approval_escalated', ['department' => $pendingDepartmentName])
-                            : $label('documents.voucher.pending_approval_department', ['department' => $pendingDepartmentName]) }}
                     </div>
                 </td>
             </tr>
@@ -172,6 +173,10 @@
 
     <div class="spacer-3"></div>
 
+    @if($voucher->isEditedByGa())
+        <div class="ga-edited-note">edited by GA</div>
+    @endif
+
     <table class="form-table">
         <thead>
             <tr>
@@ -238,6 +243,12 @@
                 <td>
                     {{ $gaClaim?->deptHeadApprover?->name ?? '-' }} ({{ $deptHeadApprovedAt }})@if($gaClaim?->dept_head_escalated) [{{ $label('documents.voucher.escalated_tag') }}]@endif
                 </td>
+            </tr>
+        @endif
+        @if($gaApprovedAt !== null)
+            <tr>
+                <td class="note-label">{{ $label('documents.voucher.ga_approved') }}</td>
+                <td>{{ $gaClaim?->gaApprover?->name ?? '-' }} ({{ $gaApprovedAt }})</td>
             </tr>
         @endif
         @if($voucher->notes)

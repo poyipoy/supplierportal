@@ -37,6 +37,11 @@ class UserAccountNavigationTest extends TestCase
         $this->assertSame(route('profile.notifications'), $actions->item(2)->getAttribute('href'));
         $this->assertSame(route('profile.customization'), $actions->item(3)->getAttribute('href'));
         $this->assertStringContainsString($user->email, $menu->textContent);
+        $this->assertStringContainsString('ui-user-menu', $menu->getAttribute('class'));
+        $header = $xpath->query('.//li[contains(@class, "ui-user-menu__header")]', $menu)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $header);
+        $this->assertStringContainsString($user->name, $header->textContent);
+        $this->assertStringContainsString($user->email, $header->textContent);
         $this->assertCount(2, $xpath->query('.//hr', $menu));
         $logout = $xpath->query('.//form[@data-logout-form]', $menu)->item(0);
         $this->assertSame('POST', $logout->getAttribute('method'));

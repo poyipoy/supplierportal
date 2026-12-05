@@ -305,10 +305,10 @@
                 @csrf
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 id="closePoModalTitle" class="modal-title tw:text-ui-lg tw:font-bold tw:text-on-surface tw:flex tw:items-center tw:gap-2">
+                        <h2 id="closePoModalTitle" class="modal-title tw:text-ui-lg tw:font-bold tw:text-on-surface tw:flex tw:items-center tw:gap-2">
                             <x-ui.icon name="lock" size="sm" class="tw:text-warning" />
                             <span>{{ __('local_procurement.actions.close_po_full') }}</span>
-                        </h5>
+                        </h2>
                         <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                     </div>
                     <div class="modal-body tw:space-y-2">
@@ -336,10 +336,10 @@
                 @csrf
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 id="cancelPoModalTitle" class="modal-title tw:text-ui-lg tw:font-bold tw:text-error tw:flex tw:items-center tw:gap-2">
+                        <h2 id="cancelPoModalTitle" class="modal-title tw:text-ui-lg tw:font-bold tw:text-error tw:flex tw:items-center tw:gap-2">
                             <x-ui.icon name="alert-triangle" size="sm" />
                             <span>{{ __('local_procurement.actions.cancel_po_full') }}</span>
-                        </h5>
+                        </h2>
                         <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                     </div>
                     <div class="modal-body tw:space-y-2">

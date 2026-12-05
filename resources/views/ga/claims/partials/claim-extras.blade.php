@@ -1,52 +1,207 @@
 {{--
-    Nominative data, shortfall link and Advance Payment settlement panel for a claim detail page.
+    Multi-event nominative data, UPD expense lines, shortfall link, and Advance Payment settlement panel for a claim detail page.
     @param GaClaim     $claim
-    @param string|null $settleUrl  settlement form (when the viewer may settle)
-    @param string|null $verifyUrl  Finance verification endpoint
+    @param string|null $settleUrl            settlement form (when the viewer may settle)
+    @param string|null $verifyUrl            Finance verification endpoint
+    @param string|null $nominativePrintUrl   voucher print route for settled Entertainment Advance (?format=nominative)
+    @param string|null $shortfallShowUrl     detail page route for the linked shortfall claim (optional)
+    @param string|null $shortfallPrintUrl    voucher print route for the linked shortfall claim (optional)
 --}}
 @php
-    $claim->loadMissing(['entertainmentDetail.relations', 'advanceSettlement.documents', 'advanceSettlement.histories.actor', 'advanceSettlement.shortfallClaim.paymentVoucher', 'advanceClaim']);
-    $detail = $claim->entertainmentDetail;
+    use App\Models\GaAdvanceSettlement;
+    use App\Models\GaClaim;
+    use App\Support\Money;
+    use App\Support\Pdf\UpdClaimPdf;
+    use App\Support\StatusHelper;
+
+    $claim->loadMissing([
+        'entertainmentDetails.relations',
+        'updItems',
+        'gaEditor:id,name',
+        'advanceClaim.entertainmentDetails.relations',
+        'advanceSettlement.documents',
+        'advanceSettlement.histories.actor',
+        'advanceSettlement.gaEditor:id,name',
+        'advanceSettlement.shortfallClaim.paymentVoucher',
+    ]);
+    $details = $claim->resolvedEntertainmentDetails();
+    $updItems = $claim->updItems;
     $settlement = $claim->advanceSettlement;
     $state = $claim->advanceState();
     $fmt = $regionalFormatter;
     $money = fn ($v) => $v === null ? '-' : 'Rp '.$fmt->money((string) $v, 2);
+
+    $eventsTotal = Money::ZERO;
+    foreach ($details as $eventItem) {
+        $eventsTotal = Money::add($eventsTotal, Money::normalize((string) ($eventItem->amount ?? '0')));
+    }
+    $updTotal = Money::ZERO;
+    foreach ($updItems as $updLine) {
+        $updTotal = Money::add($updTotal, Money::normalize((string) ($updLine->amount ?? '0')));
+    }
+    $canPrintAdvanceNominative = $claim->isAdvanceRequest()
+        && $claim->advance_category === GaClaim::ADVANCE_ENTERTAINMENT
+        && $details->isNotEmpty()
+        && $claim->paymentVoucher !== null
+        && ! empty($nominativePrintUrl);
 @endphp
 
-@if($claim->isEntertainmentSales() || $detail)
-    <x-ui.card :title="__('ga.entertainment.detail_title')">
-        @if($detail)
-            <dl class="tw:m-0 tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-3 tw:text-ui-xs">
-                <div><dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.given_on') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ $fmt->date($detail->given_on) }}</dd></div>
-                <div><dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.type') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ $detail->typeDisplay() }}</dd></div>
-                <div><dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.venue_name') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ $detail->venue_name }}</dd></div>
-                <div><dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.value') }}</dt><dd class="tw:m-0 tw:font-semibold ui-tabular-nums">{{ $money($claim->isAdvanceRequest() ? $settlement?->realization_amount : $claim->amount) }}</dd></div>
-                <div class="tw:sm:col-span-2"><dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.venue_address') }}</dt><dd class="tw:m-0">{{ $detail->venue_address }}</dd></div>
-                <div class="tw:sm:col-span-2"><dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.business_purpose') }}</dt><dd class="tw:m-0">{{ $detail->business_purpose }}</dd></div>
-                @if($detail->internal_participants)
-                    <div class="tw:sm:col-span-2"><dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.internal_participants') }}</dt><dd class="tw:m-0">{{ $detail->internal_participants }}</dd></div>
-                @endif
+@if($claim->isUpd() || $updItems->isNotEmpty())
+    <x-ui.card :title="__('ga.upd.detail_title')">
+        <div class="tw:grid tw:gap-3">
+            <dl class="tw:m-0 tw:grid tw:grid-cols-2 tw:sm:grid-cols-3 tw:gap-3 tw:text-ui-xs">
+                <div>
+                    <dt class="tw:text-on-surface-variant">{{ __('ga.upd.period') }}</dt>
+                    <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ UpdClaimPdf::formatPeriod($claim->upd_period ?? $claim->claim_date?->format('Y-m')) }}</dd>
+                </div>
+                <div>
+                    <dt class="tw:text-on-surface-variant">{{ __('ga.upd.npk') }}</dt>
+                    <dd class="tw:m-0 tw:font-semibold ui-tabular-nums tw:text-on-surface">{{ $claim->upd_npk ?: ($claim->employee?->npk ?: '-') }}</dd>
+                </div>
+                <div>
+                    <dt class="tw:text-on-surface-variant">{{ __('ga.upd.total_label') }}</dt>
+                    <dd class="tw:m-0 tw:font-bold ui-tabular-nums tw:text-primary">{{ $money($updItems->isNotEmpty() ? $updTotal : $claim->amount) }}</dd>
+                </div>
             </dl>
-            <div class="tw:mt-4 tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant">
-                <table class="tw:w-full tw:text-ui-xs">
-                    <caption class="tw:sr-only">{{ __('ga.entertainment.section_relations') }}</caption>
-                    <thead><tr class="tw:text-left tw:text-on-surface-variant">
-                        <th scope="col" class="tw:px-2 tw:py-2">{{ __('ga.entertainment.relation_name') }}</th>
-                        <th scope="col" class="tw:px-2 tw:py-2">{{ __('ga.entertainment.position') }}</th>
-                        <th scope="col" class="tw:px-2 tw:py-2">{{ __('ga.entertainment.company') }}</th>
-                        <th scope="col" class="tw:px-2 tw:py-2">{{ __('ga.entertainment.business_type') }}</th>
-                    </tr></thead>
-                    <tbody>
-                        @foreach($detail->relations as $relation)
-                            <tr class="tw:border-t tw:border-outline-variant">
-                                <td class="tw:px-2 tw:py-1.5">{{ $relation->relation_name }}</td>
-                                <td class="tw:px-2 tw:py-1.5">{{ $relation->position }}</td>
-                                <td class="tw:px-2 tw:py-1.5">{{ $relation->company_name }}</td>
-                                <td class="tw:px-2 tw:py-1.5">{{ $relation->business_type }}</td>
+
+            @if($updItems->isNotEmpty())
+                <div
+                    tabindex="0"
+                    role="region"
+                    aria-labelledby="claim-upd-lines-caption"
+                    class="ui-focus-ring tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface"
+                >
+                    <table class="tw:w-full tw:text-ui-xs">
+                        <caption id="claim-upd-lines-caption" class="tw:sr-only">{{ __('ga.upd.detail_title') }}</caption>
+                        <thead>
+                            <tr class="tw:text-left tw:text-on-surface-variant tw:bg-surface-low">
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:whitespace-nowrap">{{ __('ga.upd.col_date') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_claim') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_destination') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-center">{{ __('ga.upd.col_eligibility') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-center tw:whitespace-nowrap">{{ __('ga.upd.col_km60') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-end tw:whitespace-nowrap">{{ __('ga.upd.col_amount') }}</th>
                             </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach($updItems as $updLine)
+                                <tr class="tw:border-t tw:border-outline-variant">
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:whitespace-nowrap ui-tabular-nums">{{ $updLine->item_date ? $fmt->date($updLine->item_date) : '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:font-semibold tw:text-on-surface">{{ $updLine->claim_description }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-on-surface-variant">{{ $updLine->destination ?: '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-center">{{ $updLine->eligibility_code }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-center">{{ $updLine->km_over_60 ?: '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface">{{ $money($updLine->amount) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr class="tw:border-t tw:border-outline-strong tw:bg-surface-container">
+                                <th scope="row" colspan="5" class="tw:px-2.5 tw:py-2 tw:text-left tw:font-bold tw:text-on-surface">{{ __('ga.upd.total_label') }}</th>
+                                <td class="tw:px-2.5 tw:py-2 tw:text-end ui-tabular-nums tw:font-bold tw:text-primary">{{ $money($updTotal) }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            @endif
+        </div>
+    </x-ui.card>
+@endif
+
+@if($claim->isEntertainmentSales() || $details->isNotEmpty())
+    <x-ui.card :title="__('ga.entertainment.detail_title')">
+        @if($canPrintAdvanceNominative)
+            <x-slot:actions>
+                <x-payment.branch-header-picker
+                    mode="print-toolbar"
+                    :selected="$claim->resolvedCompanyBranch()"
+                    :print-url="$nominativePrintUrl"
+                    :download-url="$nominativePrintUrl"
+                    format="nominative"
+                    :print-label="__('ga.entertainment.print_nominative_pdf')"
+                    print-variant="outline-primary"
+                    id-prefix="advance-nominative-branch"
+                />
+            </x-slot:actions>
+        @endif
+
+        @if($details->isNotEmpty())
+            <div class="tw:grid tw:gap-4">
+                @foreach($details as $eventIdx => $detail)
+                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5 tw:grid tw:gap-3">
+                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:pb-2">
+                            <span class="tw:text-ui-xs tw:font-bold tw:text-on-surface">
+                                {{ __('ga.entertainment.event_heading', ['index' => $eventIdx + 1]) }}
+                            </span>
+                            <span class="ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-primary">
+                                {{ $money($detail->amount) }}
+                            </span>
+                        </div>
+
+                        <dl class="tw:m-0 tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-3 tw:text-ui-xs">
+                            <div>
+                                <dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.given_on') }}</dt>
+                                <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $fmt->date($detail->given_on) }}</dd>
+                            </div>
+                            <div>
+                                <dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.type') }}</dt>
+                                <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $detail->typeDisplay() }}</dd>
+                            </div>
+                            <div>
+                                <dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.total_person') }}</dt>
+                                <dd class="tw:m-0 tw:font-semibold ui-tabular-nums tw:text-on-surface">{{ $detail->total_person ?? max(1, $detail->relations->count()) }}</dd>
+                            </div>
+                            <div>
+                                <dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.venue_name') }}</dt>
+                                <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $detail->venue_name }}</dd>
+                            </div>
+                            <div class="tw:sm:col-span-2">
+                                <dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.venue_address') }}</dt>
+                                <dd class="tw:m-0 tw:text-on-surface">{{ $detail->venue_address }}</dd>
+                            </div>
+                            @if($detail->business_purpose && $detail->business_purpose !== $claim->description)
+                                <div class="tw:sm:col-span-3">
+                                    <dt class="tw:text-on-surface-variant">{{ __('ga.entertainment.business_purpose') }}</dt>
+                                    <dd class="tw:m-0 tw:text-on-surface">{{ $detail->business_purpose }}</dd>
+                                </div>
+                            @endif
+                        </dl>
+
+                        <div
+                            tabindex="0"
+                            role="region"
+                            aria-labelledby="claim-ent-rel-caption-{{ $eventIdx }}"
+                            class="ui-focus-ring tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface"
+                        >
+                            <table class="tw:w-full tw:text-ui-xs">
+                                <caption id="claim-ent-rel-caption-{{ $eventIdx }}" class="tw:sr-only">{{ __('ga.entertainment.section_relations') }}</caption>
+                                <thead>
+                                    <tr class="tw:text-left tw:text-on-surface-variant">
+                                        <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.entertainment.relation_name') }}</th>
+                                        <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.entertainment.position') }}</th>
+                                        <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.entertainment.company') }}</th>
+                                        <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.entertainment.business_type') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($detail->relations as $relation)
+                                        <tr class="tw:border-t tw:border-outline-variant">
+                                            <td class="tw:px-2.5 tw:py-1.5">{{ $relation->relation_name }}</td>
+                                            <td class="tw:px-2.5 tw:py-1.5">{{ $relation->position }}</td>
+                                            <td class="tw:px-2.5 tw:py-1.5">{{ $relation->company_name }}</td>
+                                            <td class="tw:px-2.5 tw:py-1.5">{{ $relation->business_type }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                @endforeach
+
+                <div class="tw:flex tw:items-center tw:justify-between tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3.5 tw:py-2.5 tw:text-ui-xs">
+                    <span class="tw:font-bold tw:text-on-surface">{{ __('ga.entertainment.total_summary_label') }}</span>
+                    <span class="ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-primary">{{ $money($eventsTotal) }}</span>
+                </div>
             </div>
         @else
             <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.entertainment.not_recorded') }}</p>
@@ -61,32 +216,96 @@
 @if($claim->isAdvanceRequest())
     <x-ui.card :title="__('ga.settlement.status_title')">
         <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:text-ui-xs">
-            <x-ui.status-chip :tone="match ($state) { 'settled' => 'success', 'open', 'awaiting_dept_head' => 'warning', 'cancelled' => 'error', default => 'info' }">{{ __('ga.advance.state.'.$state) }}</x-ui.status-chip>
-            <span class="tw:text-on-surface-variant">{{ __('ga.advance.category') }}: <strong class="tw:text-on-surface">{{ \App\Models\GaClaim::advanceCategoryLabel($claim->advance_category) }}</strong></span>
-            @if($state === 'open' && $claim->paid_at)
-                <span class="tw:text-on-surface-variant ui-tabular-nums">{{ __('ga.advance.days_open', ['days' => (int) $claim->paid_at->diffInDays(now())]) }}</span>
+            <x-ui.status-chip :tone="\App\Support\StatusHelper::gaAdvanceStateTone($state)">{{ \App\Support\StatusHelper::gaAdvanceStateLabel($state) }}</x-ui.status-chip>
+            <span class="tw:text-on-surface-variant">{{ __('ga.advance.category') }}: <strong class="tw:text-on-surface">{{ GaClaim::advanceCategoryLabel($claim->advance_category) }}</strong></span>
+            {{-- Days since the DRP transfer date (GaClaim::disbursedOn), in business-calendar days. --}}
+            @if($state === GaClaim::ADVANCE_STATE_OPEN && ($daysOpen = $claim->daysSinceDisbursement()) !== null)
+                <span class="tw:text-on-surface-variant ui-tabular-nums">{{ __('ga.advance.days_open', ['days' => $daysOpen]) }}</span>
+                @if($claim->isAdvanceSettlementOverdue())
+                    <x-ui.status-chip tone="warning">{{ __('ga.advance.overdue_badge', ['days' => GaClaim::advanceSettlementAlertDays()]) }}</x-ui.status-chip>
+                @endif
             @endif
         </div>
 
         @if($settlement)
+            @if($settlement->isEditedByGa())
+                <div class="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5 tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface">
+                    <x-ui.status-chip tone="info">{{ __('ga.ga_approval.edit.edited_badge') }}</x-ui.status-chip>
+                    <span class="tw:italic">
+                        {{ __('ga.ga_approval.edit.edited_meta', [
+                            'name' => $settlement->gaEditor?->name ?? 'GA',
+                            'date' => $fmt->timestamp($settlement->ga_edited_at),
+                        ]) }}
+                    </span>
+                </div>
+            @endif
             <dl class="tw:m-0 tw:mt-4 tw:grid tw:grid-cols-2 tw:gap-3 tw:text-ui-xs">
-                <div><dt class="tw:text-on-surface-variant">{{ __('ga.settlement.outcome') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ \App\Models\GaAdvanceSettlement::outcomeLabel($settlement->outcome) }}</dd></div>
+                <div><dt class="tw:text-on-surface-variant">{{ __('ga.settlement.outcome') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ GaAdvanceSettlement::outcomeLabel($settlement->outcome) }}</dd></div>
                 <div><dt class="tw:text-on-surface-variant">{{ __('ga.settlement.status_title') }}</dt><dd class="tw:m-0"><x-ui.status-chip :tone="$settlement->statusEnum()->tone()">{{ $settlement->statusEnum()->label() }}</x-ui.status-chip></dd></div>
                 <div><dt class="tw:text-on-surface-variant">{{ __('ga.settlement.realization') }}</dt><dd class="tw:m-0 tw:font-semibold ui-tabular-nums">{{ $money($settlement->realization_amount) }}</dd></div>
-                <div><dt class="tw:text-on-surface-variant">{{ \App\Models\GaAdvanceSettlement::outcomeLabel($settlement->outcome) }}</dt><dd class="tw:m-0 tw:font-semibold ui-tabular-nums">{{ $money($settlement->difference_amount) }}</dd></div>
+                <div><dt class="tw:text-on-surface-variant">{{ GaAdvanceSettlement::outcomeLabel($settlement->outcome) }}</dt><dd class="tw:m-0 tw:font-semibold ui-tabular-nums">{{ $money($settlement->difference_amount) }}</dd></div>
                 @if($settlement->refund_transfer_date)
                     <div><dt class="tw:text-on-surface-variant">{{ __('ga.settlement.refund_transfer_date') }}</dt><dd class="tw:m-0">{{ $fmt->date($settlement->refund_transfer_date) }}</dd></div>
                 @endif
                 @if($settlement->shortfallClaim)
-                    <div><dt class="tw:text-on-surface-variant">{{ __('ga.settlement.shortfall_section') }}</dt><dd class="tw:m-0">{{ $settlement->shortfallClaim->claim_number }} · {{ $settlement->shortfallClaim->paymentVoucher?->voucher_number ?? '-' }}</dd></div>
+                    @php
+                        $sfClaim = $settlement->shortfallClaim;
+                        $sfVoucher = $sfClaim->paymentVoucher;
+                    @endphp
+                    <div class="tw:col-span-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3 tw:grid tw:gap-2">
+                        <dt class="tw:text-on-surface-variant tw:font-semibold">{{ __('ga.settlement.shortfall_section') }}</dt>
+                        <dd class="tw:m-0 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                                @if(! empty($shortfallShowUrl))
+                                    <a href="{{ $shortfallShowUrl }}" class="tw:font-bold tw:text-primary tw:underline ui-tabular-nums">
+                                        {{ $sfClaim->claim_number }}
+                                    </a>
+                                @else
+                                    <strong class="ui-tabular-nums tw:text-on-surface">{{ $sfClaim->claim_number }}</strong>
+                                @endif
+                                @if($sfVoucher)
+                                    <span class="tw:text-on-surface-variant ui-tabular-nums">· {{ $sfVoucher->voucher_number }}</span>
+                                    <x-ui.status-chip :tone="StatusHelper::localFinanceTone($sfVoucher->status)">
+                                        {{ StatusHelper::localFinanceLabel($sfVoucher->status) }}
+                                    </x-ui.status-chip>
+                                @endif
+                            </div>
+                            @if($sfVoucher && ! empty($shortfallPrintUrl))
+                                <x-payment.branch-header-picker
+                                    mode="print-toolbar"
+                                    :selected="$sfVoucher->resolvedCompanyBranch()"
+                                    :print-url="$shortfallPrintUrl"
+                                    :download-url="$shortfallPrintUrl"
+                                    :print-label="__('ga.settlement.download_shortfall_voucher').' ('.$sfVoucher->voucher_number.')'"
+                                    print-variant="outline-primary"
+                                    id-prefix="shortfall-voucher-branch"
+                                />
+                            @endif
+                        </dd>
+                    </div>
                 @endif
             </dl>
             @if($settlement->revision_reason)
                 <div class="tw:mt-3"><x-ui.alert tone="warning">{{ $settlement->revision_reason }}</x-ui.alert></div>
             @endif
+            @if($settlement->isPendingGa() && ! request()->routeIs('ga.approvals.*'))
+                <div class="tw:mt-3">
+                    <x-ui.alert tone="info" :title="__('ga.ga_approval.banners.settlement_pending_title')">
+                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+                            <div>{{ __('ga.ga_approval.banners.settlement_waiting_body') }}</div>
+                            @if(auth()->user()?->can('decideAsGa', $claim))
+                                <x-ui.button :href="route('ga.approvals.show', $claim)" variant="primary" size="sm">
+                                    <x-slot:leading><x-ui.icon name="clipboard-check" size="sm" /></x-slot:leading>
+                                    {{ __('ga.ga_approval.actions.open_approval_page') }}
+                                </x-ui.button>
+                            @endif
+                        </div>
+                    </x-ui.alert>
+                </div>
+            @endif
 
             @if($settlement->documents->isNotEmpty())
-                <h3 class="tw:m-0 tw:mt-4 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.documents') }}</h3>
+                <h3 class="tw:m-0 tw:mt-4 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.documents') }}</h3>
                 <ul class="tw:m-0 tw:mt-1 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
                     @foreach($settlement->documents as $doc)
                         <li><a href="{{ route('ga-claim-documents.show', $doc) }}" class="tw:underline" target="_blank" rel="noopener">{{ $doc->original_filename }}</a>
@@ -95,7 +314,7 @@
                 </ul>
             @endif
 
-            <h3 class="tw:m-0 tw:mt-4 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.history') }}</h3>
+            <h3 class="tw:m-0 tw:mt-4 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.history') }}</h3>
             <ol class="tw:m-0 tw:mt-1 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
                 @foreach($settlement->histories as $history)
                     <li>{{ __('ga.settlement.events.'.$history->event) }} · {{ $history->actor?->name }} · {{ $fmt->timestamp($history->created_at) }}@if($history->notes) · {{ $history->notes }}@endif</li>
@@ -128,8 +347,8 @@
                 <form method="POST" action="{{ $verifyUrl }}" class="tw:grid tw:gap-2">
                     @csrf
                     <input type="hidden" name="decision" value="revision">
-                    <label for="stl-revision-reason" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('ga.settlement.revision_reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
-                    <textarea id="stl-revision-reason" name="reason" rows="2" maxlength="1000" required class="ui-textarea tw:text-ui-xs"
+                    <label for="stl-revision-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.revision_reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                    <textarea id="stl-revision-reason" name="reason" rows="2" maxlength="1000" required class="ui-textarea"
                         @error('reason', 'settlementVerify') aria-invalid="true" aria-describedby="stl-revision-reason-error" @enderror>{{ $errors->settlementVerify->any() ? old('reason') : '' }}</textarea>
                     @error('reason', 'settlementVerify')
                         <p id="stl-revision-reason-error" class="ui-field-error" role="alert">{{ $message }}</p>

@@ -17,6 +17,7 @@ use App\Support\BankList;
 use App\Support\BusinessTime;
 use App\Support\FinanceConfigurationGuard;
 use App\Support\Money;
+use App\Support\Pdf\FormDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -53,6 +54,16 @@ class ManualPaymentVoucherService
                 'payee_type' => __('payment_voucher.validation.employee_uses_ga_claim'),
             ]);
         }
+
+        $rawBranch = isset($data['company_branch']) && is_scalar($data['company_branch'])
+            ? trim((string) $data['company_branch'])
+            : '';
+        if ($rawBranch !== '' && ! in_array($rawBranch, FormDocument::branchKeys(), true)) {
+            throw ValidationException::withMessages([
+                'company_branch' => __('payment_voucher.validation.invalid_branch'),
+            ]);
+        }
+        $companyBranch = $rawBranch !== '' ? $rawBranch : FormDocument::defaultBranch();
 
         $method = (string) ($data['payment_method'] ?? PaymentVoucher::METHOD_BANK);
         if ($method !== PaymentVoucher::METHOD_BANK) {
@@ -118,6 +129,7 @@ class ManualPaymentVoucherService
             $issued = DB::transaction(function () use (
                 $actor,
                 $data,
+                $companyBranch,
                 $payeeType,
                 $supplierId,
                 $dpp,
@@ -140,6 +152,7 @@ class ManualPaymentVoucherService
                     'voucher_number' => $voucherNumber,
                     'voucher_date' => $data['voucher_date'],
                     'source_department' => PaymentVoucher::departmentForUser($actor),
+                    'company_branch' => $companyBranch,
                     'status' => PaymentVoucher::STATUS_FINAL,
                     'payment_method' => PaymentVoucher::METHOD_BANK,
                     'payee_type' => $payeeType,
@@ -382,9 +395,15 @@ class ManualPaymentVoucherService
 
             $department = $emp->departmentRef;
             $deptHeadValid = $department !== null && $department->is_active && $department->hasValidHead();
+            $deptHeadPolicy = app(\App\Services\Ga\DeptHeadApprovalPolicyService::class);
+            $deptHeadRequiredTypes = array_values(array_filter(
+                GaClaim::CLAIM_TYPES,
+                static fn (string $type): bool => $deptHeadPolicy->requiresFor($type, $department, null)
+            ));
 
             $employeeMap[(string) $emp->id] = [
                 'name' => $emp->name,
+                'npk' => (string) ($emp->npk ?? ''),
                 'department' => $emp->department,
                 'bank_name' => $primaryBankName,
                 'account_number' => $primaryAccountNumber,
@@ -397,6 +416,7 @@ class ManualPaymentVoucherService
                     'is_valid' => $deptHeadValid,
                     'head_name' => $deptHeadValid ? ($department->head?->name ?? $department->head?->user?->name) : null,
                     'is_self_head' => $deptHeadValid && (int) $department->head_employee_id === (int) $emp->id,
+                    'required_types' => $deptHeadRequiredTypes,
                 ],
             ];
         }
@@ -413,6 +433,7 @@ class ManualPaymentVoucherService
                 ? PaymentVoucher::PAYEE_MANUAL
                 : $duplicate->payee_type;
             $duplicatePrefill = [
+                'company_branch' => $duplicate->resolvedCompanyBranch(),
                 'payee_type' => $duplicatePayeeType,
                 'payee_supplier_hash' => $duplicatePayeeType === PaymentVoucher::PAYEE_SUPPLIER
                     ? $duplicate->supplierUser?->hash

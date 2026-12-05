@@ -145,6 +145,7 @@ class Employee extends Model
     protected $fillable = [
         'user_id',
         'name',
+        'npk',
         'department',
         'department_id',
         'bank_name',

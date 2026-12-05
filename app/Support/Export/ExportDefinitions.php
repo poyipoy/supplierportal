@@ -2,6 +2,7 @@
 
 namespace App\Support\Export;
 
+use App\Exports\Advanced\Definitions\AdvanceMonitoringDefinition;
 use App\Exports\Advanced\Definitions\InspectionDefinition;
 use App\Exports\Advanced\Definitions\LocalInvoiceDefinition;
 use App\Exports\Advanced\Definitions\PaymentVoucherDefinition;
@@ -32,6 +33,7 @@ final class ExportDefinitions
         'finance.payment-vouchers' => PaymentVoucherDefinition::class,
         'purchasing.payment-vouchers' => PaymentVoucherDefinition::class,
         'ga.payment-vouchers' => PaymentVoucherDefinition::class,
+        'finance.ga-advances' => AdvanceMonitoringDefinition::class,
     ];
 
     public static function get(string $key): ExportDefinition
@@ -90,5 +92,44 @@ final class ExportDefinitions
     public static function supportsColumns(ExportDefinition $definition): bool
     {
         return $definition::columns() !== [];
+    }
+
+    /**
+     * Build the localized client catalog payload shared by the SSR modal and JSON endpoint.
+     *
+     * @return array<string, mixed>
+     */
+    public static function toClientCatalog(ExportDefinition $definition): array
+    {
+        $fields = $definition->filterSchema();
+        foreach ($fields as &$field) {
+            $field['label'] = __($field['label'] ?? 'exports.advanced.filters.'.$field['name']);
+            if (isset($field['placeholder'])) {
+                $field['placeholder'] = __($field['placeholder']);
+            }
+            if (isset($field['hint'])) {
+                $field['hint'] = __($field['hint']);
+            }
+        }
+        unset($field);
+
+        $supportsColumns = self::supportsColumns($definition);
+
+        return [
+            'export_key' => $definition->key(),
+            'formats' => ['xlsx', 'csv'],
+            'supports_columns' => $supportsColumns,
+            'supports_presets' => $supportsColumns,
+            'columns' => array_map(
+                static fn ($c): array => [
+                    'key' => $c->key,
+                    'label' => __('exports.headings.'.$c->headingKey).($c->headingSuffix ? ($c->headingSuffix)() : ''),
+                    'default' => $c->default,
+                    'required' => $c->required,
+                ],
+                self::allowedColumns($definition),
+            ),
+            'filters' => $fields,
+        ];
     }
 }

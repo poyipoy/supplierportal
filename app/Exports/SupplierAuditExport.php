@@ -12,10 +12,13 @@ use App\Support\SpreadsheetCellSanitizer;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Traits\Localizable;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -30,11 +33,26 @@ use RuntimeException;
 class SupplierAuditExport implements GeneratesWorkbook, HasLocalePreference, TracksExportProgress
 {
     use InteractsWithExportProgress;
+    use Localizable;
+
+    /** Bahasa workbook (judul kolom, legenda, label rumus), sama dengan Excel sumber checklist. */
+    public const WORKBOOK_LOCALE = 'id';
 
     private const CHECK = '✓';
 
     /** Lebar kolom template Excel asli. */
     private const COLUMN_WIDTHS = ['A' => 4.3, 'B' => 2.9, 'C' => 96.4, 'D' => 5.4, 'E' => 4.9, 'F' => 14, 'G' => 27, 'H' => 21.4];
+
+    /** Lebar kolom Checklist Audit Subcont (kolom E sedikit dilebarkan untuk "Observasi"). */
+    private const SCALE_COLUMN_WIDTHS = ['A' => 7.5, 'B' => 48.3, 'C' => 14.2, 'D' => 36.7, 'E' => 11, 'F' => 35.3];
+
+    /** Fill baris bagian pada Excel sumber. */
+    private const SECTION_FILL = 'C1E5F5';
+
+    /** Nilai N/A di kolom Skor; sama di semua locale agar rumus COUNTIF tetap berlaku. */
+    private const NA_LABEL = 'N/A';
+
+    private const FINDING_CATEGORIES = ['ok', 'observation', 'minor', 'major'];
 
     public function __construct(
         public readonly int $actorId,
@@ -76,7 +94,18 @@ class SupplierAuditExport implements GeneratesWorkbook, HasLocalePreference, Tra
         return SupplierAuditAnswer::where('supplier_audit_id', $this->supplierAuditId)->count();
     }
 
+    /**
+     * Workbook selalu berbahasa Indonesia seperti Excel sumber checklist, apa pun bahasa pemohon;
+     * locale pemohon dipulihkan setelahnya. Label riwayat export di UI tetap mengikuti bahasa user.
+     */
     public function render(SupplierAudit $audit): Spreadsheet
+    {
+        return $this->withLocale(self::WORKBOOK_LOCALE, fn () => $audit->usesScale()
+            ? $this->renderScale($audit)
+            : $this->renderYesNo($audit));
+    }
+
+    private function renderYesNo(SupplierAudit $audit): Spreadsheet
     {
         $spreadsheet = new Spreadsheet;
         $spreadsheet->removeSheetByIndex(0);
@@ -179,6 +208,149 @@ class SupplierAuditExport implements GeneratesWorkbook, HasLocalePreference, Tra
             ->setFitToWidth(1)
             ->setFitToHeight(0)
             ->setRowsToRepeatAtTopByStartAndEnd($headerRow, $headerRow);
+    }
+
+    /**
+     * Template skala (Checklist Audit Subcont): satu sheet meniru Excel sumber. Skor supplier terisi;
+     * Catatan Temuan, Kategori Temuan, Ref. Foto/Dokumen, Tanggal Audit, dan Lead Auditor dikosongkan
+     * untuk auditor. Baris bagian memuat rumus Skor, Maks., dan Pencapaian yang sama dengan Excel sumber
+     * sehingga ikut berubah bila auditor mengoreksi skor.
+     */
+    private function renderScale(SupplierAudit $audit): Spreadsheet
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getDefaultStyle()->getFont()->setSize(9);
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle(__('supplier_audit.export.scale.sheet'));
+        foreach (self::SCALE_COLUMN_WIDTHS as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+
+        // Kop: judul + identitas audit (Tanggal Audit dan Lead Auditor diisi auditor).
+        $sheet->mergeCells('A1:B4');
+        $sheet->setCellValue('A1', SpreadsheetCellSanitizer::text((string) $audit->template?->title, ''));
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $identity = [
+            'supplier' => $audit->supplierName(),
+            'audit_date' => '',
+            'lead_auditor' => '',
+            'period' => (string) $audit->period_label,
+        ];
+        $row = 1;
+        foreach ($identity as $label => $value) {
+            $sheet->setCellValue("C{$row}", __('supplier_audit.export.scale.'.$label));
+            $sheet->mergeCells("D{$row}:F{$row}");
+            if ($value !== '') {
+                $sheet->setCellValueExplicit("D{$row}", SpreadsheetCellSanitizer::text($value, ''), DataType::TYPE_STRING);
+            }
+            $row++;
+        }
+        $sheet->getStyle('C1:C4')->getFont()->setBold(true);
+        $this->border($sheet, 'C1:F4');
+
+        // Legenda skala skor dan kategori temuan.
+        $scoreOptions = collect(SupplierAuditAnswer::RATINGS)
+            ->map(fn (string $rating) => $rating === SupplierAuditAnswer::RATING_NA ? self::NA_LABEL : $rating);
+        $scaleLines = collect(SupplierAuditAnswer::RATINGS)
+            ->map(fn (string $rating) => ($rating === SupplierAuditAnswer::RATING_NA ? self::NA_LABEL : $rating)
+                .' = '.__('supplier_audit.scale.'.strtolower($rating)));
+        $categoryLines = collect(self::FINDING_CATEGORIES)
+            ->map(fn (string $key) => __('supplier_audit.export.scale.categories.'.$key).' = '.__('supplier_audit.export.scale.category_help.'.$key));
+        foreach ([5 => ['scale_label', $scaleLines, 70], 6 => ['finding_label', $categoryLines, 49]] as $legendRow => [$label, $lines, $height]) {
+            $sheet->setCellValue("A{$legendRow}", __('supplier_audit.export.scale.'.$label));
+            $sheet->mergeCells("B{$legendRow}:F{$legendRow}");
+            $sheet->setCellValue("B{$legendRow}", $lines->implode("\n"));
+            $sheet->getRowDimension($legendRow)->setRowHeight($height);
+        }
+        $sheet->getStyle('A5:A6')->getFont()->setBold(true);
+        $sheet->getStyle('A5:A6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $this->border($sheet, 'A5:F6');
+
+        // Header tabel.
+        $headerRow = 8;
+        foreach (['A' => 'no', 'B' => 'item', 'C' => 'score', 'D' => 'note', 'E' => 'category', 'F' => 'reference'] as $column => $key) {
+            $sheet->setCellValue("{$column}{$headerRow}", __('supplier_audit.export.scale.columns.'.$key));
+        }
+        $sheet->getRowDimension($headerRow)->setRowHeight(26);
+        $sheet->getStyle("A{$headerRow}:F{$headerRow}")->getFont()->setBold(true);
+        $sheet->getStyle("A{$headerRow}:F{$headerRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        $scoreValidation = $this->listValidation($scoreOptions->implode(','));
+        $categoryValidation = $this->listValidation(collect(self::FINDING_CATEGORIES)
+            ->map(fn (string $key) => __('supplier_audit.export.scale.categories.'.$key))->implode(','));
+        $maxLabel = $this->formulaText(__('supplier_audit.export.scale.max'));
+        $achievementLabel = $this->formulaText(__('supplier_audit.export.scale.achievement'));
+
+        $row = $headerRow + 1;
+        foreach ($audit->answerSections() as $section) {
+            $sectionRow = $row;
+            $first = $row + 1;
+            $last = $row + $section['answers']->count();
+            $scores = "C{$first}:C{$last}";
+            $maxExpr = "4*(COUNTA(B{$first}:B{$last})-COUNTIF({$scores},\"".self::NA_LABEL.'"))';
+
+            $sheet->setCellValueExplicit("A{$sectionRow}", $section['code'], DataType::TYPE_STRING);
+            $sheet->setCellValue("B{$sectionRow}", SpreadsheetCellSanitizer::text($section['title'], ''));
+            $sheet->setCellValue("C{$sectionRow}", "=IF(COUNT({$scores})=0,\"\",SUM({$scores}))");
+            $sheet->mergeCells("D{$sectionRow}:F{$sectionRow}");
+            $sheet->setCellValue("D{$sectionRow}", "=\"{$maxLabel} \"&{$maxExpr}&IF(COUNT({$scores})=0,\"\",\"   |   {$achievementLabel}: \"&TEXT(SUM({$scores})/MAX(1,{$maxExpr}),\"0%\"))");
+            $sectionStyle = $sheet->getStyle("A{$sectionRow}:F{$sectionRow}");
+            $sectionStyle->getFont()->setBold(true);
+            $sectionStyle->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::SECTION_FILL);
+            $sectionStyle->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+            $sheet->getStyle("A{$sectionRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("C{$sectionRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+            $row = $first;
+            foreach ($section['answers'] as $answer) {
+                $sheet->setCellValueExplicit("A{$row}", $section['code'].'.'.$answer->criterion_number_snapshot, DataType::TYPE_STRING);
+                $sheet->setCellValue("B{$row}", SpreadsheetCellSanitizer::text($answer->criterion_text_snapshot, ''));
+                if ($answer->answer === SupplierAuditAnswer::ANSWER_SCORED && $answer->score !== null) {
+                    $sheet->setCellValue("C{$row}", (int) $answer->score);
+                } elseif ($answer->answer === SupplierAuditAnswer::ANSWER_NA) {
+                    $sheet->setCellValueExplicit("C{$row}", self::NA_LABEL, DataType::TYPE_STRING);
+                }
+                $sheet->getCell("C{$row}")->setDataValidation(clone $scoreValidation);
+                $sheet->getCell("E{$row}")->setDataValidation(clone $categoryValidation);
+                $sheet->getStyle("A{$row}:F{$row}")->getAlignment()->setVertical(Alignment::VERTICAL_TOP);
+                $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->getStyle("C{$row}:E{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->getStyle("C{$row}")->getFont()->setBold(true)->setSize(10);
+                $sheet->getStyle("D{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+                $row++;
+            }
+        }
+
+        $lastRow = max($headerRow, $row - 1);
+        $this->border($sheet, "A{$headerRow}:F{$lastRow}");
+        $sheet->getStyle("A1:F{$lastRow}")->getAlignment()->setWrapText(true);
+        $sheet->getStyle('A1:F8')->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+
+        $sheet->getPageSetup()
+            ->setPaperSize(PageSetup::PAPERSIZE_A4)
+            ->setOrientation(PageSetup::ORIENTATION_PORTRAIT)
+            ->setFitToWidth(1)
+            ->setFitToHeight(0)
+            ->setRowsToRepeatAtTopByStartAndEnd($headerRow, $headerRow);
+
+        return $spreadsheet;
+    }
+
+    private function listValidation(string $values): DataValidation
+    {
+        return (new DataValidation)
+            ->setType(DataValidation::TYPE_LIST)
+            ->setErrorStyle(DataValidation::STYLE_STOP)
+            ->setAllowBlank(true)
+            ->setShowDropDown(true)
+            ->setShowErrorMessage(true)
+            ->setFormula1('"'.$values.'"');
+    }
+
+    /** Literal teks di dalam rumus Excel: tanda kutip digandakan. */
+    private function formulaText(string $text): string
+    {
+        return str_replace('"', '""', $text);
     }
 
     private function heading(Worksheet $sheet, int $row, string $code, string $title): int

@@ -19,7 +19,7 @@
 
     <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
         <div>
-            <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="supplier-scope-preset">
+            <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-scope-preset">
                 {{ __('admin.copy.business_operations_scope') }} <span class="tw:text-error">*</span>
             </label>
             <select
@@ -72,7 +72,7 @@
         </div>
 
         <div id="payment-term-container" class="{{ $isPaymentTermRequired ? '' : 'tw:hidden' }}">
-            <label for="payment-term-days" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+            <label for="payment-term-days" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                 {{ __('admin.copy.payment_term_days') }} <span class="tw:text-error">*</span>
             </label>
             <input

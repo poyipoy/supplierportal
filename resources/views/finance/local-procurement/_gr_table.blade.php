@@ -5,7 +5,7 @@
 <x-ui.data-table :title="__('local_procurement.labels.gr_list')" :description="$readOnly ? trans_choice('local_procurement.closure.gr_record_count', $grTotal) : trans_choice('finance.closure.gr_count', $grTotal)">
     <x-slot:filters>
         <div>
-            <label for="poGrStatusFilter" class="ui-label tw:text-ui-xs">{{ __('local_invoice.labels.status') }}</label>
+            <label for="poGrStatusFilter" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.status') }}</label>
             <select id="poGrStatusFilter" class="ui-select ui-select--sm">
                 <option value="">{{ __('local_procurement.gr_table.all_statuses') }}</option>
                 @foreach(['AVAILABLE', 'RESERVED', 'INVOICED', ...($readOnly ? [] : ['CANCELLED'])] as $status)

@@ -28,7 +28,7 @@
 @endonce
 
 <div class="supplier-picker tw:grid tw:gap-1.5" data-supplier-picker="{{ $modalId }}">
-    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('purchasing.copy.supplier_audience') }}</label>
+    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('purchasing.copy.supplier_audience') }}</label>
     <x-ui.button
         type="button"
         variant="outline"

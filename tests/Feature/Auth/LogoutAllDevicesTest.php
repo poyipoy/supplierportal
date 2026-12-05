@@ -75,13 +75,17 @@ class LogoutAllDevicesTest extends TestCase
             if ($enabled) {
                 $response->assertSee('name="logout_all" value="1"', false)
                     ->assertSee('data-ui-auto-close="outside"', false)
-                    ->assertSee(__('navigation.logout_all_devices'));
+                    ->assertSee(__('navigation.logout_all_devices'))
+                    ->assertSee('aria-describedby="logout-all-devices-hint"', false)
+                    ->assertSee(__('navigation.logout_all_devices_hint'));
             } else {
-                $response->assertDontSee('name="logout_all"', false);
+                $response->assertDontSee('name="logout_all"', false)
+                    ->assertDontSee('logout-all-devices-hint', false);
             }
         }
         foreach (['en', 'id'] as $locale) {
             $this->assertNotSame('navigation.logout_all_devices', trans('navigation.logout_all_devices', [], $locale));
+            $this->assertNotSame('navigation.logout_all_devices_hint', trans('navigation.logout_all_devices_hint', [], $locale));
         }
     }
 

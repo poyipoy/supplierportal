@@ -1245,3 +1245,168 @@ test('bootServerTabs honors data-server-tabs-prefetch="false", click aborts in-f
         restoreNetwork();
     }
 });
+
+test('server-tabs intercepts data-server-tabs-reset inside content, leaves external reset links alone, and uses region loading when scroll table is hidden on mobile', async () => {
+    const calls = stubNetwork();
+
+    try {
+        const selector = `#harness${++nextId}`;
+        const listeners = {};
+        const hiddenTabInput = { value: 'pending' };
+        const form = makeElement({
+            querySelector: (sel) => (sel === 'input[name="tab"]' ? hiddenTabInput : null),
+        });
+        const hiddenScrollHost = makeElement({
+            getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, left: 0, bottom: 0, right: 0 }),
+        });
+        const uiTableOverlays = [];
+        const uiTable = makeElement({
+            appendChild: (child) => { uiTableOverlays.push(child); return child; },
+            querySelector: (sel) => {
+                if (sel === '.ui-data-table__scroll') return hiddenScrollHost;
+                if (sel.includes('.ui-dt-loading-bar')) return uiTableOverlays.find((c) => c.className === 'ui-dt-loading-bar') ?? null;
+                if (sel.includes('.ui-dt-loading-pill')) return uiTableOverlays.find((c) => c.className === 'ui-dt-loading-pill') ?? null;
+                return null;
+            },
+        });
+        const content = makeElement({
+            querySelectorAll: (sel) => (sel === '.ui-data-table' ? [uiTable] : []),
+        });
+        const elements = {
+            '[data-server-tabs-content]': content,
+            '[data-server-tabs-form]': form,
+        };
+        const container = makeElement({
+            addEventListener: (type, handler) => { (listeners[type] ??= []).push(handler); },
+            dispatchEvent: () => true,
+            querySelector: (q) => elements[q] ?? null,
+            querySelectorAll: () => [],
+        });
+        containers.set(selector, container);
+        window.AdasiServerTabs.init(selector, { cacheTtlMs: 60000 });
+
+        // Prime cache for '/page?tab=pending' so reset must invalidate 'pending' cache before fetching.
+        const pendingTab = makeTabLink('/page?tab=pending', 'pending');
+        listeners.click.forEach((handler) => handler({ target: pendingTab, button: 0, defaultPrevented: false, preventDefault() {} }));
+        calls[0].respond({ html: '<p>initial pending</p>', tab: 'pending', url: '/page?tab=pending' });
+        await settle();
+
+        // External reset link outside [data-server-tabs-content] (e.g., drp/paid external filter bar) is untouched.
+        const externalReset = makeElement({
+            getAttribute: (name) => (name === 'href' ? '/page?tab=pending' : null),
+            closest: (sel) => (sel === '[data-server-tabs-reset]' ? externalReset : null),
+        });
+        let externalPrevented = false;
+        listeners.click.forEach((handler) => handler({
+            target: externalReset,
+            button: 0,
+            defaultPrevented: false,
+            preventDefault() { externalPrevented = true; },
+        }));
+        assert.equal(calls.length, 1, 'external reset link outside [data-server-tabs-content] must not trigger ServerTabs fetch');
+        assert.equal(externalPrevented, false, 'external reset link keeps default navigation');
+
+        // Reset link inside [data-server-tabs-content] is intercepted, invalidates tab cache, and uses uiTable region loading on mobile.
+        const innerReset = makeElement({
+            getAttribute: (name) => (name === 'href' ? '/page?tab=pending' : null),
+            closest: (sel) => (sel === '[data-server-tabs-reset]' ? innerReset : sel === '[data-server-tabs-content]' ? content : null),
+        });
+        let innerPrevented = false;
+        listeners.click.forEach((handler) => handler({
+            target: innerReset,
+            button: 0,
+            defaultPrevented: false,
+            preventDefault() { innerPrevented = true; },
+        }));
+        await settle();
+
+        assert.equal(innerPrevented, true, 'reset link inside [data-server-tabs-content] prevents full page reload');
+        assert.equal(calls.length, 2, 'tab cache invalidated so clicking reset always fetches fresh list');
+        assert.equal(calls[1].options.headers['X-Adasi-Server-Tabs'], '1');
+        assert.equal(uiTable.classList.contains('is-loading'), true, 'mobile hidden scroll table falls back to uiTable region busy host');
+        assert.equal(uiTable.getAttribute('data-loading-mode'), 'region');
+        assert.equal(hiddenScrollHost.classList.contains('is-loading'), false, 'hidden scroll host is not used for busy overlay');
+
+        calls[1].respond({ html: '<p>reset list</p>', tab: 'pending', url: '/page?tab=pending' });
+        await settle();
+        assert.equal(uiTable.classList.contains('is-loading'), false);
+        assert.equal(content.innerHTML, '<p>reset list</p>');
+    } finally {
+        restoreNetwork();
+    }
+});
+
+test('AdasiServerTabs resolves projected Infor Context URLs back to internal URLs on click and prefetch', async () => {
+    const { projectPortalLink } = await import('../../resources/js/portal-context-url.js');
+    const origin = 'http://localhost';
+    const appUuid = '934f47ee-06a4-4f2d-a619-e7cf35e9d91b';
+    const prevOrigin = globalThis.window.location.origin;
+    const prevConfig = globalThis.window.AdasiWorkspaceShellConfig;
+    const contextLinks = {
+        enabled: true,
+        linkProjection: true,
+        appUuid,
+        basePath: '',
+        pathPrefix: '/v1/ADSI_DEV',
+        sessionMap: [
+            {
+                action: 'fingaad000m000',
+                route: 'finance.ga-claims.advances.index',
+                logicalId: 'lid://adasi.portal.finance',
+                pathTemplate: '/v1/ADSI_DEV/finance/ga-claims/advances',
+                params: [],
+                queryAllowlist: ['queue', 'q', 'page'],
+                hashedKeys: [],
+                description: 'Advance Payment Monitoring',
+            },
+        ],
+        resourceMap: [],
+    };
+    globalThis.window.location.origin = origin;
+    globalThis.window.AdasiWorkspaceShellConfig = { contextLinks };
+
+    const rawTabUrl = `${origin}/v1/ADSI_DEV/finance/ga-claims/advances?queue=awaiting_shortfall_payment&q=MEDI`;
+    const projectedTabUrl = projectPortalLink(rawTabUrl, origin, contextLinks);
+    assert.ok(projectedTabUrl?.includes('favoriteContext='), 'test fixture URL should be projected');
+
+    const calls = stubNetwork();
+    try {
+        const page = setup({ cacheTtlMs: 0 });
+        const tabLink = makeTabLink(projectedTabUrl, 'awaiting_shortfall_payment');
+        page.click(tabLink);
+        await settle();
+
+        assert.equal(calls.length, 1);
+        assert.equal(
+            calls[0].url,
+            `${origin}/v1/ADSI_DEV/finance/ga-claims/advances?q=MEDI&queue=awaiting_shortfall_payment`,
+            'ServerTabs click must fetch resolved internal controller URL, not portal.page'
+        );
+        assert.equal(calls[0].options.headers['X-Adasi-Server-Tabs'], '1');
+
+        calls[0].respond({ html: '<p>shortfall queue</p>', tab: 'awaiting_shortfall_payment', url: calls[0].url });
+        await settle();
+        assert.equal(page.content.innerHTML, '<p>shortfall queue</p>');
+
+        // Hover prefetch also resolves projected context URL to internal controller URL
+        const prefetchPage = setup({ cacheTtlMs: 30000 });
+        const prefetchLink = makeTabLink(projectedTabUrl, 'awaiting_shortfall_payment');
+        prefetchPage.hover(prefetchLink);
+        timers.filter((t) => !t.cleared && t.ms === 60).forEach((t) => t.fn());
+        await settle();
+        assert.equal(calls.length, 2);
+        assert.equal(
+            calls[1].url,
+            `${origin}/v1/ADSI_DEV/finance/ga-claims/advances?q=MEDI&queue=awaiting_shortfall_payment`,
+            'ServerTabs prefetch must fetch resolved internal controller URL'
+        );
+        assert.equal(calls[1].options.headers['X-Adasi-Prefetch'], '1');
+        calls[1].respond({ html: '<p>prefetched</p>', tab: 'awaiting_shortfall_payment', url: calls[1].url });
+        await settle();
+    } finally {
+        restoreNetwork();
+        globalThis.window.location.origin = prevOrigin;
+        if (prevConfig === undefined) delete globalThis.window.AdasiWorkspaceShellConfig;
+        else globalThis.window.AdasiWorkspaceShellConfig = prevConfig;
+    }
+});

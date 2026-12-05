@@ -5,12 +5,21 @@
  *   Hanya satu request berjalan; perubahan baru selama request digabung ke kiriman berikutnya.
  * - Submit tetap lewat form (data-async-submit) dengan seluruh jawaban, setelah antrean kosong.
  * - Navigasi bagian dengan scroll-spy, pintasan keyboard per baris, lompat ke yang belum diisi.
+ * - Dua skema mengikuti template audit: `scale` (satu `rating` '0'–'4' atau 'NA' per kriteria)
+ *   dan `yes_no` (Ya/Tidak, Ya diberi Score 1–5).
  */
 const DEBOUNCE_MS = 800;
 const RETRY_DELAYS = [2000, 5000, 15000];
+const RATING_NA = 'NA';
+const SCALE_KEY = /^[0-4]$/;
+
+const isBlank = (value) => value === null || value === undefined || value === '';
+const sameEntry = (a, b) => Object.keys(a).length === Object.keys(b).length
+    && Object.keys(a).every((key) => a[key] === b[key]);
 
 export function supplierAuditForm(config) {
     return {
+        scheme: config.scheme === 'scale' ? 'scale' : 'yes_no',
         answers: config.answers,
         sections: config.sections,
         labels: config.labels,
@@ -25,6 +34,7 @@ export function supplierAuditForm(config) {
         showIncomplete: false,
         activeSection: config.sections[0]?.code ?? null,
         submitting: false,
+        confirming: false,
         initialized: false,
         cleanups: [],
 
@@ -70,9 +80,12 @@ export function supplierAuditForm(config) {
         },
 
         // ─── Status & hitungan ───
+        get usesScale() { return this.scheme === 'scale'; },
         isComplete(id) {
             const row = this.answers[id];
-            return Boolean(row) && (row.answer === 'NO' || (row.answer === 'YES' && row.score !== null && row.score !== '' && row.score !== undefined));
+            if (!row) return false;
+            if (this.usesScale) return !isBlank(row.rating);
+            return row.answer === 'NO' || (row.answer === 'YES' && !isBlank(row.score));
         },
         get ids() { return Object.keys(this.answers); },
         get total() { return this.ids.length; },
@@ -80,6 +93,8 @@ export function supplierAuditForm(config) {
         get percent() { return this.total ? Math.round((this.filled / this.total) * 100) : 0; },
         get yesCount() { return this.ids.filter((id) => this.answers[id].answer === 'YES').length; },
         get noCount() { return this.ids.filter((id) => this.answers[id].answer === 'NO').length; },
+        get naCount() { return this.ids.filter((id) => this.answers[id].rating === RATING_NA).length; },
+        get scoredCount() { return this.ids.filter((id) => SCALE_KEY.test(String(this.answers[id].rating ?? ''))).length; },
         get progressLabel() { return this.labels.progress.replace(':filled', this.filled).replace(':total', this.total); },
         sectionFilled(section) { return section.ids.filter((id) => this.isComplete(id)).length; },
         sectionState(section) {
@@ -110,9 +125,17 @@ export function supplierAuditForm(config) {
             this.answers[id].score = value;
             this.touch(id);
         },
+        setRating(id, value) {
+            if (!this.usesScale) return;
+            const rating = isBlank(value) ? null : String(value);
+            if (this.answers[id].rating === rating) return;
+            this.answers[id].rating = rating;
+            this.touch(id);
+        },
         touch(id) {
             delete this.serverErrors[id];
-            this.pending[id] = { answer: this.answers[id].answer, score: this.answers[id].score };
+            const row = this.answers[id];
+            this.pending[id] = this.usesScale ? { rating: row.rating } : { answer: row.answer, score: row.score };
             if (this.saveState === 'expired') return;
             clearTimeout(this.timer);
             this.timer = setTimeout(() => this.flush(), DEBOUNCE_MS);
@@ -158,7 +181,7 @@ export function supplierAuditForm(config) {
                     // Hapus hanya entri yang tidak berubah lagi sejak dikirim.
                     Object.entries(batch).forEach(([id, sent]) => {
                         const now = this.pending[id];
-                        if (now && now.answer === sent.answer && now.score === sent.score) delete this.pending[id];
+                        if (now && sameEntry(now, sent)) delete this.pending[id];
                     });
                     this.savedLabel = data.saved_label || this.savedLabel;
                     this.saveState = 'saved';
@@ -166,19 +189,24 @@ export function supplierAuditForm(config) {
                 } else if (response.status === 422) {
                     const data = await response.json().catch(() => ({}));
                     const mapped = { ...this.serverErrors };
+                    let matched = 0;
                     Object.entries(data.errors || {}).forEach(([key, messages]) => {
                         const match = /^answers\.(\d+)\./.exec(key);
                         if (match) {
                             mapped[match[1]] = [].concat(messages)[0];
                             delete this.pending[match[1]];
+                            matched += 1;
                         }
                     });
                     this.serverErrors = mapped;
-                    // Baris lain dikirim ulang; baris bermasalah menunggu diperbaiki.
+                    // Hanya kirim ulang baris lain bila ada baris bermasalah yang dikeluarkan; error tingkat form tidak diulang terus.
                     this.saveState = 'failed';
-                    retry = Object.keys(this.pending).length > 0;
+                    retry = matched > 0 && Object.keys(this.pending).length > 0;
                 } else if (response.status === 419 || response.status === 401) {
                     this.saveState = 'expired';
+                } else if (response.status === 403) {
+                    // Audit terkunci/dibatalkan atau akses dicabut: jangan loop retry tanpa akhir.
+                    this.saveState = 'failed';
                 } else {
                     this.saveState = 'failed';
                     retry = true;
@@ -264,19 +292,24 @@ export function supplierAuditForm(config) {
 
         // ─── Pintasan keyboard (U9) ───
         onRowKeydown(event, id) {
-            if (event.ctrlKey || event.altKey || event.metaKey) return;
+            if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
             const target = event.target;
             if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !['radio', 'checkbox'].includes(target.type))) return;
             const key = event.key.toLowerCase();
 
-            if (key === 'y') { this.setAnswer(id, 'YES'); event.preventDefault(); return; }
-            if (key === 't' || key === 'n') { this.setAnswer(id, 'NO'); event.preventDefault(); return; }
-            if (/^[1-5]$/.test(key)) {
-                if (this.answers[id].answer === 'YES') {
-                    this.setScore(id, Number(key));
-                    event.preventDefault();
+            if (this.usesScale) {
+                if (SCALE_KEY.test(key)) { this.setRating(id, key); event.preventDefault(); return; }
+                if (key === 'n') { this.setRating(id, RATING_NA); event.preventDefault(); return; }
+            } else {
+                if (key === 'y') { this.setAnswer(id, 'YES'); event.preventDefault(); return; }
+                if (key === 't' || key === 'n') { this.setAnswer(id, 'NO'); event.preventDefault(); return; }
+                if (/^[1-5]$/.test(key)) {
+                    if (this.answers[id].answer === 'YES') {
+                        this.setScore(id, Number(key));
+                        event.preventDefault();
+                    }
+                    return;
                 }
-                return;
             }
             // Panah bawaan radio group tetap jalan; ArrowDown hanya dari container baris.
             if (key === 'enter' || (key === 'arrowdown' && target.hasAttribute('data-criterion-row'))) {
@@ -290,6 +323,7 @@ export function supplierAuditForm(config) {
 
         // ─── Submit ───
         async submit() {
+            if (this.submitting || this.confirming) return;
             const incomplete = this.ids.filter((id) => !this.isComplete(id));
             if (incomplete.length > 0) {
                 this.showIncomplete = true;
@@ -299,22 +333,29 @@ export function supplierAuditForm(config) {
                 return;
             }
 
-            await this.waitForSaves();
-            if (this.saveState === 'expired') return;
+            this.confirming = true;
+            try {
+                await this.waitForSaves();
+                if (this.saveState === 'expired') return;
 
-            const proceed = () => {
-                this.submitting = true;
-                this.$refs.form.requestSubmit();
-            };
-            if (!window.AdasiAlert?.confirm) { proceed(); return; }
-            const result = await window.AdasiAlert.confirm({
-                title: this.labels.confirmTitle,
-                text: this.labels.confirmText.replace(':yes', this.yesCount).replace(':no', this.noCount),
-                confirmText: this.labels.confirmYes,
-                cancelText: this.labels.cancel,
-                confirmTone: 'primary',
-            });
-            if (result?.isConfirmed) proceed();
+                const proceed = () => {
+                    this.submitting = true;
+                    this.$refs.form.requestSubmit();
+                };
+                if (!window.AdasiAlert?.confirm) { proceed(); return; }
+                const result = await window.AdasiAlert.confirm({
+                    title: this.labels.confirmTitle,
+                    text: this.labels.confirmText
+                        .replace(':yes', this.yesCount).replace(':no', this.noCount)
+                        .replace(':scored', this.scoredCount).replace(':na', this.naCount),
+                    confirmText: this.labels.confirmYes,
+                    cancelText: this.labels.cancel,
+                    confirmTone: 'primary',
+                });
+                if (result?.isConfirmed) proceed();
+            } finally {
+                this.confirming = false;
+            }
         },
         onFormErrors(event) {
             this.submitting = false;

@@ -3,6 +3,7 @@
 namespace App\Exports\Advanced\Concerns;
 
 use App\Exports\Advanced\ColumnType;
+use App\Exports\Advanced\ExportColumn;
 use App\Support\Export\ExportDefinitions;
 use App\Support\Export\ExportOptions;
 use App\Support\SpreadsheetCellSanitizer;
@@ -10,6 +11,15 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
 trait UsesColumnCatalog
 {
+    /**
+     * Static cache for resolved column metadata so catalogMap() does not repeat
+     * ExportDefinitions::forClass() + sanitizeKeys() on every streamed row.
+     * Static state is never serialized into queue jobs.
+     *
+     * @var array<string, list<ExportColumn>>
+     */
+    private static array $resolvedColumnsCache = [];
+
     // Instance state is scalar-only; callbacks/catalog/definition objects are
     // resolved in local variables at runtime and never retained on this export.
     private ?array $columnKeys = null;
@@ -94,6 +104,11 @@ trait UsesColumnCatalog
 
     private function selectedColumns(): array
     {
+        $cacheKey = static::class.'|'.$this->columnAudience.'|'.implode(',', $this->columnKeys ?? []);
+        if (isset(self::$resolvedColumnsCache[$cacheKey])) {
+            return self::$resolvedColumnsCache[$cacheKey];
+        }
+
         $definition = ExportDefinitions::forClass(static::class, $this->columnAudience);
         $keys = ExportDefinitions::sanitizeKeys($definition, $this->columnKeys ?? []);
         $catalog = [];
@@ -101,7 +116,7 @@ trait UsesColumnCatalog
             $catalog[$column->key] = $column;
         }
 
-        return array_map(fn ($key) => $catalog[$key], $keys);
+        return self::$resolvedColumnsCache[$cacheKey] = array_map(fn ($key) => $catalog[$key], $keys);
     }
 
     protected function catalogHeadings(): array

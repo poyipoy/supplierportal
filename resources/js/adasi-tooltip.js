@@ -29,6 +29,9 @@ function getState(doc) {
             lastHiddenAt: 0,
             pointerOverTrigger: false,
             pointerOverTooltip: false,
+            overflowObserver: null,
+            overflowObservedNodes: new WeakSet(),
+            overflowMutationObserver: null,
         };
         stateByDoc.set(doc, state);
     }
@@ -126,6 +129,79 @@ function isTextTruncated(trigger) {
     const clientWidth = Number(measureEl?.clientWidth);
     if (!Number.isFinite(scrollWidth) || !Number.isFinite(clientWidth)) return false;
     return scrollWidth > clientWidth + 1;
+}
+
+function isInteractiveOrNested(el) {
+    const tag = el?.tagName?.toUpperCase?.();
+    if (tag === 'A' && el.hasAttribute?.('href')) return true;
+    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'SUMMARY') {
+        return true;
+    }
+    if (el?.isContentEditable || el?.hasAttribute?.('contenteditable')) return true;
+    return Boolean(el?.parentElement?.closest?.('a[href], button, summary, [role="button"], [role="link"]'));
+}
+
+function syncOverflowElementTabindex(el) {
+    if (!el || el.isConnected === false) return;
+    if (el.getAttribute?.('data-ui-tooltip-when') !== 'overflow') {
+        if (el.hasAttribute?.('data-ui-overflow-tabindex')) {
+            el.removeAttribute?.('tabindex');
+            el.removeAttribute?.('data-ui-overflow-tabindex');
+        }
+        return;
+    }
+    if (isInteractiveOrNested(el)) {
+        if (el.hasAttribute?.('data-ui-overflow-tabindex')) {
+            el.removeAttribute?.('tabindex');
+            el.removeAttribute?.('data-ui-overflow-tabindex');
+        }
+        return;
+    }
+    if (el.hasAttribute?.('tabindex') && !el.hasAttribute?.('data-ui-overflow-tabindex')) {
+        return;
+    }
+    const hasTooltipText = Boolean((el.getAttribute?.('data-ui-tooltip') || '').trim());
+    if (hasTooltipText && isTextTruncated(el)) {
+        el.setAttribute?.('data-ui-overflow-tabindex', 'true');
+        el.setAttribute?.('tabindex', '0');
+    } else if (el.hasAttribute?.('data-ui-overflow-tabindex')) {
+        el.removeAttribute?.('tabindex');
+        el.removeAttribute?.('data-ui-overflow-tabindex');
+    }
+}
+
+function ensureOverflowObserver(doc) {
+    const state = getState(doc);
+    if (state.overflowObserver) return state.overflowObserver;
+    const win = getWindow(doc);
+    if (typeof win?.ResizeObserver !== 'function') return null;
+    state.overflowObserver = new win.ResizeObserver((entries) => {
+        for (const entry of entries) {
+            syncOverflowElementTabindex(entry.target);
+        }
+    });
+    return state.overflowObserver;
+}
+
+function syncOverflowFocusability(root, doc) {
+    if (!root || !doc) return;
+    const observer = ensureOverflowObserver(doc);
+    const state = getState(doc);
+    const syncAndObserve = (el) => {
+        syncOverflowElementTabindex(el);
+        if (observer && el.getAttribute?.('data-ui-tooltip-when') === 'overflow' && !state.overflowObservedNodes.has(el)) {
+            state.overflowObservedNodes.add(el);
+            observer.observe(el);
+        }
+    };
+    if (root.matches?.('[data-ui-tooltip-when="overflow"]') || root.hasAttribute?.('data-ui-overflow-tabindex')) {
+        syncAndObserve(root);
+    }
+    if (typeof root.querySelectorAll === 'function') {
+        for (const el of root.querySelectorAll('[data-ui-tooltip-when="overflow"], [data-ui-overflow-tabindex]')) {
+            syncAndObserve(el);
+        }
+    }
 }
 
 function isEligibleTrigger(trigger, doc) {
@@ -301,6 +377,7 @@ export const AdasiTooltip = Object.freeze({
     refresh(root = typeof document !== 'undefined' ? document : null) {
         const doc = getDoc(root);
         if (!doc) return;
+        syncOverflowFocusability(root || doc, doc);
         const state = stateByDoc.get(doc);
         if (!state?.activeTrigger) return;
         if (!isEligibleTrigger(state.activeTrigger, doc)) {
@@ -342,6 +419,31 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
     if (!doc || typeof doc.addEventListener !== 'function') return;
     if (bootedDocuments.has(doc)) return;
     bootedDocuments.add(doc);
+
+    syncOverflowFocusability(doc, doc);
+    const win = getWindow(doc);
+    const state = getState(doc);
+    if (typeof win?.MutationObserver === 'function' && doc.body && typeof doc.body.nodeType === 'number') {
+        state.overflowMutationObserver = new win.MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                if (mutation.type === 'attributes') {
+                    syncOverflowFocusability(mutation.target, doc);
+                    continue;
+                }
+                for (const added of mutation.addedNodes || []) {
+                    if (added?.nodeType === 1) {
+                        syncOverflowFocusability(added, doc);
+                    }
+                }
+            }
+        });
+        state.overflowMutationObserver.observe(doc.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['data-ui-tooltip', 'data-ui-tooltip-when'],
+        });
+    }
 
     doc.addEventListener('pointerover', (event) => {
         if (event.pointerType === 'touch') return;

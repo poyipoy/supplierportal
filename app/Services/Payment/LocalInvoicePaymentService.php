@@ -85,10 +85,11 @@ class LocalInvoicePaymentService
 
     private function addTransfer(LocalInvoicePayment $payment, string $type, array $data, User $actor): void
     {
-        $transferReference = trim((string) ($data['transfer_reference'] ?? ''));
-        if ($transferReference === '' || mb_strlen($transferReference) > 100) {
+        $transferReferenceRaw = trim((string) ($data['transfer_reference'] ?? ''));
+        if (mb_strlen($transferReferenceRaw) > 100) {
             throw ValidationException::withMessages(['transfer_reference' => __('finance.validation.transfer_reference')]);
         }
+        $transferReference = $transferReferenceRaw !== '' ? $transferReferenceRaw : null;
         $transferDate = $data['transfer_date'] ?? null;
         if (! is_string($transferDate) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $transferDate)) {
             throw ValidationException::withMessages(['transfer_date' => __('finance.validation.transfer_date')]);
@@ -128,6 +129,7 @@ class LocalInvoicePaymentService
 
             $invoice = LocalInvoice::whereKey($payment->local_invoice_id)->lockForUpdate()->firstOrFail();
             $latestTransfer = $payment->transfers()->latest('sequence_no')->first();
+            $latestReference = filled($latestTransfer?->transfer_reference) ? (string) $latestTransfer->transfer_reference : '-';
             $remaining = bcsub((string) $payment->expected_amount, (string) $actual, 2);
             $reason = trim((string) ($latestTransfer?->correction_reason ?? ''));
             $historyMessage = $reason === ''
@@ -141,7 +143,7 @@ class LocalInvoicePaymentService
                 'event' => 'partial_payment',
                 'notes' => __($historyMessage, [
                     'amount' => number_format((float) ($latestTransfer?->amount ?? $actual), 0, ',', '.'),
-                    'reference' => (string) ($latestTransfer?->transfer_reference ?? ''),
+                    'reference' => $latestReference,
                     'actual' => number_format((float) $actual, 0, ',', '.'),
                     'remaining' => number_format((float) $remaining, 0, ',', '.'),
                     'reason' => $reason,
@@ -150,7 +152,7 @@ class LocalInvoicePaymentService
             ]);
             $this->notifications->send($invoice, $history, [
                 'amount' => (string) ($latestTransfer?->amount ?? $actual),
-                'reference' => (string) ($latestTransfer?->transfer_reference ?? ''),
+                'reference' => $latestReference,
                 'actual' => (string) $actual,
                 'expected' => (string) $payment->expected_amount,
                 'remaining' => (string) $remaining,
@@ -191,7 +193,7 @@ class LocalInvoicePaymentService
                     ],
                     'notification_data' => [
                         'amount' => (string) $actual,
-                        'reference' => (string) ($payment->transfers()->latest('sequence_no')->value('transfer_reference') ?? ''),
+                        'reference' => filled($latestRef = $payment->transfers()->latest('sequence_no')->value('transfer_reference')) ? (string) $latestRef : '-',
                         'expected' => (string) $payment->expected_amount,
                         'actual' => (string) $actual,
                     ],

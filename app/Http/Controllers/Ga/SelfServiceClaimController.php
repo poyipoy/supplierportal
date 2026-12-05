@@ -15,9 +15,9 @@ use App\Services\Drafts\FormDraftService;
 use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaRelationSuggestions;
+use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\BusinessTime;
 use App\Support\Security\InlinePreviewResponse;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -45,7 +45,8 @@ class SelfServiceClaimController extends Controller
             'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
 
-        $query = GaClaim::with(['employee', 'department:id,name', 'bankAccount', 'paymentVoucher'])
+        $query = GaClaim::with(['employee', 'department:id,name', 'bankAccount', 'paymentVoucher', 'advanceSettlement'])
+            ->withDisbursedOn()
             ->where(function ($sub) use ($user, $employee): void {
                 $sub->where('submitted_by', $user->id);
                 if ($employee !== null) {
@@ -81,6 +82,11 @@ class SelfServiceClaimController extends Controller
         $prefix = $this->routePrefix($request);
         $department = $employee?->departmentRef;
         $deptHeadValid = $department !== null && $department->is_active && $department->hasValidHead();
+        $deptHeadPolicy = app(\App\Services\Ga\DeptHeadApprovalPolicyService::class);
+        $deptHeadRequiredTypes = array_values(array_filter(
+            GaClaim::CLAIM_TYPES,
+            static fn (string $type): bool => $deptHeadPolicy->requiresFor($type, $department, null)
+        ));
         $deptHeadInfo = [
             'has_department' => $department !== null && $department->is_active,
             'department_name' => $department?->name ?? $employee?->department,
@@ -88,6 +94,7 @@ class SelfServiceClaimController extends Controller
             'is_valid' => $deptHeadValid,
             'head_name' => $deptHeadValid ? ($department->head?->name ?? $department->head?->user?->name) : null,
             'is_self_head' => $deptHeadValid && $employee !== null && (int) $department->head_employee_id === (int) $employee->id,
+            'required_types' => $deptHeadRequiredTypes,
         ];
 
         return view('employee.claims.create', [
@@ -201,6 +208,12 @@ class SelfServiceClaimController extends Controller
             'paymentVoucher',
             'deptHeadApprover',
             'deptHeadRejector',
+            'gaEditor',
+            'entertainmentDetails.relations',
+            'updItems',
+            'advanceClaim.entertainmentDetails.relations',
+            'advanceSettlement.gaEditor',
+            'advanceSettlement.shortfallClaim.paymentVoucher',
         ]);
 
         return view('employee.claims.show', [
@@ -232,22 +245,10 @@ class SelfServiceClaimController extends Controller
     public function printVoucher(Request $request, GaClaim $claim): Response
     {
         Gate::authorize('view', $claim);
-        $voucher = $claim->paymentVoucher()
-            ->with(['creator', 'voider', 'gaClaim.deptHeadApprover', 'gaClaim.department'])
-            ->first();
+        $voucher = $claim->paymentVoucher()->first();
         abort_unless($voucher instanceof PaymentVoucher, 404);
         Gate::authorize('print', $voucher);
 
-        $filename = 'Payment_Voucher_'.preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $voucher->voucher_number).'.pdf';
-        $pdf = Pdf::loadView('pdf.manual-payment-voucher', ['voucher' => $voucher])
-            ->setPaper('a4', 'portrait');
-
-        if ($request->boolean('download')) {
-            return $pdf->download($filename)
-                ->header('X-Content-Type-Options', 'nosniff')
-                ->header('Cache-Control', 'no-store, private');
-        }
-
-        return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
+        return app(VoucherPdfRenderer::class)->render($voucher, $request);
     }
 }

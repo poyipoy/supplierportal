@@ -5,6 +5,7 @@ namespace Tests\Feature\SupplierAudit;
 use App\Models\Supplier;
 use App\Models\SupplierAudit;
 use App\Models\SupplierAuditAnswer;
+use App\Models\SupplierAuditTemplate;
 use App\Models\User;
 use App\Services\SupplierAudit\SupplierAuditAnswerService;
 use App\Services\SupplierAudit\SupplierAuditAssignmentService;
@@ -58,7 +59,20 @@ abstract class SupplierAuditTestCase extends TestCase
         return $result['created']->first()->fresh();
     }
 
-    /** @return array<string, array{answer: string, score: ?int}> */
+    /**
+     * Audit lama yang masih berjalan memakai template v1 (Ya/Tidak + Score 1–5). Penugasan setelah
+     * pemanggilan ini memakai v1, sama seperti rollback manual lewat is_active.
+     */
+    protected function useLegacyTemplate(): SupplierAuditTemplate
+    {
+        $legacy = SupplierAuditTemplate::where('code', SupplierAuditTemplate::CODE_ISO)->where('version', 1)->firstOrFail();
+        SupplierAuditTemplate::where('code', SupplierAuditTemplate::CODE_ISO)->whereKeyNot($legacy->id)->update(['is_active' => false]);
+        $legacy->update(['is_active' => true]);
+
+        return $legacy;
+    }
+
+    /** Format Ya/Tidak (template v1). @return array<string, array{answer: string, score: ?int}> */
     protected function completeAnswers(SupplierAudit $audit, string $answer = 'YES', ?int $score = 4): array
     {
         return $audit->answers()->pluck('supplier_audit_criterion_id')
@@ -66,9 +80,23 @@ abstract class SupplierAuditTestCase extends TestCase
             ->all();
     }
 
+    /** Format skala 0–4 / N/A (template v2). @return array<string, array{rating: string}> */
+    protected function completeRatings(SupplierAudit $audit, string $rating = '3'): array
+    {
+        return $audit->answers()->pluck('supplier_audit_criterion_id')
+            ->mapWithKeys(fn ($id) => [(string) $id => ['rating' => $rating]])
+            ->all();
+    }
+
+    /** Jawaban lengkap sesuai skema template audit. */
+    protected function completePayload(SupplierAudit $audit): array
+    {
+        return $audit->usesScale() ? $this->completeRatings($audit) : $this->completeAnswers($audit);
+    }
+
     protected function submitComplete(SupplierAudit $audit, User $supplier): SupplierAudit
     {
-        return app(SupplierAuditAnswerService::class)->save($supplier, $audit, $this->completeAnswers($audit), true)->fresh();
+        return app(SupplierAuditAnswerService::class)->save($supplier, $audit, $this->completePayload($audit), true)->fresh();
     }
 
     protected function firstCriterionId(SupplierAudit $audit): int

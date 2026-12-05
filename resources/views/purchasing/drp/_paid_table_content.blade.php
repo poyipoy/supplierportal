@@ -22,7 +22,7 @@
                         <td>
                             <strong class="ui-tabular-nums tw:text-on-surface tw:whitespace-nowrap">{{ $batch->batch_number }}</strong>
                             @if($batch->notes)
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate tw:max-w-xs" title="{{ $batch->notes }}">
+                                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate tw:max-w-xs" data-ui-tooltip="{{ $batch->notes }}" data-ui-tooltip-when="overflow">
                                     {{ $batch->notes }}
                                 </div>
                             @endif
@@ -34,7 +34,7 @@
                                 </span>
                                 <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $regionalFormatter->date($batch->created_at, 'human') }}</span>
                             </div>
-                            <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-0.5 tw:truncate tw:max-w-[170px]" title="{{ $batch->creator?->name ?? __('common.final_copy.system') }}">
+                            <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-0.5 tw:truncate tw:max-w-[170px]" data-ui-tooltip="{{ $batch->creator?->name ?? __('common.final_copy.system') }}" data-ui-tooltip-when="overflow">
                                 {{ __('common.final_copy.created_by', ['name' => $batch->creator?->name ?? __('common.final_copy.system')]) }}
                             </div>
                         </td>
@@ -75,7 +75,7 @@
                                     <span>{{ __('finance.paid_ui.paid_date', ['date' => $regionalFormatter->date($batch->paid_at, 'human') ?? '-']) }}</span>
                                 </div>
                                 @if($sampleGroup?->transfer_reference)
-                                    <div class="tw:text-ui-xs ui-tabular-nums tw:text-on-surface-variant tw:truncate tw:max-w-[200px]" title="{{ $sampleGroup->transfer_reference }}">
+                                    <div class="tw:text-ui-xs ui-tabular-nums tw:text-on-surface-variant tw:truncate tw:max-w-[200px]" data-ui-tooltip="{{ $sampleGroup->transfer_reference }}" data-ui-tooltip-when="overflow">
                                         {{ __('finance.drp_ui.transfer_reference_short', ['reference' => $sampleGroup->transfer_reference]) }}
                                     </div>
                                 @endif

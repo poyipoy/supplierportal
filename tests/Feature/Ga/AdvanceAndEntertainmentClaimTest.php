@@ -10,6 +10,8 @@ use App\Models\FormDraft;
 use App\Models\GaAdvanceSettlement;
 use App\Models\GaClaim;
 use App\Models\GaClaimDocument;
+use App\Models\GaEntertainmentDetail;
+use App\Models\GaEntertainmentRelation;
 use App\Models\PaymentVoucher;
 use App\Models\User;
 use App\Services\FileSecurity\FileAccessGuard;
@@ -127,17 +129,44 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
 
     public function test_entertainment_sales_requires_the_complete_nominative_list(): void
     {
-        $payload = $this->nominativePayload();
-        $payload['entertainment']['type'] = 'other';
-        $payload['relations'] = [];
-
         $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
             'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
             'claim_date' => '2026-11-12',
             'amount' => '3250000.00',
             'supporting' => [NativeFileFixtures::upload('nota.pdf', 20)],
-            ...$payload,
-        ])->assertStatus(422)->assertJsonValidationErrors(['relations', 'entertainment.type_note']);
+            'entertainment_items' => [[
+                'given_on' => '2026-11-12',
+                'type' => 'other',
+                'venue_name' => 'Restoran Nusantara Rasa',
+                'venue_address' => 'Jl. Jenderal Sudirman Kav. 52, Jakarta Selatan',
+                'amount' => '3250000.00',
+                'total_person' => 1,
+                'relations' => [],
+            ]],
+        ])->assertStatus(422)->assertJsonValidationErrors([
+            'entertainment_items.0.relations',
+            'entertainment_items.0.type_note',
+        ]);
+
+        // Rejects total_person smaller than the number of listed business relations.
+        $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
+            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+            'claim_date' => '2026-11-12',
+            'amount' => '3250000.00',
+            'supporting' => [NativeFileFixtures::upload('nota.pdf', 20)],
+            'entertainment_items' => [[
+                'given_on' => '2026-11-12',
+                'type' => 'dinner',
+                'venue_name' => 'Segoorih',
+                'venue_address' => 'Semarang',
+                'amount' => '226500.00',
+                'total_person' => 1,
+                'relations' => [
+                    ['name' => 'Doddy', 'position' => 'Purchasing', 'company' => 'PT Nerangi', 'business_type' => 'Workshop'],
+                    ['name' => 'Iddo', 'position' => 'Engineering', 'company' => 'PT Nerangi', 'business_type' => 'Workshop'],
+                ],
+            ]],
+        ])->assertStatus(422)->assertJsonValidationErrors(['entertainment_items.0.total_person']);
 
         $this->assertSame(0, GaClaim::count());
     }
@@ -211,15 +240,21 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
     {
         $advance = $this->advance(GaClaim::ADVANCE_PERSONAL);
         $service = app(GaAdvanceSettlementService::class);
-        $service->submit($this->employeeUser, $advance, [
+        $submittedSettlement = $service->submit($this->employeeUser, $advance, [
             'realization_amount' => '1250000.00',
             'shortfall_bank_account_id' => $this->bankId(),
         ], ['settlement_receipt' => [NativeFileFixtures::upload('nota.pdf', 20)]]);
 
-        $this->assertSame(1, GaClaim::count(), 'No shortfall claim before Finance approval for PERSONAL.');
+        $this->assertSame(2, GaClaim::count(), 'Pending shortfall claim & voucher are issued at submission for download.');
+        $pendingShortfall = $submittedSettlement->shortfallClaim;
+        $this->assertNotNull($pendingShortfall);
+        $this->assertSame(GaClaim::STATUS_SUBMITTED, $pendingShortfall->status);
+        $this->assertTrue($pendingShortfall->paymentVoucher->isPendingApproval());
+        $this->assertFalse(GaClaim::eligibleForPaymentBatch()->whereKey($pendingShortfall->id)->exists());
 
         $settlement = $service->verify($this->finance, $advance, true);
         $shortfall = $settlement->shortfallClaim;
+        $this->assertSame($pendingShortfall->id, $shortfall->id);
         $this->assertSame('AWAITING_PAYMENT', $settlement->status);
         $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $shortfall->status);
         $this->assertSame('250000.00', (string) $shortfall->amount);
@@ -305,10 +340,36 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
 
     public function test_nominative_export_lists_one_row_per_relation_with_value_once(): void
     {
-        $payload = $this->nominativePayload();
-        $payload['relations'][] = ['name' => 'Maya Lestari', 'position' => 'Procurement Supervisor', 'company' => 'PT Contoh Maju Otomotif', 'business_type' => 'Manufaktur komponen otomotif'];
         app(GaClaimService::class)->submitClaim($this->employeeUser, [
-            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES, 'claim_date' => '2026-11-12', 'amount' => '3250000.00', ...$payload,
+            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+            'claim_date' => '2026-11-12',
+            'amount' => '3250000.00',
+            'description' => 'Negosiasi kontrak 2027',
+            'entertainment_items' => [
+                [
+                    'given_on' => '2026-11-12',
+                    'type' => 'dinner',
+                    'venue_name' => 'Restoran Nusantara Rasa',
+                    'venue_address' => 'Jl. Jenderal Sudirman Kav. 52, Jakarta Selatan',
+                    'amount' => '3000000.00',
+                    'total_person' => 3,
+                    'relations' => [
+                        ['name' => 'Budi Santoso', 'position' => 'Purchasing Manager', 'company' => 'PT Contoh Maju Otomotif', 'business_type' => 'Manufaktur komponen otomotif'],
+                        ['name' => 'Maya Lestari', 'position' => 'Procurement Supervisor', 'company' => 'PT Contoh Maju Otomotif', 'business_type' => 'Manufaktur komponen otomotif'],
+                    ],
+                ],
+                [
+                    'given_on' => '2026-11-13',
+                    'type' => 'refreshment',
+                    'venue_name' => 'Kopi Nako',
+                    'venue_address' => 'Semarang',
+                    'amount' => '250000.00',
+                    'total_person' => 2,
+                    'relations' => [
+                        ['name' => 'Wisnu', 'position' => 'Purchasing', 'company' => 'PT Multisarana', 'business_type' => 'Workshop'],
+                    ],
+                ],
+            ],
         ], ['supporting' => [NativeFileFixtures::upload('nota.pdf', 20)]]);
 
         $this->actingAs($this->employeeUser)->post(route('finance.ga-claims.nominative-export'), ['date_from' => '2026-11-01', 'date_to' => '2026-11-30'])
@@ -331,11 +392,17 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
             (new GaEntertainmentNominativeExport($actor->id, '2026-11-01', '2026-11-30'))->generateWorkbook($file, 'exports');
             $sheet = IOFactory::load(Storage::disk('exports')->path($file))->getActiveSheet();
 
-            $this->assertSame('Budi Santoso', $sheet->getCell('G2')->getValue());
-            $this->assertSame('Maya Lestari', $sheet->getCell('G3')->getValue());
-            $this->assertEquals(3250000, $sheet->getCell('F2')->getValue());
-            $this->assertNull($sheet->getCell('F3')->getValue());
             $this->assertSame('Restoran Nusantara Rasa', $sheet->getCell('C2')->getValue());
+            $this->assertEquals(3000000, $sheet->getCell('F2')->getValue());
+            $this->assertNull($sheet->getCell('F3')->getValue());
+            $this->assertEquals(3, $sheet->getCell('G2')->getValue());
+            $this->assertNull($sheet->getCell('G3')->getValue());
+            $this->assertSame('Budi Santoso', $sheet->getCell('H2')->getValue());
+            $this->assertSame('Maya Lestari', $sheet->getCell('H3')->getValue());
+            $this->assertSame('Kopi Nako', $sheet->getCell('C4')->getValue());
+            $this->assertEquals(250000, $sheet->getCell('F4')->getValue());
+            $this->assertEquals(2, $sheet->getCell('G4')->getValue());
+            $this->assertSame('Wisnu', $sheet->getCell('H4')->getValue());
         }
     }
 
@@ -381,5 +448,342 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
             ->assertOk()
             ->assertSee('Restoran Nusantara Rasa')
             ->assertSee('PT Contoh Maju Otomotif');
+    }
+
+    public function test_settlement_requires_receipts_even_when_realization_is_zero_and_renders_required_badges(): void
+    {
+        $advance = $this->advance(GaClaim::ADVANCE_PERSONAL);
+
+        $html = $this->actingAs($this->employeeUser)
+            ->get(route('employee.claims.settlement.create', $advance))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString("outcome === 'REFUND'", (string) $html);
+        $this->assertStringContainsString('aria-required="true"', (string) $html);
+        $this->assertStringContainsString('data-file-upload-trigger', (string) $html);
+
+        // Draft save stays unrestricted without files (A3).
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.settlement.store', $advance), [
+                'intent' => 'draft',
+                'realization_amount' => '0.00',
+            ])
+            ->assertOk();
+
+        // Zero realization still requires both refund_proof AND settlement_receipt (e.g. cancellation memo, A2).
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.settlement.store', $advance), [
+                'intent' => 'submit',
+                'realization_amount' => '0.00',
+                'refund_transfer_date' => '2026-11-29',
+                'refund_proof' => [NativeFileFixtures::upload('bukti-refund-penuh.pdf', 20)],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('settlement_receipt');
+
+        // Providing both refund_proof and cancellation memo succeeds.
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.settlement.store', $advance), [
+                'intent' => 'submit',
+                'realization_amount' => '0.00',
+                'refund_transfer_date' => '2026-11-29',
+                'refund_proof' => [NativeFileFixtures::upload('bukti-refund-penuh.pdf', 20)],
+                'settlement_receipt' => [NativeFileFixtures::upload('memo-pembatalan.pdf', 20)],
+            ])
+            ->assertOk()
+            ->assertJson(['redirect' => route('employee.claims.show', $advance)]);
+
+        $settlement = $advance->fresh()->advanceSettlement;
+        $this->assertSame(GaAdvanceSettlement::OUTCOME_REFUND, $settlement->outcome);
+        $this->assertSame('0.00', (string) $settlement->realization_amount);
+        $this->assertSame(2, $advance->documents()->where('ga_advance_settlement_id', $settlement->id)->count());
+    }
+
+    public function test_forged_kept_document_ids_cannot_bypass_mandatory_supporting_upload(): void
+    {
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'intent' => 'submit',
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+                'claim_date' => '2026-11-25',
+                'amount' => '450000.00',
+                'description' => 'Perjalanan dinas tanpa dokumen asli',
+                'kept_document_ids' => ['d:999999'],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('supporting');
+
+        $this->assertSame(0, GaClaim::count());
+
+        // Saving a draft with a real supporting file allows submitting by referencing that owned draft document.
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'intent' => 'draft',
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+                'claim_date' => '2026-11-25',
+                'amount' => '450000.00',
+                'description' => 'Perjalanan dinas dengan draft sah',
+                'supporting' => [NativeFileFixtures::upload('tiket-kereta.pdf', 20)],
+            ])
+            ->assertOk();
+
+        $draft = FormDraft::with('documents')->sole();
+        $draftDoc = $draft->documents->sole();
+
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'intent' => 'submit',
+                'draft' => $draft->hash,
+                'kept_document_ids' => ['d:'.$draftDoc->id],
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+                'claim_date' => '2026-11-25',
+                'amount' => '450000.00',
+                'description' => 'Perjalanan dinas dengan draft sah',
+            ])
+            ->assertOk();
+
+        $this->assertSame(1, GaClaim::count());
+        $this->assertSame(1, GaClaim::firstOrFail()->documents()->count());
+    }
+
+    public function test_nominative_export_does_not_drop_rows_across_chunk_boundary_when_given_on_is_non_monotonic(): void
+    {
+        $claim = app(GaClaimService::class)->submitClaim($this->employeeUser, [
+            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+            'claim_date' => '2026-11-28',
+            'amount' => '100000.00',
+            'description' => 'Chunk boundary test',
+            'entertainment_items' => [
+                [
+                    'given_on' => '2026-11-28',
+                    'type' => 'dinner',
+                    'venue_name' => 'Late Date Lowest ID Venue',
+                    'venue_address' => 'Semarang',
+                    'amount' => '100000.00',
+                    'total_person' => 1,
+                    'relations' => [
+                        ['name' => 'Row Sentinel', 'position' => 'Manager', 'company' => 'PT Sentinel', 'business_type' => 'Workshop'],
+                    ],
+                ],
+            ],
+        ], ['supporting' => [NativeFileFixtures::upload('nota-chunk.pdf', 20)]]);
+
+        // Insert 201 higher-ID rows with an earlier given_on so the lowest-ID row falls into chunk #2.
+        $now = now();
+        $detailRows = [];
+        for ($i = 1; $i <= 201; $i++) {
+            $detailRows[] = [
+                'ga_claim_id' => $claim->id,
+                'sort_order' => $i,
+                'given_on' => '2026-11-01',
+                'entertainment_type' => 'lunch',
+                'venue_name' => 'Early Venue #'.$i,
+                'venue_address' => 'Cikarang',
+                'amount' => '10000.00',
+                'total_person' => 1,
+                'recorded_by' => $this->employeeUser->id,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        GaEntertainmentDetail::insert($detailRows);
+
+        $newIds = GaEntertainmentDetail::where('ga_claim_id', $claim->id)
+            ->where('given_on', '2026-11-01')
+            ->pluck('id');
+        $relRows = $newIds->map(fn (int $id): array => [
+            'ga_entertainment_detail_id' => $id,
+            'relation_name' => 'Rel '.$id,
+            'position' => 'Staff',
+            'company_name' => 'PT Early',
+            'business_type' => 'Trading',
+            'sort_order' => 0,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ])->all();
+        GaEntertainmentRelation::insert($relRows);
+
+        Storage::fake('exports');
+        $file = 'nominatif_chunk_boundary.xlsx';
+        (new GaEntertainmentNominativeExport($this->finance->id, '2026-11-01', '2026-11-30'))->generateWorkbook($file, 'exports');
+
+        $sheet = IOFactory::load(Storage::disk('exports')->path($file))->getActiveSheet();
+        // Header row + 202 detail rows = 203 highest row; lowest-ID late-dated row must appear at row 203.
+        $this->assertSame(203, $sheet->getHighestDataRow());
+        $this->assertSame('Late Date Lowest ID Venue', $sheet->getCell('C203')->getValue());
+        $this->assertSame('Row Sentinel', $sheet->getCell('H203')->getValue());
+    }
+
+    public function test_entertainment_sales_missing_event_date_does_not_emit_spurious_claim_date_error_and_template_avoids_index_zero_leak(): void
+    {
+        $this->actingAs($this->employeeUser)
+            ->get(route('employee.claims.create'))
+            ->assertOk()
+            ->assertDontSee('name="entertainment_items[0][given_on]"', false);
+
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'intent' => 'submit',
+                'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+                'company_branch' => 'tangerang',
+                'amount' => '226500.00',
+                'supporting' => [NativeFileFixtures::upload('nota-nodate.pdf', 20)],
+                'entertainment_items' => [
+                    [
+                        'given_on' => '',
+                        'type' => 'dinner',
+                        'venue_name' => 'Segoorih',
+                        'venue_address' => 'Semarang',
+                        'amount' => '226500',
+                        'total_person' => 1,
+                        'relations' => [
+                            ['name' => 'Doddy', 'position' => 'Purchasing', 'company' => 'PT X', 'business_type' => 'Workshop'],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('entertainment_items.0.given_on')
+            ->assertJsonMissingValidationErrors('claim_date');
+    }
+
+    public function test_settlement_revision_reason_label_and_textarea_use_readable_typography(): void
+    {
+        $advance = $this->advance(GaClaim::ADVANCE_PERSONAL);
+        app(GaAdvanceSettlementService::class)->submit($this->employeeUser, $advance, [
+            'realization_amount' => '750000',
+            'refund_transfer_date' => '2026-11-29',
+        ], [
+            'settlement_receipt' => [NativeFileFixtures::upload('nota-hotel.pdf', 20)],
+            'refund_proof' => [NativeFileFixtures::upload('bukti-transfer.pdf', 20)],
+        ]);
+
+        $this->actingAs($this->finance)
+            ->get(route('finance.ga-claims.show', $advance))
+            ->assertOk()
+            ->assertSee('<label for="stl-revision-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">', false)
+            ->assertSee('<textarea id="stl-revision-reason" name="reason" rows="2" maxlength="1000" required class="ui-textarea"', false)
+            ->assertDontSee('for="stl-revision-reason" class="ui-label tw:text-ui-xs', false)
+            ->assertDontSee('id="stl-revision-reason" name="reason" rows="2" maxlength="1000" required class="ui-textarea tw:text-ui-xs', false);
+    }
+
+    public function test_claim_description_label_and_requirement_toggle_for_advance_payment(): void
+    {
+        $optionalLabel = __('ga.form.optional');
+        $requiredWord = __('common.required');
+        $remarksLabel = __('ga.form.remarks_label');
+        $advanceHint = __('ga.form.advance_purpose_hint');
+
+        $createHtml = $this->actingAs($this->employeeUser)
+            ->get(route('employee.claims.create'))
+            ->assertOk()
+            ->getContent();
+
+        $createDoc = new \DOMDocument;
+        libxml_use_internal_errors(true);
+        $createDoc->loadHTML('<?xml encoding="utf-8" ?>'.$createHtml);
+        libxml_clear_errors();
+        $createXpath = new \DOMXPath($createDoc);
+
+        $createLabel = $createXpath->query('//label[@for="description"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $createLabel);
+        $this->assertStringContainsString($remarksLabel, $createLabel->textContent);
+
+        $createOptSpan = $createXpath->query('.//span[contains(normalize-space(.), "'.$optionalLabel.'")]', $createLabel)->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $createOptSpan);
+        $this->assertStringNotContainsString('display: none', $createOptSpan->getAttribute('style'));
+        $this->assertNotSame('true', $createOptSpan->getAttribute('aria-hidden'));
+
+        $createReqSr = $createXpath->query('.//span[contains(@class, "tw:sr-only") and contains(normalize-space(.), "'.$requiredWord.'")]', $createLabel)->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $createReqSr);
+        $createReqWrapper = $createReqSr->parentNode;
+        $this->assertInstanceOf(\DOMElement::class, $createReqWrapper);
+        $this->assertStringContainsString('display: none', $createReqWrapper->getAttribute('style'));
+        $this->assertSame('true', $createReqWrapper->getAttribute('aria-hidden'));
+
+        $createTextarea = $createXpath->query('//textarea[@id="description"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $createTextarea);
+        $this->assertFalse($createTextarea->hasAttribute('required'));
+        $this->assertSame('false', $createTextarea->getAttribute('aria-required'));
+        $this->assertSame('Boolean(isAdvance)', $createTextarea->getAttribute(':required'));
+        $this->assertSame("Boolean(isAdvance) ? 'true' : 'false'", $createTextarea->getAttribute(':aria-required'));
+        $this->assertStringNotContainsString('description-help', $createTextarea->getAttribute('aria-describedby'));
+
+        $createHint = $createXpath->query('//p[@id="description-help"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $createHint);
+        $this->assertSame($advanceHint, trim($createHint->textContent));
+        $this->assertStringContainsString('display: none', $createHint->getAttribute('style'));
+
+        $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
+            'intent' => 'draft',
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'claim_date' => '2026-11-20',
+            'amount' => '500000.00',
+            'description' => '',
+        ])->assertOk();
+
+        $draft = FormDraft::sole();
+
+        $draftHtml = $this->actingAs($this->employeeUser)
+            ->get(route('employee.claims.drafts.edit', $draft))
+            ->assertOk()
+            ->getContent();
+
+        $draftDoc = new \DOMDocument;
+        libxml_use_internal_errors(true);
+        $draftDoc->loadHTML('<?xml encoding="utf-8" ?>'.$draftHtml);
+        libxml_clear_errors();
+        $draftXpath = new \DOMXPath($draftDoc);
+
+        $draftLabel = $draftXpath->query('//label[@for="description"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $draftLabel);
+
+        $draftOptSpan = $draftXpath->query('.//span[contains(normalize-space(.), "'.$optionalLabel.'")]', $draftLabel)->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $draftOptSpan);
+        $this->assertStringContainsString('display: none', $draftOptSpan->getAttribute('style'));
+        $this->assertSame('true', $draftOptSpan->getAttribute('aria-hidden'));
+
+        $draftReqSr = $draftXpath->query('.//span[contains(@class, "tw:sr-only") and contains(normalize-space(.), "'.$requiredWord.'")]', $draftLabel)->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $draftReqSr);
+        $draftReqWrapper = $draftReqSr->parentNode;
+        $this->assertInstanceOf(\DOMElement::class, $draftReqWrapper);
+        $this->assertStringNotContainsString('display: none', $draftReqWrapper->getAttribute('style'));
+        $this->assertNotSame('true', $draftReqWrapper->getAttribute('aria-hidden'));
+
+        $draftTextarea = $draftXpath->query('//textarea[@id="description"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $draftTextarea);
+        $this->assertTrue($draftTextarea->hasAttribute('required'));
+        $this->assertSame('true', $draftTextarea->getAttribute('aria-required'));
+        $this->assertContains('description-help', preg_split('/\s+/', trim($draftTextarea->getAttribute('aria-describedby'))) ?: []);
+
+        $draftHint = $draftXpath->query('//p[@id="description-help"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $draftHint);
+        $this->assertSame($advanceHint, trim($draftHint->textContent));
+        $this->assertStringNotContainsString('display: none', $draftHint->getAttribute('style'));
+
+        $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
+            'intent' => 'submit',
+            'draft' => $draft->hash,
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'claim_date' => '2026-11-20',
+            'amount' => '500000.00',
+            'description' => '',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['description'])
+            ->assertJsonMissingValidationErrors(['claim_type', 'advance_category', 'claim_date', 'amount', 'supporting']);
+
+        $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
+            'intent' => 'submit',
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+            'claim_date' => '2026-11-20',
+            'amount' => '450000.00',
+            'description' => '',
+            'supporting' => [NativeFileFixtures::upload('tiket.pdf', 20)],
+        ])->assertOk();
+
+        $this->assertSame(GaClaim::TYPE_BUSINESS_TRAVEL, GaClaim::sole()->claim_type);
     }
 }

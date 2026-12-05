@@ -345,10 +345,19 @@
             })();
         </script>
     @endauth
-    <title>@if($isWorkspaceEmbed ?? false)@yield('title', 'ADASI Supplier Portal')@else{{ 'ADASI Supplier Portal' }}@endif</title>
+    @php
+        $rawDocumentTitle = trim(html_entity_decode($__env->yieldContent('title', ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $formattedDocumentTitle = $rawDocumentTitle === ''
+            ? 'ADASI Supplier Portal'
+            : (preg_match('/(?:[–-]\s*|^)ADASI(?:\s+Supplier)?\s+Portal$/i', $rawDocumentTitle)
+                ? $rawDocumentTitle
+                : $rawDocumentTitle.' – ADASI Supplier Portal');
+    @endphp
+    <title>@if($isWorkspaceEmbed ?? false)@yield('title', 'ADASI Supplier Portal')@else{{ $formattedDocumentTitle }}@endif</title>
 
     {{-- Favicon --}}
     <link rel="icon" href="{{ asset('assets/images/logo-adasi.png') }}" type="image/png">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 
     {{-- SweetAlert2 CSS --}}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.min.css" integrity="sha384-e9JoBUb50niLuTodlxX3NLZZfrt9fQkX5bihGXOGWD/7QFJoXEH37S2df8UA2ehO" crossorigin="anonymous">
@@ -376,7 +385,6 @@
     x-on:ui-sidebar-close.window="closeMobileSidebar(false)"
     x-on:ui-sidebar-locate.window="locateSidebarItem($event.detail || {})"
     x-on:keydown.escape.window="closeMobileSidebar()"
-    x-on:keydown.tab.window="trapSidebarFocus($event)"
     x-effect="document.body.classList.toggle('ui-nav-open', mobileOpen)"
 >
     @if(!($isWorkspaceEmbed ?? false))
@@ -669,8 +677,8 @@
         }
     </script>
     {{-- SweetAlert2 JS --}}
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js" integrity="sha384-VNUenFzuMm/yuCawx3aXQgp6+Z5QL6nRMkX1fNFfqPzI1fdaooshPNCHt/Llz/bJ" crossorigin="anonymous"></script>
-    <script src="{{ asset('assets/js/adasi-alert.js') }}?v={{ filemtime(public_path('assets/js/adasi-alert.js')) }}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js" integrity="sha384-VNUenFzuMm/yuCawx3aXQgp6+Z5QL6nRMkX1fNFfqPzI1fdaooshPNCHt/Llz/bJ" crossorigin="anonymous" defer></script>
+    <script src="{{ asset('assets/js/adasi-alert.js') }}?v={{ filemtime(public_path('assets/js/adasi-alert.js')) }}" defer></script>
 
     @unless(app()->isProduction() || config('app.env') === 'production')
     {{-- Ngrok browser warning bypass for internal async requests --}}
@@ -1040,7 +1048,7 @@
     </script>
 
     {{-- Async export: server-side generation, automatic download, no page refresh. --}}
-    <script src="{{ asset('assets/js/async-export.js') }}?v={{ file_exists(public_path('assets/js/async-export.js')) ? filemtime(public_path('assets/js/async-export.js')) : '1' }}"></script>
+    <script src="{{ asset('assets/js/async-export.js') }}?v={{ file_exists(public_path('assets/js/async-export.js')) ? filemtime(public_path('assets/js/async-export.js')) : '1' }}" defer></script>
 
     {{-- Shared PDF preview script. --}}
     <script>

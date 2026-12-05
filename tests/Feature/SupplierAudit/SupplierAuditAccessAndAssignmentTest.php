@@ -55,7 +55,7 @@ class SupplierAuditAccessAndAssignmentTest extends SupplierAuditTestCase
         $this->actingAs($other)->get(route('local-supplier.supplier-audits.edit', $audit))->assertForbidden();
         $this->actingAs($other)->putJson(route('local-supplier.supplier-audits.update', $audit), [
             'action' => 'draft',
-            'answers' => [$this->firstCriterionId($audit) => ['answer' => 'NO']],
+            'answers' => [$this->firstCriterionId($audit) => ['rating' => 'NA']],
         ])->assertForbidden();
         $this->assertNull($this->answerFor($audit, $this->firstCriterionId($audit))->answer);
     }
@@ -108,9 +108,14 @@ class SupplierAuditAccessAndAssignmentTest extends SupplierAuditTestCase
         $this->assertSame(0, SupplierAudit::where('supplier_id', $pending->id)->count());
 
         $audit = SupplierAudit::where('supplier_id', $a->id)->first();
-        $this->assertSame(121, $audit->answers()->count());
+        // Penugasan baru memakai Checklist Audit Subcont (v2): 26 kriteria, 9 bagian tanpa sub-bagian.
+        $this->assertSame(2, $audit->template->version);
+        $this->assertTrue($audit->usesScale());
+        $this->assertSame(26, $audit->answers()->count());
         $this->assertSame(SupplierAudit::STATUS_ASSIGNED, $audit->status);
-        $this->assertSame('2.1', $audit->answers()->where('parent_section_code_snapshot', '2')->value('section_code_snapshot'));
+        $this->assertSame(0, $audit->answers()->whereNotNull('parent_section_code_snapshot')->count());
+        $this->assertSame(['1', '2', '3', '4', '5', '6', '7', '8', '9'], $audit->answers()->pluck('section_code_snapshot')->unique()->values()->all());
+        $this->assertSame(0, $audit->answers()->where(fn ($q) => $q->whereNotNull('answer')->orWhereNotNull('score'))->count());
         $this->assertSame(SupplierAuditStatusHistory::EVENT_ASSIGNED, $audit->statusHistories()->value('event'));
 
         $warning = session('warning');

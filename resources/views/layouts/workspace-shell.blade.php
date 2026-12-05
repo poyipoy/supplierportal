@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', ($initialTitle ?? 'ADASI Portal').' - ADASI Portal')
+@section('title', filled($initialTitle ?? null) && ! preg_match('/^ADASI(?:\s+Supplier)?\s+Portal$/i', trim((string) $initialTitle)) ? trim((string) $initialTitle).' – ADASI Supplier Portal' : 'ADASI Supplier Portal')
 @section('page-title', $initialTitle ?? 'Dashboard')
 
 @php

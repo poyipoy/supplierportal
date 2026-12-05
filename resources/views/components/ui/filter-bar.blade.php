@@ -40,25 +40,26 @@
 @endphp
 
 @if($isLive)
-<div
+<search
     @if($id) id="{{ $id }}" @endif
-    role="search"
     aria-label="{{ $resolvedAriaLabel }}"
     data-adasi-filter-bar
     data-filter-bar-mode="live"
     {{ $attributes->class(['ui-filter-bar', 'ui-filter-bar--embedded' => $isEmbedded, 'ui-filter-bar--sticky' => $sticky && ! $isEmbedded]) }}
 >
 @else
+<search
+    aria-label="{{ $resolvedAriaLabel }}"
+    @class(['tw:block tw:min-w-0 tw:w-full', 'ui-filter-bar--sticky' => $sticky && ! $isEmbedded])
+>
 <form
     method="{{ strtoupper($method) }}"
     @if($action) action="{{ $action }}" @endif
     @if($id) id="{{ $id }}" @endif
-    role="search"
-    aria-label="{{ $resolvedAriaLabel }}"
     @if($serverTabs) data-server-tabs-form @endif
     data-adasi-filter-bar
     data-filter-bar-mode="submit"
-    {{ $attributes->class(['ui-filter-bar', 'ui-filter-bar--embedded' => $isEmbedded, 'ui-filter-bar--sticky' => $sticky && ! $isEmbedded]) }}
+    {{ $attributes->class(['ui-filter-bar', 'ui-filter-bar--embedded' => $isEmbedded]) }}
 >
 @endif
     @isset($hidden)
@@ -193,7 +194,8 @@
         </div>
     @endisset
 @if($isLive)
-</div>
+</search>
 @else
 </form>
+</search>
 @endif

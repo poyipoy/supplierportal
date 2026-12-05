@@ -38,6 +38,8 @@ use App\Http\Controllers\ExportDownloadController;
 use App\Http\Controllers\ExportPresetController;
 use App\Http\Controllers\ExportPreviewController;
 use App\Http\Controllers\ExportSearchSuggestionController;
+use App\Http\Controllers\Finance\AdvanceMonitoringController;
+use App\Http\Controllers\Finance\ApprovalSettingController;
 use App\Http\Controllers\Finance\FinanceDashboardController;
 use App\Http\Controllers\Finance\FinanceDrpController;
 use App\Http\Controllers\Finance\FinanceDrpPaidController;
@@ -53,6 +55,7 @@ use App\Http\Controllers\Ga\AdvanceSettlementController;
 use App\Http\Controllers\Ga\DeptHeadApprovalController;
 use App\Http\Controllers\Ga\EmployeeBankAccountController;
 use App\Http\Controllers\Ga\EmployeeController;
+use App\Http\Controllers\Ga\GaApprovalController;
 use App\Http\Controllers\Ga\GaController;
 use App\Http\Controllers\Ga\PaymentVoucherController as GaPaymentVoucherController;
 use App\Http\Controllers\Ga\SelfServiceClaimController;
@@ -251,6 +254,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // GA Claims Register & Verification
         Route::get('/ga-claims', [FinanceGaClaimController::class, 'index'])->name('ga-claims.index');
         Route::post('/ga-claims/nominative-export', [FinanceGaClaimController::class, 'nominativeExport'])->name('ga-claims.nominative-export');
+        // Advance Payment monitoring; static segments stay above {claim}.
+        Route::get('/ga-claims/advances', [AdvanceMonitoringController::class, 'index'])->name('ga-claims.advances.index');
+        Route::match(['get', 'post'], '/ga-claims/advances/export', [AdvanceMonitoringController::class, 'export'])->name('ga-claims.advances.export');
         Route::get('/ga-claims/{claim}', [FinanceGaClaimController::class, 'show'])->name('ga-claims.show');
         Route::post('/ga-claims/{claim}/verify', [FinanceGaClaimController::class, 'verify'])->name('ga-claims.verify');
         Route::post('/ga-claims/{claim}/resubmit', [FinanceGaClaimController::class, 'resubmit'])->name('ga-claims.resubmit');
@@ -290,6 +296,14 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::patch('/{department}/status', 'status')->middleware('throttle:30,1')->name('status');
             Route::delete('/{department}', 'destroy')->middleware('throttle:30,1')->name('destroy');
             Route::post('/{department}/members', 'addMember')->middleware('throttle:30,1')->name('members.store');
+        });
+
+        // Finance-configurable Department Head approval policy & audited bypass
+        Route::prefix('approval-settings')->name('approval-settings.')->controller(ApprovalSettingController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::put('/', 'update')->middleware('throttle:30,1')->name('update');
+            Route::patch('/departments/{department}', 'updateDepartment')->middleware('throttle:30,1')->name('departments.update');
+            Route::post('/bypass-dept-head', 'bypassDeptHead')->middleware('throttle:30,1')->name('bypass-dept-head');
         });
 
         // DRP Bulk Transfer Export (multi-batch → single TARIKAN TRANSFER workbook)
@@ -396,6 +410,16 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
     Route::middleware(['auth', 'role:ga,admin'])->prefix('ga')->name('ga.')->group(function () {
         Route::get('/dashboard', [GaController::class, 'dashboard'])->name('dashboard');
+
+        // GA approval stage (4 Dec 2026): Entertainment Sales, Business Travel, UPD claims and Entertainment advance settlements
+        Route::prefix('approvals')->name('approvals.')->controller(GaApprovalController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{claim}', 'show')->name('show');
+            Route::put('/{claim}', 'update')->middleware('throttle:30,1')->name('update');
+            Route::post('/{claim}/approve', 'approve')->name('approve');
+            Route::post('/{claim}/reject', 'reject')->name('reject');
+            Route::get('/{claim}/voucher/print', 'printVoucher')->name('voucher.print');
+        });
 
         // Employee Master
         Route::resource('employees', EmployeeController::class)->only(['index', 'show', 'store', 'update']);

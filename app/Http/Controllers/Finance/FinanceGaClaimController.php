@@ -10,9 +10,8 @@ use App\Models\PaymentVoucher;
 use App\Services\Ga\GaClaimCancellationService;
 use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaVerificationService;
+use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\ExportDispatcher;
-use App\Support\Security\InlinePreviewResponse;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -43,6 +42,12 @@ class FinanceGaClaimController extends Controller
             'paymentVoucher',
             'deptHeadApprover',
             'deptHeadRejector',
+            'gaEditor',
+            'entertainmentDetails.relations',
+            'updItems',
+            'advanceClaim.entertainmentDetails.relations',
+            'advanceSettlement.gaEditor',
+            'advanceSettlement.shortfallClaim.paymentVoucher',
         ]);
         $claimTypes = GaClaim::CLAIM_TYPES;
         $isReservedInActiveBatch = $claim->isReadyToPay()
@@ -98,23 +103,11 @@ class FinanceGaClaimController extends Controller
     public function printVoucher(Request $request, GaClaim $claim)
     {
         Gate::authorize('view', $claim);
-        $voucher = $claim->paymentVoucher()
-            ->with(['creator', 'voider', 'gaClaim.deptHeadApprover', 'gaClaim.department'])
-            ->first();
+        $voucher = $claim->paymentVoucher()->first();
         abort_unless($voucher instanceof PaymentVoucher, 404);
         Gate::authorize('print', $voucher);
 
-        $filename = 'Payment_Voucher_'.preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $voucher->voucher_number).'.pdf';
-        $pdf = Pdf::loadView('pdf.manual-payment-voucher', ['voucher' => $voucher])
-            ->setPaper('a4', 'portrait');
-
-        if ($request->boolean('download')) {
-            return $pdf->download($filename)
-                ->header('X-Content-Type-Options', 'nosniff')
-                ->header('Cache-Control', 'no-store, private');
-        }
-
-        return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
+        return app(VoucherPdfRenderer::class)->render($voucher, $request);
     }
 
     public function reverifyBank(GaClaim $claim, Request $request, GaVerificationService $service)

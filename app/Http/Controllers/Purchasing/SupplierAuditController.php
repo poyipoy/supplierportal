@@ -9,6 +9,7 @@ use App\Http\Requests\SupplierAudit\RequestSupplierAuditRevisionRequest;
 use App\Http\Requests\SupplierAudit\StoreSupplierAuditAssignmentRequest;
 use App\Http\Requests\SupplierAudit\UploadSupplierAuditResultRequest;
 use App\Models\SupplierAudit;
+use App\Models\SupplierAuditAnswer;
 use App\Models\SupplierAuditTemplate;
 use App\Models\User;
 use App\Services\SupplierAudit\SupplierAuditAssignmentService;
@@ -212,7 +213,7 @@ class SupplierAuditController extends Controller
         return redirect()->to($url)->with('success', $message);
     }
 
-    /** Hitungan untuk filter cepat jawaban. */
+    /** Hitungan untuk ringkasan jawaban; `scale` = rekap Skor/Maks./Pencapaian template skala. */
     private function answerCounts(SupplierAudit $audit): array
     {
         $answers = $audit->answers;
@@ -223,6 +224,7 @@ class SupplierAuditController extends Controller
             'no' => $answers->where('answer', 'NO')->count(),
             'low' => $answers->where('answer', 'YES')->filter(fn ($row) => $row->score !== null && $row->score <= 2)->count(),
             'empty' => $answers->filter(fn ($row) => ! $row->isComplete())->count(),
+            'scale' => SupplierAuditAnswer::scaleTotals($answers),
         ];
     }
 

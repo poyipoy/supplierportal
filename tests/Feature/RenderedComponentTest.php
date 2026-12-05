@@ -191,6 +191,12 @@ BLADE;
 
         $this->assertNoCompilerLeakage($html);
         $this->assertStringContainsString('tw:min-w-0', $html);
+        $this->assertStringContainsString('popover="auto"', $html);
+        $this->assertStringContainsString('data-adasi-searchable-select-popover', $html);
+        $this->assertStringContainsString('ui-searchable-select__trigger', $html);
+        $this->assertStringContainsString('ui-searchable-select__popover', $html);
+        $this->assertStringContainsString('aria-autocomplete="list"', $html);
+        $this->assertStringContainsString('role="status"', $html);
         $this->assertStringContainsString('tw:z-dropdown', $html);
         $this->assertStringContainsString('tw:shadow-ui-2', $html);
         $this->assertStringContainsString('overflow-wrap: anywhere', $html);
@@ -398,6 +404,11 @@ BLADE;
 BLADE);
 
         $this->assertStringContainsString('Ganti Berkas', $html);
+        $this->assertStringContainsString('<button', $html);
+        $this->assertStringContainsString('type="button"', $html);
+        $this->assertStringNotContainsString('role="button"', $html);
+        $this->assertSame(1, preg_match_all('/aria-invalid/', $html));
+        $this->assertMatchesRegularExpression('/<input\b[^>]*:aria-invalid=/s', $html);
         $this->assertStringNotContainsString('Batas maksimal 5 berkas tercapai', $html);
         $this->assertStringNotContainsString('Tambah Berkas', $html);
         $this->assertNoCompilerLeakage($html);
@@ -519,5 +530,154 @@ BLADE);
         $this->assertStringContainsString('ui-dt-loading-pill__arc', $html);
         $this->assertStringContainsString('Loading custom data...', $html);
         $this->assertStringNotContainsString('spinner-border', $html);
+    }
+
+    public function test_data_table_gives_table_an_accessible_name_from_title_or_scroll_label(): void
+    {
+        $titledHtml = Blade::render(<<<'BLADE'
+<x-ui.data-table id="orders-table" title="Purchase Orders">
+    <table>
+        <thead><tr><th>Order</th></tr></thead>
+    </table>
+</x-ui.data-table>
+BLADE);
+
+        $this->assertStringContainsString('<h2 id="orders-table-title"', $titledHtml);
+        $this->assertStringContainsString('aria-labelledby="orders-table-title"', $titledHtml);
+        $this->assertNoCompilerLeakage($titledHtml);
+
+        $scrollLabeledHtml = Blade::render(<<<'BLADE'
+<x-ui.data-table scroll-label="Reference Rules">
+    <table>
+        <thead><tr><th>Rule</th></tr></thead>
+    </table>
+</x-ui.data-table>
+BLADE);
+
+        $this->assertStringContainsString('aria-label="Reference Rules"', $scrollLabeledHtml);
+
+        $captionedHtml = Blade::render(<<<'BLADE'
+<x-ui.data-table id="custom-table" title="Invoices">
+    <table>
+        <caption>Custom Caption</caption>
+        <thead><tr><th>Number</th></tr></thead>
+    </table>
+</x-ui.data-table>
+BLADE);
+
+        $this->assertStringNotContainsString('aria-labelledby="custom-table-title"', $captionedHtml);
+    }
+
+    public function test_textarea_supports_conditional_required_optional_label_and_helper_visibility(): void
+    {
+        $previousLocale = app()->getLocale();
+
+        try {
+            foreach (['en', 'id'] as $locale) {
+                app()->setLocale($locale);
+
+                $optionalLabel = __('ga.form.optional');
+                $requiredWord = __('common.required');
+                $remarksLabel = __('ga.form.remarks_label');
+                $advanceHint = __('ga.form.advance_purpose_hint');
+
+                $optionalHtml = Blade::render(<<<'BLADE'
+<x-ui.textarea
+    name="description"
+    :label="__('ga.form.remarks_label')"
+    :optional-label="__('ga.form.optional')"
+    :helper="__('ga.form.advance_purpose_hint')"
+    helper-when="isAdvance"
+    :helper-visible="false"
+    :required="false"
+    required-when="isAdvance"
+/>
+BLADE);
+
+                $this->assertNoCompilerLeakage($optionalHtml);
+                $this->assertStringContainsString($remarksLabel, $optionalHtml);
+                $this->assertStringContainsString(':required="Boolean(isAdvance)"', $optionalHtml);
+                $this->assertStringContainsString(':aria-required="Boolean(isAdvance) ? \'true\' : \'false\'"', $optionalHtml);
+
+                $doc = new \DOMDocument;
+                libxml_use_internal_errors(true);
+                $doc->loadHTML('<?xml encoding="utf-8" ?>'.$optionalHtml);
+                libxml_clear_errors();
+                $xpath = new \DOMXPath($doc);
+
+                $textarea = $xpath->query('//textarea[@id="description"]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $textarea);
+                $this->assertFalse($textarea->hasAttribute('required'));
+                $this->assertSame('false', $textarea->getAttribute('aria-required'));
+                $this->assertStringNotContainsString('description-help', $textarea->getAttribute('aria-describedby'));
+
+                $optSpan = $xpath->query('//label[@for="description"]//span[contains(normalize-space(.), "'.$optionalLabel.'")]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $optSpan);
+                $this->assertStringNotContainsString('display: none', $optSpan->getAttribute('style'));
+                $this->assertNotSame('true', $optSpan->getAttribute('aria-hidden'));
+
+                $reqSr = $xpath->query('//label[@for="description"]//span[contains(@class, "tw:sr-only") and contains(normalize-space(.), "'.$requiredWord.'")]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $reqSr);
+                $reqWrapper = $reqSr->parentNode;
+                $this->assertInstanceOf(\DOMElement::class, $reqWrapper);
+                $this->assertStringContainsString('display: none', $reqWrapper->getAttribute('style'));
+                $this->assertSame('true', $reqWrapper->getAttribute('aria-hidden'));
+
+                $starSpan = $xpath->query('.//span[contains(@class, "tw:text-error") and normalize-space(.)="*"]', $reqWrapper)->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $starSpan);
+                $this->assertSame('true', $starSpan->getAttribute('aria-hidden'));
+
+                $helperEl = $xpath->query('//p[@id="description-help"]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $helperEl);
+                $this->assertSame($advanceHint, trim($helperEl->textContent));
+                $this->assertStringContainsString('display: none', $helperEl->getAttribute('style'));
+
+                $requiredHtml = Blade::render(<<<'BLADE'
+<x-ui.textarea
+    name="description"
+    :label="__('ga.form.remarks_label')"
+    :optional-label="__('ga.form.optional')"
+    :helper="__('ga.form.advance_purpose_hint')"
+    helper-when="isAdvance"
+    :helper-visible="true"
+    :required="true"
+    required-when="isAdvance"
+/>
+BLADE);
+
+                $this->assertNoCompilerLeakage($requiredHtml);
+
+                $reqDoc = new \DOMDocument;
+                libxml_use_internal_errors(true);
+                $reqDoc->loadHTML('<?xml encoding="utf-8" ?>'.$requiredHtml);
+                libxml_clear_errors();
+                $reqXpath = new \DOMXPath($reqDoc);
+
+                $reqTextarea = $reqXpath->query('//textarea[@id="description"]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $reqTextarea);
+                $this->assertTrue($reqTextarea->hasAttribute('required'));
+                $this->assertSame('true', $reqTextarea->getAttribute('aria-required'));
+                $this->assertContains('description-help', preg_split('/\s+/', trim($reqTextarea->getAttribute('aria-describedby'))) ?: []);
+
+                $hiddenOptSpan = $reqXpath->query('//label[@for="description"]//span[contains(normalize-space(.), "'.$optionalLabel.'")]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $hiddenOptSpan);
+                $this->assertStringContainsString('display: none', $hiddenOptSpan->getAttribute('style'));
+                $this->assertSame('true', $hiddenOptSpan->getAttribute('aria-hidden'));
+
+                $visibleReqSr = $reqXpath->query('//label[@for="description"]//span[contains(@class, "tw:sr-only") and contains(normalize-space(.), "'.$requiredWord.'")]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $visibleReqSr);
+                $visibleReqWrapper = $visibleReqSr->parentNode;
+                $this->assertInstanceOf(\DOMElement::class, $visibleReqWrapper);
+                $this->assertStringNotContainsString('display: none', $visibleReqWrapper->getAttribute('style'));
+                $this->assertNotSame('true', $visibleReqWrapper->getAttribute('aria-hidden'));
+
+                $visibleHelperEl = $reqXpath->query('//p[@id="description-help"]')->item(0);
+                $this->assertInstanceOf(\DOMElement::class, $visibleHelperEl);
+                $this->assertSame($advanceHint, trim($visibleHelperEl->textContent));
+                $this->assertStringNotContainsString('display: none', $visibleHelperEl->getAttribute('style'));
+            }
+        } finally {
+            app()->setLocale($previousLocale);
+        }
     }
 }

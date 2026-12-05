@@ -1,5 +1,5 @@
-{{-- Live completeness of the ten daftar nominatif columns. Status is text + icon, never colour only.
-     Submit is never disabled: server validation is authoritative (DESIGN.md §6.3). --}}
+{{-- Live completeness across all ten daftar nominatif SE-27/PJ.22/1986 columns.
+     Status is text + icon, never colour only. Submit is never disabled: server validation is authoritative. --}}
 <x-ui.card padding="sm">
     <x-slot:header>
         <h2 id="{{ $panelId ?? 'nominative-completeness' }}-title" class="tw:m-0 tw:text-base tw:font-bold tw:text-on-surface">{{ __('ga.entertainment.completeness_title') }}</h2>
@@ -7,7 +7,7 @@
            x-text="labels.completenessCount.replace(':filled', completeness.filledCount).replace(':total', completeness.total)"></p>
     </x-slot:header>
     <ul class="tw:m-0 tw:p-0 tw:list-none tw:grid tw:gap-1 tw:text-ui-xs">
-        @foreach(['given_on', 'venue', 'address', 'type', 'value', 'relation', 'position', 'company', 'business_type', 'purpose'] as $column)
+        @foreach(['given_on', 'venue', 'address', 'type', 'value', 'total_person', 'relation', 'position', 'company', 'business_type'] as $column)
             <li class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:py-1.5 tw:border-b tw:border-outline-variant tw:last:border-b-0">
                 <span class="tw:text-on-surface">{{ __('ga.entertainment.columns.'.$column) }}</span>
                 <span x-show="completeness.items[@js($column)]" class="tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold tw:text-success">

@@ -118,8 +118,8 @@
                                                 {{ __('finance_controls.bank_document_select_for_approval') }}
                                             </div>
                                             <div>
-                                                <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance_controls.bank_document_label') }} <span class="tw:text-error">*</span></label>
-                                                <select name="bank_confirmation_document_id" class="ui-select ui-select--sm" required>
+                                                <label for="approve-bank-doc-{{ $req->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance_controls.bank_document_label') }} <span class="tw:text-error">*</span></label>
+                                                <select id="approve-bank-doc-{{ $req->id }}" name="bank_confirmation_document_id" class="ui-select ui-select--sm" required>
                                                     <option value="">{{ __('local_procurement.vendor_ui.document_select') }}</option>
                                                     @foreach($supplierBankDocs as $doc)
                                                         <option value="{{ $doc->id }}">{{ $doc->original_filename }}</option>
@@ -127,8 +127,8 @@
                                                 </select>
                                             </div>
                                             <div>
-                                                <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('local_invoice.labels.review_notes') }}</label>
-                                                <textarea name="notes" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="2" placeholder="{{ __('local_procurement.vendor_ui.approve_help') }}"></textarea>
+                                                <label for="approve-notes-{{ $req->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.review_notes') }}</label>
+                                                <textarea id="approve-notes-{{ $req->id }}" name="notes" class="ui-textarea" rows="2" placeholder="{{ __('local_procurement.vendor_ui.approve_help') }}"></textarea>
                                             </div>
                                         </div>
                                         <div class="modal-footer">
@@ -153,8 +153,8 @@
                                     </div>
                                     <div class="modal-body">
                                         <div class="tw:mb-3">
-                                            <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.labels.rejection_required') }} <span class="tw:text-error">*</span></label>
-                                            <textarea name="notes" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="3" required placeholder="{{ __('local_procurement.vendor_ui.reject_example') }}"></textarea>
+                                            <label for="reject-notes-{{ $req->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.rejection_required') }} <span class="tw:text-error">*</span></label>
+                                            <textarea id="reject-notes-{{ $req->id }}" name="notes" class="ui-textarea" rows="3" required placeholder="{{ __('local_procurement.vendor_ui.reject_example') }}"></textarea>
                                         </div>
                                     </div>
                                     <div class="modal-footer">

@@ -406,7 +406,7 @@
                 </div>
                 <div class="modal-body">
                     <div class="tw:mb-3">
-                        <label class="ui-label tw:text-ui-xs tw:font-bold" for="exchange-rate-currency">{{ __('purchasing.copy.currency') }}</label>
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="exchange-rate-currency">{{ __('purchasing.copy.currency') }}</label>
                         <select name="currency" id="exchange-rate-currency" class="ui-select ui-select--sm" required>
                             @foreach(\App\Models\ExchangeRate::currencyOptions() as $code => $label)
                                 <option value="{{ $code }}">{{ $label }}</option>
@@ -414,7 +414,7 @@
                         </select>
                     </div>
                     <div class="tw:mb-3">
-                        <label class="ui-label tw:text-ui-xs tw:font-bold" for="exchange-rate-value">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="exchange-rate-value">
                             {{ __('purchasing.copy.rate_to_idr') }}
                             <x-ui.icon name="info" class="tw:ms-1 tw:text-on-surface-variant" data-ui-tooltip="{{ __('purchasing.copy.new_exchange_rate_is_saved_as_a_new_historical_record_preserving_past_snapshots') }}" />
                         </label>

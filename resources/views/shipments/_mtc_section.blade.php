@@ -49,9 +49,9 @@
                         @endphp
                         <tr>
                             <td class="ui-col-data-name">
-                                <a href="{{ route('attachments.show', $file) }}" target="_blank" rel="noopener" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold">
+                                <a href="{{ route('attachments.show', $file) }}" target="_blank" rel="noopener" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $file->file_name }}" data-ui-tooltip-when="overflow">
                                     <x-ui.icon name="file-text" size="sm" />
-                                    <span class="tw:truncate" style="max-width: 16rem;" title="{{ $file->file_name }}">{{ $file->file_name }}</span>
+                                    <span class="tw:truncate" style="max-width: 16rem;" data-ui-tooltip-measure>{{ $file->file_name }}</span>
                                 </a>
                             </td>
                             <td class="tw:text-end ui-tabular-nums">{{ $bytes === null ? '—' : $regionalFormatter->number((string) max(1, (int) round($bytes / 1024)), 'plain').' KB' }}</td>

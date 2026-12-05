@@ -3,10 +3,12 @@
 namespace App\Http\Requests\Payment;
 
 use App\Http\Requests\Ga\StoreGaClaimRequest;
+use App\Models\FormDraft;
 use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Services\Drafts\FormDraftService;
 use App\Support\Ga\ClaimRules;
+use App\Support\Pdf\FormDocument;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,15 +22,59 @@ class StoreManualPaymentVoucherRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $isEmployeeClaim = (string) $this->input('payee_type') === PaymentVoucher::PAYEE_EMPLOYEE;
+        $claimType = (string) $this->input('claim_type');
+        $isEntertainmentClaim = $isEmployeeClaim && $claimType === GaClaim::TYPE_ENTERTAINMENT_SALES;
+        $isUpdClaim = $isEmployeeClaim && in_array($claimType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
 
-        $this->merge([
+        $merged = [
+            'company_branch' => $this->filled('company_branch')
+                ? trim((string) $this->input('company_branch'))
+                : FormDocument::defaultBranch(),
             'payment_method' => $this->filled('payment_method')
                 ? $this->input('payment_method')
                 : PaymentVoucher::METHOD_BANK,
             'ppn_amount' => (! $isEmployeeClaim && $this->filled('ppn_amount')) ? $this->input('ppn_amount') : '0',
             'pph_amount' => (! $isEmployeeClaim && $this->filled('pph_amount')) ? $this->input('pph_amount') : '0',
             'bank_fee' => (! $isEmployeeClaim && $this->filled('bank_fee')) ? $this->input('bank_fee') : '0',
-        ]);
+        ];
+
+        if ($isEntertainmentClaim && ! $this->isDraftIntent()) {
+            $items = ClaimRules::normalizeEntertainmentItems(
+                $this->all(),
+                $this->filled('dpp_amount') ? (string) $this->input('dpp_amount') : null
+            );
+            $merged['entertainment_items'] = $items;
+
+            $sum = ClaimRules::sumEntertainmentAmounts($items);
+            if ($sum !== null) {
+                $merged['dpp_amount'] = $sum;
+            }
+
+            if (! $this->filled('description')) {
+                $legacyPurpose = trim((string) $this->input('entertainment.business_purpose', ''));
+                $firstVenue = trim((string) ($items[0]['venue_name'] ?? ''));
+                if ($legacyPurpose !== '') {
+                    $merged['description'] = $legacyPurpose;
+                } elseif ($firstVenue !== '') {
+                    $merged['description'] = 'Entertainment - '.$firstVenue;
+                }
+            }
+        } elseif ($isUpdClaim && ! $this->isDraftIntent()) {
+            $items = ClaimRules::normalizeUpdItems($this->all());
+            $merged['upd_items'] = $items;
+
+            $sum = ClaimRules::sumUpdAmounts($items);
+            if ($sum !== null) {
+                $merged['dpp_amount'] = $sum;
+            }
+
+            if (! $this->filled('description')) {
+                $period = \App\Support\Pdf\UpdClaimPdf::formatPeriod($this->input('upd_period'));
+                $merged['description'] = 'UPD '.$period.' ('.count($items).' item)';
+            }
+        }
+
+        $this->merge($merged);
     }
 
     /**
@@ -48,7 +94,19 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             ];
         }
 
+        $isAdvanceEmployeeClaim = $isEmployeeClaim && (string) $this->input('claim_type') === GaClaim::TYPE_ADVANCE_PAYMENT;
+        $isEntertainmentEmployeeClaim = $isEmployeeClaim && (string) $this->input('claim_type') === GaClaim::TYPE_ENTERTAINMENT_SALES;
+        $isUpdEmployeeClaim = $isEmployeeClaim && in_array((string) $this->input('claim_type'), [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
+        $hasOwnedKeptDraftDoc = app(FormDraftService::class)->hasOwnedKeptDocument(
+            $this->user(),
+            $this->input('draft'),
+            FormDraft::FORM_PAYMENT_VOUCHER,
+            (array) $this->input('kept_document_ids', []),
+            'supporting',
+        );
+
         $rules = [
+            'company_branch' => ClaimRules::companyBranch(),
             'payee_type' => ['required', Rule::in(PaymentVoucher::PAYEE_TYPES)],
             'payee_supplier_hash' => [
                 Rule::requiredIf($payeeType === PaymentVoucher::PAYEE_SUPPLIER),
@@ -99,7 +157,7 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             'voucher_date' => ['required', 'date_format:Y-m-d'],
             'payment_method' => ['required', Rule::in([PaymentVoucher::METHOD_BANK])],
             'reference_number' => ['nullable', 'string', 'max:150'],
-            'description' => ['required', 'string', 'max:1000'],
+            'description' => [Rule::requiredIf(! $isEntertainmentEmployeeClaim && ! $isUpdEmployeeClaim), 'nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'dpp_amount' => ['required', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
             'ppn_amount' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
@@ -107,7 +165,8 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             'bank_fee' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
             'supporting' => [
                 Rule::requiredIf($this->input('intent') !== 'draft'
-                    && FormDraftService::parseKeptIds((array) $this->input('kept_document_ids', []))['d'] === []),
+                    && ! $isAdvanceEmployeeClaim
+                    && ! $hasOwnedKeptDraftDoc),
                 'nullable',
             ],
             'intent' => ['nullable', Rule::in(['draft', 'submit'])],
@@ -142,6 +201,7 @@ class StoreManualPaymentVoucherRequest extends FormRequest
         return [
             'payment_method.in' => __('payment_voucher.validation.bank_only'),
             'supporting.required' => __('ga.validation.supporting_required'),
+            ...ClaimRules::messages(),
         ];
     }
 
@@ -151,6 +211,7 @@ class StoreManualPaymentVoucherRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'company_branch' => __('payment_voucher.fields.company_branch'),
             'payee_type' => __('payment_voucher.fields.payee_type'),
             'payee_supplier_hash' => __('payment_voucher.fields.supplier'),
             'payee_employee_id' => __('payment_voucher.fields.employee'),

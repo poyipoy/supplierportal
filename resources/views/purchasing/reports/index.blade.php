@@ -21,7 +21,7 @@
         >
             <form action="{{ route('purchasing.export.requisitions') }}" method="GET" data-async-export data-export-source-singular="{{ __('exports.sources.requisition') }}" data-export-source-plural="{{ __('exports.sources.requisitions') }}" data-export-row-label="{{ __('purchasing.copy.material_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_material_item_will_be_written_as_a_separate_excel_row') }}" class="tw:grid tw:gap-4">
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="pr-report-period">{{ __('purchasing.copy.procurement_period') }}</label>
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="pr-report-period">{{ __('purchasing.copy.procurement_period') }}</label>
                     <select name="period_id" id="pr-report-period" class="ui-select ui-select--sm">
                         <option value="">{{ __('purchasing.copy.all_periods') }}</option>
                         @foreach($periods as $period)
@@ -31,7 +31,7 @@
                 </div>
 
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="pr-report-status">{{ __('purchasing.copy.workflow_status') }}</label>
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="pr-report-status">{{ __('purchasing.copy.workflow_status') }}</label>
                     <select name="status" id="pr-report-status" class="ui-select ui-select--sm">
                         <option value="">{{ __('purchasing.copy.all_statuses') }}</option>
                         <option value="draft">{{ __('purchasing.copy.draft') }}</option>
@@ -59,7 +59,7 @@
         >
             <form action="{{ route('purchasing.export.purchase-orders') }}" method="GET" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-row-label="{{ __('purchasing.copy.purchase_order_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_purchase_order_will_be_written_as_one_excel_row') }}" class="tw:grid tw:gap-4">
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="po-report-supplier">{{ __('purchasing.copy.supplier') }}</label>
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="po-report-supplier">{{ __('purchasing.copy.supplier') }}</label>
                     <select name="supplier_id" id="po-report-supplier" class="ui-select ui-select--sm">
                         <option value="">{{ __('purchasing.copy.all_suppliers_3a7a53') }}</option>
                         @foreach($suppliers as $supplier)

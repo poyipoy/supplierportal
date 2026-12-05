@@ -18,6 +18,8 @@ final class PortalContextCodec
 
     public const TYPE = 'session';
 
+    public const TYPE_RESOURCE = 'resource';
+
     public const MAX_RAW_LENGTH = 2048;
 
     public const MAX_DECODED_BYTES = 1536;
@@ -42,6 +44,7 @@ final class PortalContextCodec
         'user_id',
         'shipment_id',
         'duplicate_from',
+        'payee_department',
     ];
 
     /** @var list<string> */
@@ -50,21 +53,36 @@ final class PortalContextCodec
     /** @var array<string, list<array{action: string, route: string, logicalId: string, pathTemplate: string, params: list<string>, queryAllowlist: list<string>, hashedKeys: list<string>, description: string}>> */
     private static array $sessionIndexCache = [];
 
+    /** @var array<string, list<array{action: string, route: string, logicalId: string, pathTemplate: string, params: list<string>, queryAllowlist: list<string>, hashedKeys: list<string>, description: string}>> */
+    private static array $resourceIndexCache = [];
+
     /** @var array<string, array{static: array<string, array<string, mixed>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}> */
     private static array $compiledIndexCache = [];
+
+    /** @var array<string, array{static: array<string, array<string, mixed>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}> */
+    private static array $compiledResourceIndexCache = [];
 
     public static function resetCaches(): void
     {
         self::$sessionIndexCache = [];
+        self::$resourceIndexCache = [];
         self::$compiledIndexCache = [];
+        self::$compiledResourceIndexCache = [];
     }
 
-    public static function encodeScv2Payload(string $description, string $action, string $argument): string
+    public static function linkProjectionEnabled(): bool
     {
+        return (bool) config('portal_urls.context_urls.enabled', false)
+            && (bool) config('portal_urls.link_projection.enabled', false);
+    }
+
+    public static function encodeScv2Payload(string $description, string $action, string $argument, string $type = self::TYPE): string
+    {
+        $resolvedType = $type === self::TYPE_RESOURCE ? self::TYPE_RESOURCE : self::TYPE;
         $payload = [
             'description' => $description,
             'application' => self::APPLICATION,
-            'type' => self::TYPE,
+            'type' => $resolvedType,
             'action' => $action,
             'path' => null,
             'argument' => $argument,
@@ -80,7 +98,7 @@ final class PortalContextCodec
      *
      * @return array{description: string, application: string, type: string, action: string, path: null|string, argument: string}
      */
-    public static function decodeScv2Payload(string $raw): array
+    public static function decodeScv2Payload(string $raw, bool $allowResource = false): array
     {
         if ($raw === '' || strlen($raw) > self::MAX_RAW_LENGTH) {
             throw new HttpException(400, 'Invalid context length.');
@@ -116,7 +134,9 @@ final class PortalContextCodec
             }
         }
 
-        if (($data['application'] ?? null) !== self::APPLICATION || ($data['type'] ?? null) !== self::TYPE) {
+        $allowedTypes = $allowResource ? [self::TYPE, self::TYPE_RESOURCE] : [self::TYPE];
+        $payloadType = $data['type'] ?? null;
+        if (($data['application'] ?? null) !== self::APPLICATION || ! is_string($payloadType) || ! in_array($payloadType, $allowedTypes, true)) {
             throw new HttpException(400, 'Invalid context application or type.');
         }
 
@@ -143,7 +163,7 @@ final class PortalContextCodec
         return [
             'description' => $description,
             'application' => self::APPLICATION,
-            'type' => self::TYPE,
+            'type' => $payloadType,
             'action' => $action,
             'path' => null,
             'argument' => $argument,
@@ -230,23 +250,156 @@ final class PortalContextCodec
     }
 
     /**
+     * Build normalized non-shell resource metadata list filtered strictly for the actor's role/scope (SEC-01).
+     *
+     * @return list<array{
+     *     action: string,
+     *     route: string,
+     *     logicalId: string,
+     *     pathTemplate: string,
+     *     params: list<string>,
+     *     queryAllowlist: list<string>,
+     *     hashedKeys: list<string>,
+     *     description: string,
+     * }>
+     */
+    public static function resourceIndex(?User $user = null, ?string $activeSupplierScope = null, ?string $prefixOverride = null): array
+    {
+        $routes = RouteFacade::getRoutes();
+        $activePrefix = trim(PortalPath::prefix(), '/');
+        $logicalPrefix = (string) config('portal_urls.context_urls.logical_id_prefix', 'lid://adasi.portal.');
+        $memoKey = self::sessionIndexMemoKey($routes, $activePrefix, $logicalPrefix, $user, $activeSupplierScope, $prefixOverride);
+
+        if (isset(self::$resourceIndexCache[$memoKey])) {
+            return self::$resourceIndexCache[$memoKey];
+        }
+
+        $resources = config('portal_resources', []);
+        if (! is_array($resources)) {
+            return self::$resourceIndexCache[$memoKey] = [];
+        }
+
+        $entries = [];
+        foreach ($resources as $action => $spec) {
+            if (! is_string($action) || ! is_array($spec) || ! is_string($spec['route'] ?? null)) {
+                continue;
+            }
+
+            $routeName = $spec['route'];
+            $route = $routes->getByName($routeName);
+            if (! $route instanceof Route || WorkspaceShell::classifyRoute($route) === WorkspaceShell::CLASS_SHELL_PAGE) {
+                continue;
+            }
+
+            if ($user instanceof User && ! PortalSessionAuthorizer::canAccessResource($user, $routeName, $activeSupplierScope)) {
+                continue;
+            }
+
+            $params = array_values(array_filter($spec['params'] ?? [], 'is_string'));
+            $queryAllowlist = array_values(array_filter($spec['query_allowlist'] ?? [], 'is_string'));
+            $pathTemplate = self::routePathTemplate($route, $prefixOverride, $activePrefix);
+
+            $entries[] = [
+                'action' => $action,
+                'route' => $routeName,
+                'logicalId' => $logicalPrefix.(string) ($spec['logical_id'] ?? 'shared'),
+                'pathTemplate' => $pathTemplate,
+                'params' => $params,
+                'queryAllowlist' => $queryAllowlist,
+                'hashedKeys' => self::computeHashedKeys($params, $queryAllowlist),
+                'description' => (string) ($spec['description'] ?? $action),
+            ];
+        }
+
+        return self::$resourceIndexCache[$memoKey] = $entries;
+    }
+
+    /**
      * Project an internal shell-eligible Laravel URL into its canonical Infor context URL.
      *
      * @param  list<array<string, mixed>>|null  $sessionIndex
-     * @param  array{appUuid?: string, prefix?: string, basePath?: string}|null  $options
+     * @param  array{appUuid?: string, prefix?: string, basePath?: string, activeSupplierScope?: null|string}|null  $options
      */
     public static function project(
         string $internalUrl,
         ?User $user = null,
         ?array $sessionIndex = null,
+        ?array $options = null,
+        bool $lossless = false
+    ): ?string {
+        return self::projectWithType($internalUrl, self::TYPE, $user, $sessionIndex, $options, $lossless);
+    }
+
+    /**
+     * Project an authenticated non-shell resource URL into its canonical Infor resource URL (`type: "resource"`).
+     *
+     * @param  list<array<string, mixed>>|null  $resourceIndex
+     * @param  array{appUuid?: string, prefix?: string, basePath?: string, activeSupplierScope?: null|string}|null  $options
+     */
+    public static function projectResource(
+        string $internalUrl,
+        ?User $user = null,
+        ?array $resourceIndex = null,
+        ?array $options = null,
+        bool $lossless = true
+    ): ?string {
+        return self::projectWithType($internalUrl, self::TYPE_RESOURCE, $user, $resourceIndex, $options, $lossless);
+    }
+
+    /**
+     * Project any eligible internal portal URL (shell session first, then non-shell resource) losslessly.
+     *
+     * @param  array{appUuid?: string, prefix?: string, basePath?: string, activeSupplierScope?: null|string}|null  $options
+     */
+    public static function projectAny(
+        string $internalUrl,
+        ?User $user = null,
+        ?string $activeSupplierScope = null,
         ?array $options = null
     ): ?string {
-        if ($internalUrl === '') {
+        if ($internalUrl === '' || str_starts_with($internalUrl, '#') || str_contains($internalUrl, 'signature=') || str_contains($internalUrl, 'favoriteContext=')) {
+            return null;
+        }
+
+        if (preg_match('/\A(?:javascript|mailto|tel|blob|data):/i', ltrim($internalUrl)) === 1) {
+            return null;
+        }
+
+        $opts = $options ?? [];
+        if ($activeSupplierScope !== null && ! array_key_exists('activeSupplierScope', $opts)) {
+            $opts['activeSupplierScope'] = $activeSupplierScope;
+        }
+
+        $projected = self::projectWithType($internalUrl, self::TYPE, $user, null, $opts, lossless: true);
+        if ($projected !== null) {
+            return $projected;
+        }
+
+        return self::projectWithType($internalUrl, self::TYPE_RESOURCE, $user, null, $opts, lossless: true);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>|null  $customIndex
+     * @param  array{appUuid?: string, prefix?: string, basePath?: string, activeSupplierScope?: null|string}|null  $options
+     */
+    private static function projectWithType(
+        string $internalUrl,
+        string $type,
+        ?User $user,
+        ?array $customIndex,
+        ?array $options,
+        bool $lossless
+    ): ?string {
+        if ($internalUrl === '' || str_contains($internalUrl, 'signature=')) {
             return null;
         }
 
         $parsed = parse_url($internalUrl);
         if (! is_array($parsed) || ! isset($parsed['path'])) {
+            return null;
+        }
+
+        if (isset($parsed['scheme']) && ! in_array(strtolower((string) $parsed['scheme']), ['http', 'https'], true)) {
             return null;
         }
 
@@ -269,16 +422,24 @@ final class PortalContextCodec
         $prefix = array_key_exists('prefix', $options ?? [])
             ? trim((string) $options['prefix'], '/')
             : trim(PortalPath::prefix(), '/');
+        $activeScope = array_key_exists('activeSupplierScope', $options ?? [])
+            ? (is_string($options['activeSupplierScope']) ? $options['activeSupplierScope'] : null)
+            : null;
 
-        if ($sessionIndex === null) {
+        if ($customIndex === null) {
             $routes = RouteFacade::getRoutes();
             $activePrefix = trim(PortalPath::prefix(), '/');
             $logicalPrefix = (string) config('portal_urls.context_urls.logical_id_prefix', 'lid://adasi.portal.');
-            $memoKey = self::sessionIndexMemoKey($routes, $activePrefix, $logicalPrefix, $user, null, $prefix);
-            $index = self::sessionIndex($user, null, $prefix);
-            $matched = self::matchPathAgainstCompiledIndex($matchPath, $memoKey, $index);
+            $memoKey = self::sessionIndexMemoKey($routes, $activePrefix, $logicalPrefix, $user, $activeScope, $prefix);
+            if ($type === self::TYPE_RESOURCE) {
+                $index = self::resourceIndex($user, $activeScope, $prefix);
+                $matched = self::matchPathAgainstCompiledCache($matchPath, $memoKey, $index, self::$compiledResourceIndexCache);
+            } else {
+                $index = self::sessionIndex($user, $activeScope, $prefix);
+                $matched = self::matchPathAgainstCompiledCache($matchPath, $memoKey, $index, self::$compiledIndexCache);
+            }
         } else {
-            $matched = self::matchPathAgainstIndex($matchPath, $sessionIndex);
+            $matched = self::matchPathAgainstIndex($matchPath, $customIndex);
         }
         if ($matched === null) {
             return null;
@@ -297,16 +458,37 @@ final class PortalContextCodec
         $filteredQuery = [];
         if ($rawQuery !== '') {
             foreach (explode('&', $rawQuery) as $pair) {
-                if ($pair === '' || ! str_contains($pair, '=')) {
+                if ($pair === '') {
+                    continue;
+                }
+                if (! str_contains($pair, '=')) {
+                    if ($lossless) {
+                        return null;
+                    }
+
                     continue;
                 }
                 [$kRaw, $vRaw] = explode('=', $pair, 2);
-                if (str_contains(urldecode($kRaw), '[')) {
-                    continue;
-                }
                 $k = urldecode($kRaw);
                 $v = urldecode($vRaw);
-                if ($v === '' || ! in_array($k, $entry['queryAllowlist'], true)) {
+                if ($k === WorkspaceShell::EMBED_QUERY_PARAM) {
+                    continue;
+                }
+                if (str_contains($k, '[')) {
+                    if ($lossless && $v !== '') {
+                        return null;
+                    }
+
+                    continue;
+                }
+                if ($v === '') {
+                    continue;
+                }
+                if (! in_array($k, $entry['queryAllowlist'], true)) {
+                    if ($lossless) {
+                        return null;
+                    }
+
                     continue;
                 }
                 if (array_key_exists($k, $filteredQuery)) {
@@ -330,16 +512,18 @@ final class PortalContextCodec
             return null;
         }
 
+        $resolvedType = $type === self::TYPE_RESOURCE ? self::TYPE_RESOURCE : self::TYPE;
         $favoriteContext = self::encodeScv2Payload(
             $entry['description'],
             $entry['action'],
             $argument,
+            $resolvedType,
         );
 
         $decodedBytes = strlen('scv2'.json_encode([
             'description' => $entry['description'],
             'application' => self::APPLICATION,
-            'type' => self::TYPE,
+            'type' => $resolvedType,
             'action' => $entry['action'],
             'path' => null,
             'argument' => $argument,
@@ -357,7 +541,11 @@ final class PortalContextCodec
             $originPrefix = $parsed['scheme'].'://'.$parsed['host'].(isset($parsed['port']) ? ':'.$parsed['port'] : '');
         }
 
-        return $originPrefix.$basePath.'?'.self::buildContextQueryString($favoriteContext, $entry['logicalId']);
+        $fragmentSuffix = isset($parsed['fragment']) && $parsed['fragment'] !== ''
+            ? '#'.$parsed['fragment']
+            : '';
+
+        return $originPrefix.$basePath.'?'.self::buildContextQueryString($favoriteContext, $entry['logicalId']).$fragmentSuffix;
     }
 
     /**
@@ -461,6 +649,99 @@ final class PortalContextCodec
             'internalEmbedUrl' => $internalEmbedUrl,
             'canonicalContextPath' => $canonicalContextPath,
             'canonicalContextUrl' => $origin.$canonicalContextPath,
+        ];
+    }
+
+    /**
+     * Resolve and authorize a non-shell resource context request (`type: "resource"`).
+     * Never returns an embeddable URL; callers must issue a top-level 302 Redirect so all target
+     * middleware (`password.confirm`, `EnforceSupplierDomain`, `EnforceMaintenance`, rate limits) runs.
+     *
+     * @return array{
+     *     action: string,
+     *     routeName: string,
+     *     logicalId: string,
+     *     params: array<string, string>,
+     *     query: array<string, string>,
+     *     requiredSupplierScope: null|string,
+     *     internalPath: string,
+     *     internalUrl: string,
+     * }
+     */
+    public static function resolveResource(Request $request, ?User $user = null): array
+    {
+        if (! self::linkProjectionEnabled()) {
+            throw new HttpException(404);
+        }
+
+        $rawFavoriteContext = $request->query('favoriteContext');
+        if (! is_string($rawFavoriteContext) || $rawFavoriteContext === '') {
+            throw new HttpException(400, 'Missing favoriteContext.');
+        }
+
+        $payload = self::decodeScv2Payload($rawFavoriteContext, allowResource: true);
+        if ($payload['type'] !== self::TYPE_RESOURCE) {
+            throw new HttpException(400, 'Invalid resource context type.');
+        }
+
+        $action = $payload['action'];
+        $spec = config('portal_resources.'.$action);
+        if (! is_array($spec) || ! is_string($spec['route'] ?? null)) {
+            throw new HttpException(404);
+        }
+
+        $routeName = $spec['route'];
+        $route = RouteFacade::getRoutes()->getByName($routeName);
+        if (! $route instanceof Route || WorkspaceShell::classifyRoute($route) === WorkspaceShell::CLASS_SHELL_PAGE) {
+            throw new HttpException(404);
+        }
+
+        $logicalPrefix = (string) config('portal_urls.context_urls.logical_id_prefix', 'lid://adasi.portal.');
+        $expectedLogicalId = $logicalPrefix.(string) ($spec['logical_id'] ?? 'shared');
+
+        if ($request->query->has('LogicalId')) {
+            $rawLogicalId = $request->query('LogicalId');
+            if (! is_string($rawLogicalId) || preg_match('/\Alid:\/\/adasi\.portal\.[a-z0-9_.-]{1,32}\z/', $rawLogicalId) !== 1) {
+                throw new HttpException(400, 'Malformed LogicalId.');
+            }
+        } else {
+            $rawLogicalId = null;
+        }
+
+        if (! PortalSessionAuthorizer::canAccessResource($user, $routeName)) {
+            throw new HttpException(404);
+        }
+
+        if ($rawLogicalId !== null && $rawLogicalId !== $expectedLogicalId) {
+            throw new HttpException(400, 'Mismatched LogicalId.');
+        }
+
+        $paramsList = array_values(array_filter($spec['params'] ?? [], 'is_string'));
+        $queryAllowlist = array_values(array_filter($spec['query_allowlist'] ?? [], 'is_string'));
+        $resourceEntry = [
+            'params' => $paramsList,
+            'queryAllowlist' => $queryAllowlist,
+            'hashedKeys' => self::computeHashedKeys($paramsList, $queryAllowlist),
+        ];
+
+        $parsedArgument = self::parseAndValidateArgument($payload['argument'], $resourceEntry, decodeHashids: true);
+        $routeParams = $parsedArgument['params'];
+        $queryParams = $parsedArgument['query'];
+
+        $routePath = PortalPath::httpPath(route($routeName, $routeParams, absolute: false), $request);
+        $queryString = self::encodeQueryPairs($queryParams);
+        $internalPath = $routePath.($queryString !== '' ? '?'.$queryString : '');
+        $origin = $request->getSchemeAndHttpHost();
+
+        return [
+            'action' => $action,
+            'routeName' => $routeName,
+            'logicalId' => $expectedLogicalId,
+            'params' => $routeParams,
+            'query' => $queryParams,
+            'requiredSupplierScope' => PortalSessionAuthorizer::requiredSupplierScope($routeName),
+            'internalPath' => $internalPath,
+            'internalUrl' => $origin.$internalPath,
         ];
     }
 
@@ -716,11 +997,12 @@ final class PortalContextCodec
 
     /**
      * @param  list<array<string, mixed>>  $index
+     * @param  array<string, array{static: array<string, array<string, mixed>>, parameterized: array<int, list<array{entry: array<string, mixed>, segments: list<string>, templateLen: int}>>}>  $cache
      * @return null|array{entry: array<string, mixed>, params: array<string, string>}
      */
-    private static function matchPathAgainstCompiledIndex(string $path, string $memoKey, array $index): ?array
+    private static function matchPathAgainstCompiledCache(string $path, string $memoKey, array $index, array &$cache): ?array
     {
-        if (! isset(self::$compiledIndexCache[$memoKey])) {
+        if (! isset($cache[$memoKey])) {
             $static = [];
             $parameterized = [];
 
@@ -742,13 +1024,13 @@ final class PortalContextCodec
                 ];
             }
 
-            self::$compiledIndexCache[$memoKey] = [
+            $cache[$memoKey] = [
                 'static' => $static,
                 'parameterized' => $parameterized,
             ];
         }
 
-        $compiled = self::$compiledIndexCache[$memoKey];
+        $compiled = $cache[$memoKey];
         if (isset($compiled['static'][$path])) {
             return ['entry' => $compiled['static'][$path], 'params' => []];
         }

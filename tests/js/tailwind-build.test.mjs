@@ -9,7 +9,10 @@ import { Scanner } from '@tailwindcss/oxide';
 import postcss from 'postcss';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const bundles = await build({ root, logLevel: 'silent', build: { write: false, minify: false, cssMinify: false } });
+// A terminal opened as `c:\...` hands Vite a lowercase drive while module resolution yields `C:\...`.
+// Always build from that spelling on Windows so the font-URL regression below cannot depend on the shell.
+const buildRoot = process.platform === 'win32' ? root.replace(/^[A-Za-z]:/, drive => drive.toLowerCase()) : root;
+const bundles = await build({ root: buildRoot, logLevel: 'silent', build: { write: false, minify: false, cssMinify: false } });
 const output = (Array.isArray(bundles) ? bundles : [bundles]).flatMap(bundle => bundle.output);
 const cssAssets = output.filter(asset => asset.type === 'asset' && asset.fileName.endsWith('.css'));
 const appCssAsset = cssAssets.find(asset => /(?:^|\/)app-[^/]+\.css$/.test(asset.fileName));
@@ -128,4 +131,15 @@ test('table base cell selectors stay at single-class specificity so tw:text-cent
     assert.ok(textCenterIdx > uiTableCellIdx && textCenterIdx > dataTableCellIdx, 'tw:text-center must follow table base cell rules');
     assert.ok(textEndIdx > uiTableCellIdx && textEndIdx > dataTableCellIdx, 'tw:text-end must follow table base cell rules');
     assert.ok(py8Idx > uiTableCellIdx && py8Idx > dataTableCellIdx, 'tw:py-8 must follow table base cell rules');
+});
+
+test('self-hosted Source Sans Pro files are emitted and referenced by relative URLs, never by local filesystem paths', () => {
+    const fontFiles = output.filter(asset => asset.type === 'asset' && /source-sans-pro-[\w-]+\.woff2?$/.test(asset.fileName));
+    assert.ok(fontFiles.some(asset => /source-sans-pro-latin-600-normal-[\w-]+\.woff2$/.test(asset.fileName)), 'the latin 600 woff2 must be emitted into the build');
+    for (const asset of cssAssets) {
+        const urls = [...String(asset.source).matchAll(/url\(\s*["']?([^)"']+)/g)].map(match => match[1]);
+        const leaked = urls.filter(url => /^[A-Za-z]:[\/]/.test(url) || /(?:^|\/)[A-Za-z]:\//.test(url));
+        assert.deepEqual(leaked, [], `${asset.fileName} must not reference a drive-letter path (Apache answers 403 for /C:/...)`);
+        assert.equal(urls.filter(url => /node_modules/.test(url)).length, 0, `${asset.fileName} must not point into node_modules`);
+    }
 });

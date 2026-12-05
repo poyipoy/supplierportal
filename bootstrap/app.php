@@ -15,6 +15,7 @@ use App\Http\Middleware\EnsureRegistrationSession;
 use App\Http\Middleware\EnsureSsoSession;
 use App\Http\Middleware\LimitOperationalRequests;
 use App\Http\Middleware\NoStoreResponse;
+use App\Http\Middleware\ProjectPortalLinks;
 use App\Http\Middleware\RememberPurchasingListUrl;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\ShareAuthSplashState;
@@ -81,6 +82,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnforceSupplierDomain::class,
             EnforceMaintenance::class,
             LimitOperationalRequests::class,
+            ProjectPortalLinks::class,
             WrapWorkspaceShell::class,
         ]);
         $middleware->appendToPriorityList(StartSession::class, ApplyUserLocale::class);

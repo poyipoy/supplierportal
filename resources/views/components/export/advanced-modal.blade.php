@@ -3,6 +3,7 @@
     $uid = 'advanced-export-'.str_replace('.', '-', $exportKey);
     $definition = \App\Support\Export\ExportDefinitions::get($exportKey);
     $fields = $definition->filterSchema();
+    $initialDefinition = \App\Support\Export\ExportDefinitions::toClientCatalog($definition);
     $copy = collect([
         'loading', 'failed', 'default_columns', 'saved', 'duplicated', 'required', 'save_failed', 'invalid_columns',
         'visible_summary', 'active_column', 'column_position', 'move_left', 'move_right', 'hide_required', 'hide_last',
@@ -16,6 +17,7 @@
      data-presets-url="{{ route('export-presets.index') }}" data-preset-store-url="{{ route('export-presets.store') }}"
      data-preview-url="{{ route('exports.preview-count') }}"
      data-default-csv-delimiter="{{ app()->getLocale() === 'id' ? ';' : ',' }}"
+     data-initial-definition='@json($initialDefinition)'
      data-filter-selectors='@json($filterSelectors)' data-initial-filters='@json($initialFilters)' data-export-copy='@json($copy)' data-export-table="{{ $table }}">
     <div class="tw:flex tw:items-center tw:gap-2">
         <x-ui.button type="button" :id="$triggerId" variant="outline" size="sm" data-ui-modal-open="#{{ $uid }}" data-export-open>

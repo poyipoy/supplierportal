@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { errorKeyToFieldNames, findFieldForErrorKey, flattenErrors, handleValidationErrors, isSameOriginUrl, submitAsync } from '../../resources/js/async-form-submit.js';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { clearValidationErrors, errorKeyToFieldNames, findFieldForErrorKey, flattenErrors, handleValidationErrors, isSameOriginUrl, submitAsync } from '../../resources/js/async-form-submit.js';
 
 test('Laravel error keys map to the input names used by the forms', () => {
     assert.deepEqual(errorKeyToFieldNames('email'), ['email', 'email[]']);
@@ -317,4 +319,343 @@ test('modal form mounts generated error summary inside .modal-body with inline l
     } finally {
         Object.assign(globalThis, previous);
     }
+});
+
+test('embed iframe form redirects preserve _embed=1 on both 200 fallback and 409 conflict', async () => {
+    const prior = Object.fromEntries(['window', 'document', 'fetch', 'FormData', 'CustomEvent'].map((key) => [key, globalThis[key]]));
+    const assignedUrls = [];
+    const form = {
+        action: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement',
+        dataset: {},
+        getAttribute: (name) => (name === 'action' ? 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement' : 'POST'),
+        setAttribute() {}, removeAttribute() {},
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        dispatchEvent() {},
+    };
+    const parentWin = { location: { origin: 'http://adasi_portal_supplier.test' } };
+    const doc = {
+        documentElement: { dataset: { workspaceEmbed: 'true' } },
+        createElement: () => ({ setAttribute() {}, append() {}, replaceChildren() {} }),
+        querySelector: () => null,
+    };
+    const win = {
+        top: parentWin,
+        parent: parentWin,
+        document: doc,
+        location: {
+            origin: 'http://adasi_portal_supplier.test',
+            href: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement?_embed=1',
+            assign: (url) => { assignedUrls.push(url); },
+        },
+        AdasiPortal: { pathPrefix: 'v1/ADSI_DEV', httpPrefix: '/v1/ADSI_DEV' },
+        requestAnimationFrame: (callback) => callback(),
+        AdasiI18n: { t: (key) => key },
+        AdasiLoader: { show: () => 1, hide() {} },
+        AdasiButton: { resetForm() {} },
+        AdasiToast: { warning() {}, error() {} },
+    };
+    win.self = win;
+
+    try {
+        globalThis.window = win;
+        globalThis.document = doc;
+        globalThis.FormData = class { append() {} };
+        globalThis.CustomEvent = class {
+            constructor(type, options) {
+                this.type = type;
+                this.bubbles = Boolean(options?.bubbles);
+                this.cancelable = Boolean(options?.cancelable);
+                this.detail = options?.detail;
+                this.defaultPrevented = false;
+            }
+        };
+
+        globalThis.fetch = async () => ({
+            ok: true,
+            redirected: false,
+            json: async () => ({ redirect: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q' }),
+        });
+        await submitAsync(form);
+
+        globalThis.fetch = async () => ({
+            ok: false,
+            status: 409,
+            json: async () => ({ message: 'Conflict', redirect: '/v1/ADSI_DEV/employee/claims/0vl4MN9q' }),
+        });
+        await submitAsync(form);
+
+        assert.deepEqual(assignedUrls, [
+            'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q?_embed=1',
+            'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q?_embed=1',
+        ]);
+    } finally {
+        Object.assign(globalThis, prior);
+    }
+});
+
+test('error summary spans all columns when mounted inside a multi-column tw:grid form', () => {
+    const previous = { window: globalThis.window, document: globalThis.document, CustomEvent: globalThis.CustomEvent };
+    let prependedSummary = null;
+
+    const form = {
+        dataset: {},
+        classList: { contains: (cls) => cls === 'tw:grid' || cls === 'tw:lg:grid-cols-12' },
+        dispatchEvent() {},
+        prepend(node) {
+            node.parentElement = form;
+            prependedSummary = node;
+        },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+    };
+
+    try {
+        globalThis.window = { requestAnimationFrame: (cb) => cb(), AdasiI18n: { t: (key) => key } };
+        globalThis.document = {
+            createElement: (tag) => ({
+                tagName: tag.toUpperCase(),
+                children: [],
+                attributes: new Map(),
+                setAttribute(k, v) { this.attributes.set(k, v); },
+                append(...kids) { this.children.push(...kids); },
+                replaceChildren(...kids) { this.children = kids; },
+                focus() {},
+                scrollIntoView() {},
+            }),
+        };
+        globalThis.CustomEvent = class { constructor(type, opts) { this.type = type; this.detail = opts?.detail; } };
+
+        handleValidationErrors(form, { description: ['The description field is required.'] });
+
+        assert.ok(prependedSummary);
+        assert.ok(prependedSummary.className.includes('tw:col-span-full'), 'grid error summary must span all columns');
+        assert.ok(prependedSummary.className.includes('tw:min-w-0'));
+        assert.ok(prependedSummary.className.includes('tw:mb-0'));
+    } finally {
+        Object.assign(globalThis, previous);
+    }
+});
+
+function makeTestElement(tag, { readOnlyClassName = false } = {}) {
+    const attributes = new Map();
+    const el = {
+        tagName: tag.toUpperCase(),
+        children: [],
+        attributes,
+        hidden: false,
+        textContent: '',
+        focused: false,
+        parentElement: null,
+        setAttribute(k, v) {
+            attributes.set(k, String(v));
+            if (k === 'id') this.id = String(v);
+        },
+        getAttribute(k) {
+            return attributes.has(k) ? attributes.get(k) : null;
+        },
+        removeAttribute(k) {
+            attributes.delete(k);
+        },
+        append(...kids) {
+            for (const kid of kids) {
+                if (typeof kid === 'object' && kid !== null) kid.parentElement = this;
+                this.children.push(kid);
+            }
+        },
+        replaceChildren(...kids) {
+            this.children = [];
+            this.append(...kids);
+        },
+        focus() { this.focused = true; },
+        scrollIntoView() {},
+    };
+    if (readOnlyClassName) {
+        Object.defineProperty(el, 'className', {
+            get() {
+                return { baseVal: attributes.get('class') || '' };
+            },
+        });
+    } else {
+        el.className = '';
+    }
+    return el;
+}
+
+test('error summary enforces full-width span, WCAG heading binding, Lucide icon, and flex basis across layouts', () => {
+    const previous = { window: globalThis.window, document: globalThis.document, CustomEvent: globalThis.CustomEvent };
+
+    const scenarios = [
+        { label: 'responsive md grid', classTokens: ['tw:grid', 'tw:md:grid-cols-12'], computedDisplay: 'grid', expectFlexBasis: false },
+        { label: 'computed css grid without tw:grid class', classTokens: ['custom-form-grid'], computedDisplay: 'grid', expectFlexBasis: false },
+        { label: 'flex form container', classTokens: ['tw:flex', 'tw:flex-wrap'], computedDisplay: 'flex', expectFlexBasis: true },
+    ];
+
+    try {
+        globalThis.document = {
+            createElement: (tag) => makeTestElement(tag),
+            createElementNS: (_ns, tag) => makeTestElement(tag, { readOnlyClassName: true }),
+        };
+        globalThis.CustomEvent = class { constructor(type, opts) { this.type = type; this.detail = opts?.detail; } };
+
+        for (const scenario of scenarios) {
+            let prependedSummary = null;
+            const form = {
+                dataset: {},
+                classList: { contains: (cls) => scenario.classTokens.includes(cls) },
+                dispatchEvent() {},
+                prepend(node) {
+                    node.parentElement = form;
+                    prependedSummary = node;
+                },
+                querySelector: () => null,
+                querySelectorAll: () => [],
+            };
+
+            globalThis.window = {
+                requestAnimationFrame: (cb) => cb(),
+                AdasiI18n: { t: (key) => key },
+                getComputedStyle: () => ({ display: scenario.computedDisplay }),
+            };
+
+            handleValidationErrors(form, { description: ['The description field is required.'] });
+
+            assert.ok(prependedSummary, `${scenario.label}: summary created`);
+            assert.ok(prependedSummary.className.includes('tw:col-span-full'), `${scenario.label}: missing tw:col-span-full`);
+            assert.ok(prependedSummary.className.includes('tw:w-full'), `${scenario.label}: missing tw:w-full`);
+            assert.ok(prependedSummary.className.includes('tw:min-w-0'), `${scenario.label}: missing tw:min-w-0`);
+            assert.ok(prependedSummary.className.includes('tw:scroll-mt-20'), `${scenario.label}: missing tw:scroll-mt-20`);
+            assert.ok(prependedSummary.className.includes('tw:rounded-ui-md'), `${scenario.label}: missing tw:rounded-ui-md`);
+            assert.ok(prependedSummary.className.includes('tw:p-4'), `${scenario.label}: missing tw:p-4`);
+            if (scenario.expectFlexBasis) {
+                assert.ok(prependedSummary.className.includes('tw:basis-full'), `${scenario.label}: flex container needs tw:basis-full`);
+            }
+
+            const titleNode = prependedSummary.children[0];
+            assert.ok(titleNode?.id, `${scenario.label}: summary heading must have an id`);
+            assert.equal(prependedSummary.getAttribute('aria-labelledby'), titleNode.id, `${scenario.label}: summary must use aria-labelledby`);
+
+            const iconNode = titleNode.children.find((child) => child.tagName === 'SVG');
+            assert.ok(iconNode, `${scenario.label}: expected Lucide SVG error icon inside title`);
+            assert.equal(iconNode.getAttribute('aria-hidden'), 'true');
+            assert.ok((iconNode.getAttribute('class') || '').includes('tw:text-error'));
+        }
+    } finally {
+        Object.assign(globalThis, previous);
+    }
+});
+
+test('date-picker inline errors anchor outside hidden native input and mirror ARIA + focus onto visible trigger', () => {
+    const previous = { window: globalThis.window, document: globalThis.document, CustomEvent: globalThis.CustomEvent };
+
+    const insertedAfterPicker = [];
+    const insertedAfterNativeInput = [];
+    const summary = makeTestElement('div');
+    const dialog = { open: true };
+
+    const nativeWrapper = {
+        hidden: true,
+        classList: { contains: () => false },
+    };
+    const enhancedWrapper = {
+        hidden: false,
+        classList: { contains: () => false },
+    };
+    const calendarTrigger = makeTestElement('button');
+    calendarTrigger.id = 'claim_date_trigger';
+
+    const datePicker = {
+        tagName: 'DIV',
+        querySelector: (selector) => {
+            if (selector === '[data-calendar-enhanced]') return enhancedWrapper;
+            if (selector === '[data-calendar-trigger]') return calendarTrigger;
+            if (selector === '[data-calendar-native]') return nativeWrapper;
+            return null;
+        },
+        insertAdjacentElement(pos, node) {
+            insertedAfterPicker.push({ pos, node });
+            node.removed = false;
+            node.remove = () => { node.removed = true; };
+        },
+    };
+
+    const dateInput = makeTestElement('input');
+    dateInput.id = 'claim_date';
+    dateInput.name = 'claim_date';
+    dateInput.type = 'date';
+    dateInput.parentElement = nativeWrapper;
+    dateInput.closest = (selector) => {
+        if (selector.includes('dialog')) return dialog;
+        if (selector.includes('[data-adasi-date-picker]')) return datePicker;
+        if (selector.includes('[data-calendar-native]')) return nativeWrapper;
+        return null;
+    };
+    dateInput.insertAdjacentElement = (pos, node) => {
+        insertedAfterNativeInput.push({ pos, node });
+    };
+
+    const trackedInvalidNodes = [dateInput, calendarTrigger];
+    const form = {
+        dataset: {},
+        classList: { contains: () => false },
+        dispatchEvent() {},
+        querySelector: (selector) => {
+            if (selector === '[data-async-error-summary]') return summary;
+            if (selector.includes('claim_date')) return dateInput;
+            return null;
+        },
+        querySelectorAll: (selector) => {
+            if (selector === '[data-async-error]') return insertedAfterPicker.map((entry) => entry.node);
+            if (selector === '[data-async-invalid]') return trackedInvalidNodes.filter((n) => n.attributes.has('data-async-invalid'));
+            if (selector.includes('claim_date')) return [dateInput];
+            return [];
+        },
+    };
+
+    try {
+        globalThis.window = { requestAnimationFrame: (cb) => cb(), AdasiI18n: { t: (key) => key } };
+        globalThis.document = {
+            createElement: (tag) => makeTestElement(tag),
+            createElementNS: (_ns, tag) => makeTestElement(tag, { readOnlyClassName: true }),
+        };
+        globalThis.CustomEvent = class { constructor(type, opts) { this.type = type; this.detail = opts?.detail; } };
+
+        handleValidationErrors(form, { claim_date: ['The claim date field is required.'] });
+
+        assert.equal(insertedAfterNativeInput.length, 0, 'must not insert inline error inside hidden [data-calendar-native]');
+        assert.equal(insertedAfterPicker.length, 1, 'must insert inline error after visible [data-adasi-date-picker]');
+        assert.equal(insertedAfterPicker[0].pos, 'afterend');
+        assert.equal(insertedAfterPicker[0].node.textContent, 'The claim date field is required.');
+
+        assert.equal(calendarTrigger.getAttribute('aria-invalid'), 'true', 'visible date trigger must carry aria-invalid');
+        assert.ok(
+            (calendarTrigger.getAttribute('aria-describedby') || '').includes(insertedAfterPicker[0].node.id),
+            'visible date trigger aria-describedby must reference inline error id',
+        );
+        assert.equal(calendarTrigger.focused, true, 'must focus visible calendar trigger instead of hidden native input');
+        assert.equal(dateInput.focused, false);
+
+        clearValidationErrors(form);
+
+        assert.equal(insertedAfterPicker[0].node.removed, true, 'clearValidationErrors must remove date-picker inline error');
+        assert.equal(calendarTrigger.getAttribute('aria-invalid'), null, 'clearValidationErrors must clear aria-invalid on trigger');
+        assert.equal(calendarTrigger.getAttribute('aria-describedby'), null, 'clearValidationErrors must clear aria-describedby on trigger');
+    } finally {
+        Object.assign(globalThis, previous);
+    }
+});
+
+test('claim create, ga settlement, and payment voucher views declare full-width wrappers and mounted async summary slots', () => {
+    const repoRoot = resolve(import.meta.dirname, '..', '..');
+
+    const claimCreate = readFileSync(resolve(repoRoot, 'resources/views/employee/claims/create.blade.php'), 'utf8');
+    assert.match(claimCreate, /tw:mx-auto[^"]*tw:w-full/, 'employee/claims/create outer wrapper needs tw:w-full for WorkspaceShell flex embeds');
+    assert.match(claimCreate, /tw:lg:col-span-8[\s\S]*?<div\s+data-async-error-summary\s+hidden><\/div>/, 'employee/claims/create must mount data-async-error-summary inside main column');
+
+    const gaSettlement = readFileSync(resolve(repoRoot, 'resources/views/ga/settlements/form.blade.php'), 'utf8');
+    assert.match(gaSettlement, /tw:mx-auto[^"]*tw:w-full/, 'ga/settlements/form outer wrapper needs tw:w-full for WorkspaceShell flex embeds');
+    assert.match(gaSettlement, /tw:lg:col-span-8[\s\S]*?<div\s+data-async-error-summary\s+hidden><\/div>/, 'ga/settlements/form must mount data-async-error-summary inside main column');
+
+    const paymentVoucher = readFileSync(resolve(repoRoot, 'resources/views/payment-vouchers/create.blade.php'), 'utf8');
+    assert.match(paymentVoucher, /tw:mx-auto[^"]*tw:w-full[^"]*tw:max-w-5xl/, 'payment-vouchers/create outer wrapper needs tw:w-full');
 });

@@ -115,7 +115,7 @@
                     </div>
 
                     <div>
-                        <label for="shipmentNotes" class="ui-label tw:text-ui-xs tw:font-semibold">
+                        <label for="shipmentNotes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('shipments.copy.logistics_notes_remarks') }}
                         </label>
                         <input
@@ -130,7 +130,7 @@
                     </div>
 
                     <div>
-                        <label for="shipmentInvoiceNumber" class="ui-label tw:text-ui-xs tw:font-semibold">
+                        <label for="shipmentInvoiceNumber" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('shipments.copy.invoice_number') }} <span class="tw:text-error" aria-hidden="true">*</span>
                         </label>
                         <input
@@ -149,7 +149,7 @@
                     </div>
 
                     <div>
-                        <label for="shipmentSupplierReference" class="ui-label tw:text-ui-xs tw:font-semibold">
+                        <label for="shipmentSupplierReference" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('shipments.copy.supplier_reference') }}
                         </label>
                         <input
@@ -167,7 +167,7 @@
                     </div>
 
                     <div>
-                        <label for="shipmentCommercialInvoiceFile" class="ui-label tw:text-ui-xs tw:font-semibold">
+                        <label for="shipmentCommercialInvoiceFile" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('shipments.copy.commercial_invoice') }}
                         </label>
                         <input

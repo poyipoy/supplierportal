@@ -53,7 +53,7 @@
                         {{-- Nomor PO --}}
                         <div>
                             <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
-                                <label for="po_number" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-0">
+                                <label for="po_number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                     {{ __('local_invoice.receipt.po_number') }} <span class="tw:text-error">*</span>
                                 </label>
                                 @if($isLocked)
@@ -85,7 +85,7 @@
                         <div class="tw:min-w-0">
                             @if($isEdit && filled($purchaseOrder->pr_number))
                                 <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
-                                    <label for="pr_number" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('local_procurement.pr.number_label') }}</label>
+                                    <label for="pr_number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('local_procurement.pr.number_label') }}</label>
                                     <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground">
                                         <x-ui.icon name="lock" size="sm" />
                                         <span>{{ __('local_invoice.labels.locked') }}</span>
@@ -111,7 +111,7 @@
 
                         <div>
                             <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
-                                <label for="supplier_id" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-0">
+                                <label for="supplier_id" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                     {{ __('local_invoice.labels.local_supplier') }} <span class="tw:text-error">*</span>
                                 </label>
                                 @if($isLocked)
@@ -162,7 +162,7 @@
                         {{-- Tanggal PO --}}
                         <div>
                             <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
-                                <label for="local_po_date" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-0">
+                                <label for="local_po_date" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">
                                     {{ __('local_procurement.labels.po_document_date') }} <span class="tw:text-error">*</span>
                                 </label>
                             </div>
@@ -180,7 +180,7 @@
 
                         {{-- Nilai PO (IDR) --}}
                         <div>
-                            <label for="total_amount" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1">
+                            <label for="total_amount" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">
                                 {{ __('local_procurement.surface.po_amount_cap') }} <span class="tw:text-error">*</span>
                             </label>
                             <div class="ui-input-group ui-input-group--sm">
@@ -215,13 +215,13 @@
                     :description="__('local_procurement.list.notes_help')"
                 >
                     <div>
-                        <label for="description" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1">
+                        <label for="description" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">
                             {{ __('local_procurement.labels.po_description_notes') }}
                         </label>
                         <textarea
                             name="description"
                             id="description"
-                            class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 @error('description') is-invalid @enderror"
+                            class="ui-textarea @error('description') is-invalid @enderror"
                             rows="4"
                             placeholder="{{ __('local_procurement.surface.notes_placeholder') }}"
                         >{{ old('description', $purchaseOrder->description) }}</textarea>

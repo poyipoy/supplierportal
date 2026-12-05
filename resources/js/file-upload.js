@@ -256,6 +256,11 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         init() {
             this.bindAsyncFormErrors(this.$refs.fileInput);
             if (this.$refs.fileInput) {
+                this.$refs.fileInput.addEventListener('invalid', () => {
+                    if (!this.clientError && !this.serverError) {
+                        this.clientError = this.$refs.fileInput.validationMessage || t('js.validation.required');
+                    }
+                });
                 this.$refs.fileInput.addEventListener('change', (e) => {
                     if (this._syncing) return;
                     if (!e.target.files || e.target.files.length === 0) {

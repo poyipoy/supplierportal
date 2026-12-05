@@ -295,9 +295,11 @@ class ManualPaymentVoucherPdfTest extends TestCase
             $this->assertStringNotContainsStringIgnoringCase($colour, $pendingEn);
         }
         $this->assertStringNotContainsString('border-radius', $pendingEn);
-        $this->assertStringContainsString('PENDING DEPT HEAD APPROVAL', $pendingEn);
-        $this->assertStringContainsString('not valid for disbursement', $pendingEn);
-        $this->assertStringContainsString('Sales', $pendingEn);
+        $this->assertStringNotContainsString('PENDING DEPT HEAD APPROVAL', $pendingEn);
+        $this->assertStringNotContainsString('PENDING DEPARTMENT HEAD APPROVAL', $pendingEn);
+        $this->assertStringNotContainsString('not valid for disbursement', $pendingEn);
+        $this->assertStringContainsString('VC/2612/0088', $pendingEn);
+        $this->assertStringContainsString('Rina Wulandari', $pendingEn);
 
         // After approval -> FINAL without pending stamp, includes Dept Head Approved metadata row, signature boxes untouched.
         $approvedClaim = new GaClaim([

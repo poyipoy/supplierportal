@@ -86,12 +86,42 @@ test('paymentVoucherForm enforces BANK method, requires bank fields, and isolate
     form.handleFieldChange({ target: { name: 'claim_type', value: 'Business Travel' } });
     assert.equal(form.selectedEmployee?.name, 'Siti Rahma');
     assert.equal(form.claimType, 'Business Travel');
+    assert.equal(form.isAdvanceEmployeeClaim, false);
+
+    form.handleFieldChange({ target: { name: 'claim_type', value: 'Advance Payment' } });
+    assert.equal(form.isAdvanceEmployeeClaim, true);
+    assert.equal(form.isEntertainmentEmployeeClaim, false);
 
     form.payeeType = 'SUPPLIER';
     form.handleFieldChange({ target: { name: 'payee_supplier_hash', value: 'sup1' } });
     assert.equal(form.isEmployeeClaim, false);
+    assert.equal(form.isAdvanceEmployeeClaim, false);
+    assert.equal(form.isEntertainmentEmployeeClaim, false);
     assert.equal(form.supplierMissingVerifiedBank, true);
     assert.equal(form.totals.netCents, 48800000);
+});
+
+test('paymentVoucherForm syncs dpp from entertainment total when employee claim is Entertainment Sales', () => {
+    const form = paymentVoucherForm({
+        payeeType: 'EMPLOYEE',
+        claimType: 'Entertainment Sales',
+        dpp: '',
+    });
+
+    assert.equal(form.isEntertainmentEmployeeClaim, true);
+    form.handleEntertainmentTotal({ totalCents: 108040000, totalDecimal: '1080400.00' });
+    assert.equal(form.dpp, '1080400.00');
+    assert.equal(form.formattedNet, '1.080.400,00');
+
+    // Non-entertainment claim ignores entertainment total events.
+    form.claimType = 'Business Travel';
+    form.handleEntertainmentTotal({ totalCents: 5000000, totalDecimal: '50000.00' });
+    assert.equal(form.dpp, '1080400.00');
+
+    // Switching back to Entertainment Sales immediately syncs the latest entertainment total (clears stale manual DPP).
+    form.dpp = '99999';
+    form.handleFieldChange({ target: { name: 'claim_type', value: 'Entertainment Sales' } });
+    assert.equal(form.dpp, '50000.00');
 });
 
 test('paymentVoucherForm syncs and switches multi-bank employee accounts cleanly', () => {
@@ -152,4 +182,38 @@ test('paymentVoucherForm syncs and switches multi-bank employee accounts cleanly
     assert.equal(form.selectedEmployeeBankAccounts.length, 0);
     assert.equal(form.selectedEmployeeBankAccount?.bank_name, 'BRI');
 });
+
+test('paymentVoucherForm syncs UPD total and evaluates per-employee dynamic deptHead policy', () => {
+    const form = paymentVoucherForm({
+        payeeType: 'EMPLOYEE',
+        employeeId: '10',
+        claimType: 'UPD Sales',
+        dpp: '',
+        employeeMap: {
+            '10': {
+                id: 10,
+                name: 'Sony Stiawan',
+                npk: '5391',
+                department: 'Sales',
+                bank_accounts: [],
+                dept_head: {
+                    is_valid: true,
+                    required_types: ['Advance Payment', 'UPD Sales'],
+                },
+            },
+        },
+    });
+
+    assert.equal(form.isUpdEmployeeClaim, true);
+    assert.equal(form.selectedEmployeeRequiresDeptHead, true);
+
+    form.handleUpdTotal({ totalCents: 148553000, totalDecimal: '1485530.00' });
+    assert.equal(form.dpp, '1485530.00');
+    assert.equal(form.formattedNet, '1.485.530,00');
+
+    form.handleFieldChange({ target: { name: 'claim_type', value: 'Reimburse/Claim' } });
+    assert.equal(form.isUpdEmployeeClaim, false);
+    assert.equal(form.selectedEmployeeRequiresDeptHead, false);
+});
+
 

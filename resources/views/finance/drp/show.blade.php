@@ -232,7 +232,11 @@
                 @if($group->status === 'PAID')
                     <div class="tw:bg-success/10 tw:border tw:border-success/20 tw:p-3 tw:rounded-sm tw:text-ui-xs tw:mb-4">
                         <strong class="tw:text-success">{{ __('finance.drp_ui.payment_completed') }}</strong>
-                        {{ __('finance.drp_ui.transfer_details', ['reference' => $group->transfer_reference, 'date' => $regionalFormatter->date($group->transfer_date, 'human')]) }}
+                        @if(filled($group->transfer_reference))
+                            {{ __('finance.drp_ui.transfer_details', ['reference' => $group->transfer_reference, 'date' => $regionalFormatter->date($group->transfer_date, 'human')]) }}
+                        @else
+                            {{ __('finance.drp_ui.transfer_details_no_reference', ['date' => $regionalFormatter->date($group->transfer_date, 'human')]) }}
+                        @endif
                         @if($group->payment_notes)
                             <em>{{ __('finance.drp_ui.payment_note', ['notes' => $group->payment_notes]) }}</em>
                         @endif
@@ -393,7 +397,7 @@
                                     @csrf
                                     <div class="modal-content">
                                         <div class="modal-header">
-                                            <h5 class="modal-title tw:text-ui-lg tw:font-bold" id="removeItemModalTitle-{{ $item->id }}">{{ __('finance.drp_ui.remove_title') }}</h5>
+                                            <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="removeItemModalTitle-{{ $item->id }}">{{ __('finance.drp_ui.remove_title') }}</h2>
                                             <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                                         </div>
                                         <div class="modal-body">
@@ -401,8 +405,8 @@
                                                 {{ __('finance.drp_ui.remove_help', ['reference' => $item->item_reference]) }}
                                             </p>
                                             <div class="tw:mb-3">
-                                                <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.drp_ui.remove_reason') }} <span class="tw:text-error">*</span></label>
-                                                <textarea name="reason" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="2" required placeholder="{{ __('finance.drp_ui.remove_example') }}"></textarea>
+                                                <label for="remove-reason-{{ $item->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.drp_ui.remove_reason') }} <span class="tw:text-error">*</span></label>
+                                                <textarea id="remove-reason-{{ $item->id }}" name="reason" class="ui-textarea" rows="2" required placeholder="{{ __('finance.drp_ui.remove_example') }}"></textarea>
                                             </div>
                                         </div>
                                         <div class="modal-footer">
@@ -425,16 +429,16 @@
                             @csrf
                             <div class="modal-content">
                                 <div class="modal-header">
-                                    <h5 class="modal-title tw:text-ui-lg tw:font-bold" id="voucherModalTitle-{{ $group->id }}">{{ __('finance.drp_ui.voucher_issue') }}</h5>
+                                    <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="voucherModalTitle-{{ $group->id }}">{{ __('finance.drp_ui.voucher_issue') }}</h2>
                                     <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                                 </div>
                                 <div class="modal-body">
                                     <div class="tw:mb-3">
-                                        <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.drp_ui.voucher_number') }} <span class="tw:text-error">*</span></label>
-                                        <input type="text" name="voucher_number" class="ui-input ui-input--sm" value="{{ $group->voucher_number ?? 'VC/'.now()->format('ym').'/'.str_pad($group->id, 4, '0', STR_PAD_LEFT) }}" required>
+                                        <label for="voucher_number_{{ $group->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.drp_ui.voucher_number') }} <span class="tw:text-error">*</span></label>
+                                        <input id="voucher_number_{{ $group->id }}" type="text" name="voucher_number" class="ui-input ui-input--sm" value="{{ $group->voucher_number ?? 'VC/'.now()->format('ym').'/'.str_pad($group->id, 4, '0', STR_PAD_LEFT) }}" required>
                                     </div>
                                     <div class="tw:mb-3">
-                                        <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.voucher.date') }} <span class="tw:text-error">*</span></label>
+                                        <label for="voucher_date_{{ $group->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.voucher.date') }} <span class="tw:text-error">*</span></label>
                                         <x-ui.date-picker
                                             id="voucher_date_{{ $group->id }}"
                                             name="voucher_date"
@@ -463,17 +467,17 @@
                                 @csrf
                                 <div class="modal-content">
                                     <div class="modal-header">
-                                        <h5 class="modal-title tw:text-ui-lg tw:font-bold" id="feeModalTitle-{{ $group->id }}">{{ __('finance.drp_ui.fee_adjustment') }}</h5>
+                                        <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="feeModalTitle-{{ $group->id }}">{{ __('finance.drp_ui.fee_adjustment') }}</h2>
                                         <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                                     </div>
                                     <div class="modal-body">
                                         <div class="tw:mb-3">
-                                            <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.drp_ui.fee_value') }} <span class="tw:text-error">*</span></label>
-                                            <input type="number" step="0.01" name="bank_fee" class="ui-input ui-input--sm" value="{{ $group->bank_fee }}" required>
+                                            <label for="fee-value-{{ $group->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.drp_ui.fee_value') }} <span class="tw:text-error">*</span></label>
+                                            <input id="fee-value-{{ $group->id }}" type="number" step="0.01" name="bank_fee" class="ui-input ui-input--sm" value="{{ $group->bank_fee }}" required>
                                         </div>
                                         <div class="tw:mb-3">
-                                            <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.payment.actual_reason') }} <span class="tw:text-error">*</span></label>
-                                            <textarea name="reason" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="2" required placeholder="{{ __('finance.drp_surface.fee_example') }}"></textarea>
+                                            <label for="fee-reason-{{ $group->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.payment.actual_reason') }} <span class="tw:text-error">*</span></label>
+                                            <textarea id="fee-reason-{{ $group->id }}" name="reason" class="ui-textarea" rows="2" required placeholder="{{ __('finance.drp_surface.fee_example') }}"></textarea>
                                         </div>
                                     </div>
                                     <div class="modal-footer">
@@ -497,7 +501,7 @@
                     @csrf
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title tw:text-ui-lg tw:font-bold tw:text-error" id="cancelBatchModalTitle">{{ __('finance.drp.cancel_full') }}</h5>
+                            <h2 class="modal-title tw:text-ui-lg tw:font-bold tw:text-error" id="cancelBatchModalTitle">{{ __('finance.drp.cancel_full') }}</h2>
                             <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                         </div>
                         <div class="modal-body">
@@ -505,8 +509,8 @@
                                 {{ __('finance.drp_ui.cancel_help', ['number' => $batch->batch_number]) }}
                             </p>
                             <div class="tw:mb-3">
-                                <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.drp.cancel_reason') }} <span class="tw:text-error">*</span></label>
-                                <textarea name="reason" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="3" required placeholder="{{ __('finance.drp_ui.cancel_example') }}"></textarea>
+                                <label for="cancel-batch-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.drp.cancel_reason') }} <span class="tw:text-error">*</span></label>
+                                <textarea id="cancel-batch-reason" name="reason" class="ui-textarea" rows="3" required placeholder="{{ __('finance.drp_ui.cancel_example') }}"></textarea>
                             </div>
                         </div>
                         <div class="modal-footer">

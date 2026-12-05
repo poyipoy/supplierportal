@@ -24,12 +24,12 @@ use Illuminate\Support\Str;
  */
 class AdvanceSettlementController extends Controller
 {
-    private const INPUT_KEYS = ['realization_amount', 'refund_transfer_date', 'shortfall_bank_account_id', 'shortfall_note', 'remarks', 'entertainment', 'relations'];
+    private const INPUT_KEYS = ['realization_amount', 'refund_transfer_date', 'shortfall_bank_account_id', 'shortfall_note', 'remarks', 'entertainment_items', 'entertainment', 'relations'];
 
     public function create(Request $request, GaClaim $claim): View
     {
         Gate::authorize('settle', $claim);
-        $claim->load(['employee.activeBankAccounts', 'advanceSettlement.documents', 'entertainmentDetail.relations']);
+        $claim->load(['employee.activeBankAccounts', 'paymentVoucher', 'advanceSettlement.documents', 'entertainmentDetails.relations']);
         $draft = FormDraft::with('documents')->where('user_id', $request->user()->id)
             ->where('form_key', FormDraft::FORM_GA_SETTLEMENT)->where('ga_claim_id', $claim->id)->first();
         $base = $this->base($request);
@@ -60,6 +60,7 @@ class AdvanceSettlementController extends Controller
             'storeUrl' => route($base.'.settlement.store', $claim),
             'discardUrl' => $draft !== null ? route($base.'.settlement.draft.destroy', $claim) : null,
             'backUrl' => route($base.'.show', $claim),
+            'voucherPrintUrl' => $this->voucherPrintUrl($request, $base, $claim),
             'relationSearchUrl' => route($this->relationSearchRoute($base)),
             'today' => BusinessTime::today()->toDateString(),
         ]);
@@ -125,7 +126,7 @@ class AdvanceSettlementController extends Controller
         if ($settlement === null) {
             return [];
         }
-        $detail = $claim->entertainmentDetail;
+        $details = $claim->entertainmentDetails;
 
         return [
             'realization_amount' => (string) $settlement->realization_amount,
@@ -133,18 +134,23 @@ class AdvanceSettlementController extends Controller
             'shortfall_bank_account_id' => $settlement->shortfall_bank_account_id,
             'shortfall_note' => $settlement->shortfall_note,
             'remarks' => $settlement->remarks,
-            'entertainment' => $detail === null ? [] : [
-                'given_on' => $detail->given_on?->toDateString(),
-                'type' => $detail->entertainment_type,
-                'type_note' => $detail->entertainment_type_note,
-                'venue_name' => $detail->venue_name,
-                'venue_address' => $detail->venue_address,
-                'business_purpose' => $detail->business_purpose,
-                'internal_participants' => $detail->internal_participants,
-            ],
-            'relations' => $detail === null ? [] : $detail->relations->map(fn ($r): array => [
-                'name' => $r->relation_name, 'position' => $r->position, 'company' => $r->company_name, 'business_type' => $r->business_type,
-            ])->all(),
+            'entertainment_items' => $details->map(fn ($detail): array => [
+                'given_on' => $detail->given_on?->toDateString() ?? '',
+                'type' => (string) ($detail->entertainment_type ?? ''),
+                'type_note' => (string) ($detail->entertainment_type_note ?? ''),
+                'venue_name' => (string) ($detail->venue_name ?? ''),
+                'venue_address' => (string) ($detail->venue_address ?? ''),
+                'amount' => $detail->amount !== null ? (string) $detail->amount : '',
+                'total_person' => (string) ($detail->total_person ?? max(1, $detail->relations->count())),
+                'business_purpose' => (string) ($detail->business_purpose ?? ''),
+                'internal_participants' => (string) ($detail->internal_participants ?? ''),
+                'relations' => $detail->relations->map(fn ($r): array => [
+                    'name' => (string) $r->relation_name,
+                    'position' => (string) $r->position,
+                    'company' => (string) $r->company_name,
+                    'business_type' => (string) $r->business_type,
+                ])->all(),
+            ])->values()->all(),
         ];
     }
 
@@ -170,6 +176,21 @@ class AdvanceSettlementController extends Controller
             str_starts_with($base, 'purchasing.') => 'purchasing.payment-vouchers.relations.search',
             str_starts_with($base, 'ga.') => 'ga.payment-vouchers.relations.search',
             default => $base.'.relations.search',
+        };
+    }
+
+    private function voucherPrintUrl(Request $request, string $base, GaClaim $claim): ?string
+    {
+        $voucher = $claim->paymentVoucher;
+        if ($voucher === null || ! $request->user()?->can('print', $voucher)) {
+            return null;
+        }
+
+        return match (true) {
+            str_starts_with($base, 'finance.') => route('finance.payment-vouchers.print', $voucher),
+            str_starts_with($base, 'purchasing.') => route('purchasing.payment-vouchers.print', $voucher),
+            str_starts_with($base, 'ga.') => route('ga.payment-vouchers.print', $voucher),
+            default => route($base.'.voucher.print', $claim),
         };
     }
 

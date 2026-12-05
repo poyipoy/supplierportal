@@ -221,8 +221,8 @@
                         @csrf
                         <input type="hidden" name="return_url" value="{{ request('return_url') }}">
                         <div class="tw:mb-2">
-                            <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1" for="revisionNote">{{ __('purchasing.copy.revision_notes') }}</label>
-                            <textarea name="revision_note" id="revisionNote" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.specify_what_needs_to_be_revised_price_validity_lead_time') }}"></textarea>
+                            <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="revisionNote">{{ __('purchasing.copy.revision_notes') }}</label>
+                            <textarea name="revision_note" id="revisionNote" class="ui-textarea" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.specify_what_needs_to_be_revised_price_validity_lead_time') }}"></textarea>
                         </div>
                         <x-ui.button type="submit" variant="outline" size="sm" class="tw:w-full">
                             <x-slot:leading><x-ui.icon name="rotate-ccw" /></x-slot:leading>
@@ -235,8 +235,8 @@
                         <form action="{{ route('purchasing.quotations.reject', $quotation) }}" method="POST" class="tw:mb-2.5">
                             @csrf
                             <div class="tw:mb-2">
-                                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1" for="reviewerNotes">{{ __('purchasing.copy.rejection_reason') }}</label>
-                                <textarea name="reviewer_notes" id="reviewerNotes" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.state_reason_for_rejecting_offer') }}"></textarea>
+                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="reviewerNotes">{{ __('purchasing.copy.rejection_reason') }}</label>
+                                <textarea name="reviewer_notes" id="reviewerNotes" class="ui-textarea" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.state_reason_for_rejecting_offer') }}"></textarea>
                             </div>
                             <x-ui.button type="submit" variant="danger" size="sm" class="tw:w-full">
                                 <x-slot:leading><x-ui.icon name="circle-x" /></x-slot:leading>
@@ -274,7 +274,8 @@
                             <input type="hidden" name="return_url" value="{{ request('return_url') }}">
                             <x-ui.alert tone="warning" :title="__('purchasing.copy.validity_update_required')" class="tw:mb-2">{{ __('purchasing.copy.request_the_supplier_to_extend_the_expired_offer') }}</x-ui.alert>
                             <div class="tw:mb-2">
-                                <textarea name="revision_note" id="revisionNote" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.please_update_validity_date_and_re_confirm_pricing') }}"></textarea>
+                                <label for="revisionNote" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">{{ __('purchasing.copy.revision_notes') }}</label>
+                                <textarea name="revision_note" id="revisionNote" class="ui-textarea" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.please_update_validity_date_and_re_confirm_pricing') }}"></textarea>
                             </div>
                             <x-ui.button type="submit" variant="outline" size="sm" class="tw:w-full">
                                 <x-slot:leading><x-ui.icon name="rotate-ccw" /></x-slot:leading>
@@ -450,9 +451,9 @@
                                 />
                             </div>
                             <div>
-                                <label for="directPoNotes" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.po_notes_remarks') }}</label>
+                                <label for="directPoNotes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.po_notes_remarks') }}</label>
                                 <textarea
-                                    class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1"
+                                    class="ui-textarea"
                                     id="directPoNotes"
                                     name="notes"
                                     rows="2"
@@ -465,7 +466,7 @@
                         <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3">
                             <div class="tw:grid tw:gap-3 tw:md:grid-cols-2 tw:items-start">
                                 <div>
-                                    <label for="directPoPortOfDischarge" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                                    <label for="directPoPortOfDischarge" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                         {{ __('purchasing.copy.confirm_port_of_discharge_label') }} <span class="tw:text-error">*</span>
                                     </label>
                                     <select
@@ -495,7 +496,7 @@
                                             required
                                             @checked(old('confirm_port_of_discharge'))
                                         >
-                                        <label for="directConfirmPortOfDischarge" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:cursor-pointer">
+                                        <label for="directConfirmPortOfDischarge" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer">
                                             {{ __('purchasing.copy.confirm_port_of_discharge_checkbox') }}
                                         </label>
                                         @error('confirm_port_of_discharge')

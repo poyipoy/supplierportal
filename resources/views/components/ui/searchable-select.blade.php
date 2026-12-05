@@ -107,7 +107,7 @@
     @endif
 
     {{-- Native Hidden Select for Form Submission and Validation --}}
-    <select id="{{ $resolvedId }}" @if($hasName) name="{{ $name }}" @endif x-ref="nativeSelect" @if($dataFilterName) data-filter-name="{{ $dataFilterName }}" @endif @foreach($selectAttributes as $attrKey => $attrVal) @if($attrVal === true) {{ $attrKey }} @elseif($attrVal !== false && $attrVal !== null) {{ $attrKey }}="{{ $attrVal }}" @endif @endforeach @required($required) :disabled="isDisabled" @if($describedBy) aria-describedby="{{ $describedBy }}" @endif @if($message) aria-invalid="true" @endif x-on:invalid.capture="open = true; $nextTick(() => $refs.searchInput?.focus())" x-on:focus="if (!open) $refs.triggerButton?.focus()" tabindex="-1" style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;">
+    <select id="{{ $resolvedId }}" @if($hasName) name="{{ $name }}" @endif x-ref="nativeSelect" @if($dataFilterName) data-filter-name="{{ $dataFilterName }}" @endif @foreach($selectAttributes as $attrKey => $attrVal) @if($attrVal === true) {{ $attrKey }} @elseif($attrVal !== false && $attrVal !== null) {{ $attrKey }}="{{ $attrVal }}" @endif @endforeach @required($required) :disabled="isDisabled" @if($describedBy) aria-describedby="{{ $describedBy }}" @endif @if($message) aria-invalid="true" @endif x-on:invalid.capture="openPopover()" x-on:focus="if (!open) $refs.triggerButton?.focus()" tabindex="-1" style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;">
         @if(!$hasEmptyOption)
             <option value="">{{ $placeholder }}</option>
         @endif
@@ -126,15 +126,19 @@
             @if($label) aria-labelledby="{{ $resolvedId }}-label {{ $resolvedId }}-trigger" @endif
             :aria-describedby="hasAsyncError ? @js(trim(($describedBy ? $describedBy.' ' : '').$resolvedId.'-async-error')) : (@js($describedBy) || null)"
             :aria-invalid="({{ $message ? 'true' : 'false' }} || hasAsyncError) ? 'true' : null"
-            @click="toggle()"
-            @keydown.arrow-down.prevent="toggle()"
+            @pointerdown="onTriggerPointerDown($event)"
+            @click="onTriggerClick()"
+            @keydown.arrow-down.prevent="open ? navigate(1) : openPopover()"
+            @keydown.arrow-up.prevent="open ? navigate(-1) : openPopover()"
             @keydown.enter.prevent="toggle()"
             :disabled="isDisabled"
             role="combobox"
             aria-haspopup="listbox"
             :aria-expanded="open"
             :aria-controls="'{{ $resolvedId }}-listbox'"
-            class="ui-motion tw:cursor-pointer tw:flex {{ $size === 'sm' ? 'tw:min-h-[var(--ui-control-height-sm)] tw:px-2.5 tw:py-1' : 'tw:min-h-[var(--ui-control-height-md)] tw:px-3 tw:py-2' }} tw:w-full tw:min-w-0 tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-sm tw:border tw:bg-surface tw:text-start tw:text-ui-sm tw:text-on-surface tw:shadow-none ui-focus-ring tw:hover:border-primary tw:hover:bg-surface-container-low tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-75"
+            :data-ui-tooltip="selectedOption?.label || ''"
+            data-ui-tooltip-when="overflow"
+            class="ui-searchable-select__trigger ui-motion tw:cursor-pointer tw:flex {{ $size === 'sm' ? 'tw:min-h-[var(--ui-control-height-sm)] tw:px-2.5 tw:py-1' : 'tw:min-h-[var(--ui-control-height-md)] tw:px-3 tw:py-2' }} tw:w-full tw:min-w-0 tw:items-center tw:justify-between tw:gap-2 tw:rounded-ui-sm tw:border tw:bg-surface tw:text-start tw:text-ui-sm tw:text-on-surface tw:shadow-none ui-focus-ring tw:hover:border-primary tw:hover:bg-surface-container-low tw:disabled:cursor-not-allowed tw:disabled:bg-surface-container tw:disabled:opacity-75"
             :class="{
                 'tw:border-error': {{ $message ? 'true' : 'false' }} || hasAsyncError,
                 'tw:border-outline-strong': !({{ $message ? 'true' : 'false' }} || hasAsyncError) && !open,
@@ -145,13 +149,13 @@
                 <template x-if="selectedOption">
                     @if($showSub)
                         <div class="tw:flex tw:flex-col tw:gap-0.5 tw:min-w-0">
-                            <span class="ui-tabular-nums tw:truncate" :class="selectedValue === '' ? 'tw:font-normal tw:text-on-surface-variant' : 'tw:font-semibold tw:text-on-surface'" :title="selectedOption.label" x-text="selectedOption.label"></span>
+                            <span class="ui-tabular-nums tw:truncate" :class="selectedValue === '' ? 'tw:font-normal tw:text-on-surface-variant' : 'tw:font-semibold tw:text-on-surface'" data-ui-tooltip-measure x-text="selectedOption.label"></span>
                             <template x-if="selectedOption.sublabel">
                                 <span class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate" x-text="selectedOption.sublabel"></span>
                             </template>
                         </div>
                     @else
-                        <span class="ui-tabular-nums tw:truncate tw:block" :class="selectedValue === '' ? 'tw:font-normal tw:text-on-surface-variant' : 'tw:font-semibold tw:text-on-surface'" :title="selectedOption.label" x-text="selectedOption.label"></span>
+                        <span class="ui-tabular-nums tw:truncate tw:block" :class="selectedValue === '' ? 'tw:font-normal tw:text-on-surface-variant' : 'tw:font-semibold tw:text-on-surface'" data-ui-tooltip-measure x-text="selectedOption.label"></span>
                     @endif
                 </template>
                 <template x-if="!selectedOption">
@@ -184,20 +188,14 @@
     <div
         id="{{ $resolvedId }}-popover"
         x-ref="popover"
-        x-show="open"
-        x-cloak
-        x-transition:enter="ui-motion tw:transition tw:ease-out tw:duration-150"
-        x-transition:enter-start="tw:opacity-0 tw:translate-y-1"
-        x-transition:enter-end="tw:opacity-100 tw:translate-y-0"
-        x-transition:leave="ui-motion tw:transition tw:ease-in tw:duration-100"
-        x-transition:leave-start="tw:opacity-100 tw:translate-y-0"
-        x-transition:leave-end="tw:opacity-0 tw:translate-y-1"
-        :class="openUpwards ? 'tw:bottom-full tw:mb-1.5' : 'tw:top-full tw:mt-1.5'"
-        class="tw:absolute tw:left-0 tw:right-0 tw:z-dropdown tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-2 tw:overflow-hidden"
-        style="background-color: var(--ui-menu-bg); z-index: calc(var(--ui-z-modal) + 10);"
+        popover="auto"
+        data-adasi-searchable-select-popover
+        @toggle="handlePopoverToggle($event)"
+        @keydown.escape.prevent.stop="close(true)"
+        class="ui-searchable-select__popover tw:z-dropdown tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-2 tw:overflow-hidden"
     >
         {{-- Search Input in Popover --}}
-        <div class="tw:p-1.5 tw:border-b tw:border-outline-variant tw:bg-surface-container-low">
+        <div class="tw:shrink-0 tw:p-1.5 tw:border-b tw:border-outline-variant tw:bg-surface-container-low">
             <label for="{{ $resolvedId }}-search" class="tw:sr-only">{{ $searchPlaceholder }}</label>
             <div style="position: relative; display: flex; align-items: center; width: 100%;">
                 <span aria-hidden="true" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; pointer-events: none; display: flex; align-items: center; justify-content: center; z-index: 2;" class="tw:text-on-surface-variant">
@@ -209,11 +207,13 @@
                     x-ref="searchInput"
                     x-model="search"
                     data-ignore-dirty="true"
+                    aria-autocomplete="list"
                     aria-controls="{{ $resolvedId }}-listbox"
                     :aria-activedescendant="highlightedIndex >= 0 ? (showCustomOption && highlightedIndex === filteredOptions.length ? '{{ $resolvedId }}-opt-custom' : '{{ $resolvedId }}-opt-' + highlightedIndex) : null"
                     @keydown.arrow-down.prevent="navigate(1)"
                     @keydown.arrow-up.prevent="navigate(-1)"
                     @keydown.enter="if ($event.isComposing || $event.keyCode === 229) return; $event.preventDefault(); selectHighlighted($event)"
+                    @keydown.tab="close(false)"
                     maxlength="{{ $maxlength }}"
                     placeholder="{{ $searchPlaceholder }}"
                     autocomplete="off"
@@ -239,7 +239,7 @@
             id="{{ $resolvedId }}-listbox"
             x-ref="optionsList"
             role="listbox"
-            class="tw:max-h-60 tw:overflow-y-auto tw:p-1 tw:space-y-0.5"
+            class="tw:flex-1 tw:min-h-0 tw:max-h-60 tw:overflow-y-auto tw:overscroll-contain tw:p-1 tw:space-y-0.5"
         >
             <template x-for="(opt, idx) in filteredOptions" :key="opt.value">
                 <div
@@ -318,6 +318,8 @@
             <div
                 x-show="!loadingSuggestions && filteredOptions.length === 0 && !showCustomOption"
                 x-cloak
+                role="status"
+                aria-live="polite"
                 class="tw:py-6 tw:px-3 tw:text-center tw:text-on-surface-variant"
             >
                 <x-ui.icon name="search-x" size="md" class="tw:mx-auto tw:mb-1 tw:opacity-50" />

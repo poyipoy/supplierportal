@@ -57,6 +57,9 @@
             <div>
                 <dt class="tw:text-on-surface-variant">{{ __('ga.labels.employee_name') }}</dt>
                 <dd class="tw:m-0 tw:mt-0.5 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $employee->name }}</dd>
+                @if(filled($employee->npk))
+                    <dd class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ __('ga.upd.npk') }}: {{ $employee->npk }}</dd>
+                @endif
             </div>
             <div>
                 <dt class="tw:text-on-surface-variant">{{ __('local_invoice.labels.department') }}</dt>

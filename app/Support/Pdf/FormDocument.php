@@ -170,19 +170,113 @@ final class FormDocument
     }
 
     /**
-     * Letterhead block shared by every form.
+     * Valid branch letterhead keys configured in config/company.php.
      *
-     * @return array{name: string, address: string, phone: ?string, email: ?string, website: ?string, header_image: ?string}
+     * @return list<string>
      */
-    public static function letterhead(): array
+    public static function branchKeys(): array
     {
-        $image = (string) config('company.header_image', '');
+        $branches = config('company.branches', []);
+
+        return is_array($branches) && $branches !== []
+            ? array_values(array_map('strval', array_keys($branches)))
+            : [self::defaultBranch()];
+    }
+
+    public static function defaultBranch(): string
+    {
+        return (string) config('company.default_branch', 'deltamas');
+    }
+
+    public static function normalizeBranch(?string $branch): string
+    {
+        $candidate = is_string($branch) ? trim($branch) : '';
+        if ($candidate !== '' && in_array($candidate, self::branchKeys(), true)) {
+            return $candidate;
+        }
+
+        return self::defaultBranch();
+    }
+
+    /**
+     * Configured company branch metadata keyed by branch slug.
+     *
+     * @return array<string, array{key: string, label: string, name: string, address: string, phone: ?string, header_image: ?string}>
+     */
+    public static function branches(?string $locale = null): array
+    {
+        $raw = config('company.branches', []);
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($raw as $key => $meta) {
+            if (! is_array($meta)) {
+                continue;
+            }
+            $slug = (string) $key;
+            $image = (string) ($meta['header_image'] ?? '');
+            $path = $image === '' ? null : str_replace('\\', '/', public_path($image));
+            $labelKey = (string) ($meta['label_key'] ?? '');
+
+            $result[$slug] = [
+                'key' => $slug,
+                'label' => $labelKey !== '' ? __($labelKey, [], $locale) : ucfirst($slug),
+                'name' => (string) ($meta['name'] ?? config('company.name', '')),
+                'address' => (string) ($meta['address'] ?? config('company.address', '')),
+                'phone' => isset($meta['phone']) ? (string) $meta['phone'] : config('company.phone'),
+                'header_image' => $path !== null && is_file($path) ? $path : null,
+            ];
+        }
+
+        return $result;
+    }
+
+    public static function branchLabel(?string $branch, ?string $locale = null): string
+    {
+        $slug = self::normalizeBranch($branch);
+        $labelKey = config("company.branches.{$slug}.label_key");
+
+        return is_string($labelKey) && $labelKey !== ''
+            ? __($labelKey, [], $locale)
+            : $slug;
+    }
+
+    public static function branchCity(?string $branch = null): string
+    {
+        $slug = self::normalizeBranch($branch);
+        $city = config("company.branches.{$slug}.city");
+
+        return is_string($city) && trim($city) !== '' ? trim($city) : 'Cikarang';
+    }
+
+    /**
+     * Letterhead block shared by every form. Optionally resolved for a specific company branch.
+     *
+     * @return array{branch: string, name: string, address: string, phone: ?string, email: ?string, website: ?string, header_image: ?string}
+     */
+    public static function letterhead(?string $branch = null): array
+    {
+        $resolvedBranch = $branch !== null && $branch !== '' ? self::normalizeBranch($branch) : null;
+        $branchConfig = $resolvedBranch !== null ? config("company.branches.{$resolvedBranch}") : null;
+
+        $image = is_array($branchConfig)
+            ? (string) ($branchConfig['header_image'] ?? config('company.header_image', ''))
+            : (string) config('company.header_image', '');
         $path = $image === '' ? null : str_replace('\\', '/', public_path($image));
 
         return [
-            'name' => (string) config('company.name', ''),
-            'address' => (string) config('company.address', ''),
-            'phone' => config('company.phone'),
+            'branch' => $resolvedBranch ?? self::defaultBranch(),
+            'name' => is_array($branchConfig) && filled($branchConfig['name'] ?? null)
+                ? (string) $branchConfig['name']
+                : (string) config('company.name', ''),
+            'address' => is_array($branchConfig) && filled($branchConfig['address'] ?? null)
+                ? (string) $branchConfig['address']
+                : (string) config('company.address', ''),
+            'phone' => is_array($branchConfig) && array_key_exists('phone', $branchConfig)
+                ? $branchConfig['phone']
+                : config('company.phone'),
             'email' => config('company.email'),
             'website' => config('company.website'),
             'header_image' => $path !== null && is_file($path) ? $path : null,

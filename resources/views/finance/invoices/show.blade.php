@@ -212,7 +212,7 @@
                         @csrf
                         <div class="ui-density-list">
                             <div>
-                                <label for="receipt_qr" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.labels.scan_receipt') }}</label>
+                                <label for="receipt_qr" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.scan_receipt') }}</label>
                                 <input type="text" name="receipt_qr" id="receipt_qr" class="ui-input ui-input--sm" inputmode="none" autocomplete="off" autofocus required maxlength="2048" placeholder="{{ __('finance.labels.scan_instruction') }}">
                                 <p class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('finance.invoice_ui.qr_help') }}</p>
                                 @error('receipt_qr')
@@ -220,7 +220,7 @@
                                 @enderror
                             </div>
                             <div>
-                                <label for="cashier-notes" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.labels.cashier_notes') }}</label>
+                                <label for="cashier-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.cashier_notes') }}</label>
                                 <input type="text" name="notes" id="cashier-notes" class="ui-input ui-input--sm" placeholder="{{ __('finance.copy_review.cashier_example') }}">
                             </div>
                             <x-ui.button type="submit" variant="primary" size="sm">
@@ -416,35 +416,35 @@
                             @endif
                             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
                                 <div>
-                                    <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.invoice_ui.ppn_match') }}</label>
-                                    <select name="ppn_status" class="ui-select ui-select--sm" required>
+                                    <label for="ppn-status" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.ppn_match') }}</label>
+                                    <select id="ppn-status" name="ppn_status" class="ui-select ui-select--sm" required>
                                         <option value="SESUAI" @selected(($verification->ppn_status ?? 'SESUAI') === 'SESUAI')>{{ __('finance.labels.tax_conform') }}</option>
                                         <option value="TIDAK_SESUAI" @selected(($verification->ppn_status ?? '') === 'TIDAK_SESUAI')>{{ __('finance.labels.tax_mismatch') }}</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.invoice_ui.verified_ppn') }}</label>
-                                    <input type="number" step="0.01" name="verified_ppn" class="ui-input ui-input--sm" value="{{ $verification->verified_ppn ?? $invoice->tax_amount }}">
+                                    <label for="verified-ppn" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.verified_ppn') }}</label>
+                                    <input id="verified-ppn" type="number" step="0.01" name="verified_ppn" class="ui-input ui-input--sm" value="{{ $verification->verified_ppn ?? $invoice->tax_amount }}">
                                 </div>
                             </div>
 
                             <div class="tw:border-t tw:border-outline-variant tw:pt-3">
-                                <span class="tw:text-ui-xs tw:font-bold tw:text-on-surface tw:block tw:mb-2">{{ __('finance.invoice_ui.pph23') }}</span>
+                                <span class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:block tw:mb-2">{{ __('finance.invoice_ui.pph23') }}</span>
                                 <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-4 tw:gap-3">
                                     <div class="tw:flex tw:items-center tw:gap-2">
                                         <input type="checkbox" class="ui-check tw:mt-0" name="pph_23_applicable" id="pph23-app" value="1" @checked($verification->pph_23_applicable ?? false)>
-                                        <label for="pph23-app" class="tw:text-ui-xs">{{ __('finance.invoice_ui.deduct_pph23') }}</label>
+                                        <label for="pph23-app" class="tw:text-ui-sm tw:text-on-surface">{{ __('finance.invoice_ui.deduct_pph23') }}</label>
                                     </div>
                                     <div>
-                                        <label for="pph23-base" class="ui-label tw:text-ui-xs">DPP PPh 23</label>
+                                        <label for="pph23-base" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">DPP PPh 23</label>
                                         <input type="number" step="0.01" id="pph23-base" name="pph_23_base" class="ui-input ui-input--sm" value="{{ $verification->pph_23_base ?? $invoice->invoice_amount }}">
                                     </div>
                                     <div>
-                                        <label for="pph23-rate" class="ui-label tw:text-ui-xs">{{ __('finance.invoice_ui.pph23_rate') }}</label>
+                                        <label for="pph23-rate" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.pph23_rate') }}</label>
                                         <input type="number" step="0.01" id="pph23-rate" name="pph_23_rate" class="ui-input ui-input--sm" value="{{ $verification->pph_23_rate ?? 2 }}">
                                     </div>
                                     <div>
-                                        <label for="pph23-amount" class="ui-label tw:text-ui-xs">{{ __('finance.invoice_ui.pph23_amount') }}</label>
+                                        <label for="pph23-amount" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.pph23_amount') }}</label>
                                         <input type="number" step="0.01" id="pph23-amount" name="pph_23_amount" class="ui-input ui-input--sm" value="{{ $verification->pph_23_amount ?? 0 }}">
                                         <span id="pph23-calc-hint" class="tw:text-ui-xs tw:text-primary ui-tabular-nums tw:mt-1 tw:block"></span>
                                     </div>
@@ -452,24 +452,24 @@
                             </div>
 
                             <div class="tw:border-t tw:border-outline-variant tw:pt-3">
-                                <span class="tw:text-ui-xs tw:font-bold tw:text-on-surface tw:block tw:mb-2">{{ __('finance.invoice_ui.other_pph') }}</span>
+                                <span class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:block tw:mb-2">{{ __('finance.invoice_ui.other_pph') }}</span>
                                 <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
                                     <div class="tw:flex tw:items-center tw:gap-3">
                                         <input type="checkbox" class="ui-check tw:mt-0" name="pph_4_2_applicable" id="pph42-app" value="1" @checked($verification->pph_4_2_applicable ?? false)>
-                                        <label for="pph42-app" class="tw:text-ui-xs tw:shrink-0">PPh 4(2)</label>
+                                        <label for="pph42-app" class="tw:text-ui-sm tw:text-on-surface tw:shrink-0">PPh 4(2)</label>
                                         <input type="number" step="0.01" name="pph_4_2_amount" class="ui-input ui-input--sm" placeholder="{{ __('finance.invoice_ui.amount_rp') }}" value="{{ $verification->pph_4_2_amount ?? 0 }}">
                                     </div>
                                     <div class="tw:flex tw:items-center tw:gap-3">
                                         <input type="checkbox" class="ui-check tw:mt-0" name="pph_21_applicable" id="pph21-app" value="1" @checked($verification->pph_21_applicable ?? false)>
-                                        <label for="pph21-app" class="tw:text-ui-xs tw:shrink-0">PPh 21</label>
+                                        <label for="pph21-app" class="tw:text-ui-sm tw:text-on-surface tw:shrink-0">PPh 21</label>
                                         <input type="number" step="0.01" name="pph_21_amount" class="ui-input ui-input--sm" placeholder="{{ __('finance.invoice_ui.amount_rp') }}" value="{{ $verification->pph_21_amount ?? 0 }}">
                                     </div>
                                 </div>
                             </div>
 
                             <div>
-                                <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('local_invoice.labels.tax_notes') }}</label>
-                                <textarea name="tax_notes" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="2" placeholder="{{ __('finance.invoice_ui.tax_notes') }}">{{ $verification->tax_notes ?? '' }}</textarea>
+                                <label for="tax-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.tax_notes') }}</label>
+                                <textarea id="tax-notes" name="tax_notes" class="ui-textarea" rows="2" placeholder="{{ __('finance.invoice_ui.tax_notes') }}">{{ $verification->tax_notes ?? '' }}</textarea>
                             </div>
 
                             @if(!$isLocked)
@@ -622,7 +622,7 @@
             @csrf
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title tw:text-ui-lg tw:font-bold" id="revisionModalLabel">{{ __('finance.invoice_ui.revision_title') }}</h5>
+                    <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="revisionModalLabel">{{ __('finance.invoice_ui.revision_title') }}</h2>
                     <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                 </div>
                 <div class="modal-body">
@@ -630,8 +630,8 @@
                         {{ __('finance.invoice_ui.revision_help') }}
                     </p>
                     <div class="tw:mb-3">
-                        <label for="rev-notes" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('ga.verification.reason') }} <span class="tw:text-error">*</span></label>
-                        <textarea name="notes" id="rev-notes" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="3" required placeholder="{{ __('finance.invoice_ui.revision_example') }}"></textarea>
+                        <label for="rev-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.verification.reason') }} <span class="tw:text-error">*</span></label>
+                        <textarea name="notes" id="rev-notes" class="ui-textarea" rows="3" required placeholder="{{ __('finance.invoice_ui.revision_example') }}"></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -649,8 +649,8 @@
         <form method="POST" action="{{ route('finance.invoices.reject', $invoice) }}">
             @csrf
             <div class="modal-content">
-                <div class="modal-header"><h5 class="modal-title tw:text-ui-lg tw:font-bold" id="rejectModalLabel">{{ __('finance.actions.reject_invoice') }}</h5><button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button></div>
-                <div class="modal-body"><label for="reject-notes" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.labels.rejection_reason') }} <span class="tw:text-error">*</span></label><textarea name="notes" id="reject-notes" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="3" maxlength="2000" required></textarea></div>
+                <div class="modal-header"><h2 class="modal-title tw:text-ui-lg tw:font-bold" id="rejectModalLabel">{{ __('finance.actions.reject_invoice') }}</h2><button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button></div>
+                <div class="modal-body"><label for="reject-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.rejection_reason') }} <span class="tw:text-error">*</span></label><textarea name="notes" id="reject-notes" class="ui-textarea" rows="3" maxlength="2000" required></textarea></div>
                 <div class="modal-footer"><x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('local_invoice.actions.cancel') }}</x-ui.button><x-ui.button type="submit" variant="danger" size="sm">{{ __('finance.actions.reject_release') }}</x-ui.button></div>
             </div>
         </form>

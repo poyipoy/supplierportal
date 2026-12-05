@@ -12,7 +12,8 @@ return new class extends Migration
 {
     public function up(): void
     {
-        (new SupplierAuditTemplateSeeder)->run();
+        // Versi 1 saja: template berikutnya butuh kolom dari migrasi yang lebih baru (2026_12_05_*).
+        (new SupplierAuditTemplateSeeder)->seedVersion(1);
     }
 
     public function down(): void

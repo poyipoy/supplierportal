@@ -60,7 +60,7 @@ function extractMultiSelectState({ selectedValues = [], options = [], disabled =
         searchInput: { focus() { searchFocused++; } },
         optionsList: { children: listChildren },
         nativeMultiSelect: {
-            set innerHTML(v) { if (v === '') nativeOptions.length = 0; },
+            replaceChildren() { nativeOptions.length = 0; },
             appendChild(el) { nativeOptions.push(el); },
             dispatchEvent(ev) { dispatchedEvents.push(ev); },
         },

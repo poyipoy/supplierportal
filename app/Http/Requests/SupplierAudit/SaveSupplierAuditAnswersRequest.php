@@ -24,11 +24,23 @@ class SaveSupplierAuditAnswersRequest extends FormRequest
     public function rules(): array
     {
         $submit = $this->isSubmit();
-
-        return [
+        $base = [
             'action' => ['required', Rule::in([self::ACTION_DRAFT, self::ACTION_SUBMIT])],
             'answers' => ['required', 'array', 'max:150'],
             'answers.*' => ['array'],
+        ];
+
+        // Skala 0–4 / N/A: satu nilai `rating` per kriteria; format Ya/Tidak ditolak.
+        if ($this->usesScale()) {
+            return $base + [
+                'answers.*.rating' => ['sometimes', $submit ? 'required' : 'nullable', Rule::in(SupplierAuditAnswer::RATINGS)],
+                'answers.*.answer' => ['prohibited'],
+                'answers.*.score' => ['prohibited'],
+            ];
+        }
+
+        return $base + [
+            'answers.*.rating' => ['prohibited'],
             'answers.*.answer' => ['sometimes', $submit ? 'required' : 'nullable', Rule::in(SupplierAuditAnswer::ANSWERS)],
             'answers.*.score' => array_values(array_filter([
                 'sometimes',
@@ -50,6 +62,11 @@ class SaveSupplierAuditAnswersRequest extends FormRequest
             'answers.*.score.prohibited_if' => __('supplier_audit.errors.score_prohibited', ['criterion' => ':attribute']),
             'answers.*.score.between' => __('supplier_audit.errors.score_range'),
             'answers.*.score.integer' => __('supplier_audit.errors.score_range'),
+            'answers.*.rating.required' => __('supplier_audit.errors.rating_required', ['criterion' => ':attribute']),
+            'answers.*.rating.in' => __('supplier_audit.errors.rating_range'),
+            'answers.*.rating.prohibited' => __('supplier_audit.errors.answer_format'),
+            'answers.*.answer.prohibited' => __('supplier_audit.errors.answer_format'),
+            'answers.*.score.prohibited' => __('supplier_audit.errors.answer_format'),
         ];
     }
 
@@ -67,8 +84,9 @@ class SaveSupplierAuditAnswersRequest extends FormRequest
                 'section' => $row->section_code_snapshot,
                 'number' => $row->criterion_number_snapshot,
             ]);
-            $attributes['answers.'.$row->supplier_audit_criterion_id.'.answer'] = $label;
-            $attributes['answers.'.$row->supplier_audit_criterion_id.'.score'] = $label;
+            foreach (['answer', 'score', 'rating'] as $field) {
+                $attributes['answers.'.$row->supplier_audit_criterion_id.'.'.$field] = $label;
+            }
         }
 
         return $attributes;
@@ -95,5 +113,13 @@ class SaveSupplierAuditAnswersRequest extends FormRequest
     public function isSubmit(): bool
     {
         return $this->input('action') === self::ACTION_SUBMIT;
+    }
+
+    /** Skema mengikuti template audit (snapshot penugasan), bukan input browser. */
+    public function usesScale(): bool
+    {
+        $audit = $this->route('supplierAudit');
+
+        return $audit instanceof SupplierAudit && $audit->usesScale();
     }
 }

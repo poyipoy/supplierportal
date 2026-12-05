@@ -19,8 +19,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Finance control for claims whose voucher was issued at submission time:
- * a READY_TO_PAY claim that is not reserved in an active DRP batch can be
- * cancelled, which voids its GA voucher in the same transaction.
+ * a READY_TO_PAY claim that is not reserved in an active DRP batch, or one still
+ * waiting for Dept Head or GA approval, can be cancelled, which voids its GA
+ * voucher in the same transaction.
  */
 class GaClaimCancellationService
 {
@@ -60,7 +61,7 @@ class GaClaimCancellationService
         Gate::forUser($actor)->authorize('cancelReadyToPay', $locked);
 
         $currentStatus = GaClaimStatus::tryFromWithLegacyOrNull((string) $locked->status);
-        if (! in_array($currentStatus, [GaClaimStatus::READY_TO_PAY, GaClaimStatus::PENDING_DEPT_HEAD], true)) {
+        if (! in_array($currentStatus, [GaClaimStatus::READY_TO_PAY, GaClaimStatus::PENDING_DEPT_HEAD, GaClaimStatus::PENDING_GA], true)) {
             throw new BusinessRuleException(__('ga.cancel.status', ['status' => $locked->status]));
         }
 

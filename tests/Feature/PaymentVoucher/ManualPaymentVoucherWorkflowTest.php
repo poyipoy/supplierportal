@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\PaymentVoucher;
 
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\GaClaim;
 use App\Models\LocalFinanceAuditLog;
@@ -585,17 +586,85 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
         $this->assertSame([], Storage::disk('private')->allFiles());
     }
 
-    public function test_supporting_document_is_mandatory_for_every_payee_type_on_submit(): void
+    public function test_supporting_document_is_mandatory_for_non_advance_and_optional_for_advance_request(): void
     {
         $payload = $this->manualBankPayload();
         unset($payload['supporting']);
 
+        // Manual payee without file (even with forged kept_document_ids) is rejected.
         $this->actingAs($this->finance)
-            ->postJson(route('finance.payment-vouchers.store'), $payload)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                ...$payload,
+                'kept_document_ids' => ['d:999999'],
+            ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('supporting');
 
-        $this->assertSame(0, PaymentVoucher::count());
+        // Draft save stays allowed without files.
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                ...$payload,
+                'intent' => 'draft',
+            ])
+            ->assertOk();
+
+        $headUser = User::factory()->create([
+            'name' => 'Dept Head Purchasing',
+            'role' => 'purchasing',
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ]);
+        $dept = Department::create(['name' => 'Purchasing Ops', 'is_active' => true]);
+        $headEmp = Employee::create([
+            'user_id' => $headUser->id,
+            'name' => 'Dept Head Purchasing',
+            'department_id' => $dept->id,
+            'department' => $dept->name,
+            'bank_name' => 'BANK BCA',
+            'account_number' => '7778889990',
+            'account_holder_name' => 'Dept Head Purchasing',
+            'is_active' => true,
+        ]);
+        $dept->update(['head_employee_id' => $headEmp->id]);
+
+        $employee = Employee::create([
+            'name' => 'Rina Kartika',
+            'department_id' => $dept->id,
+            'department' => $dept->name,
+            'bank_name' => 'BANK MANDIRI',
+            'account_number' => '1300099887766',
+            'account_holder_name' => 'Rina Kartika',
+            'is_active' => true,
+        ]);
+
+        // Non-advance employee claim still requires supporting document.
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+                'payee_employee_id' => $employee->id,
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+                'voucher_date' => '2026-11-19',
+                'description' => 'Perjalanan dinas tanpa lampiran',
+                'dpp_amount' => '350000.00',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('supporting');
+
+        // Advance Payment request allows submission without supporting files (evidence is uploaded at settlement).
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+                'payee_employee_id' => $employee->id,
+                'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+                'advance_category' => GaClaim::ADVANCE_PERSONAL,
+                'voucher_date' => '2026-11-19',
+                'description' => 'Uang muka operasional dinas luar kota',
+                'dpp_amount' => '1000000.00',
+            ])
+            ->assertOk();
+
+        $this->assertSame(1, GaClaim::count());
+        $this->assertSame(GaClaim::STATUS_PENDING_DEPT_HEAD, GaClaim::firstOrFail()->status);
     }
 
     public function test_relation_lookup_lists_active_local_suppliers_from_master_data(): void

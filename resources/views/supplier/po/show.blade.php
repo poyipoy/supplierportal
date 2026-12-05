@@ -372,7 +372,7 @@
                                     </td>
                                     <td class="tw:text-start ui-col-data-name">
                                         @if($poRemark !== '')
-                                            <span class="tw:inline-block tw:truncate tw:text-on-surface-variant tw:max-w-[180px]" title="{{ $poRemark }}">
+                                            <span class="tw:inline-block tw:truncate tw:text-on-surface-variant tw:max-w-[180px]" data-ui-tooltip="{{ $poRemark }}" data-ui-tooltip-when="overflow">
                                                 {{ \Illuminate\Support\Str::limit($poRemark, 40) }}
                                             </span>
                                         @else
@@ -511,9 +511,9 @@
                                 <div class="tw:mt-2.5 tw:pt-2.5 tw:border-t tw:border-outline-variant/60 tw:grid tw:gap-1.5">
                                     @foreach($uploadedShipmentDocs as $sDoc)
                                         <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:bg-surface-container-low tw:px-2.5 tw:py-1.5 tw:rounded-md tw:border tw:border-outline-variant/70">
-                                            <a href="{{ route('supplier.shipments.show', $sDoc['shipment']) }}" class="tw:text-primary tw:font-semibold tw:no-underline tw:inline-flex tw:items-center tw:gap-1.5 tw:truncate tw:min-w-0 tw:hover:underline" title="{{ __('common.final_review.open_shipment', ['number' => $sDoc['shipment_number']]) }}">
+                                            <a href="{{ route('supplier.shipments.show', $sDoc['shipment']) }}" class="tw:text-primary tw:font-semibold tw:no-underline tw:inline-flex tw:items-center tw:gap-1.5 tw:truncate tw:min-w-0 tw:hover:underline" data-ui-tooltip="{{ __('common.final_review.open_shipment', ['number' => $sDoc['shipment_number']]) }}" data-ui-tooltip-when="overflow">
                                                 <x-ui.icon name="truck" size="sm" class="tw:shrink-0" />
-                                                <span class="tw:truncate">{{ $sDoc['shipment_number'] }}</span>
+                                                <span class="tw:truncate" data-ui-tooltip-measure>{{ $sDoc['shipment_number'] }}</span>
                                             </a>
                                             <x-ui.button :href="route('attachments.show', $sDoc['attachment'])" target="_blank" variant="outline-primary" size="sm" class="tw:shrink-0" :title="__('common.actions.view').' '.$sDoc['attachment']->file_name">
                                                 <x-ui.icon name="file-text" size="sm" />
@@ -541,9 +541,9 @@
                         <form method="POST" action="{{ route('supplier.purchase-orders.item-progress.update', ['po_id' => $po, 'award_id' => $p['award']]) }}" class="progress-update-form">
                             @csrf
                             <div class="modal-header">
-                                <h5 class="modal-title tw:text-ui-base tw:font-bold" id="updateProgressModalLabel{{ $p['award_id'] }}">
+                                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="updateProgressModalLabel{{ $p['award_id'] }}">
                                     {{ __('common.final_review.update_progress', ['material' => $p['material_name']]) }}
-                                </h5>
+                                </h2>
                                 <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('supplier.copy.close') }}"></button>
                             </div>
                             <div class="modal-body">
@@ -553,7 +553,7 @@
                                 </div>
 
                                 <div class="tw:mb-3">
-                                    <label class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('supplier.copy.progress_status') }} <span class="tw:text-error">*</span></label>
+                                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('supplier.copy.progress_status') }} <span class="tw:text-error">*</span></label>
                                     <select name="status" class="ui-select ui-select--sm progress-status-select" data-current-rank="{{ \App\Models\PoItemProgressUpdate::STAGE_RANKS[$p['manual_progress_status']] ?? 10 }}" required>
                                         {{-- E3: the stage before production is automatic ("Order Confirmed" when the PO is created, incl. legacy awaiting_confirmation rows). --}}
                                         @unless(in_array($p['manual_progress_status'], \App\Models\PoItemProgressUpdate::SUPPLIER_UPDATABLE_STATUSES, true))
@@ -576,10 +576,10 @@
                                 </div>
 
                                 <div class="tw:mb-3">
-                                    <label class="ui-label tw:text-ui-xs tw:font-semibold">
+                                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                         {{ __('supplier.copy.progress_note_reason') }} <span class="backward-required-marker tw:text-error tw:hidden">*</span>
                                     </label>
-                                    <textarea name="note" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 progress-note-input" rows="3" placeholder="{{ __('supplier.copy.provide_details_about_current_stage_or_operational_updates') }}"></textarea>
+                                    <textarea name="note" class="ui-textarea progress-note-input" rows="3" placeholder="{{ __('supplier.copy.provide_details_about_current_stage_or_operational_updates') }}"></textarea>
                                     <div class="backward-notice ui-alert tw:flex tw:items-start tw:gap-2 tw:rounded-ui-md tw:border tw:border-warning/40 tw:bg-warning-container tw:text-warning-container-foreground tw:py-2 tw:px-3 tw:text-ui-xs tw:mt-1.5 tw:text-pretty tw:hidden">
                                         <x-ui.icon name="triangle-alert" size="sm" class="tw:mt-0.5 tw:shrink-0 tw:text-warning" />
                                         <span>{{ __('supplier.copy.a_note_reason_is_required_because_progress_is_moving_backward') }}</span>
@@ -607,9 +607,9 @@
                     @csrf
                     <div id="bulkUpdateAwardInputs"></div>
                     <div class="modal-header">
-                        <h5 class="modal-title tw:text-ui-base tw:font-bold" id="bulkUpdateProgressModalLabel">
+                        <h2 class="modal-title tw:text-ui-base tw:font-bold" id="bulkUpdateProgressModalLabel">
                             {{ __('supplier.copy.bulk_update_material_progress') }}
-                        </h5>
+                        </h2>
                         <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('supplier.copy.close') }}"></button>
                     </div>
                     <div class="modal-body">
@@ -624,7 +624,7 @@
                         </div>
 
                         <div class="tw:mb-3">
-                            <label for="bulkProgressStatus" class="ui-label tw:text-ui-xs tw:font-semibold">
+                            <label for="bulkProgressStatus" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('supplier.copy.progress_status') }} <span class="tw:text-error" aria-hidden="true">*</span>
                             </label>
                             <select name="status" id="bulkProgressStatus" class="ui-select ui-select--sm" required>
@@ -646,10 +646,10 @@
                         </div>
 
                         <div class="tw:mb-3">
-                            <label for="bulkProgressNote" class="ui-label tw:text-ui-xs tw:font-semibold">
+                            <label for="bulkProgressNote" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('supplier.copy.progress_note_reason') }} <span id="bulkBackwardRequiredMarker" class="tw:text-error tw:hidden" aria-hidden="true">*</span>
                             </label>
-                            <textarea name="note" id="bulkProgressNote" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" rows="3" placeholder="{{ __('supplier.copy.provide_details_about_current_stage_or_operational_updates') }}"></textarea>
+                            <textarea name="note" id="bulkProgressNote" class="ui-textarea" rows="3" placeholder="{{ __('supplier.copy.provide_details_about_current_stage_or_operational_updates') }}"></textarea>
                             <div id="bulkBackwardNotice" class="ui-alert tw:flex tw:items-start tw:gap-2 tw:rounded-ui-md tw:border tw:border-warning/40 tw:bg-warning-container tw:text-warning-container-foreground tw:py-2 tw:px-3 tw:text-ui-xs tw:mt-1.5 tw:text-pretty tw:hidden" role="status" aria-live="polite">
                                 <x-ui.icon name="triangle-alert" size="sm" class="tw:mt-0.5 tw:shrink-0 tw:text-warning" />
                                 <span>{{ __('supplier.copy.backward_bulk_progress_notice') }}</span>
@@ -671,9 +671,9 @@
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title tw:text-ui-base tw:font-bold" id="progressHistoryModalLabel">
+                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="progressHistoryModalLabel">
                     {{ __('supplier.copy.material_progress_history') }}
-                </h5>
+                </h2>
                 <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('supplier.copy.close') }}"></button>
             </div>
             <div class="modal-body" id="progressHistoryModalBody">

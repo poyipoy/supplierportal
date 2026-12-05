@@ -1,4 +1,5 @@
 import { isSameOriginHttpUrl } from './origin-validator.js';
+import { decodeScv2Payload, TYPE } from './portal-context-url.js';
 
 export const EMBED_QUERY_PARAM = '_embed';
 export const SHORTCUTS_KEY = 'shortcuts';
@@ -122,6 +123,13 @@ export function isTopLevelOnlyUrl(rawUrl, origin = 'http://localhost', pathPrefi
 
     const singleSegment = relativePath.startsWith('/') ? relativePath.slice(1) : relativePath;
     if (singleSegment !== '' && !singleSegment.includes('/') && UUID_SEGMENT_RE.test(singleSegment)) {
+        const rawFavoriteContext = parsed.searchParams.get('favoriteContext');
+        if (rawFavoriteContext) {
+            const decoded = decodeScv2Payload(rawFavoriteContext, { allowResource: true });
+            if (decoded?.type === TYPE) {
+                return false;
+            }
+        }
         return true;
     }
 

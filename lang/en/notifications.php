@@ -89,6 +89,14 @@ return [
     'preferences.unsaved' => 'Unsaved changes: :count',
     'preferences.scope' => 'Supplier portal notification scope',
     'events' => [
+        'ga_advance_disbursed' => [
+            'label' => 'Advance Payment disbursed',
+            'description' => 'An Advance Payment you hold has been transferred and its settlement is now due.',
+        ],
+        'ga_advance_settlement_reminder' => [
+            'label' => 'Advance settlement overdue',
+            'description' => 'One reminder when an Advance Payment is still unsettled past the limit.',
+        ],
         'pr_submitted' => [
             'label' => 'Purchase requisition submitted',
             'description' => 'A purchase requisition is submitted for review.',
@@ -303,6 +311,7 @@ return [
         'shipments_qc' => 'Shipments and QC',
         'claims' => 'Material claims',
         'local_invoices' => 'Local invoices',
+        'ga_claims' => 'Employee claims',
         'registration' => 'Supplier registration',
         'supplier_audits' => 'Supplier audit',
         'exports' => 'Exports',

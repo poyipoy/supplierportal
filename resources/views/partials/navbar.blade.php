@@ -130,14 +130,15 @@
                     <x-ui.user-chip :name="auth()->user()->name" class="topbar-user-chip" />
                     <span class="tw:sr-only">{{ __('navigation.open_user') }}</span>
                 </button>
-                <ul id="topbarUserMenuPopover" popover="auto" data-ui-dropdown-menu @if(config('portal_session.logout_all_devices')) data-ui-auto-close="outside" @endif class="dropdown-menu dropdown-menu-end tw:shadow-ui-1 tw:border tw:border-outline-variant">
-                    <li>
-                        <div class="dropdown-item-text tw:px-3.5 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant tw:flex tw:items-center tw:justify-between tw:gap-2">
-                            <span class="tw:truncate">{{ auth()->user()->email }}</span>
-                            <span class="role-badge role-badge-{{ auth()->user()->role }} topbar-menu-role-badge tw:text-ui-xs">
-                                {{ __('navigation.roles.'.auth()->user()->role) }}
-                            </span>
+                <ul id="topbarUserMenuPopover" popover="auto" data-ui-dropdown-menu @if(config('portal_session.logout_all_devices')) data-ui-auto-close="outside" @endif class="dropdown-menu dropdown-menu-end ui-user-menu">
+                    <li class="ui-user-menu__header">
+                        <div class="tw:min-w-0">
+                            <span class="ui-user-menu__name">{{ auth()->user()->name }}</span>
+                            <span class="ui-user-menu__email">{{ auth()->user()->email }}</span>
                         </div>
+                        <span class="role-badge role-badge-{{ auth()->user()->role }} topbar-menu-role-badge tw:text-ui-xs">
+                            {{ __('navigation.roles.'.auth()->user()->role) }}
+                        </span>
                     </li>
                     <li class="topbar-menu-lang-row">
                         <div class="dropdown-item-text tw:px-3.5 tw:py-1.5 tw:flex tw:items-center tw:justify-between tw:gap-2 tw:bg-surface-low tw:rounded-ui-xs tw:mx-1 tw:my-1">
@@ -176,25 +177,25 @@
                     <hr class="dropdown-divider tw:my-1">
                 </li>
                 <li>
-                    <a href="{{ route('profile.edit') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                    <a href="{{ route('profile.edit') }}" class="dropdown-item ui-user-menu__item">
                         <x-ui.icon name="user-cog" size="sm" class="tw:shrink-0" />
                         <span>{{ __('navigation.profile') }}</span>
                     </a>
                 </li>
                 <li>
-                    <a href="{{ route('profile.security') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                    <a href="{{ route('profile.security') }}" class="dropdown-item ui-user-menu__item">
                         <x-ui.icon name="shield-check" size="sm" class="tw:shrink-0" />
                         <span>{{ __('navigation.security') }}</span>
                     </a>
                 </li>
                 <li>
-                    <a href="{{ route('profile.notifications') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                    <a href="{{ route('profile.notifications') }}" class="dropdown-item ui-user-menu__item">
                         <x-ui.icon name="bell" size="sm" class="tw:shrink-0" />
                         <span>{{ __('common.notification.title') }}</span>
                     </a>
                 </li>
                 <li>
-                    <a href="{{ route('profile.customization') }}" class="dropdown-item tw:min-h-9 tw:py-1.5 tw:text-ui-xs">
+                    <a href="{{ route('profile.customization') }}" class="dropdown-item ui-user-menu__item">
                         <x-ui.icon name="sliders-horizontal" size="sm" class="tw:shrink-0" />
                         <span>{{ __('navigation.customization') }}</span>
                     </a>
@@ -206,13 +207,16 @@
                     <form action="{{ route('logout') }}" method="POST" data-logout-form>
                         @csrf
                         @if(config('portal_session.logout_all_devices'))
-                            <label class="tw:flex tw:min-h-9 tw:items-center tw:gap-2 tw:px-3.5 tw:py-1.5 tw:text-ui-xs tw:text-on-surface tw:cursor-pointer tw:hover:bg-surface-high" for="logout-all-devices">
-                                <input id="logout-all-devices" type="checkbox" name="logout_all" value="1" class="ui-check tw:m-0">
-                                <span>{{ __('navigation.logout_all_devices') }}</span>
+                            <label class="ui-user-menu__option" for="logout-all-devices">
+                                <input id="logout-all-devices" type="checkbox" name="logout_all" value="1" class="ui-check tw:m-0" aria-describedby="logout-all-devices-hint">
+                                <span class="tw:min-w-0">
+                                    <span class="ui-user-menu__option-label">{{ __('navigation.logout_all_devices') }}</span>
+                                    <span id="logout-all-devices-hint" class="ui-user-menu__option-hint">{{ __('navigation.logout_all_devices_hint') }}</span>
+                                </span>
                             </label>
                         @endif
                         <button type="submit"
-                            class="dropdown-item ui-focus-ring tw:text-error tw:flex tw:min-h-9 tw:items-center tw:gap-2 tw:whitespace-nowrap tw:py-1.5 tw:text-ui-xs"
+                            class="dropdown-item ui-user-menu__item ui-user-menu__item--danger ui-focus-ring"
                             data-loading-text="{{ __('navigation.logging_out') }}">
                             <x-ui.icon name="log-out" size="sm" class="tw:shrink-0" />
                             <span>{{ __('navigation.logout') }}</span>

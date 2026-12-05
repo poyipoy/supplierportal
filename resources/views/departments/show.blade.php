@@ -48,6 +48,7 @@
     $defaultHeadHash = $department->hasValidHead() ? ($department->head?->hash ?? '') : '';
     $editNameVal = $isEditOld ? old('name', $department->name) : $department->name;
     $editHeadVal = $isEditOld ? (string) old('head_employee_id', $defaultHeadHash) : $defaultHeadHash;
+    $editModeVal = $isEditOld ? (string) old('dept_head_approval_mode', $department->dept_head_approval_mode ?? \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) : (string) ($department->dept_head_approval_mode ?? \App\Models\Department::DEPT_HEAD_MODE_DEFAULT);
     $reopenEdit = $errors->any() && $isEditOld;
 @endphp
 
@@ -148,6 +149,19 @@
             <div>
                 <dt class="tw:text-on-surface-variant">{{ __('departments.fields.inactive_members') }}</dt>
                 <dd class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant ui-tabular-nums">{{ number_format($inactiveCount) }}</dd>
+            </div>
+            <div class="tw:sm:col-span-2 tw:lg:col-span-4 tw:border-t tw:border-outline-variant tw:pt-3">
+                <dt class="tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode') }}</dt>
+                <dd class="tw:m-0 tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    <x-ui.status-chip :tone="$department->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_REQUIRED ? 'warning' : ($department->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_EXEMPT ? 'info' : 'neutral')">
+                        {{ \App\Models\Department::deptHeadModeLabel($department->dept_head_approval_mode ?? \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) }}
+                    </x-ui.status-chip>
+                    @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                        <a href="{{ route('finance.approval-settings.index') }}" class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:underline">
+                            {{ __('navigation.approval_settings') }}
+                        </a>
+                    @endif
+                </dd>
             </div>
         </dl>
     </x-ui.card>
@@ -406,6 +420,29 @@
                             size="sm"
                         />
                     </div>
+
+                    @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                        <div>
+                            <label for="show-edit-department-approval-mode" class="ui-label tw:mb-1 tw:font-semibold">
+                                {{ __('departments.fields.dept_head_approval_mode') }}
+                            </label>
+                            <select
+                                id="show-edit-department-approval-mode"
+                                name="dept_head_approval_mode"
+                                class="ui-select ui-select--sm"
+                                aria-describedby="show-edit-department-approval-mode-help"
+                            >
+                                @foreach(\App\Models\Department::DEPT_HEAD_MODES as $modeKey)
+                                    <option value="{{ $modeKey }}" @selected($editModeVal === $modeKey)>
+                                        {{ \App\Models\Department::deptHeadModeLabel($modeKey) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <p id="show-edit-department-approval-mode-help" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">
+                                {{ __('departments.fields.dept_head_approval_mode_help') }}
+                            </p>
+                        </div>
+                    @endif
                 </div>
                 <div class="modal-footer tw:gap-2">
                     <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>

@@ -157,6 +157,7 @@ class DepartmentController extends Controller
             $request->validated('name'),
             $request->headEmployeeId(),
             $request->user(),
+            $request->validated('dept_head_approval_mode'),
         );
 
         $message = __('departments.feedback.created', ['name' => $department->name]);
@@ -181,6 +182,7 @@ class DepartmentController extends Controller
             $request->validated('name'),
             $request->headEmployeeId(),
             $request->user(),
+            $request->validated('dept_head_approval_mode'),
         );
 
         $message = __('departments.feedback.updated', ['name' => $updated->name]);
@@ -288,6 +290,7 @@ class DepartmentController extends Controller
         return [
             'hash' => $department->hash,
             'name' => $department->name,
+            'dept_head_approval_mode' => $department->deptHeadApprovalMode(),
             'is_active' => (bool) $department->is_active,
             'active_employees_count' => (int) ($department->active_employees_count ?? 0),
             'employees_count' => (int) ($department->employees_count ?? 0),

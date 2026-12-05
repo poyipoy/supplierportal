@@ -321,7 +321,7 @@
                                 } }}</span>
                                 <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ number_format($doc->file_size / 1024, 1) }} KB</span>
                             </div>
-                            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant tw:truncate" title="{{ $doc->original_filename }}">{{ $doc->original_filename }}</p>
+                            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant tw:truncate" data-ui-tooltip="{{ $doc->original_filename }}" data-ui-tooltip-when="overflow">{{ $doc->original_filename }}</p>
 
                             <div class="tw:mt-2 tw:pt-2 tw:border-t tw:border-outline-variant tw:flex tw:justify-end">
                                 <a

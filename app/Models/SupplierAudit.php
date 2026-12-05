@@ -159,15 +159,17 @@ class SupplierAudit extends Model
     }
 
     /**
-     * Tambah `completed_answers_count` & `total_answers_count` tanpa memuat 121 baris per audit.
-     * Lengkap = Tidak, atau Ya yang sudah ber-Score (D3).
+     * Tambah `completed_answers_count` & `total_answers_count` tanpa memuat seluruh baris jawaban per audit.
+     * Lengkap = Tidak, N/A, atau Ya/SCORED yang sudah ber-Score (identik dengan SupplierAuditAnswer::isComplete()).
      */
     public function scopeWithAnswerProgress(Builder $query): Builder
     {
         return $query->withCount([
             'answers as completed_answers_count' => fn ($answers) => $answers->reorder()->where(fn ($row) => $row
-                ->where('answer', SupplierAuditAnswer::ANSWER_NO)
-                ->orWhere(fn ($yes) => $yes->where('answer', SupplierAuditAnswer::ANSWER_YES)->whereNotNull('score'))),
+                ->whereIn('answer', [SupplierAuditAnswer::ANSWER_NO, SupplierAuditAnswer::ANSWER_NA])
+                ->orWhere(fn ($scored) => $scored
+                    ->whereIn('answer', [SupplierAuditAnswer::ANSWER_YES, SupplierAuditAnswer::ANSWER_SCORED])
+                    ->whereNotNull('score'))),
             'answers as total_answers_count' => fn ($answers) => $answers->reorder(),
         ]);
     }
@@ -197,6 +199,12 @@ class SupplierAudit extends Model
             $days === 0 => __('supplier_audit.deadline_relative.today'),
             default => trans_choice('supplier_audit.deadline_relative.remaining', $days, ['count' => $days]),
         };
+    }
+
+    /** Template skala 0–4 / N/A (Checklist Audit Subcont); false = Ya/Tidak + Score 1–5. */
+    public function usesScale(): bool
+    {
+        return (bool) $this->template?->usesScale();
     }
 
     public function isActive(): bool
@@ -229,9 +237,10 @@ class SupplierAudit extends Model
     }
 
     /**
-     * Jawaban dikelompokkan per bagian/sub-bagian (urut snapshot), dengan hitungan Ya/Tidak/kosong.
+     * Jawaban dikelompokkan per bagian/sub-bagian (urut snapshot), dengan hitungan Ya/Tidak/kosong
+     * dan rekap skala (`scale`, hanya bermakna untuk template skala 0–4 / N/A).
      *
-     * @return Collection<int, array{code:string, title:string, parent_code:?string, parent_title:?string, step_code:string, step_title:string, sheet:int, answers:Collection, yes:int, no:int, empty:int}>
+     * @return Collection<int, array{code:string, title:string, parent_code:?string, parent_title:?string, step_code:string, step_title:string, sheet:int, answers:Collection, yes:int, no:int, empty:int, scale:array{scored:int, na:int, empty:int, total:int, max:int, achievement:?int}}>
      */
     public function answerSections(): Collection
     {
@@ -255,6 +264,7 @@ class SupplierAudit extends Model
                     'yes' => $rows->where('answer', SupplierAuditAnswer::ANSWER_YES)->count(),
                     'no' => $rows->where('answer', SupplierAuditAnswer::ANSWER_NO)->count(),
                     'empty' => $rows->whereNull('answer')->count(),
+                    'scale' => SupplierAuditAnswer::scaleTotals($rows),
                 ];
             })
             ->values();

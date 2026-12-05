@@ -31,6 +31,6 @@ trait InteractsWithExportProgress
 
     public function querySize(): int
     {
-        return $this->exportProgressTotalRows ??= max(0, $this->query()->count());
+        return $this->exportProgressTotalRows ??= max(0, $this->query()->setEagerLoads([])->reorder()->count());
     }
 }

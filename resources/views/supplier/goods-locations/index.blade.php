@@ -325,7 +325,7 @@
 
             <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2">
                 <div class="tw:sm:col-span-2">
-                    <label for="loc_name" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_name" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>
                     </label>
                     <input type="text" name="name" id="loc_name" x-model="fields.name" maxlength="191" required aria-required="true"
@@ -335,7 +335,7 @@
                 </div>
 
                 <div class="tw:sm:col-span-2">
-                    <label for="loc_contact" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_contact" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.contact') }}
                     </label>
                     <input type="text" name="contact" id="loc_contact" x-model="fields.contact" maxlength="150"
@@ -345,12 +345,12 @@
                 </div>
 
                 <div class="tw:sm:col-span-2">
-                    <label for="loc_address" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_address" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.address') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>
                     </label>
                     <textarea name="address" id="loc_address" x-model="fields.address" rows="2" maxlength="1000" required aria-required="true"
                         @error('address') aria-invalid="true" aria-describedby="loc_address_error" @enderror
-                        class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 @error('address') is-invalid @enderror"></textarea>
+                        class="ui-textarea @error('address') is-invalid @enderror"></textarea>
                     @error('address')<div id="loc_address_error" class="ui-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
 
@@ -359,7 +359,7 @@
                         name="country"
                         id="loc_country"
                         :label="__('shipments.preshipment.country')"
-                        label-class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface"
+                        label-class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface"
                         :value="$initialCountry"
                         :options="$countryOptions"
                         :placeholder="__('shipments.preshipment.select_country')"
@@ -372,7 +372,7 @@
                 </div>
 
                 <div>
-                    <label for="loc_city" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_city" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.city') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>
                     </label>
                     <input type="text" name="city" id="loc_city" x-model="fields.city" maxlength="120" required aria-required="true"
@@ -382,7 +382,7 @@
                 </div>
 
                 <div>
-                    <label for="loc_telephone" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_telephone" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.telephone') }}
                     </label>
                     <input type="tel" inputmode="tel" name="telephone" id="loc_telephone" x-model="fields.telephone" maxlength="30"
@@ -393,7 +393,7 @@
                 </div>
 
                 <div>
-                    <label for="loc_mobile" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_mobile" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.mobile') }}
                     </label>
                     <input type="tel" inputmode="tel" name="mobile" id="loc_mobile" x-model="fields.mobile" maxlength="30"
@@ -404,7 +404,7 @@
                 </div>
 
                 <div>
-                    <label for="loc_fax" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_fax" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.fax') }}
                     </label>
                     <input type="tel" inputmode="tel" name="fax" id="loc_fax" x-model="fields.fax" maxlength="30"
@@ -415,7 +415,7 @@
                 </div>
 
                 <div>
-                    <label for="loc_email" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="loc_email" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.email') }}
                     </label>
                     <input type="email" name="email" id="loc_email" x-model="fields.email" maxlength="191"
@@ -428,7 +428,7 @@
             <div class="ui-check-group tw:mb-0 tw:pt-2 tw:border-t tw:border-outline-variant">
                 <input type="hidden" name="is_default" value="0">
                 <input type="checkbox" class="ui-check" name="is_default" id="loc_is_default" value="1" x-model="fields.is_default">
-                <label class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="loc_is_default">
+                <label class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="loc_is_default">
                     {{ __('shipments.preshipment.set_location_default') }}
                 </label>
             </div>

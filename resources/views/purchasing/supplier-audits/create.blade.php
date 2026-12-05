@@ -246,7 +246,7 @@
                                 <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
                                     {{ __('supplier_audit.fields.template') }}
                                 </span>
-                                <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:truncate" title="{{ $template?->title }}">
+                                <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:truncate" data-ui-tooltip="{{ $template?->title }}" data-ui-tooltip-when="overflow">
                                     {{ $template?->title ?? '—' }}
                                 </span>
                             </div>

@@ -58,9 +58,9 @@
                     <div class="tw:w-8 tw:h-8 tw:rounded-ui-sm tw:bg-primary-container tw:text-primary tw:flex tw:items-center tw:justify-center">
                         <x-ui.icon name="package" size="sm" />
                     </div>
-                    <h5 class="modal-title tw:text-ui-base tw:font-bold tw:text-on-surface tw:m-0" id="mobileMaterialModalTitle">
+                    <h2 class="modal-title tw:text-ui-base tw:font-bold tw:text-on-surface tw:m-0" id="mobileMaterialModalTitle">
                         Tambah Material
-                    </h5>
+                    </h2>
                 </div>
                 <button type="button" class="btn-close ui-focus-ring" data-ui-modal-close aria-label="Tutup"></button>
             </div>
@@ -74,7 +74,7 @@
 
                 {{-- Step 1: Material Master Search --}}
                 <div class="tw:space-y-1.5">
-                    <label for="mmMaterialSearch" class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                    <label for="mmMaterialSearch" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('purchasing.copy.material') }} <span class="tw:text-error">*</span>
                     </label>
                     <div class="tw:relative">
@@ -122,7 +122,7 @@
                 {{-- Step 2: Shape & Quantity (Grid 2-kolom) --}}
                 <div class="tw:grid tw:grid-cols-2 tw:gap-3">
                     <div>
-                        <label for="mmShape" class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                        <label for="mmShape" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.shape') }} <span class="tw:text-error">*</span>
                         </label>
                         <select id="mmShape" class="ui-select ui-select--sm tw:mt-1">
@@ -134,7 +134,7 @@
                     </div>
 
                     <div>
-                        <label for="mmQuantity" class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                        <label for="mmQuantity" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.qty') }} <span class="tw:text-error">*</span>
                         </label>
                         <input type="number" id="mmQuantity" min="1" step="1" value="1" class="ui-input ui-input--sm tw:text-center tw:mt-1" required>
@@ -143,13 +143,13 @@
 
                 {{-- Step 3: Dimensions Specification (Dynamic Grid) --}}
                 <div class="tw:p-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low">
-                    <div class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface tw:mb-2.5">
+                    <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-2.5">
                         Dimensi Material (mm)
                     </div>
                     <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-3 tw:gap-2.5" id="mmDimensionsGrid">
                         @foreach(\App\Models\PrItem::FIXED_DIMENSION_ORDER as $dim)
                             <div class="mm-dim-container" data-dim-field="{{ $dim }}">
-                                <label for="mm_dim_{{ $dim }}" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:mb-1 tw:block">
+                                <label for="mm_dim_{{ $dim }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1 tw:block">
                                     {{ \App\Models\PrItem::dimensionLabel($dim) }} (mm)
                                 </label>
                                 <input
@@ -170,7 +170,7 @@
                 <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-3">
                     {{-- Weight --}}
                     <div>
-                        <label for="mmWeightNeeded" class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                        <label for="mmWeightNeeded" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.weight_unit_kg_e8ab70') }}
                         </label>
                         <div class="ui-input-group ui-input-group--sm tw:mt-1">
@@ -184,7 +184,7 @@
 
                     {{-- HS Code --}}
                     <div>
-                        <label for="mmHsCode" class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                        <label for="mmHsCode" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             HS Code
                         </label>
                         <div class="tw:flex tw:items-center tw:gap-2 tw:mt-1">
@@ -198,10 +198,10 @@
 
                 {{-- Step 5: Remarks / Notes --}}
                 <div>
-                    <label for="mmRemark" class="tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">
+                    <label for="mmRemark" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('purchasing.copy.remark') }} (Opsional)
                     </label>
-                    <textarea id="mmRemark" rows="2" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 tw:mt-1" placeholder="Catatan toleransi, potongan, atau instruksi pengiriman..."></textarea>
+                    <textarea id="mmRemark" rows="2" class="ui-textarea tw:mt-1" placeholder="Catatan toleransi, potongan, atau instruksi pengiriman..."></textarea>
                 </div>
             </div>
 

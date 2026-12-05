@@ -1,6 +1,6 @@
 <x-ui.toolbar class="tw:mb-0">
     <form method="GET" action="{{ route('purchasing.comparison.inter-supplier') }}" class="tw:w-full" id="interSupplierFilterForm" data-server-tabs-form>
-        <label for="comparisonPrSearch" class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.purchase_requisition') }}</label>
+        <label for="comparisonPrSearch" id="comparisonPrLabel" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.purchase_requisition') }}</label>
         <div class="tw:grid tw:gap-3 tw:md:grid-cols-[minmax(0,1fr)_auto] tw:md:items-center">
             <div class="tw:relative">
                 <input type="hidden" name="pr_id" id="comparisonPrId" value="{{ $selectedPrOption['id'] ?? '' }}">
@@ -16,6 +16,10 @@
                            value="{{ $selectedPrOption['label'] ?? '' }}"
                            placeholder="{{ __('purchasing.copy.type_a_pr_number_or_period') }}"
                            aria-describedby="comparisonPrHelp"
+                           role="combobox"
+                           aria-autocomplete="list"
+                           aria-expanded="false"
+                           aria-controls="comparisonPrSuggestions"
                            autocomplete="off">
                     <span class="tw:pointer-events-none tw:absolute tw:end-1 tw:top-1/2 tw:-translate-y-1/2 tw:inline-flex tw:items-center">
                         <x-ui.icon-button
@@ -28,7 +32,10 @@
                     </span>
                 </div>
                 <div class="tw:list-none tw:m-0 tw:p-0 tw:border tw:border-outline-variant tw:rounded-ui-sm tw:bg-surface tw:absolute tw:w-full tw:shadow-ui-2 tw:hidden tw:z-drawer tw:max-h-[260px] tw:overflow-y-auto"
-                     id="comparisonPrSuggestions"></div>
+                     id="comparisonPrSuggestions"
+                     role="listbox"
+                     aria-labelledby="comparisonPrLabel"></div>
+                <span id="comparisonPrStatus" class="tw:sr-only" role="status" aria-live="polite"></span>
             </div>
             <div>
                 <x-ui.button type="submit" size="sm" class="tw:w-full tw:md:w-auto">
@@ -462,7 +469,7 @@
                         </div>
                     </div>
                     <div>
-                        <label for="poNotes" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.po_notes_remarks') }}</label>
+                        <label for="poNotes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.po_notes_remarks') }}</label>
                         <input type="text" name="notes" id="poNotes" class="ui-input ui-input--sm" placeholder="{{ __('purchasing.copy.optional_notes_for_generated_po_s') }}">
                     </div>
                 </div>
@@ -474,7 +481,7 @@
                 <div class="tw:mt-3 tw:p-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low">
                     <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:items-start">
                         <div>
-                            <label for="poPortOfDischarge" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                            <label for="poPortOfDischarge" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('purchasing.copy.confirm_port_of_discharge_label') }} <span class="tw:text-error">*</span>
                             </label>
                             <select name="port_of_discharge" id="poPortOfDischarge" class="ui-select ui-select--sm @error('port_of_discharge') is-invalid @enderror">

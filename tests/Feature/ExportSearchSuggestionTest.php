@@ -13,6 +13,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Support\Export\ExportOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ExportSearchSuggestionTest extends TestCase
@@ -347,5 +348,61 @@ class ExportSearchSuggestionTest extends TestCase
 
         $this->assertCount(1, $accountingPayments);
         $this->assertSame('INV-LOCAL-001', $accountingPayments[0]['value']);
+    }
+
+    public function test_suggestions_server_cache_reuses_results_preserves_no_store_and_isolates_suppliers(): void
+    {
+        $purchasing = User::factory()->create(['role' => 'purchasing']);
+        $supplierA = User::factory()->create(['role' => 'supplier', 'name' => 'Tenant Alpha']);
+        $supplierB = User::factory()->create(['role' => 'supplier', 'name' => 'Tenant Beta']);
+
+        PurchaseOrder::create([
+            'supplier_id' => $supplierA->id,
+            'created_by' => $purchasing->id,
+            'po_number' => 'PO/12/2026/001',
+            'currency' => 'USD',
+            'status' => 'active',
+            'estimated_arrival' => '2026-12-20',
+        ]);
+        PurchaseOrder::create([
+            'supplier_id' => $supplierB->id,
+            'created_by' => $purchasing->id,
+            'po_number' => 'PO/12/2026/002',
+            'currency' => 'USD',
+            'status' => 'active',
+            'estimated_arrival' => '2026-12-21',
+        ]);
+
+        // Warm Supplier A cache
+        $first = $this->actingAs($supplierA)
+            ->getJson(route('exports.search-suggestions', ['export_key' => 'supplier.po']))
+            ->assertOk()
+            ->assertJsonPath('meta.exhaustive', true)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.value', 'PO/12/2026/001');
+        $this->assertStringContainsString('no-store', (string) $first->headers->get('Cache-Control'));
+
+        // Repeat call by Supplier A hits server cache with zero purchase_orders queries
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $second = $this->actingAs($supplierA)
+            ->getJson(route('exports.search-suggestions', ['export_key' => 'supplier.po']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.value', 'PO/12/2026/001');
+        $poQueries = array_filter(
+            DB::getQueryLog(),
+            static fn (array $entry): bool => str_contains((string) ($entry['query'] ?? ''), 'purchase_orders'),
+        );
+        DB::disableQueryLog();
+        $this->assertCount(0, $poQueries);
+        $this->assertStringContainsString('no-store', (string) $second->headers->get('Cache-Control'));
+
+        // Supplier B gets strictly its own PO, never Supplier A's cached payload
+        $this->actingAs($supplierB)
+            ->getJson(route('exports.search-suggestions', ['export_key' => 'supplier.po']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.value', 'PO/12/2026/002');
     }
 }

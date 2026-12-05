@@ -136,6 +136,7 @@
                             <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">
                                 {{ $claim->typeDisplay() }} · {{ $regionalFormatter->date($claim->claim_date, 'human') ?? '-' }}
                             </p>
+                            @include('ga.claims.partials.advance-state-note', ['claim' => $claim, 'align' => 'start'])
                         </div>
                         <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">
                             {{ StatusHelper::gaClaimLabel($claim->status) }}
@@ -217,6 +218,7 @@
                             <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">
                                 {{ StatusHelper::gaClaimLabel($claim->status) }}
                             </x-ui.status-chip>
+                            @include('ga.claims.partials.advance-state-note', ['claim' => $claim])
                         </td>
                         <td class="tw:text-end">
                             <div class="tw:inline-flex tw:items-center tw:justify-end tw:gap-1.5">

@@ -5,6 +5,7 @@
 @section('content')
 @php
     use App\Models\GaClaim;
+    use App\Support\Pdf\FormDocument;
     use App\Support\StatusHelper;
 
     $voucher = $claim->paymentVoucher;
@@ -40,14 +41,15 @@
             </x-ui.button>
 
             @if($voucher)
-                <x-ui.button :href="route('dept-head.approvals.voucher.print', ['claim' => $claim, 'download' => 1])" variant="outline" size="sm" data-download-pdf data-no-loader>
-                    <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
-                    {{ __('payment_voucher.actions.download_pdf') }}
-                </x-ui.button>
-                <x-ui.button :href="route('dept-head.approvals.voucher.print', $claim)" target="_blank" rel="noopener" variant="outline" size="sm">
-                    <x-slot:leading><x-ui.icon name="printer" size="sm" /></x-slot:leading>
-                    {{ __('payment_voucher.actions.print_pdf') }} ({{ $voucherNumber }})
-                </x-ui.button>
+                <x-payment.branch-header-picker
+                    mode="print-toolbar"
+                    :selected="$voucher->resolvedCompanyBranch()"
+                    :print-url="route('dept-head.approvals.voucher.print', $claim)"
+                    :download-url="route('dept-head.approvals.voucher.print', $claim)"
+                    :print-label="__('payment_voucher.actions.print_pdf').' ('.$voucherNumber.')'"
+                    print-variant="outline"
+                    id-prefix="dept-head-claim-branch"
+                />
             @endif
         </x-slot:actions>
     </x-ui.page-header>
@@ -136,27 +138,38 @@
                         <dd class="tw:m-0 tw:mt-0.5 tw:text-on-surface">{{ $departmentName }}</dd>
                     </div>
                     <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('ga.advance.category') }}</dt>
+                        <dt class="tw:text-on-surface-variant">{{ __('ga.labels.claim_type') }}</dt>
                         <dd class="tw:m-0 tw:mt-0.5">
                             <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
-                                {{ GaClaim::advanceCategoryLabel($claim->advance_category) }}
+                                {{ $claim->typeDisplay() }}
                             </span>
                         </dd>
                     </div>
-                    <div class="tw:sm:col-span-3 tw:border-t tw:border-outline-variant tw:pt-3">
+                    <div>
+                        <dt class="tw:text-on-surface-variant">{{ __('payment_voucher.fields.company_branch') }}</dt>
+                        <dd class="tw:m-0 tw:mt-0.5 tw:font-semibold tw:text-on-surface">{{ FormDocument::branchLabel($claim->resolvedCompanyBranch()) }}</dd>
+                    </div>
+                    <div class="tw:min-w-0 tw:sm:col-span-3 tw:border-t tw:border-outline-variant tw:pt-3">
                         <dt class="tw:text-on-surface-variant">{{ __('ga.advance.amount') }}</dt>
                         <dd class="tw:m-0 tw:mt-0.5 ui-tabular-nums tw:text-lg tw:font-bold tw:text-primary">
                             Rp {{ $regionalFormatter->money($claim->amount, 2) }}
                         </dd>
                     </div>
                     @if($claim->description)
-                        <div class="tw:sm:col-span-3 tw:rounded-ui-sm tw:bg-surface-container tw:p-3">
+                        <div class="tw:min-w-0 tw:sm:col-span-3 tw:rounded-ui-sm tw:bg-surface-container tw:p-3">
                             <dt class="tw:font-semibold tw:text-on-surface-variant">{{ __('ga.advance.purpose') }}</dt>
                             <dd class="tw:m-0 tw:mt-1 tw:text-on-surface tw:whitespace-pre-line">{{ $claim->description }}</dd>
                         </div>
                     @endif
                 </dl>
             </x-ui.card>
+
+            @include('ga.claims.partials.claim-extras', [
+                'claim' => $claim,
+                'settleUrl' => null,
+                'verifyUrl' => null,
+                'nominativePrintUrl' => null,
+            ])
 
             @if($claim->documents->isNotEmpty())
                 <x-ui.card :title="__('ga.labels.supporting_documents')">
@@ -321,20 +334,20 @@
                         </dl>
 
                         <div>
-                            <label for="dh-approve-notes" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.dept_head.modals.approve_notes_label') }}</label>
+                            <label for="dh-approve-notes" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.dept_head.modals.approve_notes_label') }}</label>
                             <textarea
                                 id="dh-approve-notes"
                                 name="notes"
                                 rows="2"
                                 maxlength="1000"
-                                class="ui-textarea tw:text-ui-xs"
+                                class="ui-textarea"
                                 placeholder="{{ __('ga.dept_head.modals.approve_notes_placeholder') }}"
                             >{{ $reopenApproveModal ? old('notes') : '' }}</textarea>
                         </div>
 
                         @if($canAdminOverride)
                             <div>
-                                <label for="dh-approve-override" class="ui-label tw:mb-1 tw:font-semibold">
+                                <label for="dh-approve-override" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ __('ga.dept_head.modals.override_reason_label') }}
                                     <span class="tw:text-error" aria-hidden="true">*</span>
                                 </label>
@@ -344,7 +357,7 @@
                                     rows="2"
                                     maxlength="1000"
                                     required
-                                    class="ui-textarea tw:text-ui-xs"
+                                    class="ui-textarea"
                                     placeholder="{{ __('ga.dept_head.modals.override_reason_placeholder') }}"
                                 >{{ $reopenApproveModal ? old('override_reason') : '' }}</textarea>
                             </div>
@@ -380,7 +393,7 @@
                         </x-ui.alert>
 
                         <div>
-                            <label for="dh-reject-reason" class="ui-label tw:mb-1 tw:font-semibold">
+                            <label for="dh-reject-reason" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.dept_head.modals.reject_reason_label') }}
                                 <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
                             </label>
@@ -390,7 +403,7 @@
                                 rows="3"
                                 maxlength="1000"
                                 required
-                                class="ui-textarea tw:text-ui-xs @error('reason', 'deptHeadReject') is-invalid @enderror"
+                                class="ui-textarea @error('reason', 'deptHeadReject') is-invalid @enderror"
                                 placeholder="{{ __('ga.dept_head.modals.reject_reason_placeholder') }}"
                                 aria-describedby="dh-reject-reason-help @error('reason', 'deptHeadReject') dh-reject-reason-error @enderror"
                                 @error('reason', 'deptHeadReject') aria-invalid="true" @enderror
@@ -403,7 +416,7 @@
 
                         @if($canAdminOverride)
                             <div>
-                                <label for="dh-reject-override" class="ui-label tw:mb-1 tw:font-semibold">
+                                <label for="dh-reject-override" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                     {{ __('ga.dept_head.modals.override_reason_label') }}
                                     <span class="tw:text-error" aria-hidden="true">*</span>
                                 </label>
@@ -413,7 +426,7 @@
                                     rows="2"
                                     maxlength="1000"
                                     required
-                                    class="ui-textarea tw:text-ui-xs"
+                                    class="ui-textarea"
                                     placeholder="{{ __('ga.dept_head.modals.override_reason_placeholder') }}"
                                 >{{ $reopenRejectModal ? old('override_reason') : '' }}</textarea>
                             </div>

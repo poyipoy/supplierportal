@@ -190,6 +190,11 @@
                             <a href="{{ route($resolvedPrefix.'.show', $emp) }}" class="tw:font-bold tw:text-ui-sm tw:text-on-surface tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-xs">
                                 {{ $emp->name }}
                             </a>
+                            @if(filled($emp->npk))
+                                <div class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">
+                                    {{ __('ga.employees.npk') }}: {{ $emp->npk }}
+                                </div>
+                            @endif
                         </td>
                         <td><span class="tw:font-semibold">{{ $emp->departmentRef?->name ?? $emp->department }}</span></td>
                         <td>
@@ -289,6 +294,7 @@
     @php
         $isEditModalOld = old('_employee_modal') === 'edit_'.$emp->id;
         $editNameVal = $isEditModalOld ? old('name', $emp->name) : $emp->name;
+        $editNpkVal = $isEditModalOld ? old('npk', $emp->npk) : $emp->npk;
         $currentDeptHash = $emp->departmentRef?->hash ?? '';
         $editDeptVal = $isEditModalOld ? (string) old('department_id', $currentDeptHash) : $currentDeptHash;
         $editDeptOptions = $activeDepartmentOptions;
@@ -321,6 +327,10 @@
                         <div>
                             <label for="emp-name-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
                             <input id="emp-name-{{ $emp->id }}" type="text" name="name" maxlength="150" class="ui-input ui-input--sm" value="{{ $editNameVal }}" required>
+                        </div>
+                        <div>
+                            <label for="emp-npk-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.employees.npk') }}</label>
+                            <input id="emp-npk-{{ $emp->id }}" type="text" name="npk" maxlength="40" class="ui-input ui-input--sm ui-tabular-nums" value="{{ $editNpkVal }}" placeholder="{{ __('ga.employees.npk_placeholder') }}">
                         </div>
                         <div>
                             <x-ui.searchable-select
@@ -443,6 +453,10 @@
                     <div>
                         <label for="add-emp-name" class="ui-label tw:mb-1 tw:font-semibold">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
                         <input id="add-emp-name" type="text" name="name" maxlength="150" value="{{ $isAddModalOld ? old('name') : '' }}" class="ui-input ui-input--sm" required placeholder="{{ __('ga.review.name_example') }}">
+                    </div>
+                    <div>
+                        <label for="add-emp-npk" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.employees.npk') }}</label>
+                        <input id="add-emp-npk" type="text" name="npk" maxlength="40" value="{{ $isAddModalOld ? old('npk') : '' }}" class="ui-input ui-input--sm ui-tabular-nums" placeholder="{{ __('ga.employees.npk_placeholder') }}">
                     </div>
                     <div>
                         <x-ui.searchable-select

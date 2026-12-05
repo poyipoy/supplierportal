@@ -18,6 +18,7 @@ use App\Services\NotificationService;
 use App\Support\BusinessTime;
 use App\Support\FinanceConfigurationGuard;
 use App\Support\Ga\ClaimRules;
+use App\Support\Pdf\FormDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -36,6 +37,10 @@ class GaClaimService
      * Entertainment Sales and Advance Payment requests receive their voucher at submission
      * even for self-service claimants (business decision 30 Nov 2026); Finance controls them
      * when building the DRP and can cancel them (GaClaimCancellationService).
+     *
+     * GA-gated types (GaClaim::GA_APPROVAL_CLAIM_TYPES) are born PENDING_GA: a claim that
+     * would get its voucher now gets a PENDING_APPROVAL voucher that GA finalizes, the others
+     * wait for GA before Finance verification (GaApprovalService).
      *
      * @param  list<string>  $keptDraftDocumentIds  kept_document_ids[] values ("d:<id>")
      */
@@ -69,6 +74,33 @@ class GaClaimService
             throw new BusinessRuleArgumentException(__('ga.validation.employee_active'));
         }
 
+        $claimType = (string) ($data['claim_type'] ?? '');
+        if ($claimType === GaClaim::TYPE_ENTERTAINMENT_SALES) {
+            $items = ClaimRules::normalizeEntertainmentItems(
+                $data,
+                isset($data['amount']) && is_scalar($data['amount']) ? (string) $data['amount'] : null
+            );
+            $data['entertainment_items'] = $items;
+            if (! filled($data['claim_date'] ?? null)) {
+                $earliest = ClaimRules::earliestEntertainmentDate($items);
+                if ($earliest !== null) {
+                    $data['claim_date'] = $earliest;
+                }
+            }
+            if (! filled($data['description'] ?? null) && filled($data['entertainment']['business_purpose'] ?? null)) {
+                $data['description'] = trim((string) $data['entertainment']['business_purpose']);
+            }
+        } elseif (in_array($claimType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true)) {
+            $data['upd_items'] = ClaimRules::normalizeUpdItems($data);
+            if (! filled($data['claim_date'] ?? null)) {
+                $data['claim_date'] = ClaimRules::earliestUpdDate((array) $data['upd_items']) ?? BusinessTime::today()->toDateString();
+            }
+            if (! filled($data['description'] ?? null)) {
+                $periodLabel = \App\Support\Pdf\UpdClaimPdf::formatPeriod(isset($data['upd_period']) ? (string) $data['upd_period'] : null);
+                $data['description'] = 'UPD '.$periodLabel.' ('.count((array) $data['upd_items']).' item)';
+            }
+        }
+
         $drafts = app(FormDraftService::class);
         $supportingFiles = $this->uploadedFiles($files, 'supporting');
         $keptDraftCount = $draft !== null ? $drafts->keptDocuments($draft->loadMissing('documents'), $keptDraftDocumentIds, 'supporting')->count() : 0;
@@ -77,10 +109,27 @@ class GaClaimService
             app(FileInspectionService::class)->inspectUpload($supportingFile, 'ga', 'supporting');
         }
 
-        $claimType = (string) $data['claim_type'];
+        $isUpd = in_array($claimType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
+        if ($claimType === GaClaim::TYPE_ENTERTAINMENT_SALES) {
+            $computedAmount = ClaimRules::sumEntertainmentAmounts((array) $data['entertainment_items']);
+            if ($computedAmount !== null) {
+                $data['amount'] = $computedAmount;
+            }
+        } elseif ($isUpd) {
+            $computedAmount = ClaimRules::sumUpdAmounts((array) $data['upd_items']);
+            if ($computedAmount !== null) {
+                $data['amount'] = $computedAmount;
+            }
+        }
+        $companyBranch = FormDocument::normalizeBranch(
+            isset($data['company_branch']) && is_scalar($data['company_branch']) ? (string) $data['company_branch'] : null
+        );
+
         $selfService = $actor->isEmployee() || $actor->isQc();
-        $requiresDeptHead = GaClaim::requiresDeptHeadApproval($claimType);
-        $immediate = ! $requiresDeptHead && ($directToDrp || GaClaim::issuesVoucherOnSubmit($claimType));
+        $requiresDeptHead = false;
+        $requiresGa = GaClaim::requiresGaApproval($claimType);
+        $issuesVoucherNow = $directToDrp || GaClaim::issuesVoucherOnSubmit($claimType);
+        $immediate = false;
         $written = [];
         $orphanDraftFiles = [];
         $autoIssuedVoucherNumber = null;
@@ -88,27 +137,32 @@ class GaClaimService
         $isDeptHeadEscalated = false;
 
         try {
-            $created = DB::transaction(function () use ($actor, $employee, $data, $claimType, $supportingFiles, $directToDrp, $requiresDeptHead, $immediate, $selfService, $draft, $keptDraftDocumentIds, $drafts, &$written, &$orphanDraftFiles, &$autoIssuedVoucherNumber, &$lockedDepartment, &$isDeptHeadEscalated) {
+            $created = DB::transaction(function () use ($actor, $employee, $data, $claimType, $isUpd, $companyBranch, $supportingFiles, $directToDrp, $requiresGa, $issuesVoucherNow, $selfService, $draft, $keptDraftDocumentIds, $drafts, &$requiresDeptHead, &$immediate, &$written, &$orphanDraftFiles, &$autoIssuedVoucherNumber, &$lockedDepartment, &$isDeptHeadEscalated) {
                 // Canonical lock order: departments -> employees -> bank accounts -> ga_claims -> settlements -> payment_vouchers -> form_drafts.
-                if ($requiresDeptHead) {
-                    $preDeptId = Employee::whereKey($employee->id)->value('department_id');
-                    $lockedDepartment = $preDeptId !== null
-                        ? Department::query()->whereKey($preDeptId)->lockForUpdate()->first()
-                        : null;
-                }
+                $preDeptId = Employee::whereKey($employee->id)->value('department_id');
+                $lockedDepartment = $preDeptId !== null
+                    ? Department::query()->whereKey($preDeptId)->lockForUpdate()->first()
+                    : null;
 
                 $employee = Employee::whereKey($employee->id)->where('is_active', true)->lockForUpdate()->first();
                 if (! $employee) {
                     throw new BusinessRuleArgumentException(__('ga.validation.employee_active'));
                 }
 
-                if ($requiresDeptHead) {
-                    if ((int) ($employee->department_id ?? 0) !== (int) ($lockedDepartment?->id ?? 0)) {
-                        throw ValidationException::withMessages([
-                            'claim_type' => __('ga.advance.department_changed_retry'),
-                        ]);
-                    }
+                if ($employee->department_id !== null && (int) $employee->department_id !== (int) ($lockedDepartment?->id ?? 0)) {
+                    throw ValidationException::withMessages([
+                        'claim_type' => __('ga.advance.department_changed_retry'),
+                    ]);
+                }
 
+                $requiresDeptHead = app(DeptHeadApprovalPolicyService::class)->requiresFor(
+                    claimType: $claimType,
+                    department: $lockedDepartment,
+                    advanceClaimId: null,
+                    fresh: true,
+                );
+
+                if ($requiresDeptHead) {
                     if ($lockedDepartment === null || ! $lockedDepartment->is_active || $lockedDepartment->head_employee_id === null) {
                         throw ValidationException::withMessages([
                             'claim_type' => __('ga.advance.dept_head_required'),
@@ -125,12 +179,23 @@ class GaClaimService
                     $isDeptHeadEscalated = (int) $lockedDepartment->head_employee_id === (int) $employee->id;
                 }
 
+                $pendingVoucher = ($requiresDeptHead || $requiresGa) && $issuesVoucherNow;
+                $immediate = $issuesVoucherNow && ! $requiresDeptHead && ! $requiresGa;
+
                 if ($claimType === GaClaim::TYPE_ADVANCE_PAYMENT && GaClaim::openAdvanceRequestsFor($employee->id)->exists()) {
                     throw new BusinessRuleException(__('ga.advance.open_exists'));
                 }
                 $bankAccount = $this->resolveActiveBankAccount($employee, $data['employee_bank_account_id'] ?? null);
                 $suffix = $this->allocateClaimSuffix();
-                $initialStatus = $requiresDeptHead ? GaClaim::STATUS_PENDING_DEPT_HEAD : GaClaim::STATUS_SUBMITTED;
+                $initialStatus = match (true) {
+                    $requiresDeptHead => GaClaim::STATUS_PENDING_DEPT_HEAD,
+                    $requiresGa => GaClaim::STATUS_PENDING_GA,
+                    default => GaClaim::STATUS_SUBMITTED,
+                };
+
+                $resolvedUpdNpk = $isUpd
+                    ? (filled($data['upd_npk'] ?? null) ? trim((string) $data['upd_npk']) : (filled($employee->npk) ? trim((string) $employee->npk) : null))
+                    : null;
 
                 $claim = GaClaim::create([
                     'claim_number' => 'CLM-'.$suffix,
@@ -139,13 +204,16 @@ class GaClaimService
                     'employee_bank_account_id' => $bankAccount->id,
                     'claim_type' => $claimType,
                     'advance_category' => $claimType === GaClaim::TYPE_ADVANCE_PAYMENT ? $data['advance_category'] : null,
+                    'company_branch' => $companyBranch,
+                    'upd_period' => $isUpd ? trim((string) $data['upd_period']) : null,
+                    'upd_npk' => $resolvedUpdNpk,
                     'claim_date' => $data['claim_date'],
                     'amount' => app(FinanceConfigurationGuard::class)->amount($data['amount'], 'ga_claim_max_amount', 'amount', '0.01'),
                     'description' => $data['description'] ?? null,
                     'status' => $initialStatus,
                     'dept_head_escalated' => $isDeptHeadEscalated,
-                    'approved_bank_snapshot' => $requiresDeptHead ? $bankAccount->bankDetails() : null,
-                    'approved_bank_hash' => $requiresDeptHead ? $bankAccount->bankFingerprint() : null,
+                    'approved_bank_snapshot' => $pendingVoucher ? $bankAccount->bankDetails() : null,
+                    'approved_bank_hash' => $pendingVoucher ? $bankAccount->bankFingerprint() : null,
                     'revision_number' => 1,
                     'submitted_by' => $actor->id,
                     'submitted_at' => BusinessTime::now(),
@@ -187,7 +255,9 @@ class GaClaimService
                 }
 
                 if ($claimType === GaClaim::TYPE_ENTERTAINMENT_SALES) {
-                    app(GaEntertainmentDetailWriter::class)->replace($claim, (array) $data['entertainment'], $data['relations'] ?? [], $actor);
+                    app(GaEntertainmentDetailWriter::class)->replace($claim, (array) $data['entertainment_items'], $actor, $claim->description);
+                } elseif ($isUpd) {
+                    app(GaUpdItemWriter::class)->replace($claim, (array) $data['upd_items']);
                 }
 
                 // Keep TT-GA record for historical/reporting schema compatibility (no physical handover required)
@@ -201,16 +271,17 @@ class GaClaimService
                     'to_status' => $initialStatus,
                     'actor_id' => $actor->id,
                     'event' => 'submitted',
-                    'notes' => $requiresDeptHead
-                        ? ($isDeptHeadEscalated
-                            ? __('ga.history.advance_submitted_escalated', ['employee' => $employee->name])
-                            : __('ga.history.advance_submitted_pending_dept_head', ['employee' => $employee->name]))
-                        : __('ga.history.submitted', ['employee' => $employee->name]),
+                    'notes' => match (true) {
+                        $requiresDeptHead && $isDeptHeadEscalated => __('ga.history.advance_submitted_escalated', ['employee' => $employee->name]),
+                        $requiresDeptHead => __('ga.history.advance_submitted_pending_dept_head', ['employee' => $employee->name]),
+                        $requiresGa => __('ga.history.submitted_pending_ga', ['employee' => $employee->name]),
+                        default => __('ga.history.submitted', ['employee' => $employee->name]),
+                    },
                     'created_at' => BusinessTime::now(),
                 ]);
 
-                if ($requiresDeptHead) {
-                    $pendingVoucher = app(GaVerificationService::class)->issueApprovedClaimVoucher(
+                if ($pendingVoucher) {
+                    $pendingVoucherModel = app(GaVerificationService::class)->issueApprovedClaimVoucher(
                         claim: $claim,
                         employee: $employee,
                         bankAccount: $bankAccount,
@@ -219,7 +290,7 @@ class GaClaimService
                         initialStatus: PaymentVoucher::STATUS_PENDING_APPROVAL,
                         auditEvent: 'ga_claim_pending_voucher_issued',
                     );
-                    $autoIssuedVoucherNumber = $pendingVoucher->voucher_number;
+                    $autoIssuedVoucherNumber = $pendingVoucherModel->voucher_number;
                 } elseif ($immediate) {
                     $approved = app(GaVerificationService::class)->approveClaimLocked(
                         clm: $claim,
@@ -247,6 +318,8 @@ class GaClaimService
 
         if ($requiresDeptHead && $lockedDepartment instanceof Department) {
             $this->notifyDeptHeadPending($created, $lockedDepartment, $isDeptHeadEscalated, $actor);
+        } elseif ($requiresGa) {
+            $this->notifyGaPending($created);
         } elseif ($immediate && $autoIssuedVoucherNumber !== null) {
             $this->notifyClaimantApproved($created, $autoIssuedVoucherNumber);
             if (! $actor->isFinance() && ! $actor->isAdmin()) {
@@ -274,6 +347,19 @@ class GaClaimService
         }
         Gate::forUser($actor)->authorize('resubmit', $claim);
 
+        $resubmitType = (string) ($data['claim_type'] ?? $claim->claim_type);
+        $isResubmitUpd = in_array($resubmitType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
+        if ($isResubmitUpd) {
+            $data['upd_items'] = ClaimRules::normalizeUpdItems($data);
+            $computedAmount = ClaimRules::sumUpdAmounts((array) $data['upd_items']);
+            if ($computedAmount !== null) {
+                $data['amount'] = $computedAmount;
+            }
+            if (! filled($data['claim_date'] ?? null)) {
+                $data['claim_date'] = ClaimRules::earliestUpdDate((array) $data['upd_items']) ?? BusinessTime::today()->toDateString();
+            }
+        }
+
         $supportingFiles = $this->uploadedFiles($files, 'supporting');
         $this->validateSubmission($data, $supportingFiles, isResubmit: true, hasExistingDocument: $claim->documents()->exists(), originalType: (string) $claim->claim_type);
         foreach ($supportingFiles as $supportingFile) {
@@ -283,7 +369,13 @@ class GaClaimService
         $written = [];
 
         try {
-            return DB::transaction(function () use ($actor, $claim, $data, $supportingFiles, &$written) {
+            return DB::transaction(function () use ($actor, $claim, $data, $isResubmitUpd, $supportingFiles, &$written) {
+                // Canonical lock order: departments -> employees -> bank accounts -> ga_claims.
+                $preDeptId = Employee::whereKey($claim->employee_id)->value('department_id');
+                $lockedDepartment = $preDeptId !== null
+                    ? Department::query()->whereKey($preDeptId)->lockForUpdate()->first()
+                    : null;
+
                 $employee = Employee::whereKey($claim->employee_id)->where('is_active', true)->lockForUpdate()->first();
                 if (! $employee) {
                     throw new BusinessRuleArgumentException(__('ga.validation.employee_active'));
@@ -296,6 +388,28 @@ class GaClaimService
                     throw new BusinessRuleException(__('ga.validation.resubmit_status', ['status' => $clm->status]));
                 }
 
+                $requiresDeptHead = app(DeptHeadApprovalPolicyService::class)->requiresFor(
+                    claimType: (string) $data['claim_type'],
+                    department: $lockedDepartment,
+                    advanceClaimId: $clm->advance_claim_id,
+                    fresh: true,
+                );
+                $isDeptHeadEscalated = false;
+                if ($requiresDeptHead) {
+                    if ($lockedDepartment === null || ! $lockedDepartment->is_active || $lockedDepartment->head_employee_id === null) {
+                        throw ValidationException::withMessages([
+                            'claim_type' => __('ga.advance.dept_head_required'),
+                        ]);
+                    }
+                    $lockedDepartment->load('head.user');
+                    if (! $lockedDepartment->hasValidHead()) {
+                        throw ValidationException::withMessages([
+                            'claim_type' => __('ga.advance.dept_head_inactive'),
+                        ]);
+                    }
+                    $isDeptHeadEscalated = (int) $lockedDepartment->head_employee_id === (int) $employee->id;
+                }
+
                 $bankAccount = $this->resolveActiveBankAccount(
                     $employee,
                     $data['employee_bank_account_id'] ?? null,
@@ -304,6 +418,12 @@ class GaClaimService
 
                 $newRev = $clm->revision_number + 1;
                 $amount = app(FinanceConfigurationGuard::class)->amount($data['amount'], 'ga_claim_max_amount', 'amount', '0.01');
+                $requiresGa = GaClaim::requiresGaApproval((string) $data['claim_type'], $clm->advance_claim_id);
+                $targetStatus = match (true) {
+                    $requiresDeptHead => GaClaimStatus::PENDING_DEPT_HEAD,
+                    $requiresGa => GaClaimStatus::PENDING_GA,
+                    default => GaClaimStatus::SUBMITTED,
+                };
 
                 foreach ($supportingFiles as $supportingFile) {
                     $path = 'ga-claims/'.$clm->id.'/revisions/'.$newRev.'/'.$supportingFile->hashName(); // biz-time:ignore storage path
@@ -323,32 +443,61 @@ class GaClaimService
                     ]);
                 }
 
+                $attributes = [
+                    'employee_bank_account_id' => $bankAccount->id,
+                    'claim_type' => $data['claim_type'],
+                    'claim_date' => $data['claim_date'],
+                    'amount' => $amount,
+                    'description' => $data['description'] ?? null,
+                    'dept_head_escalated' => $isDeptHeadEscalated,
+                    'revision_number' => $newRev,
+                    'revision_reason' => null,
+                    'submitted_at' => BusinessTime::now(),
+                    'basic_verified_by' => null,
+                    'basic_verified_at' => null,
+                    'finance_verified_by' => null,
+                    'finance_verified_at' => null,
+                    'dept_head_approved_by' => null,
+                    'dept_head_approved_at' => null,
+                    'dept_head_rejected_by' => null,
+                    'dept_head_rejected_at' => null,
+                    'ga_approved_by' => null,
+                    'ga_approved_at' => null,
+                    'ga_rejected_by' => null,
+                    'ga_rejected_at' => null,
+                    'ga_edited_by' => null,
+                    'ga_edited_at' => null,
+                    'approved_bank_snapshot' => null,
+                    'approved_bank_hash' => null,
+                ];
+                if ($isResubmitUpd) {
+                    $attributes['upd_period'] = trim((string) $data['upd_period']);
+                    $attributes['upd_npk'] = filled($data['upd_npk'] ?? null)
+                        ? trim((string) $data['upd_npk'])
+                        : (filled($employee->npk) ? trim((string) $employee->npk) : null);
+                }
+
                 $clm = app(GaClaimStateEngine::class)->transition(
                     model: $clm,
-                    target: GaClaimStatus::SUBMITTED,
+                    target: $targetStatus,
                     actor: $actor,
                     reason: __('ga.history.resubmitted', ['revision' => $newRev]),
                     metadata: [
                         'event' => 'resubmitted',
                         'from_status_override' => GaClaim::STATUS_NEED_REVISION,
-                        'attributes' => [
-                            'employee_bank_account_id' => $bankAccount->id,
-                            'claim_type' => $data['claim_type'],
-                            'claim_date' => $data['claim_date'],
-                            'amount' => $amount,
-                            'description' => $data['description'] ?? null,
-                            'revision_number' => $newRev,
-                            'revision_reason' => null,
-                            'submitted_at' => BusinessTime::now(),
-                            'basic_verified_by' => null,
-                            'basic_verified_at' => null,
-                            'finance_verified_by' => null,
-                            'finance_verified_at' => null,
-                            'approved_bank_snapshot' => null,
-                            'approved_bank_hash' => null,
-                        ],
+                        'attributes' => $attributes,
                     ]
                 );
+
+                if ($isResubmitUpd) {
+                    app(GaUpdItemWriter::class)->replace($clm, (array) $data['upd_items']);
+                }
+
+                if ($requiresDeptHead && $lockedDepartment instanceof Department) {
+                    DB::afterCommit(fn () => $this->notifyDeptHeadPending($clm->fresh(['employee.user']), $lockedDepartment, $isDeptHeadEscalated, $actor));
+                } elseif ($requiresGa) {
+                    DB::afterCommit(fn () => $this->notifyGaPending($clm->fresh(['employee.user'])));
+                }
 
                 return $clm->fresh();
             });
@@ -365,23 +514,30 @@ class GaClaimService
      */
     private function validateSubmission(array $data, array $supportingFiles, bool $isResubmit = false, bool $hasExistingDocument = false, int $keptDocumentCount = 0, ?string $originalType = null): void
     {
-        app(FinanceConfigurationGuard::class)->amount($data['amount'] ?? null, 'ga_claim_max_amount', 'amount', '0.01');
         $type = $data['claim_type'] ?? null;
         $isEntertainment = $type === GaClaim::TYPE_ENTERTAINMENT_SALES;
+        $isUpd = in_array($type, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
+        if ((! $isEntertainment && ! $isUpd) || ($isResubmit && ! $isUpd)) {
+            app(FinanceConfigurationGuard::class)->amount($data['amount'] ?? null, 'ga_claim_max_amount', 'amount', '0.01');
+        }
         $hasDocument = $supportingFiles !== [] || $keptDocumentCount > 0 || ($isResubmit && $hasExistingDocument);
 
-        // Advance requests and nominative claims have their own flows; a revision cannot switch into them.
+        // Advance requests and nominative/UPD claims have their own flows; a revision cannot switch into them.
         $allowedTypes = $isResubmit
             ? array_values(array_filter(GaClaim::CLAIM_TYPES, fn (string $t): bool => ! GaClaim::issuesVoucherOnSubmit($t) || $t === $originalType))
             : GaClaim::CLAIM_TYPES;
 
         $rules = [
             'claim_type' => ['required', Rule::in($allowedTypes)],
+            'company_branch' => ClaimRules::companyBranch(),
             'supporting' => [Rule::requiredIf($isEntertainment && ! $hasDocument), 'array', 'max:'.(int) config('ga_claims.evidence_max_files', 5)],
             'supporting.*' => ['file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'],
         ];
         if (! $isResubmit && $isEntertainment) {
             $rules += ClaimRules::entertainment();
+        }
+        if ($isUpd) {
+            $rules += ClaimRules::upd();
         }
         if (! $isResubmit && $type === GaClaim::TYPE_ADVANCE_PAYMENT) {
             $rules += ClaimRules::advanceRequest();
@@ -392,6 +548,15 @@ class GaClaimService
             $rules,
             ['supporting.required' => __('ga.validation.entertainment_supporting'), ...ClaimRules::messages()]
         )->validate();
+
+        if (! $isResubmit && $isEntertainment) {
+            $authoritative = ClaimRules::sumEntertainmentAmounts((array) ($data['entertainment_items'] ?? []));
+            app(FinanceConfigurationGuard::class)->amount($authoritative, 'ga_claim_max_amount', 'amount', '0.01');
+        }
+        if ($isUpd) {
+            $authoritative = ClaimRules::sumUpdAmounts((array) ($data['upd_items'] ?? []));
+            app(FinanceConfigurationGuard::class)->amount($authoritative, 'ga_claim_max_amount', 'amount', '0.01');
+        }
     }
 
     /**
@@ -610,6 +775,91 @@ class GaClaimService
     }
 
     /**
+     * Tell active GA users (except the payee, who may not decide their own claim) that a
+     * claim or an Entertainment advance settlement waits for GA approval.
+     */
+    public function notifyGaPending(GaClaim $claim, bool $settlement = false, int $revision = 1): void
+    {
+        if (! Route::has('ga.approvals.show')) {
+            return;
+        }
+
+        $claim->loadMissing('employee');
+        $url = route('ga.approvals.show', $claim, absolute: false);
+        $payeeUserId = $claim->employee?->user_id;
+        $replace = [
+            'number' => (string) $claim->claim_number,
+            'type' => $claim->typeDisplay(),
+            'employee' => (string) ($claim->employee?->name ?? '-'),
+        ];
+
+        User::query()
+            ->where('role', 'ga')
+            ->where('is_active', true)
+            ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
+            ->when($payeeUserId !== null, fn ($q) => $q->where('id', '!=', (int) $payeeUserId))
+            ->each(function (User $recipient) use ($claim, $url, $replace, $settlement, $revision): void {
+                app(NotificationService::class)->send(
+                    recipients: $recipient,
+                    event: $settlement ? 'ga_claim.ga_settlement_pending' : 'ga_claim.ga_pending',
+                    eventKey: ($settlement ? 'ga-claim:ga-settlement-pending:' : 'ga-claim:ga-pending:').$claim->id.':'.$revision.':'.$recipient->id,
+                    title: $settlement ? 'ga.notifications.ga_settlement_pending_title' : 'ga.notifications.ga_pending_title',
+                    message: $settlement ? 'ga.notifications.ga_settlement_pending_body' : 'ga.notifications.ga_pending_body',
+                    url: $url,
+                    icon: 'clipboard-check',
+                    data: ['category' => 'ga_claim', 'claim_id' => $claim->id],
+                    replace: $replace,
+                );
+            });
+    }
+
+    public function notifyClaimantGaApproved(GaClaim $claim): void
+    {
+        $readyToPay = $claim->isReadyToPay();
+        foreach ($this->claimNotificationRecipients($claim) as $recipient) {
+            $url = $this->claimShowUrlFor($recipient, $claim);
+            if ($url === null) {
+                continue;
+            }
+            app(NotificationService::class)->send(
+                recipients: $recipient,
+                event: 'ga_claim.ga_approved',
+                eventKey: 'ga-claim:ga-approved:'.$claim->id.':'.$claim->revision_number.':'.$recipient->id,
+                title: 'ga.notifications.ga_approved_title',
+                message: $readyToPay ? 'ga.notifications.ga_approved_voucher_body' : 'ga.notifications.ga_approved_finance_body',
+                url: $url,
+                icon: 'check-circle',
+                data: ['category' => 'ga_claim', 'claim_id' => $claim->id],
+                replace: [
+                    'number' => (string) $claim->claim_number,
+                    'voucher' => (string) ($claim->paymentVoucher?->voucher_number ?? '-'),
+                ],
+            );
+        }
+    }
+
+    public function notifyClaimantGaRejected(GaClaim $claim, string $reason): void
+    {
+        foreach ($this->claimNotificationRecipients($claim) as $recipient) {
+            $url = $this->claimShowUrlFor($recipient, $claim);
+            if ($url === null) {
+                continue;
+            }
+            app(NotificationService::class)->send(
+                recipients: $recipient,
+                event: 'ga_claim.ga_rejected',
+                eventKey: 'ga-claim:ga-rejected:'.$claim->id.':'.$recipient->id,
+                title: 'ga.notifications.ga_rejected_title',
+                message: 'ga.notifications.ga_rejected_body',
+                url: $url,
+                icon: 'x-circle',
+                data: ['category' => 'ga_claim', 'claim_id' => $claim->id],
+                replace: ['number' => (string) $claim->claim_number, 'reason' => $reason],
+            );
+        }
+    }
+
+    /**
      * K14: tell active Finance users that a claim with an issued voucher is waiting in DRP Claim.
      */
     public function notifyFinanceDrpReady(GaClaim $claim): void
@@ -669,6 +919,38 @@ class GaClaimService
                 replace: $replace,
             );
         }
+    }
+
+    /** In-app notice that an Advance Payment was transferred, so its settlement is now due (monitoring decision M5). */
+    public function notifyAdvanceDisbursed(GaClaim $claim, string $transferDate): void
+    {
+        $this->notifyClaimantEvent(
+            $claim,
+            'ga_claim.advance_disbursed',
+            'ga-claim:advance-disbursed:'.$claim->id,
+            'ga.notifications.advance_disbursed_title',
+            'ga.notifications.advance_disbursed_body',
+            ['number' => (string) $claim->claim_number, 'date' => BusinessTime::parseDate($transferDate)->format('d/m/Y')],
+            'wallet',
+        );
+    }
+
+    /** The single reminder for an open Advance Payment past the alert threshold; SlaWatchdogService dedupes it. */
+    public function notifyAdvanceSettlementReminder(GaClaim $claim): void
+    {
+        $this->notifyClaimantEvent(
+            $claim,
+            'ga_claim.advance_settlement_reminder',
+            'ga-claim:advance-reminder:'.$claim->id,
+            'ga.notifications.advance_reminder_title',
+            'ga.notifications.advance_reminder_body',
+            [
+                'number' => (string) $claim->claim_number,
+                'date' => $claim->disbursedOn()?->format('d/m/Y') ?? '-',
+                'days' => (string) GaClaim::advanceSettlementAlertDays(),
+            ],
+            'alarm-clock',
+        );
     }
 
     public function notifyClaimantCancelled(GaClaim $claim, string $reason): void

@@ -1377,12 +1377,12 @@
             <div class="modal-body tw:p-4">
                 <div class="tw:grid tw:grid-cols-12 tw:gap-3">
                     <div class="tw:min-w-0 tw:col-span-12 tw:md:col-span-7">
-                        <label for="quotationImportFile" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('supplier.copy.spreadsheet_file_xlsx_xls_csv') }}</label>
+                        <label for="quotationImportFile" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('supplier.copy.spreadsheet_file_xlsx_xls_csv') }}</label>
                         <input type="file" id="quotationImportFile" class="ui-input ui-input--sm" accept=".xlsx,.xls,.csv">
                         <div class="ui-field-help">{{ __('supplier.copy.use_the_template_for_this_pr_max_10_mb_and_1_000_data_rows') }}</div>
                     </div>
                     <div class="tw:min-w-0 tw:col-span-12 tw:md:col-span-5">
-                        <label for="quotationImportMode" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('supplier.copy.import_mode') }}</label>
+                        <label for="quotationImportMode" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('supplier.copy.import_mode') }}</label>
                         <select id="quotationImportMode" class="ui-select ui-select--sm" aria-describedby="quotationImportModeHelp">
                             <option value="fill_empty" selected>{{ __('supplier.copy.fill_empty_fields_only') }}</option>
                             <option value="replace">{{ __('supplier.copy.replace_imported_fields') }}</option>

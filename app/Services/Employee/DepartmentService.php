@@ -21,7 +21,7 @@ class DepartmentService
         private readonly LocalFinanceAuditService $financeAudit,
     ) {}
 
-    public function create(string $name, ?int $headEmployeeId, User $actor): Department
+    public function create(string $name, ?int $headEmployeeId, User $actor, ?string $deptHeadApprovalMode = null): Department
     {
         $normalized = Department::normalizeName($name);
         if ($normalized === '') {
@@ -31,7 +31,7 @@ class DepartmentService
         }
 
         try {
-            return DB::transaction(function () use ($normalized, $headEmployeeId, $actor): Department {
+            return DB::transaction(function () use ($normalized, $headEmployeeId, $actor, $deptHeadApprovalMode): Department {
                 $duplicate = Department::query()
                     ->whereRaw('LOWER(name) = ?', [Department::normalizedKey($normalized)])
                     ->lockForUpdate()
@@ -53,9 +53,16 @@ class DepartmentService
                     $this->assertEligibleHead($head);
                 }
 
+                $resolvedMode = ($actor->isFinance() || $actor->isAdmin())
+                    && $deptHeadApprovalMode !== null
+                    && in_array($deptHeadApprovalMode, Department::DEPT_HEAD_MODES, true)
+                    ? $deptHeadApprovalMode
+                    : Department::DEPT_HEAD_MODE_DEFAULT;
+
                 $department = Department::create([
                     'name' => $normalized,
                     'head_employee_id' => $headEmployeeId,
+                    'dept_head_approval_mode' => $resolvedMode,
                     'is_active' => true,
                     'created_by' => $actor->id,
                     'updated_by' => $actor->id,
@@ -76,7 +83,7 @@ class DepartmentService
         }
     }
 
-    public function update(Department $department, string $name, ?int $headEmployeeId, User $actor): Department
+    public function update(Department $department, string $name, ?int $headEmployeeId, User $actor, ?string $deptHeadApprovalMode = null): Department
     {
         $normalized = Department::normalizeName($name);
         if ($normalized === '') {
@@ -86,7 +93,7 @@ class DepartmentService
         }
 
         try {
-            return DB::transaction(function () use ($department, $normalized, $headEmployeeId, $actor): Department {
+            return DB::transaction(function () use ($department, $normalized, $headEmployeeId, $actor, $deptHeadApprovalMode): Department {
                 // Lock order: departments first, then employees.
                 $locked = Department::query()
                     ->whereKey($department->id)
@@ -118,11 +125,18 @@ class DepartmentService
                 $before = $locked->getAttributes();
                 $nameChanged = $locked->name !== $normalized;
 
-                $locked->update([
+                $updatePayload = [
                     'name' => $normalized,
                     'head_employee_id' => $headEmployeeId,
                     'updated_by' => $actor->id,
-                ]);
+                ];
+                if (($actor->isFinance() || $actor->isAdmin())
+                    && $deptHeadApprovalMode !== null
+                    && in_array($deptHeadApprovalMode, Department::DEPT_HEAD_MODES, true)) {
+                    $updatePayload['dept_head_approval_mode'] = $deptHeadApprovalMode;
+                }
+
+                $locked->update($updatePayload);
 
                 if ($nameChanged) {
                     Employee::query()

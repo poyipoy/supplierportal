@@ -17,6 +17,21 @@ final class PortalSessionAuthorizer
      */
     public static function canAccess(?User $user, string $routeName, ?string $activeSupplierScope = null): bool
     {
+        return self::authorizeRoute($user, $routeName, $activeSupplierScope, allowPasswordConfirm: false);
+    }
+
+    /**
+     * Authorize whether an actor can access a non-shell resource route via the 302 resource resolver.
+     * Routes protected by `password.confirm` are allowed here only because the resolver issues a top-level
+     * 302 redirect to the target route, which enforces password confirmation itself.
+     */
+    public static function canAccessResource(?User $user, string $routeName, ?string $activeSupplierScope = null): bool
+    {
+        return self::authorizeRoute($user, $routeName, $activeSupplierScope, allowPasswordConfirm: true);
+    }
+
+    private static function authorizeRoute(?User $user, string $routeName, ?string $activeSupplierScope, bool $allowPasswordConfirm): bool
+    {
         if (! $user instanceof User || ! $user->is_active) {
             return false;
         }
@@ -31,7 +46,7 @@ final class PortalSessionAuthorizer
         if (
             in_array('guest', $middlewares, true)
             || in_array('mfa.pending', $middlewares, true)
-            || in_array('password.confirm', $middlewares, true)
+            || (! $allowPasswordConfirm && in_array('password.confirm', $middlewares, true))
         ) {
             return false;
         }
@@ -63,7 +78,7 @@ final class PortalSessionAuthorizer
             return false;
         }
 
-        return self::passesSupplierDomainRules($user, $routeName, $activeSupplierScope);
+        return self::passesSupplierDomainRules($user, $routeName, $activeSupplierScope, allowLocalAttachments: $allowPasswordConfirm);
     }
 
     public static function requiredSupplierScope(string $routeName): ?string
@@ -84,8 +99,31 @@ final class PortalSessionAuthorizer
         return null;
     }
 
-    private static function passesSupplierDomainRules(User $user, string $routeName, ?string $activeSupplierScope): bool
-    {
+    private static function passesSupplierDomainRules(
+        User $user,
+        string $routeName,
+        ?string $activeSupplierScope,
+        bool $allowLocalAttachments = false
+    ): bool {
+        // Mirror EnforceSupplierDomain's explicit attachments.show exception for LocalPurchaseOrder,
+        // LocalGoodsReceipt, SupplierOverpaymentRefund, and SupplierAudit (per-attachment authorization
+        // is still enforced by EnforceSupplierDomain + AttachmentPolicy on the target route after 302).
+        if ($allowLocalAttachments && $routeName === 'attachments.show') {
+            if ($user->isEmployee()) {
+                return false;
+            }
+            if ($user->isSupplier()) {
+                if ($activeSupplierScope !== null) {
+                    return $user->hasSupplierScope($activeSupplierScope);
+                }
+
+                return $user->hasSupplierScope(PortalContext::SCOPE_IMPORT)
+                    || $user->hasSupplierScope(PortalContext::SCOPE_LOCAL);
+            }
+
+            return true;
+        }
+
         if (($user->isLocalOperator() || $user->isEmployee()) && Str::is(['attachments.*', 'conversations.*', 'shared.pdf.*'], $routeName)) {
             return false;
         }

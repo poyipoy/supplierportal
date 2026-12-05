@@ -158,7 +158,7 @@
                             <td>{{ $refund->supplier->supplier?->company_name ?: $refund->supplier->name }}</td>
                             <td>
                                 @forelse($refund->payment?->transfers ?? [] as $transfer)
-                                    <span class="tw:block ui-tabular-nums tw:text-ui-xs">{{ $transfer->transfer_reference }}</span>
+                                    <span class="tw:block ui-tabular-nums tw:text-ui-xs">{{ $transfer->transfer_reference ?: '-' }}</span>
                                 @empty
                                     <span class="tw:text-on-surface-variant">—</span>
                                 @endforelse
@@ -231,9 +231,9 @@
                                         <x-ui.icon name="hand-coins" size="md" />
                                     </div>
                                     <div>
-                                        <h5 class="modal-title tw:text-ui-lg tw:font-bold tw:text-on-surface" id="refundModalLabel-{{ $refund->id }}">
+                                        <h2 class="modal-title tw:text-ui-lg tw:font-bold tw:text-on-surface" id="refundModalLabel-{{ $refund->id }}">
                                             {{ __('finance.refund_ui.heading') }}
-                                        </h5>
+                                        </h2>
                                         <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">
                                             {{ __('finance.refund.help') }}
                                         </p>
@@ -266,7 +266,7 @@
                                             <span class="tw:text-on-surface-variant tw:block">{{ __('local_invoice.labels.original_reference') }}:</span>
                                             <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface">
                                                 @forelse($refund->payment?->transfers ?? [] as $transfer)
-                                                    <span class="tw:inline-block">{{ $transfer->transfer_reference }}</span>{{ !$loop->last ? ', ' : '' }}
+                                                    <span class="tw:inline-block">{{ $transfer->transfer_reference ?: '-' }}</span>{{ !$loop->last ? ', ' : '' }}
                                                 @empty
                                                     <span class="tw:text-on-surface-variant">—</span>
                                                 @endforelse
@@ -297,7 +297,7 @@
                                     </div>
 
                                     <div class="tw:sm:col-span-2">
-                                        <label for="proof_{{ $refund->id }}" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                                        <label for="proof_{{ $refund->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                             {{ __('finance.refund_ui.proof') }} <span class="tw:text-error">*</span>
                                         </label>
                                         <input
@@ -314,13 +314,13 @@
                                     </div>
 
                                     <div class="tw:sm:col-span-2">
-                                        <label for="notes_{{ $refund->id }}" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                                        <label for="notes_{{ $refund->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                             {{ __('finance.payment.reconciliation_notes') }}
                                         </label>
                                         <textarea
                                             id="notes_{{ $refund->id }}"
                                             name="notes"
-                                            class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1"
+                                            class="ui-textarea"
                                             rows="2"
                                             placeholder="{{ __('finance.refund_surface.notes') }}"
                                             maxlength="1000"

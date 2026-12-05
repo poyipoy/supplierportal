@@ -27,40 +27,70 @@ class AddSecurityHeaders
         }
 
         // Explicitly prevent CDN, proxy, and browser storage of dynamic responses unless marked public
-        if (! $response->headers->hasCacheControlDirective('public')) {
+        $isPublicResponse = $response->headers->hasCacheControlDirective('public');
+        if (! $isPublicResponse) {
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('Pragma', 'no-cache');
+        }
+
+        $contentType = (string) $response->headers->get('Content-Type');
+        $lowerContentType = strtolower($contentType);
+        $isStaticAssetResponse = str_starts_with($lowerContentType, 'text/css')
+            || str_starts_with($lowerContentType, 'application/javascript')
+            || str_starts_with($lowerContentType, 'text/javascript')
+            || str_starts_with($lowerContentType, 'font/');
+
+        if (! $isPublicResponse && ! $isStaticAssetResponse) {
+            $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
         }
 
         if (config('app.env') === 'production' && $request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
 
-        $contentType = (string) $response->headers->get('Content-Type');
-
         // Document-specific security headers for HTML responses
-        if (! str_contains(strtolower($contentType), 'text/html')) {
+        if (! str_contains($lowerContentType, 'text/html')) {
             return $response;
         }
 
         $allowSameOriginFrame = WorkspaceShell::isAllowedEmbedRequest($request);
+        $reportUri = $this->validCspReportUri();
 
+        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
         $response->headers->set('X-Frame-Options', $allowSameOriginFrame ? 'SAMEORIGIN' : 'DENY');
         $response->headers->set('Referrer-Policy', $request->routeIs('passport.*', 'sso.*')
             ? 'no-referrer' : 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
 
+        if ($reportUri !== null) {
+            $response->headers->set('Reporting-Endpoints', 'csp-endpoint="'.$reportUri.'"');
+        }
+
         $cspHeader = config('auth_security.headers.csp_enforce', true)
             ? 'Content-Security-Policy'
             : 'Content-Security-Policy-Report-Only';
 
-        $response->headers->set($cspHeader, $this->contentSecurityPolicy($nonce, $allowSameOriginFrame));
+        $response->headers->set($cspHeader, $this->contentSecurityPolicy($nonce, $allowSameOriginFrame, $reportUri));
 
         return $response;
     }
 
-    private function contentSecurityPolicy(?string $nonce = null, bool $allowSameOriginFrame = false): string
+    private function validCspReportUri(): ?string
+    {
+        $reportUri = trim((string) config('auth_security.headers.csp_report_uri'));
+        if ($reportUri === '' || preg_match('/[\r\n;"\\\\]/', $reportUri)) {
+            return null;
+        }
+        if (filter_var($reportUri, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+        $scheme = strtolower((string) parse_url($reportUri, PHP_URL_SCHEME));
+
+        return in_array($scheme, ['http', 'https'], true) ? $reportUri : null;
+    }
+
+    private function contentSecurityPolicy(?string $nonce = null, bool $allowSameOriginFrame = false, ?string $reportUri = null): string
     {
         $nonce ??= app(CspNonce::class)->get();
 
@@ -71,18 +101,19 @@ class AddSecurityHeaders
             'frame-ancestors '.($allowSameOriginFrame ? "'self'" : "'none'"),
             "form-action 'self'",
             "img-src 'self' data: blob:",
-            "font-src 'self' data: https://fonts.gstatic.com https://fonts.bunny.net https://cdn.jsdelivr.net",
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.bunny.net https://cdn.jsdelivr.net https://cdn.datatables.net",
+            "font-src 'self' data: https://cdn.jsdelivr.net",
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.datatables.net",
             "script-src 'self' 'unsafe-eval' 'nonce-{$nonce}' https://cdn.jsdelivr.net https://cdn.datatables.net https://challenges.cloudflare.com",
             "script-src-attr 'unsafe-inline'",
             "connect-src 'self' ws: wss: https://challenges.cloudflare.com https://*.pusher.com wss://*.pusher.com https://cdn.jsdelivr.net",
             "frame-src 'self' https://challenges.cloudflare.com",
         ];
 
-        $reportUri = (string) config('auth_security.headers.csp_report_uri');
+        $reportUri ??= $this->validCspReportUri();
 
-        if (filter_var($reportUri, FILTER_VALIDATE_URL) !== false && ! preg_match('/[\r\n;]/', $reportUri)) {
+        if ($reportUri !== null) {
             $directives[] = 'report-uri '.$reportUri;
+            $directives[] = 'report-to csp-endpoint';
         }
 
         return implode('; ', $directives);

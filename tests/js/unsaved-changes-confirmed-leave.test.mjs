@@ -105,3 +105,103 @@ test('the exemption expires, and a restored back/forward page starts clean', asy
         assert.equal(fixture.leaveEvents[3].defaultPrevented, true, 'pageshow clears a pending confirmation');
     } finally { fixture.restore(); }
 });
+
+test('confirmed leave on a dirty link inside an embedded iframe preserves _embed=1 or delegates to parent shell', async () => {
+    const previous = { window: globalThis.window, document: globalThis.document };
+    const { resolveEmbedSafeNavigation } = await import('../../resources/js/workspace-navigation.js');
+    const delegatedCalls = [];
+    const breakoutCalls = [];
+    const parentWin = {
+        location: { origin: 'http://adasi_portal_supplier.test', href: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement' },
+        AdasiWorkspaceShell: {
+            handleEmbedLinkClick(_frameWin, absUrl, label) {
+                delegatedCalls.push({ absUrl, label });
+                return absUrl.includes('focus-parent') ? 'handled' : 'in-place';
+            },
+            breakoutToTop(url) {
+                breakoutCalls.push(url);
+            },
+        },
+    };
+    const win = new EventTarget();
+    Object.assign(win, {
+        self: win,
+        top: parentWin,
+        parent: parentWin,
+        location: {
+            origin: 'http://adasi_portal_supplier.test',
+            pathname: '/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement',
+            href: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement?_embed=1',
+            reload() {},
+        },
+        history: { state: null, pushState(state) { this.state = state; }, back() {} },
+        AdasiPortal: { pathPrefix: 'v1/ADSI_DEV', httpPrefix: '/v1/ADSI_DEV' },
+        AdasiI18n: { t: (key) => key },
+        AdasiAlert: { confirmDanger: async () => ({ isConfirmed: true }) },
+    });
+    const doc = Object.assign(new EventTarget(), {
+        title: 'Settlement',
+        readyState: 'complete',
+        documentElement: { dataset: { workspaceEmbed: 'true' } },
+        querySelectorAll: () => [],
+        querySelector: () => null,
+    });
+    win.document = doc;
+    win.AdasiResolveEmbedNavigation = (url) => resolveEmbedSafeNavigation(url, win);
+    globalThis.window = win;
+    globalThis.document = doc;
+
+    try {
+        await import(`../../resources/js/unsaved-changes.js?case=${++instance}`);
+        const makeLink = (href, text = 'Back') => ({
+            href,
+            dataset: {},
+            textContent: text,
+            getAttribute: (name) => (name === 'href' ? href : null),
+            hasAttribute: () => false,
+            closest: (sel) => (sel === 'a[href]' ? linkObj : null),
+        });
+
+        // 1. In-place leave navigation keeps _embed=1 so CSP frame-ancestors 'self' is emitted.
+        win.AdasiUnsaved.markDirty();
+        let linkObj = makeLink('http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q');
+        const clickEvent1 = new Event('click', { bubbles: true, cancelable: true });
+        Object.defineProperty(clickEvent1, 'target', { value: linkObj });
+        doc.dispatchEvent(clickEvent1);
+        await new Promise((r) => setTimeout(r, 0));
+        assert.equal(clickEvent1.defaultPrevented, true);
+        assert.equal(
+            win.location.href,
+            'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q?_embed=1',
+            'in-place embedded navigation after dirty-leave confirmation must preserve _embed=1',
+        );
+
+        // 2. When parent shell handles the link (e.g. focuses parent tab), iframe does not hard-navigate.
+        win.location.href = 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement?_embed=1';
+        win.AdasiUnsaved.resumeTracking();
+        win.AdasiUnsaved.markDirty();
+        linkObj = makeLink('http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/focus-parent');
+        const clickEvent2 = new Event('click', { bubbles: true, cancelable: true });
+        Object.defineProperty(clickEvent2, 'target', { value: linkObj });
+        doc.dispatchEvent(clickEvent2);
+        await new Promise((r) => setTimeout(r, 0));
+        assert.equal(
+            win.location.href,
+            'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement?_embed=1',
+        );
+        assert.equal(delegatedCalls.some((c) => c.absUrl.includes('focus-parent')), true);
+
+        // 3. Top-level-only security URLs break out cleanly to parent shell instead of framing DENY pages.
+        win.AdasiUnsaved.resumeTracking();
+        win.AdasiUnsaved.markDirty();
+        linkObj = makeLink('http://adasi_portal_supplier.test/v1/ADSI_DEV/profile/security');
+        const clickEvent3 = new Event('click', { bubbles: true, cancelable: true });
+        Object.defineProperty(clickEvent3, 'target', { value: linkObj });
+        doc.dispatchEvent(clickEvent3);
+        await new Promise((r) => setTimeout(r, 0));
+        assert.deepEqual(breakoutCalls, ['http://adasi_portal_supplier.test/v1/ADSI_DEV/profile/security']);
+    } finally {
+        globalThis.window = previous.window;
+        globalThis.document = previous.document;
+    }
+});

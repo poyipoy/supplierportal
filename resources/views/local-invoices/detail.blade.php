@@ -401,7 +401,7 @@
                         <div class="tw:mt-3 tw:flex tw:items-center tw:justify-between tw:p-2.5 tw:rounded-ui-sm tw:bg-surface-low tw:border tw:border-outline-variant/60">
                             <div class="tw:flex tw:items-center tw:gap-2 tw:min-w-0">
                                 <x-ui.icon name="file-text" size="xs" class="tw:text-primary tw:shrink-0" />
-                                <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:truncate" title="{{ $proof->file_name }}">
+                                <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:truncate" data-ui-tooltip="{{ $proof->file_name }}" data-ui-tooltip-when="overflow">
                                     {{ __('local_invoice.detail.settlement_proof', ['filename' => $proof->file_name]) }}
                                 </span>
                             </div>
@@ -531,7 +531,7 @@
                                                 </span>
                                             @endif
                                         </td>
-                                        <td class="ui-tabular-nums tw:font-semibold">{{ $transfer->transfer_reference }}</td>
+                                        <td class="ui-tabular-nums tw:font-semibold">{{ $transfer->transfer_reference ?: '-' }}</td>
                                         <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-success">
                                             Rp {{ $regionalFormatter->number(number_format((float) $transfer->amount, 0, ',', '.'), 'indonesian') }}
                                         </td>
@@ -687,12 +687,12 @@
 
                                         @if(in_array($action, ['request-revision', 'reject', 'physical-verification', 'schedule-payment', 'complete-payment']))
                                             <div class="tw:mb-2">
-                                                <label for="notes-{{ $action }}" class="ui-label tw:text-ui-xs tw:text-on-surface-variant">
+                                                <label for="notes-{{ $action }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                                     {{ __(in_array($action, ['request-revision', 'reject']) ? 'local_invoice.closure.notes_required' : 'local_invoice.closure.notes_optional') }}
                                                     @if(in_array($action, ['request-revision', 'reject'])) <span class="tw:text-error">*</span> @endif
                                                 </label>
                                                 <textarea
-                                                    class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1"
+                                                    class="ui-textarea"
                                                     id="notes-{{ $action }}"
                                                     name="notes"
                                                     rows="2"
@@ -705,7 +705,7 @@
 
                                         @if($action === 'schedule-payment')
                                             <div class="tw:mb-3">
-                                                <label for="scheduled-payment-date" class="ui-label tw:text-ui-xs tw:text-on-surface-variant">
+                                                <label for="scheduled-payment-date" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                                     {{ __('common.final_review.payment_schedule_date') }} <span class="tw:text-error">*</span>
                                                 </label>
                                                 <x-ui.date-picker

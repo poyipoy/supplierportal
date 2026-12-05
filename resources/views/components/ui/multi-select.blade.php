@@ -319,7 +319,7 @@
         syncNativeElements(dispatchEvents = true) {
             const selectEl = this.$refs.nativeMultiSelect;
             if (selectEl) {
-                selectEl.innerHTML = '';
+                selectEl.replaceChildren();
                 this.options.forEach(opt => {
                     const optEl = document.createElement('option');
                     optEl.value = String(opt.value);

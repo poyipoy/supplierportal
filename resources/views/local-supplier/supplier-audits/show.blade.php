@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="tw:grid tw:gap-6">
-    <x-ui.page-header :title="__('supplier_audit.title').' · '.$audit->period_label" :description="__('supplier_audit.description')" :eyebrow="__('supplier_audit.eyebrow')">
+    <x-ui.page-header :title="__('supplier_audit.title').' · '.$audit->period_label" :description="$audit->template?->title ?? __('supplier_audit.description')" :eyebrow="__('supplier_audit.eyebrow')">
         <x-slot:status>
             <x-ui.status-chip :tone="\App\Support\StatusHelper::supplierAuditTone($audit->status)">{{ \App\Support\StatusHelper::supplierAuditLabel($audit->status) }}</x-ui.status-chip>
             @if($audit->isLate())
@@ -60,7 +60,7 @@
     @endif
 
     <x-ui.card :title="__('supplier_audit.labels.answers')">
-        @include('supplier-audits._answers-readonly', ['sections' => $sections])
+        @include('supplier-audits._answers-readonly', ['sections' => $sections, 'scale' => $audit->usesScale()])
     </x-ui.card>
 </div>
 @endsection

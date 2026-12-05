@@ -1,6 +1,23 @@
 import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
+import { realpathSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// On Windows a shell opened as `c:\...` (VS Code, Laragon) gives process.cwd() a lowercase drive, while
+// module resolution reports node_modules as `C:\...`. @tailwindcss/node rebases @import-ed url()s with posix
+// path maths and cannot relate the two spellings, so the @fontsource fonts were emitted as
+// `url(../../../../../../C:/laragon/...)` (Apache 403, no font files in the build). Two things carry the
+// cwd spelling into Vite: `root` (dev server and manifest keys) and relative entry paths, which rollup
+// resolves against process.cwd() (the module id Tailwind rebases from). Pin both to the canonical-case
+// project directory taken from this file's location. A no-op on every other platform.
+const projectRoot = realpathSync.native(path.dirname(fileURLToPath(import.meta.url)));
+const entry = file => path.join(projectRoot, file);
+const canonicalRoot = {
+    name: 'adasi-canonical-root',
+    config: config => ({ root: realpathSync.native(path.resolve(config.root ?? process.cwd())) }),
+};
 
 export default defineConfig(({ mode }) => ({
     css: {
@@ -108,6 +125,7 @@ export default defineConfig(({ mode }) => ({
         },
     },
     plugins: [
+        canonicalRoot,
         tailwindcss(),
         laravel({
             input: [
@@ -116,7 +134,7 @@ export default defineConfig(({ mode }) => ({
                 'resources/css/auth.css',
                 'resources/js/auth.js',
                 'resources/js/registration-receipt.js',
-            ],
+            ].map(entry),
             refresh: true,
         }),
     ],

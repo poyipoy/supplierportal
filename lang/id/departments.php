@@ -21,6 +21,13 @@ return [
         'current_department' => 'Departemen Saat Ini',
         'bank_account' => 'Rekening Bank Utama',
         'portal_account' => 'Akun Portal',
+        'dept_head_approval_mode' => 'Kebijakan Approval Dept Head',
+        'dept_head_approval_mode_help' => 'Menentukan override aturan global Finance untuk klaim dari departemen ini.',
+    ],
+    'dept_head_modes' => [
+        'default' => 'Ikuti Aturan Global',
+        'required' => 'Selalu Wajib',
+        'exempt' => 'Dikecualikan (Tidak Wajib)',
     ],
     'status' => [
         'active' => 'Aktif',

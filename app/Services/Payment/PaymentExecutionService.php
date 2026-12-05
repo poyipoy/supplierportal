@@ -17,6 +17,7 @@ use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
 use App\Models\User;
 use App\Services\Ga\GaAdvanceSettlementService;
+use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaClaimStateEngine;
 use App\Services\LocalInvoice\InvoiceNotificationService;
 use App\Services\LocalInvoice\LocalInvoiceStateEngine;
@@ -50,15 +51,13 @@ class PaymentExecutionService
             throw new BusinessRuleArgumentException(__('finance.execution_validation.role'));
         }
 
-        if (empty($data['transfer_reference'])) {
-            throw new BusinessRuleArgumentException(__('finance.execution_validation.reference'));
-        }
+        $transferRef = $this->normalizeTransferReference($data);
 
         if (empty($data['transfer_date'])) {
             throw new BusinessRuleArgumentException(__('finance.execution_validation.date'));
         }
 
-        return DB::transaction(function () use ($group, $data, $actor) {
+        return DB::transaction(function () use ($group, $data, $actor, $transferRef) {
             /** @var PaymentGroup $grp */
             $grp = PaymentGroup::where('id', $group->id)->lockForUpdate()->firstOrFail();
             /** @var PaymentBatch $batch */
@@ -103,7 +102,7 @@ class PaymentExecutionService
                 actor: $actor,
                 metadata: [
                     'attributes' => [
-                        'transfer_reference' => trim((string) $data['transfer_reference']),
+                        'transfer_reference' => $transferRef,
                         'transfer_date' => $data['transfer_date'],
                         'payment_notes' => $data['payment_notes'] ?? null,
                         'paid_by' => $actor->id,
@@ -111,6 +110,10 @@ class PaymentExecutionService
                     ],
                 ]
             );
+
+            $paymentReason = $transferRef !== null
+                ? __('finance.history.payment_confirmed', ['reference' => $transferRef])
+                : __('finance.history.payment_confirmed_no_reference');
 
             // Update all active payable items in this group
             foreach ($activeItems as $item) {
@@ -126,7 +129,7 @@ class PaymentExecutionService
                             model: $inv,
                             target: LocalInvoiceStatus::PAID,
                             actor: $actor,
-                            reason: __('finance.history.payment_confirmed', ['reference' => $data['transfer_reference']]),
+                            reason: $paymentReason,
                             metadata: [
                                 'event' => 'paid',
                                 'timestamp' => $now,
@@ -136,7 +139,7 @@ class PaymentExecutionService
                                     'completed_at' => $now,
                                 ],
                                 'notification_data' => [
-                                    'reference' => (string) $data['transfer_reference'],
+                                    'reference' => $transferRef ?? '-',
                                     'amount' => (string) $item->amount,
                                 ],
                             ]
@@ -154,7 +157,7 @@ class PaymentExecutionService
                             model: $clm,
                             target: GaClaimStatus::PAID,
                             actor: $actor,
-                            reason: __('finance.history.payment_confirmed', ['reference' => $data['transfer_reference']]),
+                            reason: $paymentReason,
                             metadata: [
                                 'event' => 'paid',
                                 'timestamp' => $now,
@@ -167,6 +170,16 @@ class PaymentExecutionService
                         // Advance shortfall paid: its settlement completes in this transaction (claims locked before settlements).
                         if ($clm->advance_claim_id !== null) {
                             app(GaAdvanceSettlementService::class)->markShortfallPaidLocked($clm, $actor);
+                        } elseif ($clm->isAdvanceRequest()) {
+                            // Disbursed advance: tell the holder its settlement is due, only once the payment commits.
+                            $disbursedAdvanceId = (int) $clm->id;
+                            $transferDate = (string) $data['transfer_date'];
+                            DB::afterCommit(function () use ($disbursedAdvanceId, $transferDate): void {
+                                $advance = GaClaim::find($disbursedAdvanceId);
+                                if ($advance instanceof GaClaim) {
+                                    app(GaClaimService::class)->notifyAdvanceDisbursed($advance, $transferDate);
+                                }
+                            });
                         }
                     }
                 }
@@ -206,10 +219,8 @@ class PaymentExecutionService
             throw new BusinessRuleArgumentException(__('finance.execution_validation.role'));
         }
 
-        $transferRef = trim((string) ($data['transfer_reference'] ?? ''));
-        if ($transferRef === '') {
-            throw new BusinessRuleArgumentException(__('finance.execution_validation.reference'));
-        }
+        $transferRef = $this->normalizeTransferReference($data);
+        $data['transfer_reference'] = $transferRef;
 
         $transferDate = $data['transfer_date'] ?? null;
         if (empty($transferDate)) {
@@ -336,5 +347,15 @@ class PaymentExecutionService
 
             return $lockedBatch->fresh(['groups.items', 'creator', 'finalizer']);
         });
+    }
+
+    private function normalizeTransferReference(array $data): ?string
+    {
+        $transferRef = trim((string) ($data['transfer_reference'] ?? ''));
+        if (mb_strlen($transferRef) > 100) {
+            throw new BusinessRuleArgumentException(__('finance.execution_validation.reference'));
+        }
+
+        return $transferRef !== '' ? $transferRef : null;
     }
 }

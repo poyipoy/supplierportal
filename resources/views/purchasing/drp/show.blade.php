@@ -103,8 +103,11 @@
 
                 @if($group->status === 'PAID')
                     <div class="tw:bg-success/10 tw:border tw:border-success/20 tw:p-3 tw:rounded-sm tw:text-ui-xs tw:mb-4">
-                        <strong class="tw:text-success">{{ __('finance.drp_surface.completed') }}</strong>{{ __('finance.drp_surface.transfer_reference') }}<strong class="ui-tabular-nums">{{ $group->transfer_reference }}</strong>
-                        — {{ __('common.final_copy.transfer_date') }} <strong>{{ $regionalFormatter->date($group->transfer_date, 'human') }}</strong>
+                        <strong class="tw:text-success">{{ __('finance.drp_surface.completed') }}</strong>
+                        @if(filled($group->transfer_reference))
+                            {{ __('finance.drp_surface.transfer_reference') }}<strong class="ui-tabular-nums">{{ $group->transfer_reference }}</strong> —
+                        @endif
+                        {{ __('common.final_copy.transfer_date') }} <strong>{{ $regionalFormatter->date($group->transfer_date, 'human') }}</strong>
                         @if($group->payment_notes)
                             <em>{{ __('finance.drp_ui.payment_note', ['notes' => $group->payment_notes]) }}</em>
                         @endif

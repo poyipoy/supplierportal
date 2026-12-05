@@ -196,6 +196,7 @@ return [
         'amount_words' => 'Amount in Words: :words Rupiah',
         'payment_completed' => 'Payment Completed:',
         'transfer_details' => 'Transfer Reference: :reference — Date: :date',
+        'transfer_details_no_reference' => 'Date: :date',
         'transfer_reference_short' => 'Reference: :reference',
         'payment_note' => 'Payment note: :notes',
         'document_reference' => 'Document Reference Number',
@@ -250,6 +251,7 @@ return [
         'account_count' => '{1} :count Account|:count Accounts',
         'confirm_payment_help' => 'After confirmation, payments are recorded for the active invoices / claims in this batch. Any underpayment remains open for correction on the same invoice settlement.',
         'reference_label' => 'Bank Transfer Reference Number',
+        'reference_optional_label' => 'Bank Transfer Reference Number (Optional)',
         'reference_example' => 'Example: TRF-BCA-20260916-001',
         'notes_example' => 'Example: clearing transfer through Corporate Internet Banking...',
         'filter' => 'Filter',
@@ -384,7 +386,7 @@ return [
     ],
     'execution_validation' => [
         'role' => 'Only Finance or Admin can confirm payment.',
-        'reference' => 'Bank transfer reference is required.',
+        'reference' => 'Bank transfer reference may not exceed 100 characters.',
         'date' => 'Transfer date is required.',
         'invoice_settlement' => 'Supplier payments must be recorded per invoice through its Payment Voucher settlement.',
         'batch_status' => 'Cannot record payment: batch status is [:status], expected FINALIZED or PARTIALLY_PAID.',
@@ -471,6 +473,7 @@ return [
     ],
     'history' => [
         'payment_confirmed' => 'Payment was confirmed using transfer reference: :reference.',
+        'payment_confirmed_no_reference' => 'Payment was confirmed.',
     ],
     'labels' => [
         'finance_ap' => 'Finance & Accounts Payable',

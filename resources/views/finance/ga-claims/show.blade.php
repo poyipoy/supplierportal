@@ -19,10 +19,13 @@
                     <x-ui.icon name="receipt" size="sm" />
                     <span>{{ $claim->paymentVoucher->voucher_number }}</span>
                 </x-ui.button>
-                <x-ui.button :href="route('finance.ga-claims.voucher.print', $claim)" variant="primary" size="sm" target="_blank" rel="noopener">
-                    <x-ui.icon name="printer" size="sm" />
-                    <span>{{ __('payment_voucher.actions.print_pdf') }}</span>
-                </x-ui.button>
+                <x-payment.branch-header-picker
+                    mode="print-toolbar"
+                    :selected="$claim->paymentVoucher->resolvedCompanyBranch()"
+                    :print-url="route('finance.ga-claims.voucher.print', $claim)"
+                    :download-url="route('finance.ga-claims.voucher.print', $claim)"
+                    id-prefix="finance-claim-branch"
+                />
             @endif
             @if($claim->receipt)
                 <x-ui.button :href="route('ga.claims.receipt', $claim)" variant="outline" size="sm" target="_blank" rel="noopener">
@@ -48,6 +51,17 @@
         </div>
     @endif
 
+    @if($claim->isEditedByGa())
+        <x-ui.alert tone="info">
+            <span class="tw:italic">
+                {{ __('ga.ga_approval.edit.edited_meta', [
+                    'name' => $claim->gaEditor?->name ?? 'GA',
+                    'date' => $regionalFormatter->timestamp($claim->ga_edited_at),
+                ]) }}
+            </span>
+        </x-ui.alert>
+    @endif
+
     <div class="tw:grid tw:grid-cols-1 tw:lg:grid-cols-12 tw:gap-6">
         {{-- Left: Details & Documents --}}
         <div class="tw:min-w-0 tw:lg:col-span-8 tw:space-y-6">
@@ -63,9 +77,14 @@
                     </div>
                     <div>
                         <span class="tw:text-on-surface-variant tw:block">{{ __('ga.labels.claim_status') }}:</span>
-                        <x-ui.status-chip :tone="\App\Support\StatusHelper::gaClaimTone($claim->status)">
-                            {{ \App\Support\StatusHelper::gaClaimLabel($claim->status) }}
-                        </x-ui.status-chip>
+                        <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
+                            <x-ui.status-chip :tone="\App\Support\StatusHelper::gaClaimTone($claim->status)">
+                                {{ \App\Support\StatusHelper::gaClaimLabel($claim->status) }}
+                            </x-ui.status-chip>
+                            @if($claim->isEditedByGa())
+                                <x-ui.status-chip tone="info">{{ __('ga.ga_approval.edit.edited_badge') }}</x-ui.status-chip>
+                            @endif
+                        </div>
                     </div>
                     <div>
                         <span class="tw:text-on-surface-variant tw:block">{{ __('ga.labels.employee_payee') }}:</span>
@@ -80,6 +99,10 @@
                         <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
                             {{ \App\Models\GaClaim::claimTypeLabel($claim->claim_type) }}
                         </span>
+                    </div>
+                    <div>
+                        <span class="tw:text-on-surface-variant tw:block">{{ __('payment_voucher.fields.company_branch') }}:</span>
+                        <strong class="tw:text-on-surface">{{ \App\Support\Pdf\FormDocument::branchLabel($claim->resolvedCompanyBranch()) }}</strong>
                     </div>
                     <div class="tw:col-span-full tw:border-t tw:border-outline-variant tw:pt-3">
                         <span class="tw:text-on-surface-variant tw:block">{{ __('ga.labels.claim_amount') }}:</span>
@@ -102,9 +125,15 @@
                 </div>
             </x-ui.card>
 
+            @php
+                $finShortfallClaim = $claim->advanceSettlement?->shortfallClaim;
+            @endphp
             @include('ga.claims.partials.claim-extras', [
                 'settleUrl' => auth()->user()->can('settle', $claim) ? route('finance.ga-claims.settlement.create', $claim) : null,
                 'verifyUrl' => auth()->user()->can('verifySettlement', $claim) ? route('finance.ga-claims.settlement.verify', $claim) : null,
+                'nominativePrintUrl' => $claim->paymentVoucher ? route('finance.ga-claims.voucher.print', $claim) : null,
+                'shortfallShowUrl' => $finShortfallClaim ? route('finance.ga-claims.show', $finShortfallClaim) : null,
+                'shortfallPrintUrl' => $finShortfallClaim?->paymentVoucher ? route('finance.ga-claims.voucher.print', $finShortfallClaim) : null,
             ])
 
             {{-- Dokumen Pendukung --}}
@@ -133,6 +162,23 @@
 
             @if($claim->status === \App\Models\GaClaim::STATUS_NEED_REVISION)
                 @can('resubmit', $claim)
+                    @php
+                        $finResubmitPrefill = [
+                            'upd_period' => $claim->upd_period ?? $claim->claim_date?->format('Y-m') ?? \App\Support\BusinessTime::today()->format('Y-m'),
+                            'upd_npk' => $claim->upd_npk ?? $claim->employee?->npk ?? '',
+                            'upd_items' => $claim->updItems->map(static fn ($it): array => [
+                                'item_date' => $it->item_date?->toDateString() ?? '',
+                                'claim_description' => (string) $it->claim_description,
+                                'destination' => (string) ($it->destination ?? ''),
+                                'eligibility_code' => (string) ($it->eligibility_code ?: 'E'),
+                                'km_over_60' => (string) ($it->km_over_60 ?? ''),
+                                'amount' => (string) $it->amount,
+                            ])->values()->all(),
+                        ];
+                        $finResubmitType = (string) old('claim_type', $claim->claim_type);
+                        $finResubmitUpdItems = \App\Support\Ga\ClaimRules::initialUpdItemsForForm(old(), $finResubmitPrefill);
+                        $finResubmitToday = \App\Support\BusinessTime::today()->toDateString();
+                    @endphp
                     <x-ui.card :title="__('ga.detail.resubmit')">
                         <form
                             method="POST"
@@ -140,23 +186,36 @@
                             enctype="multipart/form-data"
                             data-async-submit
                             class="tw:grid tw:gap-4"
+                            x-data="gaClaimForm({
+                                claimType: @js($finResubmitType),
+                                updPeriod: @js((string) old('upd_period', $finResubmitPrefill['upd_period'])),
+                                updNpk: @js((string) old('upd_npk', $finResubmitPrefill['upd_npk'])),
+                                updItems: @js($finResubmitUpdItems),
+                                defaultDate: @js($finResubmitToday),
+                                labels: {
+                                    updRowAdded: @js(__('ga.upd.row_added')),
+                                    updRowRemoved: @js(__('ga.upd.row_removed')),
+                                    updRemoveRow: @js(__('ga.upd.remove_row')),
+                                }
+                            })"
                         >
                             @csrf
                             <x-ga.claim-bank-picker :claim="$claim" id-prefix="finance-resubmit" />
                             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
                                 <div>
-                                    <label for="finance-resubmit-claim-type" class="ui-label tw:mb-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                                    <label for="finance-resubmit-claim-type" class="ui-label tw:mb-1.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                         {{ __('ga.labels.claim_type') }} <span class="tw:text-error" aria-hidden="true">*</span>
                                     </label>
                                     <select
                                         id="finance-resubmit-claim-type"
                                         name="claim_type"
+                                        x-model="claimType"
                                         class="ui-select ui-select--sm @error('claim_type') is-invalid @enderror"
                                         required
                                         @error('claim_type') aria-invalid="true" aria-describedby="finance-resubmit-claim-type-error" @enderror
                                     >
                                         @foreach(($claimTypes ?? \App\Models\GaClaim::CLAIM_TYPES) as $type)
-                                            <option value="{{ $type }}" @selected(old('claim_type', $claim->claim_type) === $type)>
+                                            <option value="{{ $type }}" @selected($finResubmitType === $type)>
                                                 {{ \App\Models\GaClaim::claimTypeLabel($type) }}
                                             </option>
                                         @endforeach
@@ -166,26 +225,44 @@
                                     @enderror
                                 </div>
 
-                                <x-ui.date-picker
-                                    name="claim_date"
-                                    id="finance-resubmit-claim-date"
-                                    :label="__('ga.form.event_date')"
-                                    :value="old('claim_date', $claim->claim_date?->format('Y-m-d'))"
+                                <div x-show="!isUpd" x-bind:class="isUpd ? 'tw:hidden' : ''">
+                                    <x-ui.date-picker
+                                        name="claim_date"
+                                        id="finance-resubmit-claim-date"
+                                        :label="__('ga.form.event_date')"
+                                        :value="old('claim_date', $claim->claim_date?->format('Y-m-d'))"
+                                        x-bind:disabled="isUpd"
+                                        required
+                                    />
+                                </div>
+                            </div>
+
+                            <div x-show="!isUpd">
+                                <x-ui.input
+                                    name="amount"
+                                    id="finance-resubmit-amount"
+                                    type="number"
+                                    step="0.01"
+                                    min="0.01"
+                                    :label="__('ga.form.amount')"
+                                    :value="old('amount', $claim->amount)"
+                                    x-bind:disabled="isUpd"
                                     required
+                                    data-unit="IDR"
+                                    class="ui-tabular-nums"
                                 />
                             </div>
 
-                            <x-ui.input
-                                name="amount"
-                                id="finance-resubmit-amount"
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                :label="__('ga.form.amount')"
-                                :value="old('amount', $claim->amount)"
-                                required
-                                class="ui-tabular-nums"
-                            />
+                            <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpd" x-cloak x-bind:disabled="!isUpd">
+                                <legend class="tw:sr-only">{{ __('ga.upd.section_title') }}</legend>
+                                @include('ga.claims.partials.upd-fields', [
+                                    'prefill' => $finResubmitPrefill,
+                                    'idPrefix' => 'finance-resubmit-upd',
+                                    'valueName' => 'amount',
+                                    'showDescriptionField' => false,
+                                    'today' => $finResubmitToday,
+                                ])
+                            </fieldset>
 
                             <x-ui.textarea
                                 name="description"
@@ -260,7 +337,21 @@
 
             {{-- Verification Action --}}
             <x-ui.card :title="__('ga.verification.actions')">
-                @if(in_array($claim->status, [\App\Models\GaClaim::STATUS_SUBMITTED, \App\Models\GaClaim::STATUS_BASIC_VERIFIED], true))
+                @if($claim->isAdvanceShortfall() && in_array($claim->status, [\App\Models\GaClaim::STATUS_SUBMITTED, \App\Models\GaClaim::STATUS_BASIC_VERIFIED], true))
+                    <x-ui.alert tone="info">
+                        <div class="tw:grid tw:gap-2">
+                            <span>{{ __('ga.settlement.shortfall_parent_notice', ['number' => $claim->advanceClaim?->claim_number ?? '-']) }}</span>
+                            @if($claim->advanceClaim)
+                                <div>
+                                    <x-ui.button :href="route('finance.ga-claims.show', $claim->advanceClaim)" variant="outline-primary" size="sm">
+                                        <x-slot:leading><x-ui.icon name="external-link" size="sm" /></x-slot:leading>
+                                        {{ __('ga.settlement.open_parent_advance') }} ({{ $claim->advanceClaim->claim_number }})
+                                    </x-ui.button>
+                                </div>
+                            @endif
+                        </div>
+                    </x-ui.alert>
+                @elseif(in_array($claim->status, [\App\Models\GaClaim::STATUS_SUBMITTED, \App\Models\GaClaim::STATUS_BASIC_VERIFIED], true))
                     <div class="tw:space-y-4">
                         <p class="tw:text-ui-xs tw:text-on-surface-variant">
                             {{ __('ga.verification.help') }}
@@ -298,13 +389,13 @@
                                 <form method="POST" action="{{ route('finance.ga-claims.verify', $claim) }}" class="tw:space-y-2">
                                     @csrf
                                     <input type="hidden" name="approve" value="0">
-                                    <label for="finance-revision-reason" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('finance.labels.revision_required') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                                    <label for="finance-revision-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.revision_required') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
                                     <textarea
                                         id="finance-revision-reason"
                                         name="reason"
                                         rows="3"
                                         maxlength="1000"
-                                        class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 @error('reason') is-invalid @enderror"
+                                        class="ui-textarea @error('reason') is-invalid @enderror"
                                         required
                                         placeholder="{{ __('ga.verification.reason_example') }}"
                                         @error('reason') aria-invalid="true" aria-describedby="finance-revision-reason-error" @enderror
@@ -319,11 +410,25 @@
                             </div>
                         </div>
                     </div>
-                @elseif($claim->status === \App\Models\GaClaim::STATUS_PENDING_DEPT_HEAD)
+                @elseif(in_array($claim->status, [\App\Models\GaClaim::STATUS_PENDING_DEPT_HEAD, \App\Models\GaClaim::STATUS_PENDING_GA], true))
                     @php
                         $finEscalated = $claim->requiresDeptHeadEscalation($claim->department);
                         $finHeadName = $claim->department?->head?->name ?? $claim->department?->head?->user?->name ?? '-';
                     @endphp
+                    @if($claim->isPendingGa())
+                    <div class="tw:p-3 tw:rounded-sm tw:bg-warning/10 tw:border tw:border-warning/25 tw:text-on-surface tw:text-ui-xs tw:grid tw:gap-2">
+                        <strong>{{ __('ga.ga_approval.banners.pending_title') }}</strong>
+                        <p class="tw:m-0">{{ __('ga.ga_approval.banners.finance_locked_body') }}</p>
+                        @can('decideAsGa', $claim)
+                            <div class="tw:pt-1">
+                                <x-ui.button :href="route('ga.approvals.show', $claim)" variant="primary" size="sm" class="tw:w-full">
+                                    <x-slot:leading><x-ui.icon name="clipboard-check" size="sm" /></x-slot:leading>
+                                    {{ __('ga.ga_approval.actions.open_approval_page') }}
+                                </x-ui.button>
+                            </div>
+                        @endcan
+                    </div>
+                    @else
                     <div class="tw:p-3 tw:rounded-sm {{ $finEscalated ? 'tw:bg-primary/10 tw:border tw:border-primary/20 tw:text-on-surface' : 'tw:bg-warning/10 tw:border tw:border-warning/25 tw:text-on-surface' }} tw:text-ui-xs tw:grid tw:gap-2">
                         <strong>{{ __($finEscalated ? 'ga.dept_head.banners.escalated_title' : 'ga.dept_head.banners.pending_title') }}</strong>
                         <p class="tw:m-0">
@@ -340,6 +445,7 @@
                             </div>
                         @endcan
                     </div>
+                    @endif
                     @can('cancelReadyToPay', $claim)
                         <section class="tw:mt-4 tw:pt-4 tw:border-t tw:border-outline-variant" aria-labelledby="ga-cancel-title">
                             <h3 id="ga-cancel-title" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.cancel.title') }}</h3>
@@ -347,14 +453,14 @@
                             <form method="POST" action="{{ route('finance.ga-claims.cancel', $claim) }}" class="tw:mt-3 tw:space-y-2"
                                 onsubmit="event.preventDefault(); if (!this.reportValidity()) { return; } window.AdasiAlert.confirm({title: {{ json_encode(__('ga.cancel.title'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, text: {{ json_encode(__('ga.cancel.confirm', ['number' => $claim->claim_number, 'voucher' => $claim->paymentVoucher?->voucher_number ?? '-']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, confirmText: {{ json_encode(__('ga.cancel.submit'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, cancelText: {{ json_encode(__('local_invoice.actions.cancel'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });">
                                 @csrf
-                                <label for="finance-cancel-reason" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('ga.cancel.reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                                <label for="finance-cancel-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.cancel.reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
                                 <textarea
                                     id="finance-cancel-reason"
                                     name="reason"
                                     rows="3"
                                     maxlength="1000"
                                     required
-                                    class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 @error('reason', 'cancelClaim') is-invalid @enderror"
+                                    class="ui-textarea @error('reason', 'cancelClaim') is-invalid @enderror"
                                     aria-describedby="finance-cancel-reason-help @error('reason', 'cancelClaim') finance-cancel-reason-error @enderror"
                                     @error('reason', 'cancelClaim') aria-invalid="true" @enderror
                                 >{{ $errors->cancelClaim->any() ? old('reason') : '' }}</textarea>
@@ -384,14 +490,14 @@
                                 <form method="POST" action="{{ route('finance.ga-claims.cancel', $claim) }}" class="tw:mt-3 tw:space-y-2"
                                     onsubmit="event.preventDefault(); if (!this.reportValidity()) { return; } window.AdasiAlert.confirm({title: {{ json_encode(__('ga.cancel.title'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, text: {{ json_encode(__('ga.cancel.confirm', ['number' => $claim->claim_number, 'voucher' => $claim->paymentVoucher?->voucher_number ?? '-']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, confirmText: {{ json_encode(__('ga.cancel.submit'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, cancelText: {{ json_encode(__('local_invoice.actions.cancel'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });">
                                     @csrf
-                                    <label for="finance-cancel-reason" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('ga.cancel.reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                                    <label for="finance-cancel-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.cancel.reason') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
                                     <textarea
                                         id="finance-cancel-reason"
                                         name="reason"
                                         rows="3"
                                         maxlength="1000"
                                         required
-                                        class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 @error('reason', 'cancelClaim') is-invalid @enderror"
+                                        class="ui-textarea @error('reason', 'cancelClaim') is-invalid @enderror"
                                         aria-describedby="finance-cancel-reason-help @error('reason', 'cancelClaim') finance-cancel-reason-error @enderror"
                                         @error('reason', 'cancelClaim') aria-invalid="true" @enderror
                                     >{{ $errors->cancelClaim->any() ? old('reason') : '' }}</textarea>

@@ -21,6 +21,13 @@ return [
         'current_department' => 'Current Department',
         'bank_account' => 'Primary Bank Account',
         'portal_account' => 'Portal Account',
+        'dept_head_approval_mode' => 'Dept Head Approval Policy',
+        'dept_head_approval_mode_help' => 'Override Finance global policy for claims submitted by this department.',
+    ],
+    'dept_head_modes' => [
+        'default' => 'Follow Global Setting',
+        'required' => 'Always Required',
+        'exempt' => 'Exempt (Not Required)',
     ],
     'status' => [
         'active' => 'Active',

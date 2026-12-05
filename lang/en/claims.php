@@ -65,6 +65,7 @@ return [
         'problem_description_qc_report' => 'Problem Description (QC Report)',
         'provide_reasonable_business_days_for_supplier_investigation_and_response' => 'Provide reasonable business days for supplier investigation and response.',
         'qc_evidence_attachments' => 'QC Evidence Attachments',
+        'qc_evidence_thumbnail_alt' => 'QC evidence photo: :file',
         'qc_inspection_reference' => 'QC Inspection Reference',
         'qc_photographic_evidence_from_adasi' => 'QC Photographic Evidence from ADASI',
         'quality_discrepancy' => 'Quality Discrepancy',

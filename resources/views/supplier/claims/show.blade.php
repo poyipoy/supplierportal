@@ -67,7 +67,7 @@
                         <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-3 tw:md:grid-cols-4 tw:gap-2">
                             @foreach($claim->inspection->attachments as $att)
                                 <a href="{{ route('attachments.show', $att) }}" class="tw:block tw:h-24 tw:overflow-hidden tw:rounded-ui-sm tw:border tw:border-outline-variant tw:transition-opacity tw:hover:opacity-90 image-preview-trigger" title="{{ $att->file_name }}">
-                                    <img src="{{ route('attachments.show', $att) }}" alt="{{ $att->file_name }}" class="tw:w-full tw:h-full tw:object-cover">
+                                    <img src="{{ route('attachments.show', $att) }}" alt="{{ __('claims.copy.qc_evidence_thumbnail_alt', ['file' => $att->file_name]) }}" width="128" height="96" loading="lazy" decoding="async" class="tw:w-full tw:h-full tw:object-cover">
                                 </a>
                             @endforeach
                         </div>

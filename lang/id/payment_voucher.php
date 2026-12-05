@@ -59,6 +59,11 @@ return [
         'ga' => 'General Affairs (GA)',
         'admin' => 'Admin',
     ],
+    'branches' => [
+        'deltamas' => 'Delta Mas (Cikarang Pusat)',
+        'deltasilicon8' => 'Delta Silicon 8 (Cikarang Pusat)',
+        'tangerang' => 'Jatiuwung (Tangerang)',
+    ],
     'payee_types' => [
         'supplier' => 'Supplier Terdaftar',
         'employee' => 'Karyawan Aktif',
@@ -80,6 +85,9 @@ return [
         'supporting_help' => 'Lampirkan memo, proforma, surat jalan, atau bukti pendukung pada penyimpanan privat.',
     ],
     'fields' => [
+        'company_branch' => 'Cabang Kop Surat',
+        'company_branch_help' => 'Pilih alamat kop surat cabang perusahaan yang dicetak pada PDF voucher.',
+        'company_branch_print' => 'Cabang kop surat untuk cetak PDF',
         'payee_type' => 'Sumber Penerima',
         'supplier' => 'Pilih Supplier',
         'supplier_placeholder' => 'Cari Supplier terdaftar...',
@@ -139,6 +147,7 @@ return [
         'voided_banner' => 'Voucher bayar ini telah dibatalkan (Void) dan tidak berlaku sebagai instruksi pembayaran aktif.',
         'pending_approval_banner' => 'Voucher bayar ini sedang menunggu persetujuan Dept Head dan dikunci dari antrean DRP Claim hingga disetujui.',
         'pending_approval_escalated_banner' => 'Voucher bayar ini dieskalasi ke persetujuan Finance / Admin karena penerima dana adalah Dept Head departemen terkait.',
+        'pending_ga_banner' => 'Voucher bayar ini sedang menunggu persetujuan GA dan dikunci dari antrean DRP Claim hingga disetujui.',
         'dept_head_approved_by' => 'Disetujui Dept Head oleh :name pada :date',
         'dept_head_escalated_approved_by' => 'Disetujui melalui eskalasi Finance / Admin oleh :name pada :date',
         'bank_snapshot_card' => 'Snapshot Rekening Tujuan',
@@ -171,6 +180,8 @@ return [
         'void_role' => 'Anda tidak berwenang membatalkan voucher bayar ini.',
         'void_status' => 'Hanya voucher bayar berstatus FINAL yang dapat dibatalkan.',
         'void_reason' => 'Alasan pembatalan voucher wajib diisi.',
+        'invalid_branch' => 'Pilihan cabang kop surat perusahaan tidak valid.',
+        'invalid_format' => 'Format PDF voucher yang diminta tidak valid.',
     ],
     'table' => [
         'reference_prefix' => 'Ref:',

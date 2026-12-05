@@ -3,9 +3,11 @@
 namespace App\Http\Requests\Ga;
 
 use App\Models\Employee;
+use App\Models\FormDraft;
 use App\Models\GaClaim;
 use App\Services\Drafts\FormDraftService;
 use App\Support\Ga\ClaimRules;
+use App\Support\Pdf\FormDocument;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,9 +23,48 @@ class StoreGaClaimRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        // Entertainment Sales: the claim date is the date the entertainment was given.
-        if ($this->input('claim_type') === GaClaim::TYPE_ENTERTAINMENT_SALES && filled($this->input('entertainment.given_on'))) {
-            $this->merge(['claim_date' => $this->input('entertainment.given_on')]);
+        if (! $this->filled('company_branch')) {
+            $this->merge(['company_branch' => FormDocument::defaultBranch()]);
+        }
+
+        $claimType = (string) $this->input('claim_type');
+
+        if ($claimType === GaClaim::TYPE_ENTERTAINMENT_SALES && ! $this->isDraftIntent()) {
+            $items = ClaimRules::normalizeEntertainmentItems(
+                $this->all(),
+                $this->filled('amount') ? (string) $this->input('amount') : null
+            );
+            $merged = ['entertainment_items' => $items];
+
+            $sum = ClaimRules::sumEntertainmentAmounts($items);
+            if ($sum !== null) {
+                $merged['amount'] = $sum;
+            }
+
+            $earliestDate = ClaimRules::earliestEntertainmentDate($items);
+            if ($earliestDate !== null) {
+                $merged['claim_date'] = $earliestDate;
+            }
+
+            if (! $this->filled('description') && filled($this->input('entertainment.business_purpose'))) {
+                $merged['description'] = trim((string) $this->input('entertainment.business_purpose'));
+            }
+
+            $this->merge($merged);
+        } elseif (in_array($claimType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true) && ! $this->isDraftIntent()) {
+            $items = ClaimRules::normalizeUpdItems($this->all());
+            $merged = ['upd_items' => $items];
+
+            $sum = ClaimRules::sumUpdAmounts($items);
+            if ($sum !== null) {
+                $merged['amount'] = $sum;
+            }
+
+            if (! $this->filled('claim_date')) {
+                $merged['claim_date'] = ClaimRules::earliestUpdDate($items) ?? \App\Support\BusinessTime::today()->toDateString();
+            }
+
+            $this->merge($merged);
         }
     }
 
@@ -62,7 +103,8 @@ class StoreGaClaimRequest extends FormRequest
                     ->where('is_active', true)),
             ],
             'claim_type' => ['required', Rule::in(GaClaim::CLAIM_TYPES)],
-            'claim_date' => ['required', 'date_format:Y-m-d'],
+            'company_branch' => ClaimRules::companyBranch(),
+            'claim_date' => [Rule::requiredIf(! in_array((string) $this->input('claim_type'), [GaClaim::TYPE_ENTERTAINMENT_SALES, GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true)), 'nullable', 'date_format:Y-m-d'],
             'amount' => ['required', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
             'description' => ['nullable', 'string', 'max:1000'],
             'intent' => ['nullable', Rule::in(['draft', 'submit'])],
@@ -83,7 +125,13 @@ class StoreGaClaimRequest extends FormRequest
     public static function supportingRules(FormRequest $request, bool $required = true): array
     {
         $type = (string) $request->input('claim_type');
-        $keptDraft = FormDraftService::parseKeptIds((array) $request->input('kept_document_ids', []))['d'] !== [];
+        $keptDraft = app(FormDraftService::class)->hasOwnedKeptDocument(
+            $request->user(),
+            $request->input('draft'),
+            FormDraft::FORM_GA_CLAIM,
+            (array) $request->input('kept_document_ids', []),
+            'supporting',
+        );
         $requires = $required && $type !== GaClaim::TYPE_ADVANCE_PAYMENT && ! $keptDraft;
         $fileRules = ['file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'];
 
@@ -99,6 +147,7 @@ class StoreGaClaimRequest extends FormRequest
     {
         return match ($claimType) {
             GaClaim::TYPE_ENTERTAINMENT_SALES => ClaimRules::entertainment(),
+            GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES => ClaimRules::upd(),
             GaClaim::TYPE_ADVANCE_PAYMENT => ClaimRules::advanceRequest(),
             default => [],
         };

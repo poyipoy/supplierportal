@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Support\HashidCodec;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreDepartmentRequest extends FormRequest
 {
@@ -39,6 +40,7 @@ class StoreDepartmentRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:100'],
+            'dept_head_approval_mode' => ['nullable', 'string', Rule::in(Department::DEPT_HEAD_MODES)],
             'head_employee_id' => [
                 'bail',
                 'nullable',

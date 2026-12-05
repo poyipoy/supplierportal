@@ -193,3 +193,17 @@ test('computeFlyoutPanelPosition aligns flush edge-to-edge, clamps vertically, a
     assert.equal(d3Flip.left, 581); // 820 - 240 + 1
 });
 
+
+test('L1 trigger aria-haspopup follows rail mode only (expanded tree is plain disclosure)', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const treeSource = await readFile(new URL('../../resources/js/sidebar-tree.js', import.meta.url), 'utf8');
+    const groupSource = await readFile(new URL('../../resources/views/components/ui/sidebar-group.blade.php', import.meta.url), 'utf8');
+
+    // The Blade trigger must not ship a static menu popup role; JS owns it.
+    assert.doesNotMatch(groupSource, /^\s*aria-haspopup="menu"\s*$/m);
+    assert.match(treeSource, /const isL1RailTrigger = isRailActive\(\) && groupEl\.getAttribute\('data-sidebar-level'\) === '1';/);
+    assert.match(
+        treeSource,
+        /if \(isL1RailTrigger\) \{\s*triggerEl\.setAttribute\('aria-haspopup', 'menu'\);\s*\} else \{\s*triggerEl\.removeAttribute\('aria-haspopup'\);\s*\}/,
+    );
+});

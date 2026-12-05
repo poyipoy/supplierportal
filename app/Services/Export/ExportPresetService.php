@@ -3,6 +3,7 @@
 namespace App\Services\Export;
 
 use App\Exports\Advanced\ExportDefinition;
+use App\Exports\AdvanceMonitoringExport;
 use App\Exports\InspectionsExport;
 use App\Exports\LocalInvoicesExport;
 use App\Exports\PaymentVouchersExport;
@@ -11,6 +12,7 @@ use App\Exports\PurchasingHistoricalPriceExport;
 use App\Exports\QuotationsExport;
 use App\Exports\RequisitionsExport;
 use App\Exports\ShipmentsExport;
+use App\Http\Requests\Export\Filters\AdvanceMonitoringFilters;
 use App\Http\Requests\Export\Filters\InspectionExportFilters;
 use App\Http\Requests\Export\Filters\LocalInvoiceExportFilters;
 use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
@@ -223,6 +225,7 @@ class ExportPresetService
         }
         $request = Request::create('/', 'POST', [...$filters, 'options' => []]);
         $normalized = match ($definition->exportClass()) {
+            AdvanceMonitoringExport::class => AdvanceMonitoringFilters::validated($request),
             InspectionsExport::class => InspectionExportFilters::validated($request),
             LocalInvoicesExport::class => LocalInvoiceExportFilters::validated($request, accounting: str_starts_with($definition->key(), 'accounting.')),
             PaymentVouchersExport::class => PaymentVoucherExportFilters::validated($request),
@@ -273,9 +276,9 @@ class ExportPresetService
         }, 3);
     }
 
-    public function present(ExportPreset $preset, User $actor): array
+    public function present(ExportPreset $preset, User $actor, ?ExportDefinition $definition = null): array
     {
-        $definition = $this->definition($preset->export_key, $actor, presets: true);
+        $definition ??= $this->definition($preset->export_key, $actor, presets: true);
         $allowed = ExportDefinitions::allowedColumns($definition);
         $keys = array_values(array_unique(array_intersect($preset->columns, array_map(fn ($c) => $c->key, $allowed))));
         if ($keys === []) {

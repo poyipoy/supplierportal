@@ -4,6 +4,8 @@ namespace App\Enums;
 
 enum GaAdvanceSettlementStatus: string
 {
+    /** Entertainment advance settlement waiting for GA approval (4 Dec 2026). */
+    case PENDING_GA = 'PENDING_GA';
     case SUBMITTED = 'SUBMITTED';
     case NEED_REVISION = 'NEED_REVISION';
     case AWAITING_PAYMENT = 'AWAITING_PAYMENT';
@@ -23,8 +25,9 @@ enum GaAdvanceSettlementStatus: string
     public function allowedTransitions(): array
     {
         return match ($this) {
+            self::PENDING_GA => [self::SUBMITTED, self::AWAITING_PAYMENT, self::NEED_REVISION],
             self::SUBMITTED => [self::NEED_REVISION, self::AWAITING_PAYMENT, self::COMPLETED],
-            self::NEED_REVISION => [self::SUBMITTED, self::AWAITING_PAYMENT],
+            self::NEED_REVISION => [self::PENDING_GA, self::SUBMITTED, self::AWAITING_PAYMENT],
             self::AWAITING_PAYMENT => [self::NEED_REVISION, self::COMPLETED],
             self::COMPLETED => [],
         };
@@ -49,7 +52,7 @@ enum GaAdvanceSettlementStatus: string
         return match ($this) {
             self::COMPLETED => 'success',
             self::SUBMITTED, self::AWAITING_PAYMENT => 'info',
-            self::NEED_REVISION => 'warning',
+            self::NEED_REVISION, self::PENDING_GA => 'warning',
         };
     }
 }

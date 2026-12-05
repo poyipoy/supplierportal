@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\ViewErrorBag;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Tests\TestCase;
@@ -27,6 +28,16 @@ class FrontendAssetLoadingTest extends TestCase
             $this->assertStringContainsString('<x-ui.auth-splash', $source);
             $this->assertStringContainsString('data-auth-splash-layout-ready', $source);
         }
+
+        $appSource = file_get_contents(resource_path('views/layouts/app.blade.php'));
+        $preconnectPos = strpos($appSource, '<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>');
+        $swalCssPos = strpos($appSource, 'sweetalert2.min.css');
+        $this->assertNotFalse($preconnectPos);
+        $this->assertNotFalse($swalCssPos);
+        $this->assertLessThan($swalCssPos, $preconnectPos);
+        $this->assertMatchesRegularExpression('/sweetalert2\.all\.min\.js"[^>]*\bdefer\b/', $appSource);
+        $this->assertMatchesRegularExpression('/adasi-alert\.js[^"]*"[^>]*\bdefer\b/', $appSource);
+        $this->assertMatchesRegularExpression('/async-export\.js[^"]*"[^>]*\bdefer\b/', $appSource);
 
         $auth = file_get_contents(resource_path('views/layouts/auth.blade.php'));
         $this->assertFalse(strpos($auth, '<script src='), 'Auth layout must not block rendering with classic external script tags.');
@@ -368,5 +379,40 @@ class FrontendAssetLoadingTest extends TestCase
 
         $source = file_get_contents(resource_path('views/partials/i18n-bootstrap.blade.php'));
         $this->assertStringContainsString('is_file($adasiI18nPath) ? @filemtime($adasiI18nPath) : null', $source);
+    }
+
+    public function test_non_embed_layout_title_uses_view_section_with_portal_fallback(): void
+    {
+        $finance = User::factory()->create([
+            'role' => 'finance',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($finance);
+        view()->share('errors', new ViewErrorBag);
+
+        $fallbackHtml = view('layouts.app', [
+            'isWorkspaceEmbed' => false,
+            'isWorkspaceShell' => false,
+        ])->render();
+        $this->assertStringContainsString('<title>ADASI Supplier Portal</title>', $fallbackHtml);
+
+        $namedHtml = Blade::render("@extends('layouts.app')\n@section('title', 'Purchase Orders & Invoices')", [
+            'isWorkspaceEmbed' => false,
+            'isWorkspaceShell' => false,
+        ]);
+        $this->assertStringContainsString('<title>Purchase Orders &amp; Invoices – ADASI Supplier Portal</title>', $namedHtml);
+
+        $embedHtml = Blade::render("@extends('layouts.app')\n@section('title', 'Purchase Orders & Invoices')", [
+            'isWorkspaceEmbed' => true,
+            'isWorkspaceShell' => false,
+        ]);
+        $this->assertStringContainsString('<title>Purchase Orders &amp; Invoices</title>', $embedHtml);
+        $this->assertStringNotContainsString('<title>Purchase Orders &amp; Invoices – ADASI Supplier Portal</title>', $embedHtml);
+
+        $shellHtml = view('layouts.workspace-shell', [
+            'initialTitle' => 'Shipments & Logistics',
+        ])->render();
+        $this->assertStringContainsString('<title>Shipments &amp; Logistics – ADASI Supplier Portal</title>', $shellHtml);
     }
 }

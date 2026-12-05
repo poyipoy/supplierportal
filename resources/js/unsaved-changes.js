@@ -552,6 +552,90 @@
             }, 0);
         }, true);
 
+        function navigateAfterConfirmedLeave(link) {
+            const rawHref = link?.href;
+            if (!rawHref) return;
+
+            let isEmbedded = false;
+            try {
+                if (window.self !== window.top) {
+                    if (document.documentElement?.dataset?.workspaceEmbed === 'true') {
+                        isEmbedded = true;
+                    } else {
+                        const embedParam = new URL(window.location.href).searchParams.get('_embed');
+                        isEmbedded = embedParam === '1' || embedParam === 'true';
+                    }
+                }
+            } catch {
+                // Ignore restricted window.top access.
+            }
+
+            if (!isEmbedded) {
+                window.location.href = rawHref;
+                return;
+            }
+
+            let parentShell = null;
+            try {
+                if (window.parent && window.parent !== window && window.parent.location?.origin === window.location.origin) {
+                    parentShell = window.parent.AdasiWorkspaceShell || null;
+                }
+            } catch {
+                parentShell = null;
+            }
+
+            const plan = typeof window.AdasiResolveEmbedNavigation === 'function'
+                ? window.AdasiResolveEmbedNavigation(rawHref)
+                : (() => {
+                    try {
+                        const parsed = new URL(rawHref, window.location.href);
+                        if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+                        if (parsed.origin !== window.location.origin) {
+                            return { mode: 'external', url: parsed.href, binary: false };
+                        }
+                        parsed.searchParams.set('_embed', '1');
+                        return { mode: 'assign', url: parsed.href, binary: false };
+                    } catch {
+                        return null;
+                    }
+                })();
+
+            if (!plan) return;
+
+            if (plan.mode === 'external') {
+                window.open?.(plan.url, '_blank', 'noopener,noreferrer');
+                return;
+            }
+
+            if (plan.mode === 'breakout') {
+                if (typeof parentShell?.breakoutToTop === 'function') {
+                    parentShell.breakoutToTop(plan.url);
+                } else {
+                    try {
+                        window.top.location.assign(plan.url);
+                    } catch {
+                        window.location.href = plan.url;
+                    }
+                }
+                return;
+            }
+
+            if (!plan.binary && typeof parentShell?.handleEmbedLinkClick === 'function') {
+                const linkLabel = link.dataset?.workspaceTitle
+                    || link.getAttribute?.('aria-label')
+                    || link.getAttribute?.('title')
+                    || link.textContent?.trim()
+                    || '';
+                const clickOptions = link.dataset?.workspaceDetailSwitch === 'true' ? { detailSwitch: true } : {};
+                const outcome = parentShell.handleEmbedLinkClick(window, rawHref, linkLabel, clickOptions);
+                if (outcome === 'handled') {
+                    return;
+                }
+            }
+
+            window.location.href = plan.url;
+        }
+
         // Intercept link clicks across the page, navbar, sidebar, breadcrumbs, action bars
         document.addEventListener('click', (event) => {
             if (!AdasiUnsaved.isDirty()) return;
@@ -576,7 +660,7 @@
             event.stopImmediatePropagation();
 
             AdasiUnsaved.showLeaveConfirmation(() => {
-                window.location.href = link.href;
+                navigateAfterConfirmedLeave(link);
             });
         }, true);
 

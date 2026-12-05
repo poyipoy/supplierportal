@@ -12,6 +12,7 @@ html[data-workspace-embed="true"] body {
 }
 
 html[data-workspace-embed="true"] #sidebar,
+html[data-workspace-embed="true"] .sidebar-splitter,
 html[data-workspace-embed="true"] #sidebarOverlay,
 html[data-workspace-embed="true"] .top-navbar,
 html[data-workspace-embed="true"] #chatDrawer,

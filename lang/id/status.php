@@ -86,6 +86,7 @@ return [
         'payment_scheduled' => 'Jadwal Bayar Ditentukan',
     ],
     'ga_settlement' => [
+        'pending_ga' => 'Menunggu persetujuan GA',
         'submitted' => 'Menunggu verifikasi',
         'need_revision' => 'Perlu revisi',
         'awaiting_payment' => 'Menunggu pembayaran kekurangan',
@@ -95,6 +96,7 @@ return [
         'draft' => 'Draf',
         'submitted' => 'Diajukan',
         'pending_dept_head' => 'Menunggu Persetujuan Dept Head',
+        'pending_ga' => 'Menunggu Persetujuan GA',
         'basic_verified' => 'Verifikasi Awal Selesai',
         'under_verification' => 'Dalam Verifikasi',
         'under_review' => 'Dalam Pemeriksaan',

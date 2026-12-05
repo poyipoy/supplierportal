@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Pdf\FormDocument;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -63,6 +64,7 @@ class PaymentVoucher extends Model
         'voucher_number',
         'voucher_date',
         'source_department',
+        'company_branch',
         'status',
         'payment_method',
         'payee_type',
@@ -130,6 +132,62 @@ class PaymentVoucher extends Model
     public function isGaClaimVoucher(): bool
     {
         return $this->ga_claim_id !== null;
+    }
+
+    /**
+     * Whether GA modified the underlying claim or advance settlement data during PENDING_GA approval.
+     */
+    public function isEditedByGa(): bool
+    {
+        if (! $this->isGaClaimVoucher()) {
+            return false;
+        }
+
+        $claim = $this->relationLoaded('gaClaim')
+            ? $this->gaClaim
+            : $this->gaClaim()->with(['advanceSettlement', 'advanceClaim.advanceSettlement'])->first();
+
+        if (! $claim instanceof GaClaim) {
+            return false;
+        }
+
+        if ($claim->isEditedByGa()) {
+            return true;
+        }
+
+        if ($claim->isAdvanceRequest()) {
+            $settlement = $claim->relationLoaded('advanceSettlement')
+                ? $claim->advanceSettlement
+                : $claim->advanceSettlement()->first();
+
+            return $settlement !== null && $settlement->isEditedByGa();
+        }
+
+        if ($claim->isAdvanceShortfall()) {
+            $advance = $claim->relationLoaded('advanceClaim')
+                ? $claim->advanceClaim
+                : $claim->advanceClaim()->with('advanceSettlement')->first();
+            $settlement = $advance !== null
+                ? ($advance->relationLoaded('advanceSettlement') ? $advance->advanceSettlement : $advance->advanceSettlement()->first())
+                : null;
+
+            return $settlement !== null && $settlement->isEditedByGa();
+        }
+
+        return false;
+    }
+
+    public function resolvedCompanyBranch(): string
+    {
+        if (filled($this->company_branch)) {
+            return FormDocument::normalizeBranch((string) $this->company_branch);
+        }
+
+        $claim = $this->relationLoaded('gaClaim')
+            ? $this->gaClaim
+            : ($this->ga_claim_id !== null ? $this->gaClaim()->first() : null);
+
+        return FormDocument::normalizeBranch($claim?->company_branch);
     }
 
     public function creator(): BelongsTo

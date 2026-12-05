@@ -4,8 +4,12 @@
 
 @section('content')
 @php
+    // Skala 0–4 / N/A (Checklist Audit Subcont) atau Ya/Tidak + Score 1–5 (template lama).
+    $scale = $audit->usesScale();
     $initialAnswers = $audit->answers->mapWithKeys(fn ($answer) => [
-        (string) $answer->supplier_audit_criterion_id => ['answer' => $answer->answer, 'score' => $answer->score],
+        (string) $answer->supplier_audit_criterion_id => $scale
+            ? ['rating' => $answer->rating()]
+            : ['answer' => $answer->answer, 'score' => $answer->score],
     ]);
     $navSections = $steps->map(fn ($step) => [
         'code' => $step['code'],
@@ -13,6 +17,11 @@
         'ids' => $step['sections']->flatMap(fn ($section) => $section['answers']->pluck('supplier_audit_criterion_id'))->map(fn ($id) => (string) $id)->values(),
     ])->values();
     $scoreScale = collect(range(1, 5))->mapWithKeys(fn ($score) => [$score => __('supplier_audit.score_scale.'.$score)]);
+    $ratingScale = collect(\App\Models\SupplierAuditAnswer::RATINGS)->map(fn (string $rating) => [
+        'value' => $rating,
+        'label' => $rating === \App\Models\SupplierAuditAnswer::RATING_NA ? __('supplier_audit.fields.na') : $rating,
+        'meaning' => __('supplier_audit.scale.'.strtolower($rating)),
+    ]);
     $labels = [
         'progress' => __('supplier_audit.labels.progress', ['filled' => ':filled', 'total' => ':total']),
         'sectionPicker' => __('supplier_audit.form.section_picker', ['current' => ':current', 'total' => ':total']),
@@ -30,11 +39,14 @@
         'incompleteOne' => trans_choice('supplier_audit.form.incomplete', 1, ['count' => ':count']),
         'incompleteMany' => trans_choice('supplier_audit.form.incomplete', 2, ['count' => ':count']),
         'confirmTitle' => __('supplier_audit.confirm.submit_title'),
-        'confirmText' => __('supplier_audit.form.submit_summary', ['yes' => ':yes', 'no' => ':no']),
+        'confirmText' => $scale
+            ? __('supplier_audit.form.submit_summary_scale', ['scored' => ':scored', 'na' => ':na'])
+            : __('supplier_audit.form.submit_summary', ['yes' => ':yes', 'no' => ':no']),
         'confirmYes' => __('supplier_audit.confirm.submit_confirm'),
         'cancel' => __('supplier_audit.actions.close'),
     ];
     $config = [
+        'scheme' => $scale ? 'scale' : 'yes_no',
         'answers' => $initialAnswers,
         'sections' => $navSections,
         'labels' => $labels,
@@ -148,15 +160,22 @@
                     x-on:toggle="localStorage.setItem('supplierAuditScoreGuide', $el.open ? 'open' : 'closed')">
                     <summary class="ui-focus-ring tw:flex tw:min-h-10 tw:cursor-pointer tw:list-none tw:items-center tw:gap-2 tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         <x-ui.icon name="chevron-right" size="sm" class="tw:transition-transform tw:group-open:rotate-90" />
-                        {{ __('supplier_audit.score_scale.title') }}
+                        {{ $scale ? __('supplier_audit.scale.title') : __('supplier_audit.score_scale.title') }}
                     </summary>
                     <div class="tw:px-3 tw:pb-3">
-                        <p class="tw:m-0 tw:mb-2 tw:text-ui-xs tw:text-on-surface-variant">{{ __('supplier_audit.score_scale.intro') }}</p>
-                        <dl class="tw:m-0 tw:grid tw:grid-cols-[1.5rem_1fr] tw:gap-x-2 tw:gap-y-1 tw:text-ui-xs">
-                            @foreach($scoreScale as $score => $meaning)
-                                <dt class="tw:font-semibold tw:text-on-surface" style="font-variant-numeric: tabular-nums;">{{ $score }}</dt>
-                                <dd class="tw:m-0 tw:text-on-surface-variant">{{ $meaning }}</dd>
-                            @endforeach
+                        <p class="tw:m-0 tw:mb-2 tw:text-ui-xs tw:text-on-surface-variant">{{ $scale ? __('supplier_audit.scale.intro') : __('supplier_audit.score_scale.intro') }}</p>
+                        <dl class="tw:m-0 tw:grid {{ $scale ? 'tw:grid-cols-[2rem_1fr]' : 'tw:grid-cols-[1.5rem_1fr]' }} tw:gap-x-2 tw:gap-y-1 tw:text-ui-xs">
+                            @if($scale)
+                                @foreach($ratingScale as $option)
+                                    <dt class="tw:font-semibold tw:text-on-surface" style="font-variant-numeric: tabular-nums;">{{ $option['label'] }}</dt>
+                                    <dd class="tw:m-0 tw:text-on-surface-variant">{{ $option['meaning'] }}</dd>
+                                @endforeach
+                            @else
+                                @foreach($scoreScale as $score => $meaning)
+                                    <dt class="tw:font-semibold tw:text-on-surface" style="font-variant-numeric: tabular-nums;">{{ $score }}</dt>
+                                    <dd class="tw:m-0 tw:text-on-surface-variant">{{ $meaning }}</dd>
+                                @endforeach
+                            @endif
                         </dl>
                     </div>
                 </details>
@@ -165,7 +184,7 @@
                         <x-ui.icon name="chevron-right" size="sm" class="tw:transition-transform tw:group-open:rotate-90" />
                         {{ __('supplier_audit.form.shortcuts_title') }}
                     </summary>
-                    <p class="tw:m-0 tw:px-3 tw:pb-3 tw:text-ui-xs tw:text-on-surface-variant">{{ __('supplier_audit.form.shortcuts') }}</p>
+                    <p class="tw:m-0 tw:px-3 tw:pb-3 tw:text-ui-xs tw:text-on-surface-variant">{{ $scale ? __('supplier_audit.form.shortcuts_scale') : __('supplier_audit.form.shortcuts') }}</p>
                 </details>
             </div>
 
@@ -197,7 +216,6 @@
                                         @endphp
                                         {{-- Sorotan latar dan ring fokus inset menandai baris kriteria yang aktif. --}}
                                         <li tabindex="0" data-criterion-row="{{ $cid }}" x-on:keydown="onRowKeydown($event, '{{ $cid }}')"
-                                            aria-labelledby="crit-{{ $cid }}-text"
                                             class="ui-audit-row tw:scroll-mt-28 tw:px-4 tw:py-3 tw:focus-within:bg-surface-container tw:focus-visible:outline-2 tw:focus-visible:outline-offset-[-2px] tw:focus-visible:outline-primary"
                                             style="transition-property: background-color; transition-duration: 150ms;"
                                             :class="rowFlagged('{{ $cid }}') ? 'tw:bg-error-container' : ''">
@@ -206,6 +224,35 @@
                                                 <span>{{ $answer->criterion_text_snapshot }}</span>
                                             </p>
 
+                                            @if($scale)
+                                            {{-- Skala 0–4 / N/A: satu pilihan per kriteria; nilai kosong dikirim lebih dulu, radio terpilih menimpanya. --}}
+                                            <input type="hidden" name="answers[{{ $cid }}][rating]" value="">
+
+                                            <div class="ui-audit-controls ui-audit-controls--scale">
+                                                <div class="ui-audit-scale tw:inline-flex tw:w-full tw:sm:w-auto tw:rounded-ui-sm tw:border tw:border-[var(--ui-input-border)] tw:aria-[invalid=true]:border-error tw:bg-surface"
+                                                    role="radiogroup" aria-labelledby="crit-{{ $cid }}-text" aria-invalid="false" data-rating-group
+                                                    :aria-invalid="rowFlagged('{{ $cid }}') ? 'true' : 'false'"
+                                                    :aria-describedby="rowFlagged('{{ $cid }}') ? 'crit-{{ $cid }}-error' : null">
+                                                    @foreach($ratingScale as $option)
+                                                        @php $optionId = 'r'.$cid.'-'.strtolower($option['value']); @endphp
+                                                        <span class="ui-audit-scale__item tw:flex tw:flex-1 tw:sm:flex-none @if(! $loop->first) tw:border-s tw:border-outline-variant @endif">
+                                                            <input type="radio" class="tw:sr-only tw:peer" name="answers[{{ $cid }}][rating]" id="{{ $optionId }}" value="{{ $option['value'] }}" autocomplete="off"
+                                                                @checked($answer->rating() === $option['value'])
+                                                                :checked="answers['{{ $cid }}'].rating === @js($option['value'])"
+                                                                x-on:change="setRating('{{ $cid }}', @js($option['value']))">
+                                                            <label class="ui-audit-scale__option tw:flex tw:w-full tw:min-h-11 tw:sm:min-h-9 tw:sm:min-w-9 tw:items-center tw:justify-center tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:cursor-pointer tw:select-none tw:hover:bg-surface-container tw:peer-checked:bg-primary tw:peer-checked:hover:bg-primary tw:peer-checked:text-primary-foreground" for="{{ $optionId }}" title="{{ $option['label'] }} — {{ $option['meaning'] }}" style="font-variant-numeric: tabular-nums;">
+                                                                <span aria-hidden="true">{{ $option['label'] }}</span>
+                                                                <span class="tw:sr-only">{{ $option['value'] === \App\Models\SupplierAuditAnswer::RATING_NA ? $option['label'] : __('supplier_audit.labels.rating_option', ['score' => $option['value']]) }}: {{ $option['meaning'] }}</span>
+                                                            </label>
+                                                        </span>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+
+                                            <p id="crit-{{ $cid }}-error" class="ui-audit-row__error tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"
+                                                x-show="rowFlagged('{{ $cid }}')" x-cloak
+                                                x-text="rowError('{{ $cid }}') || @js(__('supplier_audit.errors.rating_required', ['criterion' => $ref]))"></p>
+                                            @else
                                             {{-- Nilai kosong dikirim lebih dulu; radio terpilih menimpanya. --}}
                                             <input type="hidden" name="answers[{{ $cid }}][answer]" value="">
                                             <input type="hidden" name="answers[{{ $cid }}][score]" value="">
@@ -231,18 +278,20 @@
 
                                                 {{-- U3: Score hanya muncul setelah Ya; slot kanan tetap dicadangkan di desktop. --}}
                                                 <div class="ui-audit-controls__score">
-                                                    <div class="tw:inline-flex tw:w-full tw:sm:w-auto tw:rounded-ui-sm tw:border tw:border-[var(--ui-input-border)] tw:overflow-hidden tw:bg-surface" role="radiogroup" aria-label="{{ __('supplier_audit.fields.score') }} — {{ $ref }}"
+                                                    <div class="ui-audit-scale tw:inline-flex tw:w-full tw:sm:w-auto tw:rounded-ui-sm tw:border tw:border-[var(--ui-input-border)] tw:aria-[invalid=true]:border-error tw:bg-surface" role="radiogroup" aria-label="{{ __('supplier_audit.fields.score') }} — {{ $ref }}" aria-invalid="false"
+                                                        :aria-invalid="rowFlagged('{{ $cid }}') && answers['{{ $cid }}'].answer === 'YES' ? 'true' : 'false'"
+                                                        :aria-describedby="rowFlagged('{{ $cid }}') && answers['{{ $cid }}'].answer === 'YES' ? 'crit-{{ $cid }}-error' : null"
                                                         x-show="answers['{{ $cid }}'].answer === 'YES'"
                                                         x-transition:enter="tw:transition tw:duration-150 tw:ease-out" x-transition:enter-start="tw:opacity-0" x-transition:enter-end="tw:opacity-100"
                                                         @if($answer->answer !== 'YES') style="display: none;" @endif>
                                                         @foreach($scoreScale as $score => $meaning)
-                                                            <span class="tw:flex tw:flex-1 tw:sm:flex-none @if(! $loop->first) tw:border-s tw:border-outline-variant @endif">
+                                                            <span class="ui-audit-scale__item tw:flex tw:flex-1 tw:sm:flex-none @if(! $loop->first) tw:border-s tw:border-outline-variant @endif">
                                                                 <input type="radio" class="tw:sr-only tw:peer" name="answers[{{ $cid }}][score]" id="s{{ $cid }}-{{ $score }}" value="{{ $score }}" autocomplete="off"
                                                                     @checked($answer->score === $score) @disabled($answer->answer !== 'YES')
                                                                     :checked="Number(answers['{{ $cid }}'].score) === {{ $score }}"
                                                                     :disabled="answers['{{ $cid }}'].answer !== 'YES'"
                                                                     x-on:change="setScore('{{ $cid }}', {{ $score }})">
-                                                                <label class="ui-focus-ring tw:flex tw:w-full tw:min-h-11 tw:sm:min-h-9 tw:sm:min-w-9 tw:items-center tw:justify-center tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:cursor-pointer tw:select-none tw:hover:bg-surface-container tw:peer-checked:bg-primary tw:peer-checked:text-primary-foreground tw:peer-focus-visible:outline tw:peer-focus-visible:outline-2 tw:peer-focus-visible:outline-primary tw:peer-disabled:opacity-50 tw:peer-disabled:cursor-not-allowed" for="s{{ $cid }}-{{ $score }}" title="{{ $score }} — {{ $meaning }}" style="font-variant-numeric: tabular-nums;">
+                                                                <label class="ui-audit-scale__option tw:flex tw:w-full tw:min-h-11 tw:sm:min-h-9 tw:sm:min-w-9 tw:items-center tw:justify-center tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:cursor-pointer tw:select-none tw:hover:bg-surface-container tw:peer-checked:bg-primary tw:peer-checked:hover:bg-primary tw:peer-checked:text-primary-foreground tw:peer-disabled:opacity-50 tw:peer-disabled:cursor-not-allowed" for="s{{ $cid }}-{{ $score }}" title="{{ $score }} — {{ $meaning }}" style="font-variant-numeric: tabular-nums;">
                                                                     <span aria-hidden="true">{{ $score }}</span>
                                                                     <span class="tw:sr-only">{{ __('supplier_audit.labels.score_option', ['score' => $score]) }}: {{ $meaning }}</span>
                                                                 </label>
@@ -252,9 +301,10 @@
                                                 </div>
                                             </div>
 
-                                            <p id="crit-{{ $cid }}-error" class="ui-audit-row__error tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert"
+                                            <p id="crit-{{ $cid }}-error" class="ui-audit-row__error tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error"
                                                 x-show="rowFlagged('{{ $cid }}')" x-cloak
                                                 x-text="rowError('{{ $cid }}') || (answers['{{ $cid }}'].answer === 'YES' ? @js(__('supplier_audit.errors.score_required', ['criterion' => $ref])) : @js(__('supplier_audit.errors.answer_required', ['criterion' => $ref])))"></p>
+                                            @endif
                                         </li>
                                     @endforeach
                                 </ol>

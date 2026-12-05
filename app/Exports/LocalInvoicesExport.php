@@ -13,6 +13,7 @@ use App\Support\BusinessTime;
 use App\Support\SpreadsheetCellSanitizer;
 use App\Support\StatusHelper;
 use Illuminate\Contracts\Translation\HasLocalePreference;
+use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
@@ -32,7 +33,10 @@ class LocalInvoicesExport implements AcceptsExportOptions, FromQuery, HasLocaleP
 
     public function query()
     {
-        $actor = User::findOrFail($this->actorId);
+        $authUser = Auth::user();
+        $actor = ($authUser instanceof User && (int) $authUser->getKey() === $this->actorId)
+            ? $authUser
+            : User::findOrFail($this->actorId);
         abort_unless($actor->is_active && ($actor->isLocalOperator() || $actor->isAdmin()), 403);
 
         $query = app(InvoiceQuery::class)->filtered($this->filters, payments: $this->payments)->orderBy('id');

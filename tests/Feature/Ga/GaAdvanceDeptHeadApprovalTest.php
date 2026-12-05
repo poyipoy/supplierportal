@@ -171,12 +171,23 @@ class GaAdvanceDeptHeadApprovalTest extends TestCase
             $this->finance->notifications()->get()->contains(fn ($n) => ($n->data['event'] ?? null) === 'ga_claim.drp_ready')
         );
 
-        // Dept Head sees it in approval queue & detail page and approves via HTTP.
+        // Dept Head sees it in approval queue & detail page with decision actions and approves via HTTP.
         $this->actingAs($this->headUser)
             ->get(route('dept-head.approvals.index'))
             ->assertOk()
             ->assertSee($claim->claim_number)
             ->assertSee($voucher->voucher_number);
+
+        $this->actingAs($this->headUser)
+            ->get(route('dept-head.approvals.show', $claim))
+            ->assertOk()
+            ->assertSee(__('ga.dept_head.actions.approve'))
+            ->assertSee(__('ga.dept_head.actions.reject'))
+            ->assertDontSee(__('ga.dept_head.panel.no_action_needed'));
+
+        $this->assertTrue(
+            Department::with('head.user:id,name')->findOrFail($this->salesDept->id)->hasValidHead()
+        );
 
         $this->actingAs($this->headUser)
             ->postJson(route('dept-head.approvals.approve', $claim), ['notes' => 'Disetujui sesuai agenda dinas'])

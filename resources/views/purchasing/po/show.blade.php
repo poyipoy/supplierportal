@@ -287,7 +287,7 @@
             <form method="POST" action="{{ route('purchasing.purchase-orders.respond-promise-change', $po) }}" class="tw:mt-4 tw:border-t tw:border-outline-variant tw:pt-4 tw:grid tw:gap-3 tw:md:grid-cols-12 tw:items-end">
                 @csrf
                 <div class="tw:min-w-0 tw:md:col-span-6">
-                    <label for="purchasing-ack-response-notes" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('purchasing.po_ack.fields.response_notes') }}</label>
+                    <label for="purchasing-ack-response-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.po_ack.fields.response_notes') }}</label>
                     <input type="text" name="response_notes" id="purchasing-ack-response-notes" class="ui-input ui-input--sm" placeholder="{{ __('purchasing.po_ack.placeholders.response_notes') }}">
                 </div>
                 <div class="tw:min-w-0 tw:md:col-span-3">
@@ -474,7 +474,7 @@
                                     </td>
                                     <td class="ui-col-data-name">
                                         @if($poRemark !== '')
-                                            <span class="tw:inline-block tw:truncate tw:max-w-[220px]" title="{{ $poRemark }}">
+                                            <span class="tw:inline-block tw:truncate tw:max-w-[220px]" data-ui-tooltip="{{ $poRemark }}" data-ui-tooltip-when="overflow">
                                                 {{ \Illuminate\Support\Str::limit($poRemark, 80) }}
                                             </span>
                                         @else
@@ -651,7 +651,7 @@
                                 @foreach($latestInspection->attachments as $att)
                                     <div>
                                         <a href="{{ route('attachments.show', $att) }}" target="_blank" class="tw:block tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden tw:bg-surface-low tw:h-24">
-                                            <img src="{{ route('attachments.show', $att) }}" alt="{{ $att->file_name }}" class="tw:w-full tw:h-full tw:object-cover">
+                                            <img src="{{ route('attachments.show', $att) }}" alt="{{ __('claims.copy.qc_evidence_thumbnail_alt', ['file' => $att->file_name]) }}" width="128" height="96" loading="lazy" decoding="async" class="tw:w-full tw:h-full tw:object-cover">
                                         </a>
                                     </div>
                                 @endforeach
@@ -1012,7 +1012,7 @@
             <div class="modal-body tw:p-3.5">
                 <input type="hidden" id="modalDocId">
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="modalDocStatus">{{ __('purchasing.copy.select_new_status') }}</label>
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="modalDocStatus">{{ __('purchasing.copy.select_new_status') }}</label>
                     <select class="ui-select ui-select--sm" id="modalDocStatus"></select>
                 </div>
             </div>
@@ -1032,9 +1032,9 @@
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title tw:text-ui-base tw:font-bold" id="progressHistoryModalLabel">
+                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="progressHistoryModalLabel">
                     {{ __('purchasing.copy.material_progress_history') }}
-                </h5>
+                </h2>
                 <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
             </div>
             <div class="modal-body" id="progressHistoryModalBody">
@@ -1068,7 +1068,7 @@
 
         <div class="tw:grid tw:gap-3 tw:pt-2 tw:border-t tw:border-outline-variant/80">
             <div>
-                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="shipmentDocTargetStatus">
+                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="shipmentDocTargetStatus">
                     {{ __('purchasing.copy.select_new_status') }}
                 </label>
                 <select class="ui-select ui-select--sm" id="shipmentDocTargetStatus">
@@ -1077,11 +1077,11 @@
             </div>
 
             <div>
-                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="shipmentDocReason">
+                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="shipmentDocReason">
                     {{ __('documents.sync.reason_label') }}
                 </label>
                 <textarea
-                    class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1"
+                    class="ui-textarea"
                     id="shipmentDocReason"
                     rows="2"
                     maxlength="1000"
@@ -1126,7 +1126,7 @@
             </div>
             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:gap-2 tw:items-end">
                 <div class="tw:min-w-0 tw:sm:col-span-4">
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoGlobalTargetStatus">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoGlobalTargetStatus">
                         {{ __('purchasing.copy.select_new_status') }}
                     </label>
                     <select class="ui-select ui-select--sm" id="batchPoGlobalTargetStatus">
@@ -1136,7 +1136,7 @@
                     </select>
                 </div>
                 <div class="tw:min-w-0 tw:sm:col-span-5">
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoGlobalReason">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoGlobalReason">
                         {{ __('documents.sync.reason_label') }}
                     </label>
                     <input type="text" class="ui-input ui-input--sm" id="batchPoGlobalReason" maxlength="1000" placeholder="{{ __('documents.sync.reason_placeholder') }}">
@@ -1209,7 +1209,7 @@
 
                         <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:gap-2 tw:pt-2 tw:border-t tw:border-outline-variant/80 tw:items-start">
                             <div class="tw:min-w-0 tw:sm:col-span-4">
-                                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoTabTarget_{{ $docType }}">
+                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoTabTarget_{{ $docType }}">
                                     {{ __('purchasing.copy.select_new_status') }}
                                 </label>
                                 <select class="ui-select ui-select--sm batch-po-tab-target" id="batchPoTabTarget_{{ $docType }}" data-doc-type="{{ $docType }}">
@@ -1219,7 +1219,7 @@
                                 </select>
                             </div>
                             <div class="tw:min-w-0 tw:sm:col-span-8">
-                                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoTabReason_{{ $docType }}">
+                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="batchPoTabReason_{{ $docType }}">
                                     {{ __('documents.sync.reason_label') }}
                                 </label>
                                 <input type="text" class="ui-input ui-input--sm batch-po-tab-reason" id="batchPoTabReason_{{ $docType }}" data-doc-type="{{ $docType }}" maxlength="1000" placeholder="{{ __('documents.sync.reason_placeholder') }}">

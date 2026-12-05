@@ -40,11 +40,37 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
     const defaultCsvDelimiter = root.dataset.defaultCsvDelimiter === ';' || document.documentElement?.lang === 'id' ? ';' : ',';
     const buttons = [submit, quick, saveButton, updateButton, duplicateButton, deleteButton].filter(Boolean);
     const listeners = [];
+    const PREVIEW_DEBOUNCE_MS = 200;
+    const PREVIEW_CACHE_TTL_MS = 30000;
+    const PREVIEW_CACHE_MAX_ENTRIES = 50;
+    const PRESETS_CACHE_TTL_MS = 60000;
+    const previewCache = new Map();
+    const isValidCatalog = (catalog) => Boolean(
+        catalog
+        && catalog.export_key === root.dataset.exportKey
+        && catalog.supports_columns === true
+        && Array.isArray(catalog.filters)
+        && Array.isArray(catalog.formats)
+        && catalog.formats.includes('xlsx')
+        && Array.isArray(catalog.columns)
+    );
+    let embeddedDefinition = null;
+    if (root.dataset.initialDefinition) {
+        try {
+            const parsed = JSON.parse(root.dataset.initialDefinition);
+            if (isValidCatalog(parsed)) embeddedDefinition = parsed;
+        } catch {
+            embeddedDefinition = null;
+        }
+    }
     let definition;
+    let designerConfigured = false;
     let presets = [];
     let personalPresets = [];
     let teamPresets = [];
     let canManageTeam = false;
+    let presetsCache = null;
+    let presetsPrefetch = null;
     let epoch = 0;
     let pending = null;
     let exportFlight = null;
@@ -327,16 +353,64 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         if (relativeCheckbox?.checked) data.date_range = { mode: 'relative', days: Number(daysInput?.value) };
         return data;
     };
-    const schedulePreview = (delayMs = 400) => {
+    const canonicalizeValue = (value) => {
+        if (Array.isArray(value)) return value.map((item) => canonicalizeValue(item));
+        if (value && typeof value === 'object') {
+            const sorted = {};
+            Object.keys(value).sort().forEach((key) => { sorted[key] = canonicalizeValue(value[key]); });
+            return sorted;
+        }
+        return value;
+    };
+    const previewCacheKey = (filterData) => JSON.stringify(canonicalizeValue({ export_key: root.dataset.exportKey, ...filterData }));
+    const getCachedPreview = (key) => {
+        const entry = previewCache.get(key);
+        if (!entry) return null;
+        if (Date.now() >= entry.expiresAt) {
+            previewCache.delete(key);
+            return null;
+        }
+        return entry.state;
+    };
+    const setCachedPreview = (key, state) => {
+        if (previewCache.size >= PREVIEW_CACHE_MAX_ENTRIES) {
+            const oldest = previewCache.keys().next().value;
+            if (oldest !== undefined) previewCache.delete(oldest);
+        }
+        previewCache.set(key, { state: { ...state }, expiresAt: Date.now() + PREVIEW_CACHE_TTL_MS });
+    };
+    const dispatchSuggestionPrefetch = () => {
+        if (!modal || typeof modal.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+        modal.dispatchEvent(new CustomEvent('adasi:export-prefetch-suggestions'));
+    };
+    const schedulePreview = (delayMs = PREVIEW_DEBOUNCE_MS) => {
         if (!root.dataset.previewUrl || !ready || disposed) return;
         cancelPreview();
         const myEpoch = previewEpoch;
+        const currentFilterPayload = filters();
+        const cacheKey = previewCacheKey(currentFilterPayload);
+        const cached = getCachedPreview(cacheKey);
+        if (cached) {
+            previewState = { ...cached };
+            renderPreview();
+            updateControls();
+            return;
+        }
         previewState = { loading: true, totalRows: 0, maxRows: 0, exceedsLimit: false, isEmpty: false, failed: false };
         renderPreview();
         updateControls();
         const run = async () => {
             previewTimer = null;
             if (!ready || disposed || myEpoch !== previewEpoch) return;
+            const liveFilters = filters();
+            const liveKey = previewCacheKey(liveFilters);
+            const liveCached = getCachedPreview(liveKey);
+            if (liveCached) {
+                previewState = { ...liveCached };
+                renderPreview();
+                updateControls();
+                return;
+            }
             const controller = new (window.AbortController || AbortController)();
             previewAbort = controller;
             try {
@@ -352,7 +426,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
                         'X-Requested-With': 'XMLHttpRequest',
                         'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
                     },
-                    body: JSON.stringify({ export_key: root.dataset.exportKey, ...filters() }),
+                    body: JSON.stringify({ export_key: root.dataset.exportKey, ...liveFilters }),
                 });
                 if (!response.ok) throw new Error('Preview failed');
                 const data = await response.json();
@@ -365,6 +439,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
                     isEmpty: Boolean(data.is_empty),
                     failed: false,
                 };
+                setCachedPreview(liveKey, previewState);
             } catch (err) {
                 if (err?.name === 'AbortError' || myEpoch !== previewEpoch || disposed || !ready) return;
                 previewState = { loading: false, totalRows: 0, maxRows: 0, exceedsLimit: false, isEmpty: false, failed: true };
@@ -422,27 +497,103 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         if (defaultCheckbox) defaultCheckbox.checked = preset?.scope !== 'team' && Boolean(preset?.is_default);
         if (preset?.warnings?.length) showError(preset.warnings.join('\n'));
     };
-    const load = async (operation) => {
-        ready = false; previewState = null; renderPreview(); status.textContent = text('loading'); updateControls();
-        const [catalog, cohort] = await Promise.all([
-            json(root.dataset.definitionUrl, 'GET', undefined, operation),
-            json(`${root.dataset.presetsUrl}?export_key=${encodeURIComponent(root.dataset.exportKey)}`, 'GET', undefined, operation),
-        ]);
-        if (!current(operation)) return false;
-        if (catalog.export_key !== root.dataset.exportKey || catalog.supports_columns !== true || !Array.isArray(catalog.filters) || !Array.isArray(catalog.formats) || !catalog.formats.includes('xlsx') || !Array.isArray(cohort.data)) throw new Error(text('failed'));
-        await yieldToMain();
-        if (!current(operation)) return false;
-        try { designer.configure(catalog.columns); }
-        catch { throw new Error(text('failed')); }
-        definition = catalog;
+    const presetsUrl = () => `${root.dataset.presetsUrl}?export_key=${encodeURIComponent(root.dataset.exportKey)}`;
+    const hasFreshPresets = () => Boolean(presetsCache && Date.now() < presetsCache.expiresAt);
+    const applyCohort = (cohort) => {
         presets = cohort.data;
         personalPresets = Array.isArray(cohort.personal) ? cohort.personal : presets.filter((preset) => preset.scope !== 'team');
         teamPresets = Array.isArray(cohort.team) ? cohort.team : presets.filter((preset) => preset.scope === 'team');
         canManageTeam = Boolean(cohort.can_manage_team);
         renderPresetSelect();
+    };
+    const fetchPresets = async (operation, force = false) => {
+        if (!force && hasFreshPresets()) return presetsCache.cohort;
+        if (!force && presetsPrefetch) {
+            try {
+                const prefetched = await presetsPrefetch;
+                if (prefetched && Array.isArray(prefetched.data)) return prefetched;
+            } catch {
+                // Fall through to a fresh request on prefetch error.
+            }
+        }
+        const cohort = await json(presetsUrl(), 'GET', undefined, operation);
+        if (!Array.isArray(cohort?.data)) throw new Error(text('failed'));
+        if (embeddedDefinition) {
+            presetsCache = { cohort, expiresAt: Date.now() + PRESETS_CACHE_TTL_MS };
+        }
+        return cohort;
+    };
+    const prefetchPresets = () => {
+        if (disposed || !embeddedDefinition || hasFreshPresets() || presetsPrefetch || !root.dataset.presetsUrl) return;
+        presetsPrefetch = json(presetsUrl(), 'GET')
+            .then((cohort) => {
+                if (!disposed && Array.isArray(cohort?.data)) {
+                    presetsCache = { cohort, expiresAt: Date.now() + PRESETS_CACHE_TTL_MS };
+                    return cohort;
+                }
+                return null;
+            })
+            .catch(() => null)
+            .finally(() => { presetsPrefetch = null; });
+    };
+    const load = async (operation, { forcePresets = false } = {}) => {
+        if (embeddedDefinition) {
+            definition = embeddedDefinition;
+            if (!designerConfigured) {
+                try { designer.configure(definition.columns); designerConfigured = true; }
+                catch { throw new Error(text('failed')); }
+            }
+            if (!forcePresets && hasFreshPresets()) {
+                applyCohort(presetsCache.cohort);
+                select.value = '';
+                applyPreset(null);
+                ready = true;
+                status.textContent = '';
+                if (operation.kind !== 'quick') {
+                    schedulePreview(0);
+                    dispatchSuggestionPrefetch();
+                }
+                return true;
+            }
+            // Embedded catalog is ready immediately; start preview & suggestions in parallel with presets.
+            ready = true;
+            applyPreset(null);
+            status.textContent = '';
+            if (operation.kind !== 'quick') {
+                schedulePreview(0);
+                dispatchSuggestionPrefetch();
+            }
+            try {
+                const cohort = await fetchPresets(operation, forcePresets);
+                if (!current(operation)) return false;
+                applyCohort(cohort);
+                select.value = '';
+                return true;
+            } catch (err) {
+                if (current(operation)) ready = false;
+                throw err;
+            }
+        }
+
+        ready = false; previewState = null; renderPreview(); status.textContent = text('loading'); updateControls();
+        const [catalog, cohort] = await Promise.all([
+            json(root.dataset.definitionUrl, 'GET', undefined, operation),
+            json(presetsUrl(), 'GET', undefined, operation),
+        ]);
+        if (!current(operation)) return false;
+        if (!isValidCatalog(catalog) || !Array.isArray(cohort.data)) throw new Error(text('failed'));
+        await yieldToMain();
+        if (!current(operation)) return false;
+        try { designer.configure(catalog.columns); designerConfigured = true; }
+        catch { throw new Error(text('failed')); }
+        definition = catalog;
+        applyCohort(cohort);
         select.value = '';
         applyPreset(null); ready = true; status.textContent = '';
-        if (shown && operation.kind !== 'quick') schedulePreview(400);
+        if (shown && operation.kind !== 'quick') {
+            schedulePreview(0);
+            dispatchSuggestionPrefetch();
+        }
         return true;
     };
     const revealFailure = () => {
@@ -480,6 +631,10 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         catch (e) { if (current(operation)) showError(e.message || text('failed'), true); }
         finally { finish(operation); }
     };
+    listen(opener, 'pointerenter', prefetchPresets);
+    listen(opener, 'focusin', prefetchPresets);
+    listen(quick, 'pointerenter', prefetchPresets);
+    listen(quick, 'focusin', prefetchPresets);
     listen(modal, 'adasi:modal-show', (event) => {
         opening = true;
         shown = false;
@@ -489,7 +644,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
     });
     listen(modal, 'adasi:modal-shown', () => {
         opening = false; shown = true; updateControls();
-        if (ready && !previewState) schedulePreview(400);
+        if (ready && !previewState) schedulePreview(0);
         if (!error.hidden) error.focus();
         else root.querySelector('.modal-title')?.focus();
     });
@@ -520,16 +675,16 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         try { applyPreset(chosenPreset()); }
         catch { ready = false; showError(text('invalid_columns'), true); }
         updateControls();
-        if (ready) schedulePreview(400);
+        if (ready) schedulePreview(0);
     });
-    listen(relativeCheckbox, 'change', () => { updateRelative(); schedulePreview(400); });
-    listen(daysInput, 'input', () => { syncRelativePresets(); schedulePreview(400); });
+    listen(relativeCheckbox, 'change', () => { updateRelative(); schedulePreview(PREVIEW_DEBOUNCE_MS); });
+    listen(daysInput, 'input', () => { syncRelativePresets(); schedulePreview(PREVIEW_DEBOUNCE_MS); });
     dayPresetButtons.forEach((button) => {
         listen(button, 'click', () => {
             if (!daysInput || button.disabled) return;
             daysInput.value = button.dataset.exportDaysPreset;
             syncRelativePresets();
-            schedulePreview(400);
+            schedulePreview(PREVIEW_DEBOUNCE_MS);
         });
     });
     listen(formatSelect, 'change', () => { syncCsvDelimiter(); renderPreview(); });
@@ -539,7 +694,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         const target = event.target;
         if (!target) return;
         if (target.dataset?.filterName || target.name === 'date_from' || target.name === 'date_to') {
-            schedulePreview(400);
+            schedulePreview(PREVIEW_DEBOUNCE_MS);
         }
     };
     listen(form, 'change', handleFilterChange);
@@ -564,7 +719,8 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         const operation = begin('save', update ? updateButton : saveButton);
         try {
             const result = await json(update ? `${root.dataset.presetsUrl}/${encodeURIComponent(selected.id)}` : root.dataset.presetStoreUrl, update ? 'PUT' : 'POST', input);
-            if (!current(operation) || !await load(operation) || !current(operation)) return;
+            presetsCache = null;
+            if (!current(operation) || !await load(operation, { forcePresets: true }) || !current(operation)) return;
             applyPreset(result); select.value = result.id; status.textContent = text('saved');
         } catch (e) { if (current(operation)) showError(e.message || text('save_failed'), !ready); }
         finally { finish(operation); }
@@ -577,7 +733,8 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         const operation = begin('duplicate', duplicateButton);
         try {
             const result = await json(`${root.dataset.presetsUrl}/${encodeURIComponent(selected.id)}/duplicate`, 'POST', {});
-            if (!current(operation) || !await load(operation) || !current(operation)) return;
+            presetsCache = null;
+            if (!current(operation) || !await load(operation, { forcePresets: true }) || !current(operation)) return;
             applyPreset(result); select.value = result.id; status.textContent = text('duplicated');
         } catch (e) { if (current(operation)) showError(e.message || text('save_failed'), !ready); }
         finally { finish(operation); }
@@ -586,14 +743,14 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         const selected = chosenPreset();
         if (!ready || pending || exportFlight || !selected || !canDeletePreset(selected)) return;
         const operation = begin('delete', deleteButton);
-        try { await json(`${root.dataset.presetsUrl}/${encodeURIComponent(selected.id)}`, 'DELETE'); if (current(operation)) await load(operation); }
+        try { await json(`${root.dataset.presetsUrl}/${encodeURIComponent(selected.id)}`, 'DELETE'); presetsCache = null; if (current(operation)) await load(operation, { forcePresets: true }); }
         catch (e) { if (current(operation)) showError(e.message || text('save_failed'), !ready); }
         finally { finish(operation); }
     });
     const api = {
         destroy() {
             if (disposed) return;
-            disposed = true; invalidate(); designer.destroy();
+            disposed = true; invalidate(); previewCache.clear(); presetsCache = null; presetsPrefetch = null; designer.destroy();
             listeners.splice(0).forEach((remove) => remove()); controllers.delete(root);
             const instance = window.AdasiModal?.getInstance?.(modal);
             if (!instance) return;

@@ -242,7 +242,7 @@
                                     class="tw:h-full tw:w-full tw:object-cover"
                                 >
                             </a>
-                            <div class="tw:mt-1 tw:truncate tw:text-ui-xs tw:text-on-surface-variant" title="{{ $att->file_name }}">
+                            <div class="tw:mt-1 tw:truncate tw:text-ui-xs tw:text-on-surface-variant" data-ui-tooltip="{{ $att->file_name }}" data-ui-tooltip-when="overflow">
                                 {{ $att->file_name }}
                             </div>
                         </div>
@@ -257,7 +257,7 @@
                 <div class="tw:border-t tw:border-outline-variant tw:mt-4 tw:pt-3">
                     <form action="{{ route('qc.inspections.attachments.store', $inspection) }}" method="POST" enctype="multipart/form-data" data-async-submit>
                         @csrf
-                        <label class="ui-label tw:text-on-surface tw:text-ui-xs tw:font-semibold tw:mb-1" for="inspection-attachments">{{ __('qc.copy.add_supplemental_ng_evidence_photos') }}</label>
+                        <label class="ui-label tw:text-on-surface tw:text-ui-sm tw:font-semibold tw:mb-1" for="inspection-attachments">{{ __('qc.copy.add_supplemental_ng_evidence_photos') }}</label>
                         <div class="tw:flex tw:flex-col tw:sm:flex-row tw:gap-2">
                             <div class="tw:flex-1 tw:min-w-0">
                                 <input

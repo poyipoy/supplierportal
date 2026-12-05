@@ -17,7 +17,7 @@
     >
         @csrf
         <div class="tw:min-w-0 tw:md:col-span-3">
-            <label for="{{ $idPrefix }}-mode" class="ui-label tw:text-ui-xs tw:font-semibold">{{ __('purchasing.po_ack.fields.action_mode') }}</label>
+            <label for="{{ $idPrefix }}-mode" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.po_ack.fields.action_mode') }}</label>
             <select name="mode" id="{{ $idPrefix }}-mode" x-model="mode" class="ui-focus-ring ui-select ui-select--sm tw:min-h-[36px]">
                 <option value="confirm">{{ __('purchasing.po_ack.actions.confirm_po') }}</option>
                 <option value="propose_change">{{ __('purchasing.po_ack.actions.propose_date') }}</option>
@@ -41,7 +41,7 @@
         </div>
 
         <div class="tw:min-w-0 tw:md:col-span-4">
-            <label for="{{ $idPrefix }}-notes" class="ui-label tw:text-ui-xs tw:font-semibold">
+            <label for="{{ $idPrefix }}-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                 {{ __('purchasing.po_ack.fields.notes') }}
                 <span class="tw:text-error" x-show="mode === 'propose_change'" x-cloak aria-hidden="true">*</span>
                 <span class="tw:sr-only" x-show="mode === 'propose_change'" x-cloak> {{ __('common.required') }}</span>

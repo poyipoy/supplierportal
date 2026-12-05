@@ -10,8 +10,18 @@ use App\Services\SupplierAudit\SupplierAuditReviewService;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Audit yang ditugaskan sebelum Checklist Audit Subcont aktif tetap memakai template v1
+ * (Ya/Tidak + Score 1–5) sampai selesai. Skala 0–4 / N/A diuji di SupplierAuditScaleAnswerTest.
+ */
 class SupplierAuditAnswerTest extends SupplierAuditTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->useLegacyTemplate();
+    }
+
     public function test_partial_answer_fields_preserve_saved_values_and_explicit_null_clears(): void
     {
         $supplier = $this->supplier();

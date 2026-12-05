@@ -3,11 +3,13 @@
 namespace App\Services\Procurement;
 
 use App\Enums\PoAcknowledgementStatus;
+use App\Models\GaClaim;
 use App\Models\LocalInvoice;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\SlaEscalationLog;
 use App\Models\User;
+use App\Services\Ga\GaClaimService;
 use App\Services\NotificationService;
 use App\Support\BusinessTime;
 use App\Support\NotificationCategory;
@@ -41,6 +43,7 @@ class SlaWatchdogService
                 'pr_bidding_stale' => ['reminder' => 0, 'escalation' => 0],
                 'qc_waiting_inspection' => ['reminder' => 0, 'escalation' => 0],
                 'local_invoice_verification_pending' => ['reminder' => 0, 'escalation' => 0],
+                'ga_advance_settlement_overdue' => ['reminder' => 0, 'escalation' => 0],
             ],
         ];
 
@@ -48,6 +51,7 @@ class SlaWatchdogService
         $this->evaluatePrBiddingStale($summary);
         $this->evaluateQcWaitingInspection($summary);
         $this->evaluateLocalInvoiceVerificationPending($summary);
+        $this->evaluateGaAdvanceSettlementOverdue($summary);
 
         return $summary;
     }
@@ -371,6 +375,37 @@ class SlaWatchdogService
                     $summary['by_rule'][$ruleKey]['escalation']++;
                 }
             }
+        }
+    }
+
+    /**
+     * One reminder per open Advance Payment past ga_claims.advance_settlement_alert_days, sent to the
+     * employee account and the claimant; no escalation (advance monitoring decision M5).
+     *
+     * @param  array{dispatched: int, by_rule: array<string, array{reminder: int, escalation: int}>}  $summary
+     */
+    private function evaluateGaAdvanceSettlementOverdue(array &$summary): void
+    {
+        $ruleKey = 'ga_advance_settlement_overdue';
+        $config = config("sla_monitors.rules.{$ruleKey}", []);
+        if (! ($config['enabled'] ?? true)) {
+            return;
+        }
+
+        $advances = GaClaim::query()
+            ->whereAdvanceSettlementOverdue()
+            ->withDisbursedOn()
+            ->with(['employee.user', 'submitter', 'advanceSettlement'])
+            ->orderBy('ga_claims.id')
+            ->get();
+
+        foreach ($advances as $advance) {
+            if (! $this->claimEscalationStage($ruleKey, GaClaim::class, (int) $advance->id, SlaEscalationLog::STAGE_REMINDER, $advance->employee?->user_id, 'employee', ['claim_number' => $advance->claim_number])) {
+                continue;
+            }
+            app(GaClaimService::class)->notifyAdvanceSettlementReminder($advance);
+            $summary['dispatched']++;
+            $summary['by_rule'][$ruleKey]['reminder']++;
         }
     }
 

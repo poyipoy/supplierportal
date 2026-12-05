@@ -427,7 +427,7 @@
                 x-transition:leave-end="tw:opacity-0 tw:-translate-y-2"
                 class="tw:md:col-span-3 tw:grid tw:content-start tw:gap-1.5 tw:p-3.5 tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5"
             >
-                <label for="other_bank_name" class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:flex tw:items-center tw:gap-1.5">
+                <label for="other_bank_name" class="tw:text-ui-sm tw:font-semibold tw:text-primary tw:flex tw:items-center tw:gap-1.5">
                     <x-ui.icon name="landmark" size="xs" />
                     <span>{{ __('registration.other_bank_edit') }} <span class="tw:text-error">*</span></span>
                 </label>

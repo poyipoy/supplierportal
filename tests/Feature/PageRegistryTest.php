@@ -30,7 +30,8 @@ class PageRegistryTest extends TestCase
             $this->assertDoesNotMatchRegularExpression('/\{[^}?]+\}/', $route->uri(), $name);
         }
 
-        $source = file_get_contents(resource_path('views/partials/sidebar.blade.php'));
+        $source = file_get_contents(resource_path('views/partials/sidebar.blade.php'))
+            .file_get_contents(resource_path('views/partials/sidebar-approvals.blade.php'));
         preg_match_all('/PageRegistry::url\(\x27([^\x27]+)\x27/', $source, $matches);
         $this->assertNotEmpty($matches[1]);
         foreach ($matches[1] as $name) {

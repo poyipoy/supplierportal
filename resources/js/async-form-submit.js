@@ -1,6 +1,11 @@
 import { t } from './i18n.js';
 import { isSameOriginHttpUrl } from './origin-validator.js';
 import { announceFormError, clearFormAnnouncement } from './form-a11y.js';
+import {
+    getSameOriginParentShell,
+    isWorkspaceEmbedContext,
+    resolveEmbedSafeNavigation,
+} from './workspace-navigation.js';
 
 /**
  * ADASI Portal Supplier - File-preserving async form submit.
@@ -74,20 +79,59 @@ function revealField(form, key, element) {
     form.dispatchEvent(new CustomEvent('adasi:reveal-field', { detail: { key, element } }));
 }
 
+function resolveFileUploadFocusTarget(element) {
+    if (element?.type !== 'file') return null;
+    const container = element.closest?.('[x-data^="adasiFileUploadComponent"]');
+    if (!container) return null;
+    const trigger = container.querySelector?.('[data-file-upload-trigger]');
+    if (trigger && trigger.offsetParent !== null) return trigger;
+
+    return container.querySelector?.('button:not([disabled])') || null;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function resolveDatePicker(element) {
+    const picker = element?.closest?.('[data-adasi-date-picker]');
+    if (!picker) return null;
+    const enhanced = picker.querySelector?.('[data-calendar-enhanced]');
+    if (!enhanced || enhanced.hidden) return null;
+
+    return picker;
+}
+
+function resolveDatePickerTrigger(element) {
+    return resolveDatePicker(element)?.querySelector?.('[data-calendar-trigger]') || null;
+}
+
+function resolveFocusTarget(element) {
+    if (!element) return null;
+    const comboboxTrigger = element.closest?.('[x-data^="searchableSelect"], [data-adasi-select]')?.querySelector?.('[role="combobox"]');
+    const dateTrigger = resolveDatePickerTrigger(element);
+    const fileTrigger = resolveFileUploadFocusTarget(element);
+
+    return comboboxTrigger || dateTrigger || fileTrigger || element;
+}
+
+function focusResolvedTarget(element) {
+    const focusTarget = resolveFocusTarget(element);
+    if (!focusTarget) return;
+
+    const scrollTarget = element.type === 'file' || focusTarget.type === 'hidden'
+        ? (element.closest?.('[x-data]') || focusTarget.parentElement || focusTarget)
+        : focusTarget;
+    scrollTarget.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    if (focusTarget.type !== 'hidden' && typeof focusTarget.focus === 'function') {
+        focusTarget.focus({ preventScroll: true });
+    }
+}
+
 function focusField(element) {
     if (!element) return;
 
     // Wait for wizards / dialogs to finish opening before scrolling/focusing.
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-        const comboboxTrigger = element.closest?.('[x-data^="searchableSelect"], [data-adasi-select]')?.querySelector?.('[role="combobox"]');
-        const focusTarget = comboboxTrigger || element;
-        const scrollTarget = focusTarget.type === 'file' || focusTarget.type === 'hidden'
-            ? (focusTarget.closest?.('[x-data]') || focusTarget.parentElement || focusTarget)
-            : focusTarget;
-        scrollTarget.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        if (focusTarget.type !== 'hidden' && typeof focusTarget.focus === 'function') {
-            focusTarget.focus({ preventScroll: true });
-        }
+        focusResolvedTarget(element);
     }));
 }
 
@@ -117,6 +161,10 @@ export function clearValidationErrors(form) {
         field.removeAttribute('data-async-invalid');
     });
 
+    form.querySelectorAll('[data-server-error-summary]').forEach((node) => {
+        node.hidden = true;
+    });
+
     const summary = form.querySelector('[data-async-error-summary]');
     if (summary) {
         summary.hidden = true;
@@ -135,58 +183,130 @@ function isFileUploadComponentField(form, key) {
     return field?.type === 'file' && Boolean(field.closest('[x-data^="adasiFileUploadComponent"]'));
 }
 
+function markFieldInvalid(target, errorId) {
+    if (!target) return;
+    target.setAttribute('aria-invalid', 'true');
+    target.setAttribute('data-async-invalid', '');
+    const descriptions = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    target.setAttribute('aria-describedby', [...new Set([...descriptions, errorId])].join(' '));
+    target.setAttribute('data-async-error-id', errorId);
+}
+
+function createErrorSummaryIcon(doc) {
+    if (typeof doc?.createElementNS !== 'function') return null;
+
+    const svg = doc.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.75');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('class', 'ui-icon tw:shrink-0 tw:text-error');
+
+    const circle = doc.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '10');
+
+    const lineOne = doc.createElementNS(SVG_NS, 'path');
+    lineOne.setAttribute('d', 'm15 9-6 6');
+
+    const lineTwo = doc.createElementNS(SVG_NS, 'path');
+    lineTwo.setAttribute('d', 'm9 9 6 6');
+
+    svg.append(circle, lineOne, lineTwo);
+    return svg;
+}
+
 function renderInlineError(field, message) {
     if (!field || field.type === 'hidden') return;
     // <x-ui.file-upload> dropzones render their own error from `adasi:form-errors`.
     if (field.type === 'file' && field.closest('[x-data^="adasiFileUploadComponent"]')) return;
 
-    field.setAttribute('aria-invalid', 'true');
-    field.setAttribute('data-async-invalid', '');
-
-    const anchor = field.closest?.('[data-async-error-anchor]')
-        || field.closest?.('[x-data^="searchableSelect"]')
-        || field.closest?.('fieldset')
-        || (field.parentElement?.classList?.contains?.('tw:relative') ? field.parentElement : field);
-
-    const note = document.createElement('p');
+    const doc = field.ownerDocument || globalThis.document;
+    const note = doc.createElement('p');
     const errorId = field.id
         ? `${field.id}-async-error`
         : `adasi-field-async-error-${++generatedErrorSeq}`;
     note.id = errorId;
-    const descriptions = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
-    field.setAttribute('aria-describedby', [...new Set([...descriptions, note.id])].join(' '));
-    field.setAttribute('data-async-error-id', note.id);
     note.className = 'tw:m-0 tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error';
     note.setAttribute('data-async-error', '');
     note.textContent = message;
+
+    markFieldInvalid(field, errorId);
+    const dateTrigger = resolveDatePickerTrigger(field);
+    if (dateTrigger && dateTrigger !== field) {
+        markFieldInvalid(dateTrigger, errorId);
+    }
+
+    const datePicker = resolveDatePicker(field);
+    const anchor = field.closest?.('[data-async-error-anchor]')
+        || datePicker
+        || field.closest?.('[x-data^="searchableSelect"]')
+        || field.closest?.('fieldset')
+        || (field.parentElement?.classList?.contains?.('tw:relative') ? field.parentElement : field);
+
     anchor.insertAdjacentElement('afterend', note);
 }
 
 function renderSummary(form, items, fallbackMessage = '') {
+    const doc = form.ownerDocument || globalThis.document;
+    form.querySelectorAll?.('[data-server-error-summary]')?.forEach((node) => {
+        node.hidden = true;
+    });
     const summary = errorSummary(form);
-    const inGridOrModalBody = Boolean(
-        summary.parentElement?.classList?.contains?.('tw:grid')
-        || summary.parentElement?.classList?.contains?.('modal-body')
-    );
+    const parent = summary.parentElement;
+    const parentClasses = typeof parent?.className === 'string' ? parent.className : '';
+    const computed = parent && typeof window.getComputedStyle === 'function' ? window.getComputedStyle(parent) : null;
+    const parentDisplay = computed?.display || '';
+    const parentFlexDirection = computed?.flexDirection || '';
+    const hasClass = (pattern, exactClass) => Boolean(parent?.classList?.contains?.(exactClass)) || pattern.test(parentClasses);
+
+    const isGridParent = hasClass(/(?:^|\s)tw:(?:[a-z0-9-]+:)*grid(?=$|\s)/, 'tw:grid')
+        || parentDisplay === 'grid'
+        || parentDisplay === 'inline-grid';
+    const isFlexRowParent = (hasClass(/(?:^|\s)tw:(?:[a-z0-9-]+:)*flex(?=$|\s)/, 'tw:flex') || parentDisplay === 'flex' || parentDisplay === 'inline-flex')
+        && !hasClass(/(?:^|\s)tw:(?:[a-z0-9-]+:)*flex-col(?:-reverse)?(?=$|\s)/, 'tw:flex-col')
+        && parentFlexDirection !== 'column'
+        && parentFlexDirection !== 'column-reverse';
+    const inGridOrModalBody = isGridParent || isFlexRowParent || Boolean(parent?.classList?.contains?.('modal-body'));
     const spacingClass = inGridOrModalBody ? 'tw:mb-0' : 'tw:mb-5';
-    summary.className = `${spacingClass} tw:rounded-ui-sm tw:border tw:border-error/40 tw:bg-error-container tw:p-3.5 tw:text-on-error-container`;
+    const flexBasisClass = isFlexRowParent ? ' tw:basis-full' : '';
+    summary.className = `${spacingClass} tw:col-span-full tw:w-full tw:min-w-0 tw:scroll-mt-20${flexBasisClass} tw:rounded-ui-md tw:border tw:border-error/40 tw:bg-error-container tw:p-4 tw:text-on-error-container`;
+
+    const title = doc.createElement('p');
+    title.id = summary.id ? `${summary.id}-title` : `adasi-error-summary-title-${++generatedErrorSeq}`;
+    title.setAttribute?.('id', title.id);
+    title.className = 'tw:m-0 tw:flex tw:items-center tw:gap-2 tw:text-ui-sm tw:font-semibold';
+    const titleText = t('js.async_form.errors_title');
+    const titleIcon = createErrorSummaryIcon(doc);
+    if (titleIcon) {
+        const titleLabel = doc.createElement('span');
+        titleLabel.textContent = titleText;
+        title.append(titleIcon, titleLabel);
+    } else {
+        title.textContent = titleText;
+    }
+
     summary.setAttribute('role', 'alert');
     summary.setAttribute('tabindex', '-1');
+    summary.setAttribute('aria-labelledby', title.id);
     summary.setAttribute('data-error-summary', '');
 
-    const title = document.createElement('p');
-    title.className = 'tw:m-0 tw:text-ui-sm tw:font-semibold';
-    title.textContent = t('js.async_form.errors_title');
-
-    const kept = document.createElement('p');
-    kept.className = 'tw:m-0 tw:mt-0.5 tw:text-ui-xs';
+    const kept = doc.createElement('p');
+    kept.className = 'tw:m-0 tw:mt-1 tw:text-ui-xs';
     kept.textContent = t('js.async_form.files_kept');
 
-    const list = document.createElement('ul');
-    list.className = 'tw:m-0 tw:mt-2 tw:list-disc tw:ps-5 tw:text-ui-xs tw:space-y-1';
+    const list = doc.createElement('ul');
+    list.className = 'tw:m-0 tw:mt-2 tw:list-disc tw:ps-5 tw:text-ui-sm tw:leading-normal tw:space-y-1.5';
     items.forEach(({ key, message }) => {
-        const li = document.createElement('li');
-        const link = document.createElement('button');
+        const li = doc.createElement('li');
+        const link = doc.createElement('button');
         link.type = 'button';
         link.className = 'ui-focus-ring tw:inline tw:border-0 tw:bg-transparent tw:p-0 tw:text-start tw:font-semibold tw:text-on-error-container tw:underline tw:underline-offset-2 tw:wrap-anywhere';
         link.setAttribute('data-error-field', key);
@@ -196,7 +316,7 @@ function renderSummary(form, items, fallbackMessage = '') {
     });
 
     if (items.length === 0 && fallbackMessage) {
-        const li = document.createElement('li');
+        const li = doc.createElement('li');
         li.className = 'tw:font-semibold tw:wrap-anywhere';
         li.textContent = fallbackMessage;
         list.append(li);
@@ -280,12 +400,7 @@ export function handleValidationErrors(form, errors, message = '') {
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
         const dialogVisible = Boolean(firstDialog && (firstDialog.open || firstDialog.offsetParent !== null));
         if (dialogVisible && firstField) {
-            const comboboxTrigger = firstField.closest?.('[x-data^="searchableSelect"]')?.querySelector?.('[role="combobox"]');
-            const target = comboboxTrigger || firstField;
-            target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-            if (target.type !== 'hidden' && typeof target.focus === 'function') {
-                target.focus({ preventScroll: true });
-            }
+            focusResolvedTarget(firstField);
         } else if (summary) {
             summary.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
             summary.focus({ preventScroll: true });
@@ -293,6 +408,32 @@ export function handleValidationErrors(form, errors, message = '') {
             focusField(firstField);
         }
     }));
+}
+
+function navigateFormRedirect(target) {
+    if (!isWorkspaceEmbedContext(window)) {
+        window.location.assign(target);
+        return;
+    }
+
+    const plan = resolveEmbedSafeNavigation(target, window);
+    if (!plan) return;
+
+    if (plan.mode === 'breakout') {
+        const parentShell = getSameOriginParentShell(window);
+        if (typeof parentShell?.breakoutToTop === 'function') {
+            parentShell.breakoutToTop(plan.url);
+            return;
+        }
+        try {
+            window.top.location.assign(plan.url);
+            return;
+        } catch {
+            // Fall through to current window navigation.
+        }
+    }
+
+    window.location.assign(plan.url);
 }
 
 export async function submitAsync(form, submitter = null) {
@@ -349,7 +490,7 @@ export async function submitAsync(form, submitter = null) {
             });
             form.dispatchEvent(successEvent);
             if (!successEvent.defaultPrevented) {
-                window.location.assign(target);
+                navigateFormRedirect(target);
             }
             return;
         }
@@ -379,7 +520,7 @@ export async function submitAsync(form, submitter = null) {
         if (!conflictEvent.defaultPrevented) {
             notify('warning', data.message || t('js.async_form.failed'));
             if (data.redirect && isSameOriginUrl(data.redirect, window.location.origin)) {
-                window.location.assign(data.redirect);
+                navigateFormRedirect(data.redirect);
             }
         }
         return;

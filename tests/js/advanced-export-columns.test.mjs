@@ -196,6 +196,10 @@ test('CSV delimiter selector toggles on CSV format, sends csv_delimiter, and deb
     const form = root.querySelector('[data-advanced-export-form]');
     form.action = 'https://portal.test/purchasing/export/purchase-orders';
     const token = new Element(doc); token.value = 'csrf-tok'; form.nodes.set('[name="_token"]', token);
+    const statusInput = new Element(doc);
+    statusInput.dataset = { filterName: 'status' };
+    statusInput.value = '';
+    form.lists.set('[data-filter-name]', [statusInput]);
     root.querySelector('[data-export-format]').value = 'xlsx';
     root.querySelector('[data-export-csv-delimiter]').value = ';';
     root.querySelector('[data-export-error]').hidden = true;
@@ -218,9 +222,9 @@ test('CSV delimiter selector toggles on CSV format, sends csv_delimiter, and deb
 
     // CSV delimiter hidden initially for XLSX
     assert.equal(root.querySelector('[data-export-csv-delimiter-group]').hidden, true);
-    // Preview timer scheduled at 400ms
+    // Initial preview runs immediately (0ms delay) on modal open
     const activeTimer = timers.filter((t) => !t.cleared).at(-1);
-    assert.equal(activeTimer.delay, 400);
+    assert.equal(activeTimer.delay, 0);
     await activeTimer.fn();
     const previewReq = requests.find((r) => r.url === '/exports/preview-count');
     assert.equal(previewReq.init.priority, 'low');
@@ -233,8 +237,11 @@ test('CSV delimiter selector toggles on CSV format, sends csv_delimiter, and deb
     await root.querySelector('[data-export-format]').emit('change');
     assert.equal(root.querySelector('[data-export-csv-delimiter-group]').hidden, false);
     assert.equal(root.querySelector('[data-export-csv-delimiter]').value, ';');
-    await form.emit('change', { target: { dataset: { filterName: 'status' } } });
-    await timers.filter((t) => !t.cleared).at(-1).fn();
+    statusInput.value = 'active';
+    await form.emit('change', { target: statusInput });
+    const filterTimer = timers.filter((t) => !t.cleared).at(-1);
+    assert.equal(filterTimer.delay, 200);
+    await filterTimer.fn();
     assert.equal(root.querySelector('[data-export-submit]').disabled, false);
 
     await form.emit('submit');
@@ -513,4 +520,105 @@ test('column designer aligns Column Menu directly below trigger button and flips
     assert.equal(menu.style.top, '466px');
 
     designer.destroy();
+});
+
+test('embedded initialDefinition + hover prefetch skips definition fetches, caches presets and preview across reopens, and warms suggestions', async () => {
+    const timers = [];
+    const requests = [];
+    const dispatchedModalEvents = [];
+    const doc = { activeElement: null, documentElement: { lang: 'en' }, querySelector: () => null, createElement: () => new Element(doc) };
+    const win = {
+        location: { href: 'https://portal.test/finance/ga-claims/advances' },
+        AbortController,
+        setTimeout: (fn, delay) => { const id = timers.length + 1; timers.push({ id, fn, delay, cleared: false }); return id; },
+        clearTimeout: (id) => { const t = timers.find((item) => item.id === id); if (t) t.cleared = true; },
+        fetch: async (url, init) => {
+            requests.push({ url, init });
+            if (url.includes('/preview-count')) return response({ total_rows: 7, max_rows: 100000, exceeds_limit: false, is_empty: false });
+            if (url.includes('/presets') && init.method === 'POST') {
+                return response({ id: 'p1', export_key: 'purchasing.po', name: 'Saved', columns: ['po_number', 'status', 'remark'], filters: {}, format: 'xlsx', is_default: false }, 201);
+            }
+            return response({ data: [], personal: [], team: [], can_manage_team: false });
+        },
+    };
+    doc.defaultView = win;
+    const root = new Element(doc);
+    root.dataset = {
+        exportKey: 'purchasing.po',
+        definitionUrl: '/definitions/purchasing.po',
+        presetsUrl: '/presets',
+        presetStoreUrl: '/presets',
+        previewUrl: '/exports/preview-count',
+        initialDefinition: JSON.stringify(definition()),
+        filterSelectors: '{}',
+        initialFilters: '{}',
+        exportCopy: JSON.stringify({
+            failed: 'Failed', invalid_columns: 'Invalid', save_failed: 'Save failed', saved: 'Saved',
+            loading: 'Loading', default_columns: 'Default', preview_loading: 'Counting...',
+            preview_summary: ':rows rows · :columns cols · :format', preview_empty: '0 rows', preview_exceeds: 'Too many', preview_failed: 'Unavailable',
+        }),
+    };
+    const keys = [
+        'dialog.ui-native-dialog, .ui-export-designer-modal', '[data-advanced-export-form]', '[data-export-submit]', '[data-export-quick]',
+        '[data-export-status]', '[data-export-error]', '[data-export-preset]', '[data-export-format]',
+        '[data-export-preview]', '[data-export-preset-name]', '[data-export-default]', '[data-export-relative]',
+        '[data-export-days]', '[data-export-save]', '[data-export-update]', '[data-export-delete]', '[data-export-open]', '[data-export-retry]', '.modal-title',
+    ];
+    for (const key of keys) root.nodes.set(key, new Element(doc));
+    const form = root.querySelector('[data-advanced-export-form]');
+    form.action = 'https://portal.test/purchasing/export/purchase-orders';
+    const token = new Element(doc); token.value = 'csrf-tok'; form.nodes.set('[name="_token"]', token);
+    root.querySelector('[data-export-format]').value = 'xlsx';
+    root.querySelector('[data-export-error]').hidden = true;
+    const modal = root.querySelector('dialog.ui-native-dialog, .ui-export-designer-modal');
+    modal.dispatchEvent = (evt) => dispatchedModalEvents.push(evt.type);
+    const modalCtrl = { async show() { modal.open = true; await modal.emit('adasi:modal-show'); await modal.emit('adasi:modal-shown'); }, async hide() { await modal.emit('adasi:modal-hide'); modal.open = false; await modal.emit('adasi:modal-hidden'); } };
+    win.AdasiModal = { getOrCreateInstance: () => modalCtrl };
+
+    let state; let configureCalls = 0;
+    const designer = {
+        configure(c, s) { state = createColumnState(c, s); configureCalls++; },
+        setColumns(c) { state = transitionColumns(state, { type: 'preset', columns: c }); },
+        reset() { state = transitionColumns(state, { type: 'reset' }); },
+        serialize() { return serializeColumns(state); },
+        setEnabled() {}, suspend() {}, destroy() {}, focus() {}, getState: () => state,
+    };
+
+    const api = createAdvancedExport(root, { designer });
+
+    // Hovering trigger prefetches presets once without touching /definitions/
+    await root.querySelector('[data-export-open]').emit('pointerenter');
+    await new Promise(setImmediate);
+    assert.equal(requests.filter((r) => r.url.includes('/definitions/')).length, 0);
+    assert.equal(requests.filter((r) => r.url.includes('/presets')).length, 1);
+
+    // First modal open uses embedded definition + prefetched presets -> 0 extra definition/preset fetches
+    await modalCtrl.show();
+    assert.equal(configureCalls, 1);
+    assert.equal(requests.filter((r) => r.url.includes('/definitions/')).length, 0);
+    assert.equal(requests.filter((r) => r.url.includes('/presets')).length, 1);
+    assert.equal(dispatchedModalEvents.includes('adasi:export-prefetch-suggestions'), true);
+
+    // Run initial preview (0ms timer) -> populates previewCache
+    const openTimer = timers.filter((t) => !t.cleared).at(-1);
+    assert.equal(openTimer.delay, 0);
+    await openTimer.fn();
+    assert.equal(requests.filter((r) => r.url === '/exports/preview-count').length, 1);
+    assert.equal(root.querySelector('[data-export-preview]').textContent, '7 rows · 3 cols · XLSX');
+
+    // Close & reopen modal with identical filters -> 0 new network requests at all
+    const reqCountBeforeReopen = requests.length;
+    await modalCtrl.hide();
+    await modalCtrl.show();
+    assert.equal(requests.length, reqCountBeforeReopen);
+    assert.equal(configureCalls, 1);
+    assert.equal(root.querySelector('[data-export-preview]').textContent, '7 rows · 3 cols · XLSX');
+
+    // Saving a preset refreshes presets only, never re-fetching /definitions/
+    root.querySelector('[data-export-preset-name]').value = 'Saved';
+    await root.querySelector('[data-export-save]').emit('click');
+    assert.equal(requests.filter((r) => r.url.includes('/definitions/')).length, 0);
+    assert.equal(requests.filter((r) => r.url.includes('/presets') && r.init.method === 'GET').length, 2);
+
+    api.destroy();
 });

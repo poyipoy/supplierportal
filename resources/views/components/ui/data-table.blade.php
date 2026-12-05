@@ -11,12 +11,31 @@
     'scrollLabel' => null,
 ])
 
+@php
+    $tableTitleId = $title
+        ? ($attributes->get('id') ? $attributes->get('id').'-title' : 'ui-dt-title-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6)))
+        : null;
+    $tableSlotHtml = (string) $slot;
+    if (($tableTitleId || $scrollLabel) && preg_match('/<table\b/i', $tableSlotHtml) && ! preg_match('/<caption\b/i', $tableSlotHtml)) {
+        $tableSlotHtml = preg_replace_callback('/<table\b([^>]*)>/i', static function (array $matches) use ($tableTitleId, $scrollLabel): string {
+            if (preg_match('/\baria-label(?:ledby)?\s*=/i', $matches[1])) {
+                return $matches[0];
+            }
+            $nameAttr = $tableTitleId
+                ? ' aria-labelledby="'.e($tableTitleId).'"'
+                : ' aria-label="'.e($scrollLabel).'"';
+
+            return '<table'.$matches[1].$nameAttr.'>';
+        }, $tableSlotHtml, 1) ?? $tableSlotHtml;
+    }
+@endphp
+
 <section {{ $attributes->class(['ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface', 'ui-table--compact' => $density === 'compact']) }}>
     @if($title || $description || isset($toolbar) || isset($actions) || isset($filters))
         <header class="ui-data-table__header tw:grid tw:border-b tw:border-outline-variant">
             <div class="tw:flex tw:flex-col tw:gap-2.5 tw:shell:flex-row tw:shell:items-center tw:shell:justify-between">
                 <div class="tw:min-w-0">
-                    @if($title)<h2 class="tw:m-0 tw:text-base tw:font-bold tw:text-on-surface">{{ $title }}</h2>@endif
+                    @if($title)<h2 id="{{ $tableTitleId }}" class="tw:m-0 tw:text-base tw:font-bold tw:text-on-surface">{{ $title }}</h2>@endif
                     @if($description)<p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ $description }}</p>@endif
                 </div>
                 @if(isset($toolbar))
@@ -70,14 +89,14 @@
                     {{ $cards }}
                 </div>
                 <div class="ui-data-table__scroll tw:overflow-x-auto tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}" :class="{ 'tw:hidden tw:md:block': viewMode === 'cards' }">
-                    {{ $slot }}
+                    {!! $tableSlotHtml !!}
                 </div>
             </div>
         @else
             @if($sticky)
-                <div class="ui-data-table__scroll ui-table-sticky tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">{{ $slot }}</div>
+                <div class="ui-data-table__scroll ui-table-sticky tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">{!! $tableSlotHtml !!}</div>
             @else
-                <div class="ui-data-table__scroll tw:overflow-x-auto tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">{{ $slot }}</div>
+                <div class="ui-data-table__scroll tw:overflow-x-auto tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">{!! $tableSlotHtml !!}</div>
             @endif
         @endisset
     @endif

@@ -27,7 +27,8 @@ class LimitOperationalRequests
             'qc.export.*', 'finance.master-invoices.export', 'finance.drp.export',
             'finance.drp.export-transfer', 'accounting.reports.export',
             'finance.ga-claims.nominative-export', 'purchasing.payment-vouchers.nominative-export', 'ga.payment-vouchers.nominative-export',
-            'finance.payment-vouchers.export', 'purchasing.payment-vouchers.export', 'ga.payment-vouchers.export'
+            'finance.payment-vouchers.export', 'purchasing.payment-vouchers.export', 'ga.payment-vouchers.export',
+            'finance.ga-claims.advances.export'
         )) {
             return 'exports';
         }

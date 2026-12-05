@@ -288,9 +288,9 @@
                             @endif
 
                             @if($attachment)
-                                <a href="{{ route('attachments.show', $attachment) }}" target="_blank" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold">
+                                <a href="{{ route('attachments.show', $attachment) }}" target="_blank" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $attachment->file_name }}" data-ui-tooltip-when="overflow">
                                     <x-ui.icon name="paperclip" size="sm" />
-                                    <span class="tw:truncate" style="max-width: 170px;" title="{{ $attachment->file_name }}">
+                                    <span class="tw:truncate" style="max-width: 170px;" data-ui-tooltip-measure>
                                         {{ $attachment->file_name }}
                                     </span>
                                 </a>
@@ -328,8 +328,8 @@
                                     {{ __('shipments.copy.update') }}
                                 </button>
                             </div>
-                            <label for="doc-reason-{{ $doc->id }}" class="ui-label tw:text-ui-xs tw:text-on-surface-variant tw:mt-2 tw:mb-1">{{ __('documents.sync.reason_label') }}</label>
-                            <textarea id="doc-reason-{{ $doc->id }}" name="reason" rows="2" maxlength="1000" class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1" placeholder="{{ __('documents.sync.reason_placeholder') }}" aria-describedby="doc-reason-hint-{{ $doc->id }}"></textarea>
+                            <label for="doc-reason-{{ $doc->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mt-2 tw:mb-1">{{ __('documents.sync.reason_label') }}</label>
+                            <textarea id="doc-reason-{{ $doc->id }}" name="reason" rows="2" maxlength="1000" class="ui-textarea" placeholder="{{ __('documents.sync.reason_placeholder') }}" aria-describedby="doc-reason-hint-{{ $doc->id }}"></textarea>
                             <p id="doc-reason-hint-{{ $doc->id }}" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('documents.sync.reason_required_hint') }}</p>
                         </form>
                     @else
@@ -474,7 +474,7 @@
             <form method="POST" action="{{ route('purchasing.shipments.confirm-arrival', $shipment) }}">
                 @csrf
                 <div class="modal-header">
-                    <h5 class="modal-title tw:text-ui-base tw:font-bold" id="confirmArrivalModalLabel">{{ __('shipments.copy.confirm_physical_material_arrival') }}</h5>
+                    <h2 class="modal-title tw:text-ui-base tw:font-bold" id="confirmArrivalModalLabel">{{ __('shipments.copy.confirm_physical_material_arrival') }}</h2>
                     <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('shipments.copy.close') }}"></button>
                 </div>
                 <div class="modal-body">

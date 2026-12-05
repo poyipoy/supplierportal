@@ -192,6 +192,7 @@ return [
         'amount_words' => 'Terbilang: :words Rupiah',
         'payment_completed' => 'Pembayaran Selesai:',
         'transfer_details' => 'Referensi Transfer: :reference — Tanggal: :date',
+        'transfer_details_no_reference' => 'Tanggal: :date',
         'transfer_reference_short' => 'Referensi: :reference',
         'payment_note' => 'Catatan pembayaran: :notes',
         'document_reference' => 'Nomor Referensi Dokumen',
@@ -246,6 +247,7 @@ return [
         'account_count' => '{1} :count Rekening|:count Rekening',
         'confirm_payment_help' => 'Setelah konfirmasi, pembayaran dicatat untuk invoice / klaim aktif dalam batch. Kekurangan transfer tetap terbuka untuk koreksi pada penyelesaian invoice yang sama.',
         'reference_label' => 'Nomor Referensi Transfer Bank',
+        'reference_optional_label' => 'Nomor Referensi Transfer Bank (Opsional)',
         'reference_example' => 'Contoh: TRF-BCA-20260916-001',
         'notes_example' => 'Contoh: transfer kliring melalui Internet Banking Corporate...',
         'filter' => 'Filter',
@@ -378,7 +380,7 @@ return [
     ],
     'execution_validation' => [
         'role' => 'Hanya Keuangan atau Admin yang dapat mengonfirmasikan pembayaran.',
-        'reference' => 'Referensi transfer bank wajib diisi.',
+        'reference' => 'Referensi transfer bank maksimal 100 karakter.',
         'date' => 'Tanggal transfer wajib diisi.',
         'invoice_settlement' => 'Pembayaran supplier wajib dicatat per invoice melalui penyelesaian Voucher Bayar.',
         'batch_status' => 'Pembayaran tidak dapat dicatat: status batch [:status], wajib FINALIZED atau PARTIALLY_PAID.',
@@ -465,6 +467,7 @@ return [
     ],
     'history' => [
         'payment_confirmed' => 'Pembayaran dikonfirmasi dengan referensi transfer: :reference.',
+        'payment_confirmed_no_reference' => 'Pembayaran telah dikonfirmasi.',
     ],
     'labels' => [
         'finance_ap' => 'Keuangan & Utang Usaha',

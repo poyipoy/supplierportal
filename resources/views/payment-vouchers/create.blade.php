@@ -4,7 +4,9 @@
 
 @section('content')
 @php
+    use App\Models\GaClaim;
     use App\Models\PaymentVoucher;
+    use App\Support\Ga\ClaimRules;
 
     $duplicatePrefill = array_merge($duplicatePrefill ?? [], $draftPrefill ?? []);
     $resolvedPayeeType = old('payee_type', $initialPayeeType ?? $duplicatePrefill['payee_type'] ?? PaymentVoucher::PAYEE_SUPPLIER);
@@ -18,16 +20,27 @@
     $initialPph = old('pph_amount', $duplicatePrefill['pph_amount'] ?? '0');
     $initialBankFee = old('bank_fee', $duplicatePrefill['bank_fee'] ?? '0');
     $forceBreakdown = $errors->hasAny(['ppn_amount', 'pph_amount', 'bank_fee']);
+    $initialEntertainmentItems = ClaimRules::initialEntertainmentItemsForForm(old(), $duplicatePrefill);
+    $initialUpdItems = ClaimRules::initialUpdItemsForForm(old(), $duplicatePrefill);
+    $initialUpdPeriod = (string) old('upd_period', $duplicatePrefill['upd_period'] ?? substr((string) $defaultDate, 0, 7));
+    $initialUpdNpk = (string) old('upd_npk', $duplicatePrefill['upd_npk'] ?? ($employeeMap[(string) $initialEmployeeId]['npk'] ?? ''));
     $gaJsLabels = [
+        'eventHeading' => __('ga.entertainment.event_heading', ['index' => ':index']),
+        'removeEvent' => __('ga.entertainment.remove_event_aria', ['index' => ':index']),
+        'eventAdded' => __('ga.entertainment.event_added'),
+        'eventRemoved' => __('ga.entertainment.event_removed'),
         'relationAdded' => __('ga.entertainment.relation_added'),
         'relationRemoved' => __('ga.entertainment.relation_removed'),
         'rowLabel' => __('ga.entertainment.row_label'),
         'removeRelation' => __('ga.entertainment.remove_relation'),
         'completenessCount' => __('ga.entertainment.completeness_count'),
+        'updRowAdded' => __('ga.upd.row_added'),
+        'updRowRemoved' => __('ga.upd.row_removed'),
+        'updRemoveRow' => __('ga.upd.remove_row'),
     ];
 @endphp
 
-<div class="tw:mx-auto tw:max-w-4xl tw:pb-20">
+<div class="tw:mx-auto tw:w-full tw:max-w-5xl tw:pb-20">
     <x-ui.page-header
         :title="__('payment_voucher.actions.new')"
         :description="__('payment_voucher.list.description')"
@@ -63,6 +76,8 @@
             employeeMap: @js($employeeMap),
         })"
         @change="handleFieldChange($event)"
+        @adasi:entertainment-total-change="handleEntertainmentTotal($event.detail)"
+        @adasi:upd-total-change="handleUpdTotal($event.detail)"
         @adasi:reveal-field="if (['ppn_amount', 'pph_amount', 'bank_fee'].includes($event.detail?.key)) { showBreakdown = true }"
     >
         @csrf
@@ -212,36 +227,70 @@
                             @endforeach
                         </div>
                         <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.advance.category_help') }}</p>
-                        <div class="tw:mt-3" x-show="selectedEmployee && selectedEmployee.dept_head" x-cloak aria-live="polite">
-                            <template x-if="selectedEmployee && selectedEmployee.dept_head && !selectedEmployee.dept_head.is_valid">
-                                <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error/10 tw:p-3 tw:text-ui-xs tw:text-error">
-                                    <span x-text="selectedEmployee.dept_head.has_head ? @js(__('ga.advance.dept_head_inactive')) : @js(__('ga.advance.dept_head_required'))"></span>
-                                </div>
-                            </template>
-                            <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && selectedEmployee.dept_head.is_self_head">
-                                <div class="tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5 tw:p-3 tw:text-ui-xs tw:text-on-surface">
-                                    <span x-text="@js(__('ga.advance.dept_head_escalation_notice', ['department' => '__DEPT__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-')"></span>
-                                </div>
-                            </template>
-                            <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && !selectedEmployee.dept_head.is_self_head">
-                                <div class="tw:rounded-ui-sm tw:border tw:border-warning/30 tw:bg-warning/10 tw:p-3 tw:text-ui-xs tw:text-on-surface">
-                                    <span x-text="@js(__('ga.advance.dept_head_target_notice', ['department' => '__DEPT__', 'head' => '__HEAD__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-').replace('__HEAD__', selectedEmployee.dept_head.head_name || '-')"></span>
-                                    <span class="tw:block tw:mt-0.5 tw:text-on-surface-variant">{{ __('ga.form.advance_pending_hint') }}</span>
-                                </div>
-                            </template>
-                        </div>
                     </fieldset>
 
-                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ENTERTAINMENT_SALES)" x-cloak x-bind:disabled="!(isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ENTERTAINMENT_SALES))">
+                    <div x-show="selectedEmployee && selectedEmployee.dept_head && selectedEmployeeRequiresDeptHead" x-cloak aria-live="polite">
+                        <template x-if="selectedEmployee && selectedEmployee.dept_head && !selectedEmployee.dept_head.is_valid">
+                            <div class="tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error/10 tw:p-3 tw:text-ui-xs tw:text-error">
+                                <span x-text="selectedEmployee.dept_head.has_head ? @js(__('ga.advance.dept_head_inactive')) : @js(__('ga.advance.dept_head_required'))"></span>
+                            </div>
+                        </template>
+                        <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && selectedEmployee.dept_head.is_self_head">
+                            <div class="tw:rounded-ui-sm tw:border tw:border-primary/25 tw:bg-primary/5 tw:p-3 tw:text-ui-xs tw:text-on-surface">
+                                <span x-text="@js(__('ga.advance.dept_head_escalation_notice', ['department' => '__DEPT__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-')"></span>
+                            </div>
+                        </template>
+                        <template x-if="selectedEmployee && selectedEmployee.dept_head && selectedEmployee.dept_head.is_valid && !selectedEmployee.dept_head.is_self_head">
+                            <div class="tw:rounded-ui-sm tw:border tw:border-warning/30 tw:bg-warning/10 tw:p-3 tw:text-ui-xs tw:text-on-surface">
+                                <span x-text="@js(__('ga.advance.dept_head_target_notice', ['department' => '__DEPT__', 'head' => '__HEAD__'])).replace('__DEPT__', selectedEmployee.dept_head.department_name || '-').replace('__HEAD__', selectedEmployee.dept_head.head_name || '-')"></span>
+                                <span class="tw:block tw:mt-0.5 tw:text-on-surface-variant" x-show="isAdvanceEmployeeClaim">{{ __('ga.form.advance_pending_hint') }}</span>
+                            </div>
+                        </template>
+                    </div>
+
+                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEntertainmentEmployeeClaim" x-cloak x-bind:disabled="!isEntertainmentEmployeeClaim">
                         <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.entertainment.section_event') }}</legend>
-                        <div x-data="gaClaimForm({ claimType: @js(\App\Models\GaClaim::TYPE_ENTERTAINMENT_SALES), relations: @js(old('relations', $duplicatePrefill['relations'] ?? [])), maxRelations: @js((int) config('ga_claims.max_relations', 20)), labels: @js($gaJsLabels) })"
-                            x-on:change="$event.target.name === 'relation_lookup' && pickSuggestion($event)">
+                        <div x-data="gaClaimForm({
+                            claimType: @js(GaClaim::TYPE_ENTERTAINMENT_SALES),
+                            otherType: @js((string) config('ga_claims.entertainment_other_type', 'other')),
+                            items: @js($initialEntertainmentItems),
+                            maxItems: @js((int) config('ga_claims.max_entertainment_items', 25)),
+                            maxRelations: @js((int) config('ga_claims.max_relations', 20)),
+                            relationSearchUrl: @js(route($routePrefix.'.relations.search')),
+                            relationAllowCustom: true,
+                            labels: @js($gaJsLabels)
+                        })"
+                            x-on:input.debounce.200ms="refresh()"
+                            x-on:change="$event.target.name === 'relation_lookup' ? pickSuggestion($event) : refresh()">
                             @include('ga.claims.partials.entertainment-fields', [
                                 'prefill' => $duplicatePrefill,
                                 'idPrefix' => 'pv-ent',
-                                'showValue' => false,
+                                'valueName' => null,
+                                'showDescriptionField' => false,
                                 'relationSearchUrl' => route($routePrefix.'.relations.search'),
                                 'relationAllowCustom' => true,
+                                'today' => $defaultDate,
+                            ])
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpdEmployeeClaim" x-cloak x-bind:disabled="!isUpdEmployeeClaim">
+                        <legend class="tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.upd.section_title') }}</legend>
+                        <div x-data="gaClaimForm({
+                            claimType: @js(GaClaim::TYPE_UPD_EMPLOYEE),
+                            updPeriod: @js($initialUpdPeriod),
+                            updNpk: @js($initialUpdNpk),
+                            updItems: @js($initialUpdItems),
+                            defaultDate: @js((string) $defaultDate),
+                            labels: @js($gaJsLabels)
+                        })"
+                            x-on:input.debounce.200ms="refresh()"
+                            x-on:change="refresh()">
+                            @include('ga.claims.partials.upd-fields', [
+                                'prefill' => $duplicatePrefill,
+                                'idPrefix' => 'pv-upd',
+                                'valueName' => null,
+                                'showDescriptionField' => false,
                                 'today' => $defaultDate,
                             ])
                         </div>
@@ -350,6 +399,15 @@
                     </div>
                 </div>
 
+                {{-- Company Header Branch Selection --}}
+                <div class="tw:border-t tw:border-outline-variant tw:pt-4">
+                    <x-payment.branch-header-picker
+                        mode="form"
+                        :selected="$duplicatePrefill['company_branch'] ?? null"
+                        id-prefix="pv-branch"
+                    />
+                </div>
+
                 {{-- Fixed Bank Transfer Indicator & Date --}}
                 <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:items-start tw:gap-4 tw:border-t tw:border-outline-variant tw:pt-4">
                     <div class="tw:grid tw:content-start tw:gap-1.5">
@@ -401,7 +459,7 @@
                     :value="$duplicatePrefill['description'] ?? null"
                     rows="3"
                     maxlength="1000"
-                    required
+                    x-bind:required="!isEntertainmentEmployeeClaim && !isUpdEmployeeClaim"
                 />
 
                 <div x-show="!isEmployeeClaim" x-cloak>
@@ -451,10 +509,19 @@
                             min="0.01"
                             value="{{ $initialDpp }}"
                             x-model="dpp"
+                            x-bind:readonly="isEntertainmentEmployeeClaim || isUpdEmployeeClaim"
                             required
+                            data-unit="IDR"
                             class="ui-input ui-tabular-nums tw:min-h-[var(--ui-control-height-md)] @error('dpp_amount') is-invalid @enderror"
+                            :class="(isEntertainmentEmployeeClaim || isUpdEmployeeClaim) ? 'tw:bg-surface-container' : ''"
                             @error('dpp_amount') aria-invalid="true" aria-describedby="pv-dpp-error" @enderror
                         >
+                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isEntertainmentEmployeeClaim" x-cloak>
+                            {{ __('ga.entertainment.total_synced_hint') }}
+                        </p>
+                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isUpdEmployeeClaim" x-cloak>
+                            {{ __('ga.upd.total_synced_hint') }}
+                        </p>
                         @error('dpp_amount')
                             <p id="pv-dpp-error" class="ui-field-error tw:m-0" role="alert">{{ $message }}</p>
                         @enderror
@@ -480,6 +547,7 @@
                         :value="$initialPpn"
                         x-model="ppn"
                         x-bind:disabled="isEmployeeClaim"
+                        data-unit="IDR"
                         class="ui-tabular-nums"
                     />
                     <x-ui.input
@@ -491,6 +559,7 @@
                         :value="$initialPph"
                         x-model="pph"
                         x-bind:disabled="isEmployeeClaim"
+                        data-unit="IDR"
                         class="ui-tabular-nums"
                     />
                     <x-ui.input
@@ -502,6 +571,7 @@
                         :value="$initialBankFee"
                         x-model="bankFee"
                         x-bind:disabled="isEmployeeClaim"
+                        data-unit="IDR"
                         class="ui-tabular-nums"
                     />
                 </div>
@@ -512,11 +582,14 @@
             </div>
         </x-ui.form-section>
 
-        {{-- Section 4: Supporting Document (mandatory on submit for every payee type) --}}
+        {{-- Section 4: Supporting Document (mandatory on submit except Advance Payment requests) --}}
         <x-ui.form-section
             :title="__('payment_voucher.sections.supporting')"
             :description="__('payment_voucher.sections.supporting_help')"
         >
+            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isAdvanceEmployeeClaim" x-cloak>
+                {{ __('ga.form.digital_supporting_advance_optional_note') }}
+            </p>
             <x-ui.file-upload
                 name="supporting"
                 :label="__('payment_voucher.fields.supporting_file')"
@@ -527,7 +600,8 @@
                 :multiple="true"
                 :maxFiles="(int) config('ga_claims.evidence_max_files', 5)"
                 :existingFiles="$draftFiles ?? []"
-                required
+                :required="! ($resolvedPayeeType === PaymentVoucher::PAYEE_EMPLOYEE && $initialClaimType === \App\Models\GaClaim::TYPE_ADVANCE_PAYMENT)"
+                required-when="!isAdvanceEmployeeClaim"
             />
         </x-ui.form-section>
 

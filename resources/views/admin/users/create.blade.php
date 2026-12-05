@@ -26,7 +26,7 @@
         >
             <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="user-name">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="user-name">
                         {{ __('admin.copy.full_name') }} <span class="tw:text-error">*</span>
                     </label>
                     <input
@@ -44,7 +44,7 @@
                 </div>
 
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="user-email">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="user-email">
                         {{ __('admin.copy.email_address') }} <span class="tw:text-error">*</span>
                     </label>
                     <input
@@ -62,7 +62,7 @@
                 </div>
 
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="role-select">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="role-select">
                         {{ __('admin.copy.portal_role') }} <span class="tw:text-error">*</span>
                     </label>
                     <select name="role" id="role-select" class="ui-select @error('role') is-invalid @enderror" required>
@@ -90,7 +90,7 @@
                 </div>
 
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="user-password">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="user-password">
                         {{ __('admin.copy.initial_password') }} <span class="tw:text-error">*</span>
                     </label>
                     <input
@@ -111,7 +111,7 @@
                 </div>
 
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="user-password-confirmation">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="user-password-confirmation">
                         {{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error">*</span>
                     </label>
                     <input
@@ -139,7 +139,7 @@
             >
                 <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="supplier-company-name">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-company-name">
                             {{ __('admin.copy.company_legal_name_pt_cv_corp') }} <span class="tw:text-error">*</span>
                         </label>
                         <input
@@ -156,7 +156,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="supplier-category">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-category">
                             {{ __('admin.copy.material_supply_category') }} <span class="tw:text-error">*</span>
                         </label>
                         <input
@@ -173,7 +173,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="supplier-phone">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-phone">
                             {{ __('admin.copy.phone_contact_number') }} <span class="tw:text-error">*</span>
                         </label>
                         <input
@@ -190,7 +190,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="supplier-npwp">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-npwp">
                             {{ __('admin.copy.tax_id_npwp') }} <span class="tw:text-error">*</span>
                         </label>
                         <input
@@ -207,7 +207,7 @@
                     </div>
 
                     <div class="tw:sm:col-span-2">
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="supplier-address">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="supplier-address">
                             {{ __('admin.copy.registered_office_address') }} <span class="tw:text-error">*</span>
                         </label>
                         <textarea

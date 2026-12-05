@@ -16,6 +16,8 @@ use App\Models\User;
 use App\Models\UserPreference;
 use App\Notifications\SystemNotification;
 use App\Services\FileSecurity\FileInspectionService;
+use App\Services\Ga\GaApprovalService;
+use App\Services\Ga\GaDeptHeadApprovalService;
 use App\Services\LocalInvoice\Contracts\LocalPoProviderInterface;
 use App\Services\LocalInvoice\Providers\DatabaseLocalPoProvider;
 use App\Services\Maintenance\MaintenanceResolver;
@@ -288,8 +290,10 @@ class AppServiceProvider extends ServiceProvider
             'purchasing.quotations.show', 'supplier.quotations.show',
             'purchasing.shipments.show', 'supplier.shipments.show',
             'employee.claims.index', 'employee.claims.create', 'employee.claims.show',
-            'dept-head.approvals.index', 'dept-head.approvals.show',
+            'dept-head.approvals.index', 'dept-head.approvals._content', 'dept-head.approvals.show',
+            'ga.approvals.index', 'ga.approvals._tabs', 'ga.approvals._content', 'ga.approvals.show',
             'finance.ga-claims.show',
+            'finance.ga-claims.advances.index', 'finance.ga-claims.advances._tabs', 'finance.ga-claims.advances._content',
             'ga.settlements.form',
             'purchasing.comparison.inter-supplier',
             'purchasing.comparison.historical',
@@ -332,8 +336,13 @@ class AppServiceProvider extends ServiceProvider
             $view->with('canAccessDeptHeadApprovals', $canSee);
             $view->with(
                 'deptHeadPendingCount',
-                $canSee ? app(\App\Services\Ga\GaDeptHeadApprovalService::class)->pendingCountFor($user) : 0
+                $canSee ? app(GaDeptHeadApprovalService::class)->pendingCountFor($user) : 0
             );
+
+            $gaApprovals = app(GaApprovalService::class);
+            $canSeeGa = $user instanceof User && $gaApprovals->isGaApprover($user);
+            $view->with('canAccessGaApprovals', $canSeeGa);
+            $view->with('gaApprovalPendingCount', $canSeeGa ? $gaApprovals->pendingCountFor($user) : 0);
         });
 
         View::composer([

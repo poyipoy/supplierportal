@@ -330,6 +330,17 @@ class WorkspaceShell
 
         if ($routeName === 'portal.page') {
             if ($probe->query->has('favoriteContext')) {
+                $rawCtx = $probe->query('favoriteContext');
+                if (is_string($rawCtx) && $rawCtx !== '') {
+                    try {
+                        $decodedCtx = PortalContextCodec::decodeScv2Payload($rawCtx, allowResource: true);
+                        if ($decodedCtx['type'] === PortalContextCodec::TYPE_RESOURCE) {
+                            return null;
+                        }
+                    } catch (\Throwable) {
+                        // Fall through to safe authenticated dashboard fallback when context is invalid.
+                    }
+                }
                 try {
                     $resolved = PortalContextCodec::resolve($probe, $user);
 
@@ -561,6 +572,7 @@ class WorkspaceShell
             'finance.drp.ga' => __('navigation.drp_ga'),
             'finance.drp.paid.index' => __('navigation.drp_paid'),
             'finance.payment-vouchers.index' => __('navigation.payment_vouchers'),
+            'finance.ga-claims.advances.index' => __('navigation.advance_monitoring'),
             'finance.overpayments.index' => __('navigation.supplier_overpayment'),
             'finance.local-procurement.index' => __('navigation.master_po_gr'),
             'finance.master-invoices' => __('navigation.master_invoices'),
@@ -577,6 +589,8 @@ class WorkspaceShell
             'employee.claims.create' => __('navigation.submit_claim_voucher'),
             'dept-head.approvals.index' => __('navigation.dept_head_approvals'),
             'dept-head.approvals.show' => __('navigation.dept_head_approvals'),
+            'ga.approvals.index' => __('navigation.ga_approvals'),
+            'ga.approvals.show' => __('navigation.ga_approvals'),
             'local-supplier.dashboard' => __('navigation.dashboard'),
             'local-supplier.invoices.create' => __('navigation.submit_invoice'),
             'local-supplier.invoices.index' => __('navigation.invoice_register'),
@@ -976,16 +990,18 @@ class WorkspaceShell
     /**
      * Role- and scope-filtered context URL configuration exported to the shell JS controller (SEC-01).
      *
-     * @return array{enabled: bool, appUuid: string, basePath: string, pathPrefix: string, logicalIdPrefix: string, shortcutsUrl: null|string, sessionMap: list<array<string, mixed>>}
+     * @return array{enabled: bool, linkProjection: bool, appUuid: string, basePath: string, pathPrefix: string, logicalIdPrefix: string, shortcutsUrl: null|string, sessionMap: list<array<string, mixed>>, resourceMap: list<array<string, mixed>>}
      */
     public static function contextLinksConfig(?User $user = null, ?string $activeScope = null, ?Request $request = null): array
     {
         $enabled = (bool) config('portal_urls.context_urls.enabled', false);
+        $linkProjection = $enabled && (bool) config('portal_urls.link_projection.enabled', false);
         $rawPrefix = trim(PortalPath::prefix(), '/');
         $appUuid = strtolower((string) config('portal_urls.context_urls.app_uuid', '934f47ee-06a4-4f2d-a619-e7cf35e9d91b'));
 
         return [
             'enabled' => $enabled,
+            'linkProjection' => $linkProjection,
             'appUuid' => $appUuid,
             'basePath' => PortalPath::baseUrl($request),
             'pathPrefix' => $rawPrefix !== '' ? '/'.$rawPrefix : '',
@@ -995,6 +1011,9 @@ class WorkspaceShell
                 : null,
             'sessionMap' => $enabled && $user instanceof User
                 ? PortalContextCodec::sessionIndex($user, $activeScope)
+                : [],
+            'resourceMap' => $linkProjection && $user instanceof User
+                ? PortalContextCodec::resourceIndex($user, $activeScope)
                 : [],
         ];
     }

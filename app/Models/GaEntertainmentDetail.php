@@ -7,19 +7,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Daftar nominatif data for one entertainment event. The value is not stored here:
- * it is the claim amount (Entertainment Sales) or the settlement realization
- * (ENTERTAINMENT advance), so there is a single source for it.
+ * Daftar nominatif row for one entertainment event belonging to a claim
+ * (Entertainment Sales claim or ENTERTAINMENT advance settlement).
  */
 class GaEntertainmentDetail extends Model
 {
     protected $fillable = [
         'ga_claim_id',
+        'sort_order',
         'given_on',
         'entertainment_type',
         'entertainment_type_note',
         'venue_name',
         'venue_address',
+        'amount',
+        'total_person',
         'business_purpose',
         'internal_participants',
         'recorded_by',
@@ -28,7 +30,10 @@ class GaEntertainmentDetail extends Model
     protected function casts(): array
     {
         return [
+            'sort_order' => 'integer',
             'given_on' => 'date',
+            'amount' => 'decimal:2',
+            'total_person' => 'integer',
         ];
     }
 

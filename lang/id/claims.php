@@ -65,6 +65,7 @@ return [
         'problem_description_qc_report' => 'Deskripsi Masalah (Laporan QC)',
         'provide_reasonable_business_days_for_supplier_investigation_and_response' => 'Berikan waktu hari kerja yang wajar untuk penyelidikan dan tanggapan supplier.',
         'qc_evidence_attachments' => 'Lampiran Bukti QC',
+        'qc_evidence_thumbnail_alt' => 'Foto bukti QC: :file',
         'qc_inspection_reference' => 'Referensi Inspeksi QC',
         'qc_photographic_evidence_from_adasi' => 'Foto Bukti QC dari ADASI',
         'quality_discrepancy' => 'Ketidaksesuaian Mutu',

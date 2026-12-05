@@ -19,7 +19,7 @@
                 <div class="modal-body tw:p-4 tw:space-y-4">
                     {{-- Rekanan Supplier Selection --}}
                     <div>
-                        <label for="poUploadSupplierId" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                        <label for="poUploadSupplierId" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('local_procurement.labels.supplier_partner') }} <span class="tw:text-error">*</span>
                         </label>
                         <select

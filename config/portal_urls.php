@@ -19,4 +19,7 @@ return [
         'app_uuid' => strtolower((string) env('PORTAL_CONTEXT_APP_UUID', '934f47ee-06a4-4f2d-a619-e7cf35e9d91b')),
         'logical_id_prefix' => 'lid://adasi.portal.',
     ],
+    'link_projection' => [
+        'enabled' => (bool) env('PORTAL_LINK_PROJECTION_ENABLED', false),
+    ],
 ];

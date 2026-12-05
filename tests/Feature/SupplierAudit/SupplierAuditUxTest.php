@@ -22,18 +22,19 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
 
         $response = $this->actingAs($supplier)->patchJson(route('local-supplier.supplier-audits.autosave', $audit), [
             'action' => 'draft',
-            'answers' => [$cid => ['answer' => 'NO', 'score' => null]],
+            'answers' => [$cid => ['rating' => 'NA']],
         ])->assertOk()->assertJsonStructure(['saved_at', 'saved_label', 'progress' => ['filled', 'total'], 'status']);
 
         $this->assertSame(1, $response->json('progress.filled'));
-        $this->assertSame(121, $response->json('progress.total'));
+        $this->assertSame(26, $response->json('progress.total'));
         $this->assertSame(SupplierAudit::STATUS_DRAFT, $response->json('status'));
-        $this->assertSame('NO', $this->answerFor($audit, $cid)->answer);
+        $this->assertSame('NA', $this->answerFor($audit, $cid)->answer);
 
         $this->actingAs($supplier)->patchJson(route('local-supplier.supplier-audits.autosave', $audit), [
             'action' => 'draft',
-            'answers' => [$cid => ['answer' => 'YES', 'score' => null]],
+            'answers' => [$cid => ['rating' => '2']],
         ])->assertOk();
+        $this->assertSame(2, $this->answerFor($audit, $cid)->score);
         $this->assertSame(1, $audit->statusHistories()->where('event', SupplierAuditStatusHistory::EVENT_DRAFT_STARTED)->count());
     }
 
@@ -44,16 +45,16 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
         $cid = $this->firstCriterionId($audit);
         $url = route('local-supplier.supplier-audits.autosave', $audit);
 
-        $this->actingAs($supplier)->patchJson($url, ['action' => 'draft', 'answers' => [$cid => ['answer' => 'NO', 'score' => 3]]])
-            ->assertUnprocessable()->assertJsonValidationErrors("answers.$cid.score");
-        $this->actingAs($supplier)->patchJson($url, ['action' => 'submit', 'answers' => $this->completeAnswers($audit)])
+        $this->actingAs($supplier)->patchJson($url, ['action' => 'draft', 'answers' => [$cid => ['rating' => '5']]])
+            ->assertUnprocessable()->assertJsonValidationErrors("answers.$cid.rating");
+        $this->actingAs($supplier)->patchJson($url, ['action' => 'submit', 'answers' => $this->completePayload($audit)])
             ->assertUnprocessable();
         $this->assertNotSame(SupplierAudit::STATUS_SUBMITTED, $audit->fresh()->status, 'Autosave never submits.');
 
-        $this->actingAs($this->supplier())->patchJson($url, ['action' => 'draft', 'answers' => [$cid => ['answer' => 'NO']]])->assertForbidden();
+        $this->actingAs($this->supplier())->patchJson($url, ['action' => 'draft', 'answers' => [$cid => ['rating' => 'NA']]])->assertForbidden();
 
         $this->submitComplete($audit, $supplier);
-        $this->actingAs($supplier)->patchJson($url, ['action' => 'draft', 'answers' => [$cid => ['answer' => 'NO']]])->assertForbidden();
+        $this->actingAs($supplier)->patchJson($url, ['action' => 'draft', 'answers' => [$cid => ['rating' => 'NA']]])->assertForbidden();
     }
 
     public function test_purchasing_index_queues_counts_and_default_tab(): void
@@ -72,7 +73,7 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
             ->assertSee('data-queue-count="waiting">2<', false)
             ->assertSee('data-queue-count="late">1<', false)
             ->assertSee('data-queue-count="all">3<', false)
-            ->assertSee('121/121');
+            ->assertSee('26/26');
 
         $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.index', ['queue' => 'late']))
             ->assertOk()
@@ -158,7 +159,7 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
             // The URL is embedded in the @js() Alpine config, so compare it in the same encoding.
             ->assertSee(Str::between((string) Js::from(['autosaveUrl' => route('local-supplier.supplier-audits.autosave', $audit)]), "JSON.parse('{", "}')"), false)
             ->assertSee('data-autosave-status', false)
-            ->assertSee(__('supplier_audit.score_scale.title'))
+            ->assertSee(__('supplier_audit.scale.title'))
             ->assertSee(__('supplier_audit.form.jump_unanswered'))
             ->assertDontSee(__('supplier_audit.actions.save_draft'));
     }

@@ -2,7 +2,7 @@
 
 return [
     'title' => 'Supplier Audit',
-    'description' => 'Checklist audit supplier ISO 14001, ISO 9001 & AGC AFC.',
+    'description' => 'Checklist audit Local Supplier yang ditugaskan Purchasing.',
     'eyebrow' => 'Local Supplier',
     'purchasing_description' => 'Tugaskan checklist audit ke supplier local, tinjau jawaban yang disubmit, dan terbitkan hasil penilaian.',
     'supplier_description' => 'Isi checklist audit yang ditugaskan Purchasing dan unduh hasil penilaiannya.',
@@ -38,6 +38,8 @@ return [
         'replace_reason' => 'Alasan penggantian',
         'progress' => 'Progres',
         'no_deadline' => 'Tanpa deadline',
+        'rating' => 'Skor',
+        'na' => 'N/A',
     ],
 
     'labels' => [
@@ -64,6 +66,11 @@ return [
         'result_pending' => 'Hasil penilaian belum diterbitkan.',
         'cancelled_note' => 'Audit ini dibatalkan oleh Purchasing.',
         'selected_count' => ':count dipilih',
+        'rating_option' => 'Skor :score',
+        'na_count' => 'N/A',
+        'scale_summary' => 'Skor :total dari maks. :max · Pencapaian :percent',
+        'section_scale' => 'Skor :total · Maks. :max · Pencapaian :percent',
+        'summary_help_scale' => 'Skor diisi supplier. Catatan temuan, kategori temuan, dan referensi foto/dokumen diisi auditor di file export.',
     ],
 
     'actions' => [
@@ -119,7 +126,6 @@ return [
         'invalid_criterion' => 'Jawaban yang dikirim bukan milik audit ini.',
         'score_range' => 'Score harus bilangan bulat 1 sampai 5.',
         'answer_limit' => 'Kirim maksimal :count jawaban audit dalam satu permintaan.',
-        'answer_limit' => 'Kirim maksimal :count jawaban audit dalam satu permintaan.',
         'answer_required' => ':criterion wajib dijawab Ya atau Tidak.',
         'score_required' => ':criterion memerlukan Score 1 sampai 5 karena jawabannya Ya.',
         'score_prohibited' => ':criterion tidak boleh punya Score karena jawabannya Tidak.',
@@ -127,6 +133,9 @@ return [
         'replace_reason_required' => 'Alasan wajib diisi untuk mengganti hasil yang sudah terbit.',
         'result_file' => 'File hasil harus PDF, XLSX, JPG, atau PNG dengan ukuran maksimal 10 MB.',
         'result_store' => 'File hasil gagal disimpan. Silakan coba lagi.',
+        'rating_required' => ':criterion wajib diberi Skor 0–4 atau N/A.',
+        'rating_range' => 'Skor harus 0, 1, 2, 3, 4, atau N/A.',
+        'answer_format' => 'Format jawaban tidak sesuai dengan checklist audit ini. Muat ulang halaman lalu coba lagi.',
     ],
 
     'reject_reasons' => [
@@ -219,6 +228,37 @@ return [
             'score' => 'Score',
             'point' => 'Point',
             'finding' => 'Temuan/Catatan',
+        ],
+        'scale' => [
+            'sheet' => 'Checklist',
+            'supplier' => 'Supplier',
+            'audit_date' => 'Tanggal Audit',
+            'lead_auditor' => 'Lead Auditor',
+            'period' => 'Periode',
+            'scale_label' => 'Skala Skor',
+            'finding_label' => 'Temuan',
+            'max' => 'Maks.',
+            'achievement' => 'Pencapaian',
+            'columns' => [
+                'no' => 'No.',
+                'item' => 'Item Pemeriksaan / Kriteria',
+                'score' => "Skor\n(0–4 / N/A)",
+                'note' => 'Catatan Temuan / Bukti Objektif',
+                'category' => "Kategori\nTemuan",
+                'reference' => "Ref. Foto /\nDokumen",
+            ],
+            'categories' => [
+                'ok' => 'OK',
+                'observation' => 'Observasi',
+                'minor' => 'Minor',
+                'major' => 'Major',
+            ],
+            'category_help' => [
+                'ok' => 'sesuai',
+                'observation' => 'potensi masalah / peluang perbaikan',
+                'minor' => 'penyimpangan sebagian, tidak langsung berdampak ke produk',
+                'major' => 'sistem tidak ada / tidak berjalan atau berdampak langsung ke kualitas produk',
+            ],
         ],
     ],
 
@@ -319,6 +359,8 @@ return [
         'none_match' => 'Tidak ada kriteria yang cocok dengan filter ini.',
         'expand_all' => 'Buka semua',
         'collapse_all' => 'Lipat semua',
+        'na' => 'N/A',
+        'low_scale' => 'Skor ≤ 2',
     ],
 
     'score_scale' => [
@@ -329,6 +371,17 @@ return [
         '3' => 'Cukup',
         '4' => 'Baik',
         '5' => 'Sangat baik / terdokumentasi penuh',
+    ],
+
+    'scale' => [
+        'title' => 'Skala Skor',
+        'intro' => 'Pilih satu skor 0–4 untuk setiap kriteria, atau N/A bila kriteria tidak relevan. N/A dikeluarkan dari skor maksimum.',
+        '0' => 'Tidak ada / tidak dilakukan',
+        '1' => 'Ada, tetapi tidak dijalankan / tidak sesuai',
+        '2' => 'Dijalankan sebagian, belum konsisten',
+        '3' => 'Konsisten, ada gap minor',
+        '4' => 'Konsisten, terdokumentasi & efektif',
+        'na' => 'Tidak relevan (dikeluarkan dari skor maksimum)',
     ],
 
     'form' => [
@@ -344,6 +397,8 @@ return [
         'section_partial' => 'sebagian',
         'section_empty' => 'belum diisi',
         'section_error' => 'perlu diperbaiki',
+        'shortcuts_scale' => '0–4 = Skor · N = N/A · Enter atau ↓ = berikutnya yang belum diisi',
+        'submit_summary_scale' => 'Skor terisi :scored · N/A :na. Setelah disubmit, form terkunci sampai Purchasing meminta revisi.',
     ],
 
     'autosave' => [

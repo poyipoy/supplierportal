@@ -142,3 +142,55 @@ test('charts take the font token, leave family out of per-chart fonts, and repai
         Object.entries(saved).forEach(([key, value]) => (value === undefined ? delete globalThis[key] : (globalThis[key] = value)));
     }
 });
+
+test('primary form, modal, and workflow action field labels stay readable at text-ui-sm without tw:text-ui-xs overrides', () => {
+    const views = [
+        'resources/views/ga/claims/partials/claim-extras.blade.php',
+        'resources/views/dept-head/approvals/show.blade.php',
+        'resources/views/finance/ga-claims/show.blade.php',
+        'resources/views/employee/claims/show.blade.php',
+        'resources/views/components/ga/claim-bank-picker.blade.php',
+        'resources/views/components/finance/maker-checker-override.blade.php',
+        'resources/views/components/ui/file-upload.blade.php',
+        'resources/views/components/ui/_searchable-free-input.blade.php',
+        'resources/views/finance/drp/show.blade.php',
+        'resources/views/finance/overpayments/index.blade.php',
+        'resources/views/finance/vendors/index.blade.php',
+        'resources/views/purchasing/local-vendors/index.blade.php',
+        'resources/views/local-invoices/detail.blade.php',
+        'resources/views/local-invoices/form.blade.php',
+        'resources/views/local-supplier/vendor-profile/show.blade.php',
+        'resources/views/finance/local-procurement/_upload_po_modal.blade.php',
+        'resources/views/finance/local-procurement/form.blade.php',
+        'resources/views/partials/po-acknowledgement-form.blade.php',
+        'resources/views/partials/po-sales-contract-panel.blade.php',
+        'resources/views/purchasing/quotations/show.blade.php',
+        'resources/views/purchasing/po/show.blade.php',
+        'resources/views/purchasing/pr/show.blade.php',
+        'resources/views/purchasing/pr/_mobile_item_editor.blade.php',
+        'resources/views/purchasing/shipments/show.blade.php',
+        'resources/views/purchasing/dashboard.blade.php',
+        'resources/views/purchasing/reports/index.blade.php',
+        'resources/views/qc/inspections/show.blade.php',
+        'resources/views/supplier/po/show.blade.php',
+        'resources/views/supplier/shipments/create.blade.php',
+        'resources/views/supplier/shipments/_preshipment_form.blade.php',
+        'resources/views/supplier/goods-locations/index.blade.php',
+        'resources/views/admin/announcements/create.blade.php',
+        'resources/views/admin/announcements/edit.blade.php',
+        'resources/views/admin/material-hs-code/_material_form.blade.php',
+        'resources/views/admin/material-hs-code/_rule_form.blade.php',
+        'resources/views/admin/users/create.blade.php',
+        'resources/views/admin/users/edit.blade.php',
+        'resources/views/admin/users/supplier-scopes.blade.php',
+    ];
+
+    for (const file of views) {
+        const source = read(file);
+        assert.doesNotMatch(source, /<(?:label|span)\b[^>]*\bui-label\b[^>]*\btw:text-ui-xs\b/, `${file} must not shrink .ui-label with tw:text-ui-xs`);
+        assert.doesNotMatch(source, /\bui-textarea\b[^"'>\n]*\btw:text-ui-xs\b/, `${file} must not shrink .ui-textarea with tw:text-ui-xs`);
+    }
+
+    const claimExtras = read('resources/views/ga/claims/partials/claim-extras.blade.php');
+    assert.match(claimExtras, /<label for="stl-revision-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">/);
+});

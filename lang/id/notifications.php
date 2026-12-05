@@ -89,6 +89,14 @@ return [
     'preferences.unsaved' => 'Perubahan belum disimpan: :count',
     'preferences.scope' => 'Scope notifikasi portal supplier',
     'events' => [
+        'ga_advance_disbursed' => [
+            'label' => 'Advance Payment cair',
+            'description' => 'Advance Payment Anda sudah ditransfer dan pertanggungjawabannya mulai berjalan.',
+        ],
+        'ga_advance_settlement_reminder' => [
+            'label' => 'Pertanggungjawaban advance terlambat',
+            'description' => 'Satu pengingat saat Advance Payment belum dipertanggungjawabkan melewati batas.',
+        ],
         'pr_submitted' => [
             'label' => 'Permintaan pembelian diajukan',
             'description' => 'Permintaan pembelian diajukan untuk diperiksa.',
@@ -303,6 +311,7 @@ return [
         'shipments_qc' => 'Pengiriman dan QC',
         'claims' => 'Klaim material',
         'local_invoices' => 'Invoice lokal',
+        'ga_claims' => 'Klaim karyawan',
         'registration' => 'Pendaftaran supplier',
         'supplier_audits' => 'Supplier Audit',
         'exports' => 'Ekspor',

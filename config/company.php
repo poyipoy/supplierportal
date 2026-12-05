@@ -32,8 +32,37 @@ return [
 
     'website' => env('COMPANY_WEBSITE', 'www.astra-daido.co.id'),
 
-    // Scanned letterhead block used by the PO form; shared by the other forms.
-    'header_image' => 'assets/images/po-company-header.png',
+    // Default letterhead image (Delta Mas); selected branch overrides this for vouchers.
+    'header_image' => 'assets/images/company-header-deltamas.png',
+
+    'default_branch' => 'deltamas',
+
+    'branches' => [
+        'deltamas' => [
+            'label_key' => 'payment_voucher.branches.deltamas',
+            'name' => 'PT ASTRA DAIDO STEEL INDONESIA',
+            'city' => 'Cikarang',
+            'address' => 'Kawasan Industri Greenland, Cluster Batavia Blok AG No.12, Delta Mas, Cikarang Pusat',
+            'phone' => '(021) 39506699',
+            'header_image' => 'assets/images/company-header-deltamas.png',
+        ],
+        'deltasilicon8' => [
+            'label_key' => 'payment_voucher.branches.deltasilicon8',
+            'name' => 'PT ASTRA DAIDO STEEL INDONESIA',
+            'city' => 'Cikarang',
+            'address' => 'Jl. Albasia Raya K.07 No. 003, Kawasan Industri Delta Silicon 8, Cikarang Pusat',
+            'phone' => '(021) 39506699',
+            'header_image' => 'assets/images/company-header-deltasilicon8.png',
+        ],
+        'tangerang' => [
+            'label_key' => 'payment_voucher.branches.tangerang',
+            'name' => 'PT ASTRA DAIDO STEEL INDONESIA',
+            'city' => 'Tangerang',
+            'address' => 'Jl. Kasir I, Desa Pasir Jaya Kec. Jatiuwung, Tangerang 15135',
+            'phone' => '(021) 39506699',
+            'header_image' => 'assets/images/company-header-tangerang.png',
+        ],
+    ],
 
     'forms' => [
         'purchase_order' => ['code' => 'F-PC-01-01-01:00'],

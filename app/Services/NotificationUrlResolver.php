@@ -170,6 +170,16 @@ class NotificationUrlResolver
             return $claim !== null && $user->can('viewAsDeptHead', $claim);
         }
 
+        if ($name === 'ga.approvals.index') {
+            return $user->can('viewGaApprovalQueue', GaClaim::class);
+        }
+
+        if ($name === 'ga.approvals.show') {
+            $claim = $this->resolveModel(GaClaim::class, $parameters['claim'] ?? null);
+
+            return $claim !== null && $user->can('viewGaApproval', $claim);
+        }
+
         $allowedPrefixes = match ($user->role) {
             'admin' => ['admin.', 'finance.ga-claims.'],
             'finance', 'accounting' => ['finance.', 'accounting.'],
@@ -360,7 +370,8 @@ class NotificationUrlResolver
             'qc.claims.show',
             'purchasing.payment-vouchers.claims.show',
             'ga.payment-vouchers.claims.show',
-            'dept-head.approvals.show' => ['claim', GaClaim::class],
+            'dept-head.approvals.show',
+            'ga.approvals.show' => ['claim', GaClaim::class],
             default => null,
         };
     }

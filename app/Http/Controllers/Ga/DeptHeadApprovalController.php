@@ -7,9 +7,9 @@ use App\Models\Department;
 use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Services\Ga\GaDeptHeadApprovalService;
+use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\HashidCodec;
-use App\Support\Security\InlinePreviewResponse;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class DeptHeadApprovalController extends Controller
 {
-    public function index(Request $request, GaDeptHeadApprovalService $service): View
+    public function index(Request $request, GaDeptHeadApprovalService $service): View|JsonResponse
     {
         Gate::authorize('viewDeptHeadQueue', GaClaim::class);
 
@@ -31,6 +31,7 @@ class DeptHeadApprovalController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
             'category' => ['nullable', Rule::in(GaClaim::ADVANCE_CATEGORIES)],
+            'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
 
         $pendingCount = $service->scopedQueueQuery($user, 'pending')->count();
@@ -64,6 +65,10 @@ class DeptHeadApprovalController extends Controller
             $query->where('advance_category', $filters['category']);
         }
 
+        if (filled($filters['claim_type'] ?? null)) {
+            $query->where('claim_type', $filters['claim_type']);
+        }
+
         $claims = $tab === 'pending'
             ? $query->oldest('submitted_at')->oldest('id')->paginate(20)->withQueryString()
             : $query->latest('updated_at')->latest('id')->paginate(20)->withQueryString();
@@ -77,7 +82,7 @@ class DeptHeadApprovalController extends Controller
             ? Department::query()->orderBy('name')->get(['id', 'name'])
             : $headedDepartments;
 
-        return view('dept-head.approvals.index', [
+        $viewData = [
             'tab' => $tab,
             'claims' => $claims,
             'filters' => $filters,
@@ -87,7 +92,18 @@ class DeptHeadApprovalController extends Controller
             'filterDepartments' => $filterDepartments,
             'selectedDepartment' => $selectedDepartment,
             'isEscalationRole' => $user->isFinance() || $user->isAdmin(),
-        ]);
+        ];
+
+        if (ServerTabsResponse::wants($request)) {
+            return ServerTabsResponse::make(
+                view('dept-head.approvals._content', $viewData)->render(),
+                $tab,
+                $request,
+                ['nav' => view('dept-head.approvals._tabs', $viewData)->render()],
+            )->header('Cache-Control', 'private, no-store');
+        }
+
+        return view('dept-head.approvals.index', $viewData);
     }
 
     public function show(Request $request, GaClaim $claim, GaDeptHeadApprovalService $service): View
@@ -96,7 +112,7 @@ class DeptHeadApprovalController extends Controller
 
         $claim->load([
             'employee.user:id,name,email',
-            'department.head.user:id,name',
+            'department.head.user:id,name,is_active,account_status',
             'bankAccount',
             'paymentVoucher.creator:id,name',
             'paymentVoucher.voider:id,name',
@@ -106,6 +122,9 @@ class DeptHeadApprovalController extends Controller
             'deptHeadApprover:id,name',
             'deptHeadRejector:id,name',
             'deptHeadEmployee:id,name',
+            'entertainmentDetails.relations',
+            'updItems',
+            'advanceSettlement.shortfallClaim.paymentVoucher',
         ]);
 
         $user = $request->user();
@@ -201,23 +220,11 @@ class DeptHeadApprovalController extends Controller
     {
         Gate::authorize('viewAsDeptHead', $claim);
 
-        $voucher = $claim->paymentVoucher()
-            ->with(['creator', 'voider', 'gaClaim.deptHeadApprover', 'gaClaim.department'])
-            ->first();
+        $voucher = $claim->paymentVoucher()->first();
         abort_unless($voucher instanceof PaymentVoucher, 404);
         Gate::authorize('print', $voucher);
 
-        $filename = 'Payment_Voucher_'.preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $voucher->voucher_number).'.pdf';
-        $pdf = Pdf::loadView('pdf.manual-payment-voucher', ['voucher' => $voucher])
-            ->setPaper('a4', 'portrait');
-
-        if ($request->boolean('download')) {
-            return $pdf->download($filename)
-                ->header('X-Content-Type-Options', 'nosniff')
-                ->header('Cache-Control', 'no-store, private');
-        }
-
-        return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
+        return app(VoucherPdfRenderer::class)->render($voucher, $request);
     }
 
     private function resolveDepartmentFilterParam(Request $request): ?Department

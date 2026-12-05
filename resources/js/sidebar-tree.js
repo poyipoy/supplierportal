@@ -144,6 +144,12 @@ export const bindSidebarTree = ({
                 ? Boolean(flyoutController?.isOpenForTrigger?.(triggerEl))
                 : expanded;
             triggerEl.setAttribute('aria-expanded', ariaExpanded ? 'true' : 'false');
+            // Rail trigger opens a role="menu" flyout; the expanded tree is plain disclosure navigation.
+            if (isL1RailTrigger) {
+                triggerEl.setAttribute('aria-haspopup', 'menu');
+            } else {
+                triggerEl.removeAttribute('aria-haspopup');
+            }
         }
 
         if (!panelEl) return;

@@ -15,9 +15,10 @@ class SupplierAuditAnswerService
     public function __construct(private readonly SupplierAuditNotifier $notifier) {}
 
     /**
-     * Simpan draft atau submit jawaban supplier.
+     * Simpan draft atau submit jawaban supplier. Format input mengikuti template audit:
+     * Ya/Tidak memakai `answer` + `score`; skala 0–4 / N/A memakai `rating` ('0'–'4' atau 'NA').
      *
-     * @param  array<int|string, array{answer?: ?string, score?: mixed}>  $answers  keyed by supplier_audit_criterion_id
+     * @param  array<int|string, array{answer?: ?string, score?: mixed, rating?: mixed}>  $answers  keyed by supplier_audit_criterion_id
      */
     public function save(User $supplier, SupplierAudit $audit, array $answers, bool $submit): SupplierAudit
     {
@@ -32,6 +33,7 @@ class SupplierAuditAnswerService
             }
 
             $rows = $locked->answers()->get()->keyBy('supplier_audit_criterion_id');
+            $scale = $locked->usesScale();
 
             foreach ($answers as $criterionId => $input) {
                 /** @var SupplierAuditAnswer|null $row */
@@ -40,14 +42,14 @@ class SupplierAuditAnswerService
                     throw ValidationException::withMessages(['answers' => __('supplier_audit.errors.invalid_criterion')]);
                 }
 
-                [$answer, $score] = $this->normalize($input, $row);
+                [$answer, $score] = $scale ? $this->normalizeRating($input, $row) : $this->normalize($input, $row);
                 if ($row->answer !== $answer || $row->score !== $score) {
                     $row->forceFill(['answer' => $answer, 'score' => $score])->save();
                 }
             }
 
             if ($submit) {
-                $this->assertComplete($rows);
+                $this->assertComplete($rows, $scale);
 
                 $locked = app(SupplierAuditStateEngine::class)->transition(
                     audit: $locked,
@@ -89,6 +91,10 @@ class SupplierAuditAnswerService
      */
     private function normalize(array $input, SupplierAuditAnswer $row): array
     {
+        if (array_key_exists('rating', $input)) {
+            throw ValidationException::withMessages(['answers.'.$row->supplier_audit_criterion_id.'.rating' => __('supplier_audit.errors.answer_format')]);
+        }
+
         $answer = array_key_exists('answer', $input) ? $input['answer'] : $row->answer;
         $answer = in_array($answer, SupplierAuditAnswer::ANSWERS, true) ? $answer : null;
 
@@ -109,7 +115,40 @@ class SupplierAuditAnswerService
         return [$answer, $score];
     }
 
-    private function assertComplete($rows): void
+    /**
+     * Skala: '0'–'4' → SCORED + skor; 'NA' → NA tanpa skor; kosong → belum diisi; key absen → tetap.
+     * Hanya integer/string digit yang diterima (boolean dan desimal ditolak).
+     *
+     * @return array{0: ?string, 1: ?int}
+     */
+    private function normalizeRating(array $input, SupplierAuditAnswer $row): array
+    {
+        $key = 'answers.'.$row->supplier_audit_criterion_id.'.rating';
+        if (array_key_exists('answer', $input) || array_key_exists('score', $input)) {
+            throw ValidationException::withMessages([$key => __('supplier_audit.errors.answer_format')]);
+        }
+        if (! array_key_exists('rating', $input)) {
+            return [$row->answer, $row->score];
+        }
+
+        $rating = $input['rating'];
+        if ($rating === null || $rating === '') {
+            return [null, null];
+        }
+        if ($rating === SupplierAuditAnswer::RATING_NA) {
+            return [SupplierAuditAnswer::ANSWER_NA, null];
+        }
+        if (is_int($rating) || (is_string($rating) && ctype_digit($rating))) {
+            $score = (int) $rating;
+            if ($score >= SupplierAuditAnswer::SCALE_MIN && $score <= SupplierAuditAnswer::SCALE_MAX) {
+                return [SupplierAuditAnswer::ANSWER_SCORED, $score];
+            }
+        }
+
+        throw ValidationException::withMessages([$key => __('supplier_audit.errors.rating_range')]);
+    }
+
+    private function assertComplete($rows, bool $scale): void
     {
         $messages = [];
         foreach ($rows->sortBy('sort_order_snapshot') as $row) {
@@ -118,7 +157,11 @@ class SupplierAuditAnswerService
                 'number' => $row->criterion_number_snapshot,
             ]);
 
-            if ($row->answer === null) {
+            if ($scale) {
+                if (! $row->isComplete()) {
+                    $messages['answers.'.$row->supplier_audit_criterion_id.'.rating'] = __('supplier_audit.errors.rating_required', ['criterion' => $label]);
+                }
+            } elseif ($row->answer === null) {
                 $messages['answers.'.$row->supplier_audit_criterion_id.'.answer'] = __('supplier_audit.errors.answer_required', ['criterion' => $label]);
             } elseif ($row->answer === SupplierAuditAnswer::ANSWER_YES && $row->score === null) {
                 $messages['answers.'.$row->supplier_audit_criterion_id.'.score'] = __('supplier_audit.errors.score_required', ['criterion' => $label]);

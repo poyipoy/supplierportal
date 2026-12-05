@@ -19,7 +19,7 @@
                 {{-- Rule Primary Parameters --}}
                 <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2 tw:lg:grid-cols-5">
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="ruleHsCode">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="ruleHsCode">
                             {{ __('common.fields.hs_code') }} <span class="tw:text-error">*</span>
                         </label>
                         <input
@@ -34,7 +34,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="ruleCategory">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="ruleCategory">
                             {{ __('admin.copy.material_category') }} <span class="tw:text-error">*</span>
                         </label>
                         <select name="material_category" id="ruleCategory" class="ui-select" required>
@@ -45,7 +45,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="ruleShape">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="ruleShape">
                             {{ __('admin.copy.cross_section_shape') }} <span class="tw:text-error">*</span>
                         </label>
                         <select name="shape" id="ruleShape" class="ui-select" required>
@@ -56,7 +56,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="rulePriority">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="rulePriority">
                             {{ __('admin.copy.evaluation_priority') }} <span class="tw:text-error">*</span>
                         </label>
                         <input
@@ -73,7 +73,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="ruleStatus">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="ruleStatus">
                             {{ __('admin.copy.rule_status') }} <span class="tw:text-error">*</span>
                         </label>
                         <select name="status" id="ruleStatus" class="ui-select">
@@ -158,7 +158,7 @@
                 </p>
 
                 <div>
-                    <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="ruleNotes">
+                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="ruleNotes">
                         {{ __('admin.copy.tariff_notes_legal_reference') }} <span class="tw:text-on-surface-variant tw:font-normal">{{ __('admin.copy.optional') }}</span>
                     </label>
                     <textarea

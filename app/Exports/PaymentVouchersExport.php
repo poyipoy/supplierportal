@@ -11,6 +11,7 @@ use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
 use App\Models\PaymentVoucher;
 use App\Models\User;
 use Illuminate\Contracts\Translation\HasLocalePreference;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
@@ -36,7 +37,10 @@ class PaymentVouchersExport implements AcceptsExportOptions, FromQuery, HasLocal
 
     public function query()
     {
-        $actor = User::findOrFail($this->actorId);
+        $authUser = Auth::user();
+        $actor = ($authUser instanceof User && (int) $authUser->getKey() === $this->actorId)
+            ? $authUser
+            : User::findOrFail($this->actorId);
         abort_unless(Gate::forUser($actor)->allows('viewAny', PaymentVoucher::class), 403);
 
         $query = PaymentVoucher::query()->setEagerLoads([])->with($this->catalogEagerLoads());

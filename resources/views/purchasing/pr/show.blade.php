@@ -565,7 +565,7 @@
                         @method('DELETE')
                         <input type="hidden" name="return_url" value="{{ \App\Support\PurchasingNavigation::currentUrlForReturn() }}">
                         <div>
-                            <label for="remove-supplier-reason" class="tw:block tw:text-ui-xs tw:font-semibold">{{ __('purchasing.copy.invitation_remove_reason_label') }}</label>
+                            <label for="remove-supplier-reason" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.invitation_remove_reason_label') }}</label>
                             <textarea
                                 id="remove-supplier-reason"
                                 name="reason"
@@ -574,7 +574,7 @@
                                 x-model="removeReason"
                                 aria-describedby="remove-supplier-reason-hint"
                                 placeholder="{{ __('purchasing.copy.invitation_remove_reason_placeholder') }}"
-                                class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 tw:mt-1"
+                                class="ui-textarea tw:mt-1"
                             ></textarea>
                             <p id="remove-supplier-reason-hint" class="tw:m-0 tw:mt-1 tw:text-ui-xs">{{ __('purchasing.copy.invitation_remove_reason_hint') }}</p>
                         </div>

@@ -128,6 +128,15 @@
 
         .spacer-3 { height: 3mm; }
         .spacer-5 { height: 5mm; }
+        .ga-edited-note {
+            font-family: 'DejaVu Sans', Helvetica, sans-serif;
+            font-style: italic;
+            font-size: 7.5pt;
+            line-height: 3.4mm;
+            text-align: left;
+            margin-bottom: 1mm;
+            color: #000;
+        }
 
         .sheet { position: relative; width: 190mm; }
         .page-break { page-break-after: always; }

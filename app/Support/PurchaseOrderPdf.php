@@ -143,7 +143,7 @@ final class PurchaseOrderPdf
             'pages' => $pages, 'table_top' => $tableTop - 10, 'note_top' => $noteTop - 10,
             'footer_lines' => $footerLines, 'supplier_lines' => $supplierLines,
             ...FormDocument::barcode($po->po_number),
-            'company_header' => FormDocument::asset('images/po-company-header.png'),
+            'company_header' => FormDocument::letterhead()['header_image'] ?? FormDocument::asset('images/company-header-deltamas.png'),
             ...FormDocument::fonts(),
             'po_number_lines' => $wrap($po->po_number, 67),
             'currency' => strtoupper($po->currency ?: 'USD'),

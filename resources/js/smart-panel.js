@@ -1,4 +1,30 @@
 import { isSameOriginUrl } from './workspace-shell-core.js';
+import { projectPortalLink } from './portal-context-url.js';
+
+function getActiveContextLinks() {
+    if (typeof window === 'undefined') return null;
+    if (window.AdasiWorkspaceShellConfig?.contextLinks) {
+        return window.AdasiWorkspaceShellConfig.contextLinks;
+    }
+    try {
+        if (window.parent && window.parent !== window && window.parent.location?.origin === window.location?.origin) {
+            return window.parent.AdasiWorkspaceShellConfig?.contextLinks || null;
+        }
+    } catch {
+        // Ignore cross-origin parent access errors.
+    }
+    return null;
+}
+
+function projectDisplayHref(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
+    const contextLinks = getActiveContextLinks();
+    if (!contextLinks?.enabled || !contextLinks?.linkProjection) return rawUrl;
+    const origin = typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'http://localhost';
+    return projectPortalLink(rawUrl, origin, contextLinks) || rawUrl;
+}
 
 const PANEL_ID = 'adasi-smart-panel';
 const VALID_TONES = new Set(['neutral', 'info', 'success', 'warning', 'error']);
@@ -175,7 +201,8 @@ function initSmartPanel() {
 
         if (openExternalEl) {
             if (doc) {
-                openExternalEl.href = doc.download_url || doc.url;
+                const rawExternalUrl = doc.download_url || doc.url;
+                openExternalEl.href = projectDisplayHref(rawExternalUrl);
                 setElementHidden(openExternalEl, false);
             } else {
                 setElementHidden(openExternalEl, true);
@@ -339,7 +366,7 @@ function initSmartPanel() {
             let refEl;
             if (safeChainUrl) {
                 refEl = document.createElement('a');
-                refEl.href = node.url;
+                refEl.href = projectDisplayHref(node.url);
                 refEl.className = 'ui-focus-ring ui-smart-panel-node__link ui-smart-panel-node__ref tw:mt-1 tw:text-ui-sm tw:font-bold ui-tabular-nums';
                 const accessibleLabel = labels.openDetailLabel
                     .replace(':label', String(node.label || node.type || ''))

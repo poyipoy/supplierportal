@@ -238,7 +238,7 @@
                                         <div class="qc-dimension-grid">
                                             @foreach($visibleDimensions as $dimension)
                                                 <div>
-                                                    <label class="ui-label tw:text-ui-xs tw:text-on-surface-variant tw:mb-0.5" for="actual-{{ $index }}-{{ $dimension }}">{{ $qcDimensionLabels[$dimension] }}</label>
+                                                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0.5" for="actual-{{ $index }}-{{ $dimension }}">{{ $qcDimensionLabels[$dimension] }}</label>
                                                     <input
                                                         type="number"
                                                         step="any"
@@ -255,11 +255,11 @@
                                         </div>
 
                                         <div class="tw:mt-2.5">
-                                            <label class="ui-label tw:text-ui-xs tw:text-on-surface-variant tw:mb-0.5" for="item-notes-{{ $index }}">{{ __('qc.copy.item_inspection_notes_defects_description') }}</label>
+                                            <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0.5" for="item-notes-{{ $index }}">{{ __('qc.copy.item_inspection_notes_defects_description') }}</label>
                                             <textarea
                                                 id="item-notes-{{ $index }}"
                                                 name="items[{{ $index }}][notes]"
-                                                class="ui-textarea ui-input--sm tw:text-ui-xs"
+                                                class="ui-textarea"
                                                 rows="1"
                                                 placeholder="{{ __('qc.copy.optional_visual_or_dimensional_remarks') }}"
                                             >{{ old('items.' . $index . '.notes') }}</textarea>
@@ -268,7 +268,7 @@
 
                                     {{-- NG Photo Upload (Mandatory only when NG) --}}
                                     <div class="ng-photo-section tw:mt-2.5 tw:p-3 tw:bg-error-container tw:border tw:border-error tw:rounded-ui-sm tw:hidden" id="photo-section-{{ $index }}">
-                                        <label for="photo-input-{{ $index }}" class="ui-label tw:font-bold tw:text-error tw:text-ui-xs tw:mb-1 tw:flex tw:items-center tw:gap-1">
+                                        <label for="photo-input-{{ $index }}" class="ui-label tw:font-bold tw:text-error tw:text-ui-sm tw:mb-1 tw:flex tw:items-center tw:gap-1">
                                             <x-ui.icon name="camera" size="sm" />
                                             <span>{{ __('qc.copy.ng_photographic_evidence_mandatory') }}</span>
                                         </label>

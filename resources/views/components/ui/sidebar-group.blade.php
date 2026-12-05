@@ -37,7 +37,7 @@
         data-sidebar-group-level="{{ $depth }}"
         data-sidebar-base-label="{{ $visibleLabel }}"
         @if($depth === 1)
-            aria-haspopup="menu"
+            {{-- aria-haspopup="menu" hanya dipasang JS saat rail diciutkan (flyout role=menu); terbuka = disclosure biasa. --}}
             data-sidebar-rail-trigger="{{ $id }}"
             {{-- Collapsed-rail only (AdasiTooltip gates data-sidebar-tooltip on data-sidebar-collapsed). --}}
             data-sidebar-tooltip

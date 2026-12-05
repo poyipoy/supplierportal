@@ -5,6 +5,7 @@
 @section('content')
 @php
     use App\Models\GaClaim;
+    use App\Support\Pdf\FormDocument;
     use App\Support\StatusHelper;
 
     $resolvedBackUrl = $backUrl ?? route($routePrefix.'.index');
@@ -17,9 +18,14 @@
         :eyebrow="__('navigation.claim_vouchers')"
     >
         <x-slot:status>
-            <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">
-                {{ StatusHelper::gaClaimLabel($claim->status) }}
-            </x-ui.status-chip>
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
+                <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">
+                    {{ StatusHelper::gaClaimLabel($claim->status) }}
+                </x-ui.status-chip>
+                @if($claim->isEditedByGa())
+                    <x-ui.status-chip tone="info">{{ __('ga.ga_approval.edit.edited_badge') }}</x-ui.status-chip>
+                @endif
+            </div>
         </x-slot:status>
 
         <x-slot:actions>
@@ -29,14 +35,14 @@
             </x-ui.button>
 
             @if($claim->paymentVoucher)
-                <x-ui.button :href="route($routePrefix.'.voucher.print', ['claim' => $claim, 'download' => 1])" variant="outline" size="sm" data-download-pdf data-no-loader>
-                    <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
-                    {{ __('payment_voucher.actions.download_pdf') }}
-                </x-ui.button>
-                <x-ui.button :href="route($routePrefix.'.voucher.print', $claim)" target="_blank" rel="noopener" variant="primary" size="sm">
-                    <x-slot:leading><x-ui.icon name="printer" size="sm" /></x-slot:leading>
-                    {{ __('payment_voucher.actions.print_pdf') }} ({{ $claim->paymentVoucher->voucher_number }})
-                </x-ui.button>
+                <x-payment.branch-header-picker
+                    mode="print-toolbar"
+                    :selected="$claim->paymentVoucher->resolvedCompanyBranch()"
+                    :print-url="route($routePrefix.'.voucher.print', $claim)"
+                    :download-url="route($routePrefix.'.voucher.print', $claim)"
+                    :print-label="__('payment_voucher.actions.print_pdf').' ('.$claim->paymentVoucher->voucher_number.')'"
+                    id-prefix="claim-show-branch"
+                />
             @endif
         </x-slot:actions>
     </x-ui.page-header>
@@ -48,6 +54,17 @@
                     <li>{{ $error }}</li>
                 @endforeach
             </ul>
+        </x-ui.alert>
+    @endif
+
+    @if($claim->isEditedByGa())
+        <x-ui.alert tone="info">
+            <span class="tw:italic">
+                {{ __('ga.ga_approval.edit.edited_meta', [
+                    'name' => $claim->gaEditor?->name ?? 'GA',
+                    'date' => $regionalFormatter->timestamp($claim->ga_edited_at),
+                ]) }}
+            </span>
         </x-ui.alert>
     @endif
 
@@ -101,6 +118,35 @@
                 @endif
             </div>
         </x-ui.alert>
+    @elseif($claim->isPendingGa())
+        <x-ui.alert tone="warning" :title="__('ga.ga_approval.banners.pending_title')">
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+                <div>
+                    {{ $claim->paymentVoucher
+                        ? __('ga.ga_approval.banners.pending_voucher_body', ['voucher' => $claim->paymentVoucher->voucher_number])
+                        : __('ga.ga_approval.banners.pending_finance_body') }}
+                </div>
+                @can('decideAsGa', $claim)
+                    <x-ui.button :href="route('ga.approvals.show', $claim)" variant="primary" size="sm">
+                        <x-slot:leading><x-ui.icon name="clipboard-check" size="sm" /></x-slot:leading>
+                        {{ __('ga.ga_approval.actions.open_approval_page') }}
+                    </x-ui.button>
+                @endcan
+            </div>
+        </x-ui.alert>
+    @elseif($claim->ga_rejected_at)
+        <x-ui.alert tone="error" :title="__('ga.ga_approval.banners.rejected_title')">
+            <div class="tw:grid tw:gap-1">
+                <div>{{ __('ga.ga_approval.banners.decided_body', ['name' => $claim->gaRejector?->name ?? '-', 'date' => $regionalFormatter->timestamp($claim->ga_rejected_at)]) }}</div>
+                @if($claim->paymentVoucher?->void_reason)
+                    <div class="tw:text-ui-xs"><strong>{{ __('ga.ga_approval.modals.reject_reason_label') }}:</strong> {{ $claim->paymentVoucher->void_reason }}</div>
+                @endif
+            </div>
+        </x-ui.alert>
+    @elseif($claim->ga_approved_at)
+        <x-ui.alert tone="success" :title="__('ga.ga_approval.banners.approved_title')">
+            {{ __('ga.ga_approval.banners.decided_body', ['name' => $claim->gaApprover?->name ?? '-', 'date' => $regionalFormatter->timestamp($claim->ga_approved_at)]) }}
+        </x-ui.alert>
     @endif
 
     <div class="tw:grid tw:grid-cols-1 tw:lg:grid-cols-12 tw:gap-6">
@@ -137,6 +183,10 @@
                             </span>
                         </dd>
                     </div>
+                    <div>
+                        <dt class="tw:text-on-surface-variant">{{ __('payment_voucher.fields.company_branch') }}</dt>
+                        <dd class="tw:m-0 tw:mt-0.5 tw:font-semibold tw:text-on-surface">{{ FormDocument::branchLabel($claim->resolvedCompanyBranch()) }}</dd>
+                    </div>
                     <div class="tw:min-w-0 tw:sm:col-span-3 tw:border-t tw:border-outline-variant tw:pt-3">
                         <dt class="tw:text-on-surface-variant">{{ __('ga.labels.claim_amount') }}</dt>
                         <dd class="tw:m-0 tw:mt-0.5 ui-tabular-nums tw:text-lg tw:font-bold tw:text-primary">
@@ -152,9 +202,15 @@
                 </dl>
             </x-ui.card>
 
+            @php
+                $sfClaim = $claim->advanceSettlement?->shortfallClaim;
+            @endphp
             @include('ga.claims.partials.claim-extras', [
                 'settleUrl' => \Illuminate\Support\Facades\Route::has($routePrefix.'.settlement.create') && auth()->user()->can('settle', $claim) ? route($routePrefix.'.settlement.create', $claim) : null,
                 'verifyUrl' => null,
+                'nominativePrintUrl' => $claim->paymentVoucher ? route($routePrefix.'.voucher.print', $claim) : null,
+                'shortfallShowUrl' => $sfClaim && \Illuminate\Support\Facades\Route::has($routePrefix.'.show') ? route($routePrefix.'.show', $sfClaim) : null,
+                'shortfallPrintUrl' => $sfClaim?->paymentVoucher && \Illuminate\Support\Facades\Route::has($routePrefix.'.voucher.print') ? route($routePrefix.'.voucher.print', $sfClaim) : null,
             ])
 
             <x-ui.card :title="__('ga.labels.supporting_documents')">
@@ -183,6 +239,23 @@
 
             @if($claim->status === GaClaim::STATUS_NEED_REVISION)
                 @can('resubmit', $claim)
+                    @php
+                        $resubmitPrefill = [
+                            'upd_period' => $claim->upd_period ?? $claim->claim_date?->format('Y-m') ?? \App\Support\BusinessTime::today()->format('Y-m'),
+                            'upd_npk' => $claim->upd_npk ?? $claim->employee?->npk ?? '',
+                            'upd_items' => $claim->updItems->map(static fn ($it): array => [
+                                'item_date' => $it->item_date?->toDateString() ?? '',
+                                'claim_description' => (string) $it->claim_description,
+                                'destination' => (string) ($it->destination ?? ''),
+                                'eligibility_code' => (string) ($it->eligibility_code ?: 'E'),
+                                'km_over_60' => (string) ($it->km_over_60 ?? ''),
+                                'amount' => (string) $it->amount,
+                            ])->values()->all(),
+                        ];
+                        $resubmitType = (string) old('claim_type', $claim->claim_type);
+                        $resubmitUpdItems = \App\Support\Ga\ClaimRules::initialUpdItemsForForm(old(), $resubmitPrefill);
+                        $resubmitToday = \App\Support\BusinessTime::today()->toDateString();
+                    @endphp
                     <x-ui.card :title="__('ga.detail.resubmit')">
                         <form
                             method="POST"
@@ -190,23 +263,36 @@
                             enctype="multipart/form-data"
                             data-async-submit
                             class="tw:grid tw:gap-4"
+                            x-data="gaClaimForm({
+                                claimType: @js($resubmitType),
+                                updPeriod: @js((string) old('upd_period', $resubmitPrefill['upd_period'])),
+                                updNpk: @js((string) old('upd_npk', $resubmitPrefill['upd_npk'])),
+                                updItems: @js($resubmitUpdItems),
+                                defaultDate: @js($resubmitToday),
+                                labels: {
+                                    updRowAdded: @js(__('ga.upd.row_added')),
+                                    updRowRemoved: @js(__('ga.upd.row_removed')),
+                                    updRemoveRow: @js(__('ga.upd.remove_row')),
+                                }
+                            })"
                         >
                             @csrf
                             <x-ga.claim-bank-picker :claim="$claim" id-prefix="ss-resubmit" />
                             <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
                                 <div>
-                                    <label for="resubmit-claim-type" class="ui-label tw:mb-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                                    <label for="resubmit-claim-type" class="ui-label tw:mb-1.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                         {{ __('ga.labels.claim_type') }} <span class="tw:text-error" aria-hidden="true">*</span>
                                     </label>
                                     <select
                                         id="resubmit-claim-type"
                                         name="claim_type"
+                                        x-model="claimType"
                                         class="ui-select ui-select--sm @error('claim_type') is-invalid @enderror"
                                         required
                                         @error('claim_type') aria-invalid="true" aria-describedby="resubmit-claim-type-error" @enderror
                                     >
                                         @foreach($claimTypes as $type)
-                                            <option value="{{ $type }}" @selected(old('claim_type', $claim->claim_type) === $type)>
+                                            <option value="{{ $type }}" @selected($resubmitType === $type)>
                                                 {{ GaClaim::claimTypeLabel($type) }}
                                             </option>
                                         @endforeach
@@ -216,25 +302,43 @@
                                     @enderror
                                 </div>
 
-                                <x-ui.date-picker
-                                    name="claim_date"
-                                    id="resubmit-claim-date"
-                                    :label="__('ga.form.event_date')"
-                                    :value="old('claim_date', $claim->claim_date?->format('Y-m-d'))"
+                                <div x-show="!isUpd" x-bind:class="isUpd ? 'tw:hidden' : ''">
+                                    <x-ui.date-picker
+                                        name="claim_date"
+                                        id="resubmit-claim-date"
+                                        :label="__('ga.form.event_date')"
+                                        :value="old('claim_date', $claim->claim_date?->format('Y-m-d'))"
+                                        x-bind:disabled="isUpd"
+                                        required
+                                    />
+                                </div>
+                            </div>
+
+                            <div x-show="!isUpd">
+                                <x-ui.input
+                                    name="amount"
+                                    type="number"
+                                    step="0.01"
+                                    min="0.01"
+                                    :label="__('ga.form.amount')"
+                                    :value="old('amount', $claim->amount)"
+                                    x-bind:disabled="isUpd"
                                     required
+                                    data-unit="IDR"
+                                    class="ui-tabular-nums"
                                 />
                             </div>
 
-                            <x-ui.input
-                                name="amount"
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                :label="__('ga.form.amount')"
-                                :value="old('amount', $claim->amount)"
-                                required
-                                class="ui-tabular-nums"
-                            />
+                            <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isUpd" x-cloak x-bind:disabled="!isUpd">
+                                <legend class="tw:sr-only">{{ __('ga.upd.section_title') }}</legend>
+                                @include('ga.claims.partials.upd-fields', [
+                                    'prefill' => $resubmitPrefill,
+                                    'idPrefix' => 'ss-resubmit-upd',
+                                    'valueName' => 'amount',
+                                    'showDescriptionField' => false,
+                                    'today' => $resubmitToday,
+                                ])
+                            </fieldset>
 
                             <x-ui.textarea
                                 name="description"

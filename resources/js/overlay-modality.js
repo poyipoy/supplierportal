@@ -63,6 +63,7 @@ function collectBackgroundSiblings(overlayEl, doc) {
         const children = Array.from(parent.children || []);
         for (const sibling of children) {
             if (sibling === cursor || sibling === overlayEl) continue;
+            if (overlayEl.id === 'sidebar' && sibling.id === 'sidebarOverlay') continue;
             if (isExemptNode(sibling)) continue;
             targets.push(sibling);
         }
@@ -210,14 +211,58 @@ function isSessionExpiredOverlay(node) {
 function isDistinctOverlayRoot(node) {
     return Boolean(
         node && (
-            node.matches?.('[data-ui-dialog], [data-ui-drawer], [data-session-expired-modal], #adasi-smart-panel, #adasiImageLightbox')
+            node.matches?.('[data-ui-dialog], [data-ui-drawer], [data-session-expired-modal], #adasi-smart-panel, #adasiImageLightbox, #sidebar')
             || node.dataset?.uiDialog !== undefined
             || node.dataset?.uiDrawer !== undefined
             || node.hasAttribute?.('data-session-expired-modal')
             || node.id === 'adasi-smart-panel'
             || node.id === 'adasiImageLightbox'
+            || node.id === 'sidebar'
         ),
     );
+}
+
+export function syncMobileSidebarDrawerModality({
+    sidebarEl,
+    isOpen,
+    isDesktop,
+    triggerEl = null,
+    restoreFocus = true,
+    doc = globalThis.document,
+    modality = null,
+} = {}) {
+    if (!sidebarEl) return;
+
+    const resolvedModality = modality || {
+        acquire: acquireOverlayModality,
+        release: releaseOverlayModality,
+    };
+
+    if (!isDesktop && isOpen) {
+        sidebarEl.inert = false;
+        sidebarEl.removeAttribute?.('inert');
+        sidebarEl.setAttribute?.('aria-hidden', 'false');
+        sidebarEl.setAttribute?.('role', 'dialog');
+        sidebarEl.setAttribute?.('aria-modal', 'true');
+        resolvedModality.acquire(sidebarEl, { triggerEl, doc });
+        return;
+    }
+
+    sidebarEl.removeAttribute?.('role');
+    sidebarEl.removeAttribute?.('aria-modal');
+    resolvedModality.release(sidebarEl, {
+        restoreFocus: Boolean(restoreFocus) && !isDesktop,
+        doc,
+    });
+
+    if (isDesktop) {
+        sidebarEl.inert = false;
+        sidebarEl.removeAttribute?.('inert');
+        sidebarEl.setAttribute?.('aria-hidden', 'false');
+    } else {
+        sidebarEl.inert = true;
+        sidebarEl.setAttribute?.('aria-hidden', 'true');
+    }
 }
 
 export function acquireOverlayModality(overlayEl, { triggerEl = null, doc = globalThis.document } = {}) {
@@ -379,5 +424,6 @@ if (typeof window !== 'undefined') {
         releaseWithin: releaseOverlaysWithin,
         activeCount: getActiveOverlayCount,
         reset: resetOverlayModality,
+        syncSidebarDrawer: syncMobileSidebarDrawerModality,
     });
 }

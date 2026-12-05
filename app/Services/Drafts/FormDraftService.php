@@ -40,18 +40,20 @@ class FormDraftService
     ];
 
     private const SCALARS = [
-        FormDraft::FORM_GA_CLAIM => ['employee_bank_account_id', 'claim_type', 'claim_date', 'amount', 'description', 'advance_category'],
+        FormDraft::FORM_GA_CLAIM => ['company_branch', 'employee_bank_account_id', 'claim_type', 'claim_date', 'amount', 'description', 'advance_category', 'upd_period', 'upd_npk'],
         FormDraft::FORM_GA_SETTLEMENT => ['realization_amount', 'refund_transfer_date', 'shortfall_bank_account_id', 'shortfall_note', 'remarks'],
         FormDraft::FORM_PAYMENT_VOUCHER => [
-            'payee_type', 'payee_supplier_hash', 'payee_employee_id', 'employee_bank_account_id', 'claim_type', 'advance_category',
+            'company_branch', 'payee_type', 'payee_supplier_hash', 'payee_employee_id', 'employee_bank_account_id', 'claim_type', 'advance_category',
             'voucher_date', 'reference_number', 'description', 'notes', 'dpp_amount', 'ppn_amount', 'pph_amount', 'bank_fee',
-            'payee_name', 'npwp', 'bank_name', 'account_number', 'account_holder_name',
+            'payee_name', 'npwp', 'bank_name', 'account_number', 'account_holder_name', 'upd_period', 'upd_npk',
         ],
     ];
 
-    private const ENTERTAINMENT_FIELDS = ['given_on', 'type', 'type_note', 'venue_name', 'venue_address', 'business_purpose', 'internal_participants'];
+    private const ENTERTAINMENT_FIELDS = ['given_on', 'type', 'type_note', 'venue_name', 'venue_address', 'amount', 'total_person', 'business_purpose', 'internal_participants'];
 
     private const RELATION_FIELDS = ['name', 'position', 'company', 'business_type'];
+
+    private const UPD_FIELDS = ['item_date', 'claim_description', 'destination', 'eligibility_code', 'km_over_60', 'amount'];
 
     public function __construct(private FileInspectionService $files) {}
 
@@ -219,6 +221,36 @@ class FormDraftService
     }
 
     /**
+     * Check whether the actor owns the referenced draft and keeps at least one
+     * stored document for the given field. Prevents forged kept_document_ids[]
+     * from bypassing mandatory file upload rules in FormRequests.
+     *
+     * @param  array<int, mixed>  $keptIds
+     */
+    public function hasOwnedKeptDocument(?User $actor, mixed $draftHash, string $formKey, array $keptIds, string $field, ?GaClaim $context = null): bool
+    {
+        if (! $actor instanceof User || ! is_string($draftHash) || $draftHash === '' || ctype_digit($draftHash)) {
+            return false;
+        }
+
+        $keep = self::parseKeptIds($keptIds)['d'];
+        if ($keep === []) {
+            return false;
+        }
+
+        $draft = (new FormDraft)->resolveRouteBinding($draftHash);
+        if (! $draft instanceof FormDraft || ! $draft->isOwnedBy($actor) || $draft->form_key !== $formKey
+            || (int) $draft->ga_claim_id !== (int) $context?->id) {
+            return false;
+        }
+
+        return $draft->documents()
+            ->where('field', $field)
+            ->whereIn('id', $keep)
+            ->exists();
+    }
+
+    /**
      * Delete the draft row after its kept files were attached to domain rows.
      * Returns the paths of files that were not promoted; delete them after commit.
      *
@@ -277,32 +309,74 @@ class FormDraftService
             }
         }
 
-        $entertainment = [];
-        foreach (self::ENTERTAINMENT_FIELDS as $key) {
-            $value = $this->scalar(data_get($input, 'entertainment.'.$key));
-            if ($value !== null) {
-                $entertainment[$key] = $value;
-            }
-        }
-        if ($entertainment !== []) {
-            $payload['entertainment'] = $entertainment;
+        $maxItems = (int) config('ga_claims.max_entertainment_items', 25);
+        $maxRelations = (int) config('ga_claims.max_relations', 20);
+        $rawItems = is_array($input['entertainment_items'] ?? null) ? array_values($input['entertainment_items']) : [];
+
+        if ($rawItems === [] && (is_array($input['entertainment'] ?? null) || is_array($input['relations'] ?? null))) {
+            $legacyEnt = is_array($input['entertainment'] ?? null) ? $input['entertainment'] : [];
+            $legacyEnt['relations'] = is_array($input['relations'] ?? null) ? $input['relations'] : [];
+            $rawItems = [$legacyEnt];
         }
 
-        $relations = [];
-        foreach (array_values(is_array($input['relations'] ?? null) ? $input['relations'] : []) as $row) {
-            if (! is_array($row) || count($relations) >= (int) config('ga_claims.max_relations', 20)) {
+        $items = [];
+        foreach ($rawItems as $rawItem) {
+            if (! is_array($rawItem) || count($items) >= $maxItems) {
                 continue;
             }
-            $clean = [];
-            foreach (self::RELATION_FIELDS as $key) {
-                $clean[$key] = $this->scalar($row[$key] ?? null) ?? '';
+            $cleanItem = [];
+            foreach (self::ENTERTAINMENT_FIELDS as $key) {
+                $value = $this->scalar($rawItem[$key] ?? null);
+                if ($value !== null) {
+                    $cleanItem[$key] = $value;
+                }
             }
-            if (implode('', $clean) !== '') {
-                $relations[] = $clean;
+            $cleanRelations = [];
+            foreach (array_values(is_array($rawItem['relations'] ?? null) ? $rawItem['relations'] : []) as $row) {
+                if (! is_array($row) || count($cleanRelations) >= $maxRelations) {
+                    continue;
+                }
+                $cleanRow = [];
+                foreach (self::RELATION_FIELDS as $key) {
+                    $cleanRow[$key] = $this->scalar($row[$key] ?? null) ?? '';
+                }
+                if (implode('', $cleanRow) !== '') {
+                    $cleanRelations[] = $cleanRow;
+                }
+            }
+            if ($cleanRelations !== []) {
+                $cleanItem['relations'] = $cleanRelations;
+            }
+            $meaningful = array_diff_key($cleanItem, ['total_person' => true]);
+            if ($meaningful !== []) {
+                $items[] = $cleanItem;
             }
         }
-        if ($relations !== []) {
-            $payload['relations'] = $relations;
+        if ($items !== []) {
+            $payload['entertainment_items'] = $items;
+        }
+
+        $maxUpdItems = (int) config('ga_claims.max_upd_items', 50);
+        $rawUpdItems = is_array($input['upd_items'] ?? null) ? array_values($input['upd_items']) : [];
+        $updItems = [];
+        foreach ($rawUpdItems as $rawUpd) {
+            if (! is_array($rawUpd) || count($updItems) >= $maxUpdItems) {
+                continue;
+            }
+            $cleanUpd = [];
+            foreach (self::UPD_FIELDS as $key) {
+                $value = $this->scalar($rawUpd[$key] ?? null);
+                if ($value !== null) {
+                    $cleanUpd[$key] = $value;
+                }
+            }
+            $meaningfulUpd = array_diff_key($cleanUpd, ['eligibility_code' => true]);
+            if ($meaningfulUpd !== []) {
+                $updItems[] = $cleanUpd;
+            }
+        }
+        if ($updItems !== []) {
+            $payload['upd_items'] = $updItems;
         }
 
         return $payload;

@@ -15,6 +15,8 @@
     x-bind:data-state="viewportIsDesktop ? (desktopCollapsed ? 'collapsed' : 'expanded') : (mobileOpen ? 'open' : 'closed')"
     x-bind:aria-hidden="viewportIsDesktop ? 'false' : (!mobileOpen).toString()"
     x-bind:inert="!viewportIsDesktop && !mobileOpen"
+    x-bind:role="(!viewportIsDesktop && mobileOpen) ? 'dialog' : null"
+    x-bind:aria-modal="(!viewportIsDesktop && mobileOpen) ? 'true' : null"
     x-on:click="if (!viewportIsDesktop && $event.target.closest('a[href]')) closeMobileSidebar(false)"
     aria-label="{{ __('navigation.primary') }}"
 >
@@ -77,7 +79,7 @@
         </a>
     </div>
 
-    <div class="sidebar-control" role="search" aria-label="{{ __('navigation.search_menu_label') }}">
+    <search class="sidebar-control" aria-label="{{ __('navigation.search_menu_label') }}">
         <div class="sidebar-search">
             <button
                 type="button"
@@ -117,7 +119,7 @@
                 <x-ui.icon name="x" size="xs" />
             </button>
         </div>
-    </div>
+    </search>
 
     @if(\App\Support\PortalContext::isDualScope())
         @php
@@ -246,8 +248,8 @@
                 @php $activePortalScope = \App\Support\PortalContext::current(); @endphp
                 @if($activePortalScope === \App\Support\PortalContext::SCOPE_LOCAL)
                     @php
-                        $supLocInvActive = request()->routeIs('local-supplier.invoices.*');
-                        $supLocInfoActive = request()->routeIs('local-supplier.purchase-orders.*', 'local-supplier.vendor-profile.*', 'local-supplier.supplier-audits.*');
+                        $supLocInvActive = request()->routeIs('local-supplier.invoices.*', 'local-supplier.purchase-orders.*');
+                        $supLocInfoActive = request()->routeIs('local-supplier.vendor-profile.*', 'local-supplier.supplier-audits.*');
                         $supAuditCount = ($supplierAuditPending ?? null) ? 1 : 0;
                         $supAuditTone = ($supplierAuditPending ?? null) && $supplierAuditPending->isLate() ? 'error' : 'primary';
                     @endphp
@@ -269,6 +271,9 @@
                         <li class="sidebar-tree__item">
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('local-supplier.invoices.index')" icon="receipt" :active="request()->routeIs('local-supplier.invoices.index', 'local-supplier.invoices.show', 'local-supplier.invoices.revision')" :label="__('navigation.invoice_register')" :level="2">{{ __('navigation.invoice_register') }}</x-ui.sidebar-item>
                         </li>
+                        <li class="sidebar-tree__item">
+                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('local-supplier.purchase-orders.index')" icon="package-check" :active="request()->routeIs('local-supplier.purchase-orders.*')" :label="__('navigation.purchase_orders')" :level="2">{{ __('navigation.purchase_orders') }}</x-ui.sidebar-item>
+                        </li>
                     </x-ui.sidebar-group>
 
                     <x-ui.sidebar-group
@@ -281,9 +286,6 @@
                         :badge-count="$supAuditCount"
                         :badge-tone="$supAuditTone"
                     >
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('local-supplier.purchase-orders.index')" icon="package-check" :active="request()->routeIs('local-supplier.purchase-orders.*')" :label="__('navigation.purchase_orders')" :level="2">{{ __('navigation.purchase_orders') }}</x-ui.sidebar-item>
-                        </li>
                         <li class="sidebar-tree__item">
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('local-supplier.vendor-profile.show')" icon="building-2" :active="request()->routeIs('local-supplier.vendor-profile.*')" :label="__('navigation.vendor_profile')" :level="2">{{ __('navigation.vendor_profile') }}</x-ui.sidebar-item>
                         </li>
@@ -300,31 +302,18 @@
                     </x-ui.sidebar-group>
 
                     <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('local-supplier.information')" icon="info" :active="request()->routeIs('local-supplier.information')" :label="__('navigation.adasi_information')" :level="1">{{ __('navigation.announcements') }}</x-ui.sidebar-item>
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('local-supplier.information')" icon="info" :active="request()->routeIs('local-supplier.information')" :label="__('navigation.adasi_information')" :level="1">{{ __('navigation.adasi_information') }}</x-ui.sidebar-item>
                     </li>
                 @elseif($activePortalScope === \App\Support\PortalContext::SCOPE_IMPORT)
                     @php
-                        $supImpOverviewActive = request()->routeIs('supplier.dashboard', 'supplier.outstanding-materials.*');
                         $supImpQuotesActive = request()->routeIs('supplier.quotations.*', 'supplier.requests.*', 'supplier.price-history.*');
-                        $supImpOrdersActive = request()->routeIs('supplier.purchase-orders.*', 'supplier.shipments.*', 'supplier.claims.*');
+                        $supImpOrdersActive = request()->routeIs('supplier.purchase-orders.*', 'supplier.outstanding-materials.*', 'supplier.shipments.*', 'supplier.claims.*');
                         $supImpBizActive = $supImpQuotesActive || $supImpOrdersActive || request()->routeIs('supplier.conversations.*', 'exports.*');
                         $supImpInfoActive = request()->routeIs('supplier.announcements.*', 'supplier.company-profile.*');
                     @endphp
-                    <x-ui.sidebar-group
-                        id="supplier-import-overview"
-                        :label="__('navigation.overview')"
-                        icon="layout-dashboard"
-                        :level="1"
-                        :expanded="$supImpOverviewActive"
-                        :has-active="$supImpOverviewActive"
-                    >
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier.dashboard')" icon="gauge" :active="request()->routeIs('supplier.dashboard')" :label="__('navigation.dashboard')" :level="2">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
-                        </li>
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier.outstanding-materials.index')" icon="package-search" :active="request()->routeIs('supplier.outstanding-materials.*')" :label="__('navigation.outstanding_materials')" :level="2">{{ __('navigation.outstanding_materials') }}</x-ui.sidebar-item>
-                        </li>
-                    </x-ui.sidebar-group>
+                    <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier.dashboard')" icon="gauge" :active="request()->routeIs('supplier.dashboard')" :label="__('navigation.dashboard')" :level="1">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
+                    </li>
 
                     <x-ui.sidebar-group
                         id="supplier-import-business"
@@ -363,6 +352,9 @@
                         >
                             <li class="sidebar-tree__item">
                                 <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier.purchase-orders.index')" icon="receipt" :active="request()->routeIs('supplier.purchase-orders.*')" :label="__('navigation.purchase_order')" :level="3">{{ __('navigation.purchase_order') }}</x-ui.sidebar-item>
+                            </li>
+                            <li class="sidebar-tree__item">
+                                <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier.outstanding-materials.index')" icon="package-search" :active="request()->routeIs('supplier.outstanding-materials.*')" :label="__('navigation.outstanding_materials')" :level="3">{{ __('navigation.outstanding_materials') }}</x-ui.sidebar-item>
                             </li>
                             <li class="sidebar-tree__item">
                                 <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier.shipments.index')" icon="truck" :active="request()->routeIs('supplier.shipments.*')" :label="__('navigation.shipments_deliveries')" :level="3">{{ __('navigation.shipments_deliveries_short') }}</x-ui.sidebar-item>
@@ -412,12 +404,13 @@
             @elseif($role === 'finance')
                 @php
                     $finDrpActive = request()->routeIs('finance.drp.*', 'finance.payment-vouchers.*', 'finance.ga-claims.*', 'finance.overpayments.*');
-                    $finApActive = request()->routeIs('finance.invoices.*', 'supplier-registrations.*') || $finDrpActive;
-                    $finMasterActive = request()->routeIs('finance.local-procurement.*', 'finance.master-invoices', 'finance.vendor-master.*', 'finance.employees.*', 'finance.departments.*');
+                    $finApActive = request()->routeIs('finance.invoices.*') || $finDrpActive;
+                    $finMasterActive = request()->routeIs('finance.local-procurement.*', 'finance.master-invoices', 'finance.vendor-master.*', 'supplier-registrations.*', 'finance.employees.*', 'finance.departments.*');
                 @endphp
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.dashboard')" icon="gauge" :active="request()->routeIs('finance.dashboard')" :label="__('navigation.dashboard')" :level="1">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
                 </li>
+                @include('partials.sidebar-approvals')
 
                 <x-ui.sidebar-group
                     id="finance-ap"
@@ -448,16 +441,15 @@
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.drp.paid.index')" icon="badge-check" :active="request()->routeIs('finance.drp.paid.*')" :label="__('navigation.drp_paid')" :level="3">{{ __('navigation.drp_paid') }}</x-ui.sidebar-item>
                         </li>
                         <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.payment-vouchers.index')" icon="receipt" :active="request()->routeIs('finance.payment-vouchers.*', 'finance.ga-claims.*')" :label="__('navigation.payment_vouchers')" :level="3">{{ __('navigation.payment_vouchers') }}</x-ui.sidebar-item>
+                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.payment-vouchers.index')" icon="receipt" :active="request()->routeIs('finance.payment-vouchers.*', 'finance.ga-claims.*') && ! request()->routeIs('finance.ga-claims.advances.*')" :label="__('navigation.payment_vouchers')" :level="3">{{ __('navigation.payment_vouchers') }}</x-ui.sidebar-item>
+                        </li>
+                        <li class="sidebar-tree__item">
+                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.ga-claims.advances.index')" icon="hourglass" :active="request()->routeIs('finance.ga-claims.advances.*')" :label="__('navigation.advance_monitoring')" :level="3">{{ __('navigation.advance_monitoring') }}</x-ui.sidebar-item>
                         </li>
                         <li class="sidebar-tree__item">
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.overpayments.index')" icon="circle-dollar-sign" :active="request()->routeIs('finance.overpayments.*')" :label="__('navigation.supplier_overpayment')" :level="3">{{ __('navigation.supplier_overpayment') }}</x-ui.sidebar-item>
                         </li>
                     </x-ui.sidebar-group>
-
-                    <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier-registrations.index')" icon="user-plus" :active="request()->routeIs('supplier-registrations.*')" :label="__('navigation.supplier_registrations')" :level="2">{{ __('navigation.supplier_registrations') }}</x-ui.sidebar-item>
-                    </li>
                 </x-ui.sidebar-group>
 
                 <x-ui.sidebar-group
@@ -478,6 +470,9 @@
                         <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.vendor-master.index')" icon="building-2" :active="request()->routeIs('finance.vendor-master.*')" :label="__('navigation.sidebar_tree.master_vendor')" :level="2">{{ __('navigation.sidebar_tree.master_vendor') }}</x-ui.sidebar-item>
                     </li>
                     <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier-registrations.index')" icon="user-plus" :active="request()->routeIs('supplier-registrations.*')" :label="__('navigation.supplier_registrations')" :level="2">{{ __('navigation.supplier_registrations') }}</x-ui.sidebar-item>
+                    </li>
+                    <li class="sidebar-tree__item">
                         <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.employees.index')" icon="users" :active="request()->routeIs('finance.employees.*')" :label="__('navigation.sidebar_tree.master_employees')" :level="2">{{ __('navigation.sidebar_tree.master_employees') }}</x-ui.sidebar-item>
                     </li>
                     <li class="sidebar-tree__item">
@@ -485,6 +480,9 @@
                     </li>
                 </x-ui.sidebar-group>
 
+                <li class="sidebar-tree__item">
+                    <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.approval-settings.index')" icon="sliders-horizontal" :active="request()->routeIs('finance.approval-settings.*')" :label="__('navigation.approval_settings')" :level="1">{{ __('navigation.approval_settings') }}</x-ui.sidebar-item>
+                </li>
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('exports.index')" icon="file-spreadsheet" :active="request()->routeIs('exports.*')" :label="__('navigation.export_history')" :level="1">{{ __('navigation.export_history') }}</x-ui.sidebar-item>
                 </li>
@@ -495,6 +493,7 @@
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('ga.dashboard')" icon="gauge" :active="request()->routeIs('ga.dashboard')" :label="__('navigation.dashboard')" :level="1">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
                 </li>
+                @include('partials.sidebar-approvals')
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('ga.employees.index')" icon="users" :active="request()->routeIs('ga.employees.*')" :label="__('navigation.employee_master')" :level="1">{{ __('navigation.employee_master') }}</x-ui.sidebar-item>
                 </li>
@@ -506,8 +505,12 @@
                 </li>
             @elseif(auth()->user()->isLocalOperator())
                 @php
-                    $acctActive = request()->routeIs('accounting.*', 'exports.*');
+                    $acctActive = request()->routeIs('accounting.*', 'exports.*') && ! request()->routeIs('accounting.dashboard');
                 @endphp
+                <li class="sidebar-tree__item">
+                    <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('accounting.dashboard')" icon="gauge" :active="request()->routeIs('accounting.dashboard')" :label="__('navigation.dashboard')" :level="1">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
+                </li>
+                @include('partials.sidebar-approvals')
                 <x-ui.sidebar-group
                     id="accounting-invoice-control"
                     :label="__('navigation.invoice_control')"
@@ -516,9 +519,6 @@
                     :expanded="true"
                     :has-active="$acctActive"
                 >
-                    <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('accounting.dashboard')" icon="gauge" :active="request()->routeIs('accounting.dashboard')" :label="__('navigation.dashboard')" :level="2">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
-                    </li>
                     <li class="sidebar-tree__item">
                         <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('accounting.invoices.index')" icon="receipt" :active="request()->routeIs('accounting.invoices.*')" :label="__('navigation.invoice_register')" :level="2">{{ __('navigation.invoice_register') }}</x-ui.sidebar-item>
                     </li>
@@ -536,42 +536,31 @@
                     </li>
                 </x-ui.sidebar-group>
             @elseif($role === 'purchasing')
+                {{-- Purchasing bekerja di dua core: grup L1 per core (Impor, Lokal & Pembayaran) + Supplier lintas core. --}}
                 @php
-                    $purOverviewActive = request()->routeIs('purchasing.dashboard', 'purchasing.outstanding-materials.*');
                     $purSourcingActive = request()->routeIs('purchasing.periods.*', 'purchasing.requisitions.*', 'purchasing.quotations.*', 'purchasing.comparison.*');
-                    $purLogisticsActive = request()->routeIs('purchasing.purchase-orders.*', 'purchasing.shipments.*');
-                    $purOnboardingActive = request()->routeIs('supplier-registrations.*', 'purchasing.import-suppliers.*');
-                    $purProcurementActive = $purSourcingActive || $purLogisticsActive || $purOnboardingActive;
-                    $purLocalVendorsActive = request()->routeIs('purchasing.local-vendors.*', 'purchasing.supplier-audits.*', 'purchasing.local-procurement.*');
+                    $purLogisticsActive = request()->routeIs('purchasing.purchase-orders.*', 'purchasing.outstanding-materials.*', 'purchasing.shipments.*', 'purchasing.claims.*');
+                    $purProcurementActive = $purSourcingActive || $purLogisticsActive || request()->routeIs('purchasing.conversations.*');
                     $purDrpActive = request()->routeIs('purchasing.drp.*', 'purchasing.payment-vouchers.*');
-                    $purLocalActive = $purLocalVendorsActive || $purDrpActive;
+                    $purLocalActive = $purDrpActive || request()->routeIs('purchasing.local-procurement.*');
+                    $purSuppliersActive = request()->routeIs('purchasing.import-suppliers.*', 'purchasing.local-vendors.*', 'supplier-registrations.*', 'purchasing.supplier-audits.*');
                     $purMasterActive = request()->routeIs('purchasing.master-data.*');
-                    $purCollabActive = request()->routeIs('purchasing.conversations.*', 'purchasing.claims.*');
                     $purReportActive = request()->routeIs('purchasing.reports.*', 'exports.*');
                 @endphp
-                <x-ui.sidebar-group
-                    id="purchasing-overview"
-                    :label="__('navigation.overview')"
-                    icon="layout-dashboard"
-                    :level="1"
-                    :expanded="$purOverviewActive"
-                    :has-active="$purOverviewActive"
-                >
-                    <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.dashboard', \App\Support\PurchasingNavigation::listUrl('purchasing.dashboard'))" icon="gauge" :active="request()->routeIs('purchasing.dashboard')" :label="__('navigation.dashboard')" :level="2">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
-                    </li>
-                    <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.outstanding-materials.index', \App\Support\PurchasingNavigation::listUrl('purchasing.outstanding-materials.index'))" icon="package-search" :active="request()->routeIs('purchasing.outstanding-materials.*')" :label="__('navigation.outstanding_materials')" :level="2">{{ __('navigation.outstanding_materials') }}</x-ui.sidebar-item>
-                    </li>
-                </x-ui.sidebar-group>
+                <li class="sidebar-tree__item">
+                    <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.dashboard', \App\Support\PurchasingNavigation::listUrl('purchasing.dashboard'))" icon="gauge" :active="request()->routeIs('purchasing.dashboard')" :label="__('navigation.dashboard')" :level="1">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
+                </li>
+                @include('partials.sidebar-approvals')
 
                 <x-ui.sidebar-group
                     id="purchasing-procurement"
-                    :label="__('navigation.procurement')"
-                    icon="shopping-bag"
+                    :label="__('navigation.sidebar_tree.import_procurement')"
+                    icon="globe"
                     :level="1"
                     :expanded="$purProcurementActive"
                     :has-active="$purProcurementActive"
+                    :badge-count="$sidebarChatCount"
+                    badge-tone="error"
                 >
                     <x-ui.sidebar-group
                         id="purchasing-sourcing"
@@ -605,51 +594,37 @@
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.purchase-orders.index', \App\Support\PurchasingNavigation::listUrl('purchasing.purchase-orders.index'))" icon="receipt" :active="request()->routeIs('purchasing.purchase-orders.*')" :label="__('navigation.purchase_order')" :level="3">{{ __('navigation.purchase_order') }}</x-ui.sidebar-item>
                         </li>
                         <li class="sidebar-tree__item">
+                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.outstanding-materials.index', \App\Support\PurchasingNavigation::listUrl('purchasing.outstanding-materials.index'))" icon="package-search" :active="request()->routeIs('purchasing.outstanding-materials.*')" :label="__('navigation.outstanding_materials')" :level="3">{{ __('navigation.outstanding_materials') }}</x-ui.sidebar-item>
+                        </li>
+                        <li class="sidebar-tree__item">
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.shipments.index', \App\Support\PurchasingNavigation::listUrl('purchasing.shipments.index'))" icon="truck" :active="request()->routeIs('purchasing.shipments.*')" :label="__('navigation.shipment_logistics')" :level="3">{{ __('navigation.shipment_logistics_short') }}</x-ui.sidebar-item>
+                        </li>
+                        <li class="sidebar-tree__item">
+                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.claims.index', \App\Support\PurchasingNavigation::listUrl('purchasing.claims.index'))" icon="shield-alert" :active="request()->routeIs('purchasing.claims.*')" :label="__('navigation.material_claim')" :level="3">{{ __('navigation.material_claim') }}</x-ui.sidebar-item>
                         </li>
                     </x-ui.sidebar-group>
 
-                    <x-ui.sidebar-group
-                        id="purchasing-onboarding"
-                        :label="__('navigation.sidebar_tree.supplier_onboarding')"
-                        :level="2"
-                        :expanded="$purOnboardingActive"
-                        :has-active="$purOnboardingActive"
-                    >
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier-registrations.index')" icon="user-plus" :active="request()->routeIs('supplier-registrations.*')" :label="__('navigation.supplier_registrations')" :level="3">{{ __('navigation.supplier_registrations') }}</x-ui.sidebar-item>
-                        </li>
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.import-suppliers.index', \App\Support\PurchasingNavigation::listUrl('purchasing.import-suppliers.index'))" icon="contact-round" :active="request()->routeIs('purchasing.import-suppliers.*')" :label="__('navigation.import_suppliers')" :level="3">{{ __('navigation.import_suppliers') }}</x-ui.sidebar-item>
-                        </li>
-                    </x-ui.sidebar-group>
+                    <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.conversations.index', \App\Support\PurchasingNavigation::listUrl('purchasing.conversations.index'))" icon="message-circle-more" :active="request()->routeIs('purchasing.conversations.*')" :label="__('navigation.chat_title')" :level="2">
+                            {{ __('common.chat.title') }}
+                            <x-slot:trailing>
+                                <span class="chat-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:bg-error tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-error-foreground {{ $sidebarChatCount > 0 ? '' : 'tw:hidden' }}" aria-label="{{ __('navigation.unread_chats', ['count' => $sidebarChatCount]) }}" data-locale-ignore>{{ $sidebarChatCount }}</span>
+                            </x-slot:trailing>
+                        </x-ui.sidebar-item>
+                    </li>
                 </x-ui.sidebar-group>
 
                 <x-ui.sidebar-group
                     id="purchasing-local"
-                    :label="__('navigation.local_invoice')"
+                    :label="__('navigation.sidebar_tree.local_payments')"
                     icon="receipt-text"
                     :level="1"
                     :expanded="$purLocalActive"
                     :has-active="$purLocalActive"
                 >
-                    <x-ui.sidebar-group
-                        id="purchasing-local-vendors"
-                        :label="__('navigation.sidebar_tree.local_vendors_po')"
-                        :level="2"
-                        :expanded="$purLocalVendorsActive"
-                        :has-active="$purLocalVendorsActive"
-                    >
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.local-vendors.index', \App\Support\PurchasingNavigation::listUrl('purchasing.local-vendors.index'))" icon="building-2" :active="request()->routeIs('purchasing.local-vendors.*')" :label="__('navigation.local_vendors')" :level="3">{{ __('navigation.local_vendors') }}</x-ui.sidebar-item>
-                        </li>
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.supplier-audits.index', \App\Support\PurchasingNavigation::listUrl('purchasing.supplier-audits.index'))" icon="clipboard-check" :active="request()->routeIs('purchasing.supplier-audits.*')" :label="__('navigation.supplier_audit')" :level="3">{{ __('navigation.supplier_audit') }}</x-ui.sidebar-item>
-                        </li>
-                        <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.local-procurement.index', \App\Support\PurchasingNavigation::listUrl('purchasing.local-procurement.index'))" icon="package-check" :active="request()->routeIs('purchasing.local-procurement.*')" :label="__('navigation.local_po_gr')" :level="3">{{ __('navigation.local_po_gr') }}</x-ui.sidebar-item>
-                        </li>
-                    </x-ui.sidebar-group>
+                    <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.local-procurement.index', \App\Support\PurchasingNavigation::listUrl('purchasing.local-procurement.index'))" icon="package-check" :active="request()->routeIs('purchasing.local-procurement.*')" :label="__('navigation.local_po_gr')" :level="2">{{ __('navigation.local_po_gr') }}</x-ui.sidebar-item>
+                    </li>
 
                     <x-ui.sidebar-group
                         id="purchasing-drp"
@@ -674,6 +649,28 @@
                 </x-ui.sidebar-group>
 
                 <x-ui.sidebar-group
+                    id="purchasing-suppliers"
+                    :label="__('navigation.sidebar_tree.suppliers')"
+                    icon="handshake"
+                    :level="1"
+                    :expanded="$purSuppliersActive"
+                    :has-active="$purSuppliersActive"
+                >
+                    <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.import-suppliers.index', \App\Support\PurchasingNavigation::listUrl('purchasing.import-suppliers.index'))" icon="contact-round" :active="request()->routeIs('purchasing.import-suppliers.*')" :label="__('navigation.import_suppliers')" :level="2">{{ __('navigation.import_suppliers') }}</x-ui.sidebar-item>
+                    </li>
+                    <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.local-vendors.index', \App\Support\PurchasingNavigation::listUrl('purchasing.local-vendors.index'))" icon="building-2" :active="request()->routeIs('purchasing.local-vendors.*')" :label="__('navigation.local_vendors')" :level="2">{{ __('navigation.local_vendors') }}</x-ui.sidebar-item>
+                    </li>
+                    <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('supplier-registrations.index')" icon="user-plus" :active="request()->routeIs('supplier-registrations.*')" :label="__('navigation.supplier_registrations')" :level="2">{{ __('navigation.supplier_registrations') }}</x-ui.sidebar-item>
+                    </li>
+                    <li class="sidebar-tree__item">
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.supplier-audits.index', \App\Support\PurchasingNavigation::listUrl('purchasing.supplier-audits.index'))" icon="clipboard-check" :active="request()->routeIs('purchasing.supplier-audits.*')" :label="__('navigation.supplier_audit')" :level="2">{{ __('navigation.supplier_audit') }}</x-ui.sidebar-item>
+                    </li>
+                </x-ui.sidebar-group>
+
+                <x-ui.sidebar-group
                     id="purchasing-master"
                     :label="__('navigation.master_data')"
                     icon="database"
@@ -688,33 +685,10 @@
                         <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.master-data.reference-prices.index')" icon="badge-dollar-sign" :active="request()->routeIs('purchasing.master-data.reference-prices.*')" :label="__('materials.reference_prices.nav')" :level="2">{{ __('materials.reference_prices.nav') }}</x-ui.sidebar-item>
                     </li>
                     <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.master-data.exchange-rates.index')" icon="badge-dollar-sign" :active="request()->routeIs('purchasing.master-data.exchange-rates.*')" :label="__('navigation.exchange_rates')" :level="2">{{ __('navigation.exchange_rates') }}</x-ui.sidebar-item>
+                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.master-data.exchange-rates.index')" icon="arrow-left-right" :active="request()->routeIs('purchasing.master-data.exchange-rates.*')" :label="__('navigation.exchange_rates')" :level="2">{{ __('navigation.exchange_rates') }}</x-ui.sidebar-item>
                     </li>
                     <li class="sidebar-tree__item">
                         <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.master-data.departments.index')" icon="network" :active="request()->routeIs('purchasing.master-data.departments.*')" :label="__('navigation.departments')" :level="2">{{ __('navigation.departments') }}</x-ui.sidebar-item>
-                    </li>
-                </x-ui.sidebar-group>
-
-                <x-ui.sidebar-group
-                    id="purchasing-collaboration"
-                    :label="__('navigation.collaboration')"
-                    icon="messages-square"
-                    :level="1"
-                    :expanded="$purCollabActive"
-                    :has-active="$purCollabActive"
-                    :badge-count="$sidebarChatCount"
-                    badge-tone="error"
-                >
-                    <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.conversations.index', \App\Support\PurchasingNavigation::listUrl('purchasing.conversations.index'))" icon="message-circle-more" :active="request()->routeIs('purchasing.conversations.*')" :label="__('navigation.chat_title')" :level="2">
-                            {{ __('common.chat.title') }}
-                            <x-slot:trailing>
-                                <span class="chat-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:bg-error tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-error-foreground {{ $sidebarChatCount > 0 ? '' : 'tw:hidden' }}" aria-label="{{ __('navigation.unread_chats', ['count' => $sidebarChatCount]) }}" data-locale-ignore>{{ $sidebarChatCount }}</span>
-                            </x-slot:trailing>
-                        </x-ui.sidebar-item>
-                    </li>
-                    <li class="sidebar-tree__item">
-                        <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('purchasing.claims.index', \App\Support\PurchasingNavigation::listUrl('purchasing.claims.index'))" icon="shield-alert" :active="request()->routeIs('purchasing.claims.*')" :label="__('navigation.material_claim')" :level="2">{{ __('navigation.material_claim') }}</x-ui.sidebar-item>
                     </li>
                 </x-ui.sidebar-group>
 
@@ -740,6 +714,7 @@
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('qc.dashboard')" icon="gauge" :active="request()->routeIs('qc.dashboard')" :label="__('navigation.dashboard')" :level="1">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
                 </li>
+                @include('partials.sidebar-approvals')
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('qc.inspections.index')" icon="clipboard-check" :active="request()->routeIs('qc.inspections.*')" :label="__('navigation.qc_inspection')" :level="1">{{ __('navigation.qc_inspection') }}</x-ui.sidebar-item>
                 </li>
@@ -753,6 +728,7 @@
                 <li class="sidebar-tree__item" data-sidebar-flat-heading>
                     <div class="sidebar-heading"><span class="sidebar-heading-label sidebar-type-text" style="--sidebar-type-steps: 13;">{{ __('navigation.claim_vouchers') }}</span></div>
                 </li>
+                @include('partials.sidebar-approvals')
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('employee.claims.index')" icon="receipt" :active="request()->routeIs('employee.claims.index', 'employee.claims.show')" :label="__('navigation.my_claim_history')" :level="1">{{ __('navigation.my_claim_history') }}</x-ui.sidebar-item>
                 </li>
@@ -761,13 +737,14 @@
                 </li>
             @elseif($role === 'admin')
                 @php
-                    $admUsersActive = request()->routeIs('admin.users.*', 'supplier-registrations.*', 'admin.auth-audit-logs.*', 'admin.maintenance.*');
+                    $admUsersActive = request()->routeIs('admin.users.*', 'supplier-registrations.*', 'admin.auth-audit-logs.*', 'admin.maintenance.*', 'finance.approval-settings.*');
                     $admMasterActive = request()->routeIs('admin.exchange-rates.*', 'admin.reference-prices.*', 'admin.material-hs-code.*', 'admin.material-masters.*', 'admin.hs-code-rules.*', 'admin.master-data-quality.*', 'admin.departments.*');
                     $admActive = $admUsersActive || $admMasterActive;
                 @endphp
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('admin.dashboard')" icon="gauge" :active="request()->routeIs('admin.dashboard')" :label="__('navigation.dashboard')" :level="1">{{ __('navigation.dashboard') }}</x-ui.sidebar-item>
                 </li>
+                @include('partials.sidebar-approvals')
 
                 <x-ui.sidebar-group
                     id="admin-administration"
@@ -796,6 +773,9 @@
                         <li class="sidebar-tree__item">
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('admin.maintenance.index')" icon="wrench" :active="request()->routeIs('admin.maintenance.*')" :label="__('navigation.maintenance')" :level="3">{{ __('navigation.maintenance') }}</x-ui.sidebar-item>
                         </li>
+                        <li class="sidebar-tree__item">
+                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('finance.approval-settings.index')" icon="sliders-horizontal" :active="request()->routeIs('finance.approval-settings.*')" :label="__('navigation.approval_settings')" :level="3">{{ __('navigation.approval_settings') }}</x-ui.sidebar-item>
+                        </li>
                     </x-ui.sidebar-group>
 
                     <x-ui.sidebar-group
@@ -812,7 +792,7 @@
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('admin.reference-prices.index')" icon="badge-dollar-sign" :active="request()->routeIs('admin.reference-prices.*')" :label="__('materials.reference_prices.nav')" :level="3">{{ __('materials.reference_prices.nav') }}</x-ui.sidebar-item>
                         </li>
                         <li class="sidebar-tree__item">
-                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('admin.exchange-rates.index')" icon="badge-dollar-sign" :active="request()->routeIs('admin.exchange-rates.*')" :label="__('navigation.exchange_rates')" :level="3">{{ __('navigation.exchange_rates') }}</x-ui.sidebar-item>
+                            <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('admin.exchange-rates.index')" icon="arrow-left-right" :active="request()->routeIs('admin.exchange-rates.*')" :label="__('navigation.exchange_rates')" :level="3">{{ __('navigation.exchange_rates') }}</x-ui.sidebar-item>
                         </li>
                         <li class="sidebar-tree__item">
                             <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('admin.departments.index')" icon="network" :active="request()->routeIs('admin.departments.*')" :label="__('navigation.departments')" :level="3">{{ __('navigation.departments') }}</x-ui.sidebar-item>
@@ -823,27 +803,8 @@
                 <li class="sidebar-tree__item">
                     <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('admin.announcements.index')" icon="megaphone" :active="request()->routeIs('admin.announcements.*')" :label="__('navigation.announcements')" :level="1">{{ __('navigation.announcements') }}</x-ui.sidebar-item>
                 </li>
-            @endif
-
-            @if(($canAccessDeptHeadApprovals ?? false) && $role !== 'supplier')
                 <li class="sidebar-tree__item">
-                    <x-ui.sidebar-item
-                        :href="\App\Support\PageRegistry::url('dept-head.approvals.index')"
-                        icon="user-check"
-                        :active="request()->routeIs('dept-head.approvals.*')"
-                        :label="__('navigation.dept_head_approvals')"
-                        :level="1"
-                    >
-                        {{ __('navigation.dept_head_approvals') }}
-                        @if(($deptHeadPendingCount ?? 0) > 0)
-                            <x-slot:trailing>
-                                <span
-                                    class="tw:inline-flex tw:items-center tw:justify-center tw:min-w-5 tw:h-5 tw:px-1.5 tw:rounded-full tw:text-ui-xs tw:font-bold tw:bg-warning/20 tw:text-warning ui-tabular-nums"
-                                    aria-label="{{ __('ga.dept_head.badges.pending_count', ['count' => $deptHeadPendingCount]) }}"
-                                >{{ $deptHeadPendingCount }}</span>
-                            </x-slot:trailing>
-                        @endif
-                    </x-ui.sidebar-item>
+                    <x-ui.sidebar-item :href="\App\Support\PageRegistry::url('exports.index')" icon="file-spreadsheet" :active="request()->routeIs('exports.*')" :label="__('navigation.export_history')" :level="1">{{ __('navigation.export_history') }}</x-ui.sidebar-item>
                 </li>
             @endif
         </ul>
@@ -897,18 +858,18 @@
     <template data-sidebar-flyout-arrow>
         <x-ui.icon name="chevron-right" size="xs" />
     </template>
-
-    <x-ui.splitter
-        class="sidebar-splitter"
-        controls="sidebar"
-        :min="64"
-        :max="3840"
-        :value="256"
-        :valuetext="__('navigation.sidebar_width_value', ['width' => 256])"
-        :label="__('navigation.resize_sidebar')"
-        data-sidebar-splitter
-        x-bind:hidden="!viewportIsDesktop"
-        x-bind:aria-disabled="!viewportIsDesktop ? 'true' : 'false'"
-        x-bind:tabindex="viewportIsDesktop ? '0' : '-1'"
-    />
 </aside>
+
+<x-ui.splitter
+    class="sidebar-splitter"
+    controls="sidebar"
+    :min="64"
+    :max="3840"
+    :value="256"
+    :valuetext="__('navigation.sidebar_width_value', ['width' => 256])"
+    :label="__('navigation.resize_sidebar')"
+    data-sidebar-splitter
+    x-bind:hidden="!viewportIsDesktop"
+    x-bind:aria-disabled="!viewportIsDesktop ? 'true' : 'false'"
+    x-bind:tabindex="viewportIsDesktop ? '0' : '-1'"
+/>

@@ -128,7 +128,7 @@
             <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2">
                 {{-- Name --}}
                 <div class="tw:sm:col-span-2" data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_name" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_name" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.name') }}@if($requireCompleteFields) <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>@endif
                     </label>
                     <input
@@ -149,7 +149,7 @@
 
                 {{-- Contact --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_contact" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_contact" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.contact') }}
                     </label>
                     <input
@@ -168,7 +168,7 @@
 
                 {{-- Port of Loading --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_port_of_loading" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_port_of_loading" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.port_of_loading') }}@if($requireCompleteFields) <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>@endif
                     </label>
                     <input
@@ -194,7 +194,7 @@
 
                 {{-- Address --}}
                 <div class="tw:sm:col-span-2" data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_address" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_address" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.address') }}@if($requireCompleteFields) <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>@endif
                     </label>
                     <textarea
@@ -208,7 +208,7 @@
                         @if($requireCompleteFields) aria-required="true" @endif
                         @if($isPostSubmit) required @endif
                         @error('preshipment.exporter_address') aria-invalid="true" aria-describedby="{{ $idPrefix }}_exporter_address_error" @enderror
-                        class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 @error('preshipment.exporter_address') is-invalid @enderror"
+                        class="ui-textarea @error('preshipment.exporter_address') is-invalid @enderror"
                     ></textarea>
                     @error('preshipment.exporter_address')<div id="{{ $idPrefix }}_exporter_address_error" class="ui-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
@@ -219,7 +219,7 @@
                         name="preshipment[exporter_country]"
                         :id="$idPrefix.'_exporter_country'"
                         :label="__('shipments.preshipment.country')"
-                        label-class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface"
+                        label-class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface"
                         :value="$resolvedValues['exporter_country']"
                         :options="$countryOptions"
                         :placeholder="__('shipments.preshipment.select_country')"
@@ -231,7 +231,7 @@
 
                 {{-- City (Right - mirrors Block 2 layout) --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_city" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_city" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.city') }}@if($requireCompleteFields) <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>@endif
                     </label>
                     <input
@@ -252,7 +252,7 @@
 
                 {{-- Zip Code --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_zip_code" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_zip_code" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.zip_code') }}
                     </label>
                     <input
@@ -270,7 +270,7 @@
 
                 {{-- Telephone --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_telephone" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_telephone" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.telephone') }}
                     </label>
                     <input
@@ -291,7 +291,7 @@
 
                 {{-- Mobile --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_mobile" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_mobile" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.mobile') }}
                     </label>
                     <input
@@ -312,7 +312,7 @@
 
                 {{-- Fax --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_fax" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_fax" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.fax') }}
                     </label>
                     <input
@@ -332,7 +332,7 @@
 
                 {{-- Email --}}
                 <div class="tw:sm:col-span-2" data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_exporter_email" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_exporter_email" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.email') }}
                     </label>
                     <input
@@ -362,7 +362,7 @@
                             x-model="saveExporterDefault"
                         >
                         <div>
-                            <label class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_save_exporter_default">
+                            <label class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_save_exporter_default">
                                 {{ __('shipments.preshipment.save_exporter_default') }}
                             </label>
                             <div class="ui-field-help tw:text-on-surface-variant tw:mt-0.5">
@@ -401,7 +401,7 @@
                         aria-describedby="{{ $idPrefix }}_same_as_exporter_help"
                     >
                     <div>
-                        <label class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:cursor-pointer tw:inline-flex tw:items-center tw:gap-1.5" for="{{ $idPrefix }}_same_as_exporter">
+                        <label class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer tw:inline-flex tw:items-center tw:gap-1.5" for="{{ $idPrefix }}_same_as_exporter">
                             <span>{{ __('shipments.preshipment.same_as_exporter') }}</span>
                             <span x-show="sameAsExporter" x-cloak class="tw:inline-flex tw:items-center tw:gap-1 tw:text-primary tw:font-semibold">
                                 <x-ui.icon name="lock" size="xs" />
@@ -417,7 +417,7 @@
             {{-- Saved Location Picker --}}
             <div class="tw:grid tw:gap-1.5" data-async-error-anchor>
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-                    <label for="{{ $idPrefix }}_goods_location" class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_goods_location" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.select_location') }}
                     </label>
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
@@ -469,7 +469,7 @@
             <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2">
                 {{-- Location Name --}}
                 <div class="tw:sm:col-span-2" data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_name" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_name" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.name') }}@if($requireCompleteFields) <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>@endif
                     </label>
                     <input
@@ -492,7 +492,7 @@
 
                 {{-- Contact --}}
                 <div class="tw:sm:col-span-2" data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_contact" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_contact" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.contact') }}
                     </label>
                     <input
@@ -513,7 +513,7 @@
 
                 {{-- Address --}}
                 <div class="tw:sm:col-span-2" data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_address" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_address" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.address') }}@if($requireCompleteFields) <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>@endif
                     </label>
                     <textarea
@@ -529,7 +529,7 @@
                         @if($requireCompleteFields) aria-required="true" @endif
                         @if($isPostSubmit) required @endif
                         @error('preshipment.supplier_address') aria-invalid="true" aria-describedby="{{ $idPrefix }}_supplier_address_error" @enderror
-                        class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1 @error('preshipment.supplier_address') is-invalid @enderror"
+                        class="ui-textarea @error('preshipment.supplier_address') is-invalid @enderror"
                     ></textarea>
                     @error('preshipment.supplier_address')<div id="{{ $idPrefix }}_supplier_address_error" class="ui-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
@@ -540,7 +540,7 @@
                         name="preshipment[supplier_country]"
                         :id="$idPrefix.'_supplier_country'"
                         :label="__('shipments.preshipment.country')"
-                        label-class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface"
+                        label-class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface"
                         :value="$resolvedValues['supplier_country']"
                         :options="$countryOptions"
                         :placeholder="__('shipments.preshipment.select_country')"
@@ -554,7 +554,7 @@
 
                 {{-- City --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_city" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_city" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.city') }}@if($requireCompleteFields) <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>@endif
                     </label>
                     <input
@@ -577,7 +577,7 @@
 
                 {{-- Telephone --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_telephone" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_telephone" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.telephone') }}
                     </label>
                     <input
@@ -600,7 +600,7 @@
 
                 {{-- Mobile --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_mobile" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_mobile" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.mobile') }}
                     </label>
                     <input
@@ -623,7 +623,7 @@
 
                 {{-- Fax --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_fax" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_fax" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.fax') }}
                     </label>
                     <input
@@ -645,7 +645,7 @@
 
                 {{-- Email --}}
                 <div data-async-error-anchor>
-                    <label for="{{ $idPrefix }}_supplier_email" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_supplier_email" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.email') }}
                     </label>
                     <input
@@ -667,19 +667,19 @@
 
             @if($allowMasterControls)
                 <div class="tw:pt-3 tw:border-t tw:border-outline-variant tw:grid tw:gap-2" x-show="!sameAsExporter" data-async-error-anchor>
-                    <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('shipments.preshipment.location_save_mode') }}</div>
+                    <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('shipments.preshipment.location_save_mode') }}</div>
                     <div class="tw:grid tw:gap-1.5" role="radiogroup" aria-label="{{ __('shipments.preshipment.location_save_mode') }}">
                         <div class="ui-check-group tw:mb-0">
                             <input type="radio" class="ui-check" name="preshipment[location_action]" id="{{ $idPrefix }}_loc_action_none" value="none" x-model="locationAction">
-                            <label class="tw:text-ui-xs tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_loc_action_none">{{ __('shipments.preshipment.location_action_none') }}</label>
+                            <label class="tw:text-ui-sm tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_loc_action_none">{{ __('shipments.preshipment.location_action_none') }}</label>
                         </div>
                         <div class="ui-check-group tw:mb-0">
                             <input type="radio" class="ui-check" name="preshipment[location_action]" id="{{ $idPrefix }}_loc_action_update" value="update" x-model="locationAction" :disabled="!selectedLocation">
-                            <label class="tw:text-ui-xs tw:cursor-pointer" :class="selectedLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed'" for="{{ $idPrefix }}_loc_action_update">{{ __('shipments.preshipment.location_action_update') }}</label>
+                            <label class="tw:text-ui-sm tw:cursor-pointer" :class="selectedLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed'" for="{{ $idPrefix }}_loc_action_update">{{ __('shipments.preshipment.location_action_update') }}</label>
                         </div>
                         <div class="ui-check-group tw:mb-0">
                             <input type="radio" class="ui-check" name="preshipment[location_action]" id="{{ $idPrefix }}_loc_action_create" value="create" x-model="locationAction" :disabled="!canCreateLocation">
-                            <label class="tw:text-ui-xs tw:cursor-pointer" :class="canCreateLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed'" for="{{ $idPrefix }}_loc_action_create">{{ __('shipments.preshipment.location_action_create') }}</label>
+                            <label class="tw:text-ui-sm tw:cursor-pointer" :class="canCreateLocation ? 'tw:text-on-surface' : 'tw:text-on-surface-variant tw:cursor-not-allowed'" for="{{ $idPrefix }}_loc_action_create">{{ __('shipments.preshipment.location_action_create') }}</label>
                         </div>
                     </div>
                     <p x-show="!canCreateLocation" x-cloak class="tw:m-0 tw:text-ui-xs tw:text-warning">
@@ -691,7 +691,7 @@
                     @error('preshipment.location_action')<div class="tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</div>@enderror
                     <div class="ui-check-group tw:mb-0 tw:mt-1" x-show="locationAction === 'update' || locationAction === 'create'" x-cloak>
                         <input type="checkbox" class="ui-check" name="preshipment[set_location_default]" id="{{ $idPrefix }}_set_location_default" value="1" x-model="setLocationDefault">
-                        <label class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_set_location_default">
+                        <label class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_set_location_default">
                             {{ __('shipments.preshipment.set_location_default') }}
                         </label>
                     </div>
@@ -973,7 +973,7 @@
 
             <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2">
                 <div class="tw:sm:col-span-2">
-                    <label for="{{ $idPrefix }}_manage_loc_name" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_name" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>
                     </label>
                     <input
@@ -993,7 +993,7 @@
                 </div>
 
                 <div class="tw:sm:col-span-2">
-                    <label for="{{ $idPrefix }}_manage_loc_contact" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_contact" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.contact') }}
                     </label>
                     <input
@@ -1011,7 +1011,7 @@
                 </div>
 
                 <div class="tw:sm:col-span-2">
-                    <label for="{{ $idPrefix }}_manage_loc_address" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_address" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.address') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>
                     </label>
                     <textarea
@@ -1022,7 +1022,7 @@
                         maxlength="1000"
                         :aria-invalid="manageFieldErrors.address ? 'true' : 'false'"
                         :class="{ 'is-invalid': Boolean(manageFieldErrors.address) }"
-                        class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1"
+                        class="ui-textarea"
                     ></textarea>
                     <div x-show="manageFieldErrors.address" x-cloak class="ui-field-error" role="alert" x-text="manageFieldErrors.address"></div>
                 </div>
@@ -1032,7 +1032,7 @@
                         :name="$manageCountrySelectName"
                         :id="$idPrefix.'_manage_loc_country'"
                         :label="__('shipments.preshipment.country')"
-                        label-class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface"
+                        label-class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface"
                         value=""
                         :options="$countryOptions"
                         :placeholder="__('shipments.preshipment.select_country')"
@@ -1046,7 +1046,7 @@
                 </div>
 
                 <div>
-                    <label for="{{ $idPrefix }}_manage_loc_city" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_city" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.city') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only">{{ __('common.upload.required') }}</span>
                     </label>
                     <input
@@ -1064,7 +1064,7 @@
                 </div>
 
                 <div>
-                    <label for="{{ $idPrefix }}_manage_loc_telephone" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_telephone" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.telephone') }}
                     </label>
                     <input
@@ -1084,7 +1084,7 @@
                 </div>
 
                 <div>
-                    <label for="{{ $idPrefix }}_manage_loc_mobile" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_mobile" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.mobile') }}
                     </label>
                     <input
@@ -1104,7 +1104,7 @@
                 </div>
 
                 <div>
-                    <label for="{{ $idPrefix }}_manage_loc_fax" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_fax" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.fax') }}
                     </label>
                     <input
@@ -1124,7 +1124,7 @@
                 </div>
 
                 <div>
-                    <label for="{{ $idPrefix }}_manage_loc_email" class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                    <label for="{{ $idPrefix }}_manage_loc_email" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                         {{ __('shipments.preshipment.email') }}
                     </label>
                     <input
@@ -1149,7 +1149,7 @@
                     id="{{ $idPrefix }}_manage_loc_default"
                     x-model="manageForm.fields.is_default"
                 >
-                <label class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_manage_loc_default">
+                <label class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer" for="{{ $idPrefix }}_manage_loc_default">
                     {{ __('shipments.preshipment.set_location_default') }}
                 </label>
             </div>

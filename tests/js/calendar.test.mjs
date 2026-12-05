@@ -190,13 +190,14 @@ test('required date validation skips formnovalidate submitters and dates inside 
     const classSource = source.slice(source.indexOf('class CalendarController'), source.indexOf('export function initializeAdasiCalendars'));
     const Controller = runInNewContext(`${classSource}; CalendarController`, { Date, t: (key) => key });
 
-    const build = ({ fieldsetDisabled = false } = {}) => {
+    const build = ({ fieldsetDisabled = false, connected = true } = {}) => {
         const listeners = [];
         const form = { noValidate: false, addEventListener: (type, fn) => listeners.push(fn) };
         const controller = Object.create(Controller.prototype);
         const errors = [];
         controller.type = 'single';
         controller.wrapper = {
+            isConnected: connected,
             classList: { contains: () => false },
             dataset: { calendarRequired: 'true' },
             closest: () => form,
@@ -226,4 +227,8 @@ test('required date validation skips formnovalidate submitters and dates inside 
     assert.equal(visible.submit({ formNoValidate: false }), true, 'an empty visible required date still blocks submit');
     assert.deepEqual(visible.errors, ['js.calendar.required']);
     assert.equal(visible.controller.revealed, true, 'the blocking date is scrolled into view');
+
+    const detached = build({ connected: false });
+    assert.equal(detached.submit({ formNoValidate: false }), false, 'removed repeater date-picker must not block submit');
+    assert.deepEqual(detached.errors, []);
 });

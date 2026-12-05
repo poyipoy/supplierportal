@@ -540,7 +540,7 @@ class FinanceDrpPaidTest extends TestCase
         ]);
         $response->assertSessionHasErrors();
 
-        // Finalized batch with missing transfer_reference
+        // Finalized batch with missing transfer_date should fail
         $batchFin = PaymentBatch::create([
             'batch_number' => 'DRP-FIN-VAL',
             'batch_type' => PaymentBatch::TYPE_GA,
@@ -550,11 +550,212 @@ class FinanceDrpPaidTest extends TestCase
             'finalized_by' => $this->admin->id,
         ]);
 
-        $resMissing = $this->actingAs($this->finance)->post(route('finance.drp.paid.mark-paid', $batchFin), [
+        $resMissingDate = $this->actingAs($this->finance)->post(route('finance.drp.paid.mark-paid', $batchFin), [
+            'transfer_reference' => '',
+            'transfer_date' => '',
+        ]);
+        $resMissingDate->assertSessionHasErrors('transfer_date');
+
+        // Transfer reference exceeding 100 characters should fail
+        $resTooLong = $this->actingAs($this->finance)->post(route('finance.drp.paid.mark-paid', $batchFin), [
+            'transfer_reference' => str_repeat('X', 101),
+            'transfer_date' => '2026-09-16',
+        ]);
+        $resTooLong->assertSessionHasErrors('transfer_reference');
+    }
+
+    public function test_mark_batch_paid_allows_empty_transfer_reference_for_ga_batch(): void
+    {
+        $gaUser = User::factory()->create(['role' => 'ga', 'is_active' => true, 'account_status' => 'ACTIVE']);
+        $employee = Employee::create([
+            'employee_code' => 'EMP-OPT-001',
+            'name' => $gaUser->name,
+            'department' => 'GA',
+            'bank_name' => 'BCA',
+            'account_number' => '5559991',
+            'account_holder_name' => $gaUser->name,
+            'user_id' => $gaUser->id,
+            'is_active' => true,
+        ]);
+        $claim = GaClaim::create([
+            'claim_number' => 'CLM-OPT-001',
+            'employee_id' => $employee->id,
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'claim_date' => '2026-09-15',
+            'amount' => '500000.00',
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+            'submitted_by' => $gaUser->id,
+            'submitted_at' => now(),
+            'description' => 'Advance optional ref test',
+        ]);
+
+        $batch = PaymentBatch::create([
+            'batch_number' => 'DRP-GA-OPT-001',
+            'batch_type' => PaymentBatch::TYPE_GA,
+            'status' => PaymentBatch::STATUS_FINALIZED,
+            'total_subtotal' => 500000,
+            'total_bank_fee' => 0,
+            'total_net_amount' => 500000,
+            'created_by' => $this->finance->id,
+            'finalized_at' => now(),
+            'finalized_by' => $this->admin->id,
+        ]);
+
+        $group = $batch->groups()->create([
+            'payee_type' => 'ga',
+            'payee_id' => $gaUser->id,
+            'payee_name' => $gaUser->name,
+            'bank_name' => 'BCA',
+            'account_number' => '5559991',
+            'account_holder_name' => $gaUser->name,
+            'subtotal_amount' => 500000,
+            'bank_fee' => 0,
+            'net_payment_amount' => 500000,
+            'status' => PaymentGroup::STATUS_UNPAID,
+        ]);
+
+        $group->items()->create([
+            'payable_type' => GaClaim::class,
+            'payable_id' => $claim->id,
+            'amount' => 500000,
+            'status' => PaymentItem::STATUS_ACTIVE,
+        ]);
+
+        $response = $this->actingAs($this->finance)->post(route('finance.drp.paid.mark-paid', $batch), [
             'transfer_reference' => '',
             'transfer_date' => '2026-09-16',
         ]);
-        $resMissing->assertSessionHasErrors('transfer_reference');
+
+        $response->assertRedirect();
+        $response->assertSessionHasNoErrors();
+        $response->assertSessionHas('success');
+
+        $batch->refresh();
+        $this->assertSame(PaymentBatch::STATUS_PAID, $batch->status);
+
+        $group->refresh();
+        $this->assertSame(PaymentGroup::STATUS_PAID, $group->status);
+        $this->assertNull($group->transfer_reference);
+
+        $claim->refresh();
+        $this->assertSame(GaClaim::STATUS_PAID, $claim->status);
+        $this->assertDatabaseHas('ga_claim_status_histories', [
+            'ga_claim_id' => $claim->id,
+            'event' => 'paid',
+            'notes' => __('finance.history.payment_confirmed_no_reference'),
+        ]);
+
+        $this->actingAs($this->finance)->get(route('finance.drp.show', $batch))->assertOk();
+    }
+
+    public function test_mark_batch_paid_allows_empty_transfer_reference_for_supplier_batch(): void
+    {
+        $masters = app(LocalProcurementMasterService::class);
+        $po = $masters->createPurchaseOrder($this->finance, [
+            'supplier_id' => $this->supplier->id,
+            'po_number' => 'PO-DRP-OPT-01',
+            'po_date' => '2026-09-10',
+            'total_amount' => '1000.00',
+        ]);
+        $gr = $masters->createGoodsReceipt($this->finance, $po, [
+            'gr_number' => 'GR-DRP-OPT-01',
+            'gr_date' => '2026-09-11',
+            'uom' => 'pcs',
+            'qty' => '1.0',
+        ]);
+
+        $invoice = app(InvoiceSubmissionService::class)->submit($this->supplier, [
+            'invoice_number' => 'INV-DRP-OPT-01',
+            'invoice_date' => '2026-09-12',
+            'local_purchase_order_id' => $po->id,
+            'goods_receipt_ids' => [$gr->id],
+            'invoice_amount' => '1000.00',
+            'tax_amount' => '0.00',
+            'ppn_scheme' => '0%',
+        ], [...NativeFileFixtures::invoiceReferences(), 'invoice' => NativeFileFixtures::upload('inv.pdf', 10)]);
+
+        app(LocalGrReservationService::class)->consume($invoice, $this->finance);
+        $invoice->update(['status' => LocalInvoice::STATUS_READY_TO_PAY]);
+        $invoice->currentVerification()->create([
+            'revision_number' => 1,
+            'is_section_a_passed' => true,
+            'is_section_b_passed' => true,
+            'is_locked' => true,
+            'verified_ppn' => '0.00',
+            'pph_23_applicable' => false,
+            'pph_4_2_applicable' => false,
+            'pph_21_applicable' => false,
+        ]);
+
+        SupplierBankAccount::create([
+            'supplier_id' => $this->supplier->id,
+            'bank_name' => 'BCA',
+            'account_number' => '998877',
+            'account_holder_name' => 'PT Supplier Testing',
+            'status' => SupplierBankAccount::STATUS_VERIFIED,
+        ]);
+
+        $batch = PaymentBatch::create([
+            'batch_number' => 'DRP-SUPP-OPT-001',
+            'batch_type' => PaymentBatch::TYPE_SUPPLIER,
+            'status' => PaymentBatch::STATUS_FINALIZED,
+            'total_subtotal' => 1000,
+            'total_bank_fee' => 0,
+            'total_net_amount' => 1000,
+            'created_by' => $this->finance->id,
+            'finalized_at' => now(),
+            'finalized_by' => $this->admin->id,
+        ]);
+
+        $group = $batch->groups()->create([
+            'payee_type' => 'supplier',
+            'payee_id' => $this->supplier->id,
+            'payee_name' => 'PT Supplier Testing',
+            'bank_name' => 'BCA',
+            'account_number' => '998877',
+            'account_holder_name' => 'PT Supplier Testing',
+            'subtotal_amount' => 1000,
+            'bank_fee' => 0,
+            'net_payment_amount' => 1000,
+            'status' => PaymentGroup::STATUS_UNPAID,
+        ]);
+
+        $item = $group->items()->create([
+            'payable_type' => LocalInvoice::class,
+            'payable_id' => $invoice->id,
+            'amount' => 1000,
+            'status' => PaymentItem::STATUS_ACTIVE,
+        ]);
+
+        app(LocalInvoiceVoucherService::class)->finalize($item, [
+            'voucher_date' => '2026-09-16',
+            'payment_method' => 'BANK',
+        ], $this->finance);
+
+        $response = $this->actingAs($this->finance)->post(route('finance.drp.paid.mark-paid', $batch), [
+            'transfer_date' => '2026-09-16',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHasNoErrors();
+        $response->assertSessionHas('success');
+
+        $batch->refresh();
+        $this->assertSame(PaymentBatch::STATUS_PAID, $batch->status);
+
+        $group->refresh();
+        $this->assertSame(PaymentGroup::STATUS_PAID, $group->status);
+        $this->assertNull($group->transfer_reference);
+
+        $invoice->refresh();
+        $this->assertSame(LocalInvoice::STATUS_PAID, $invoice->status);
+        $this->assertDatabaseHas('local_invoice_payment_transfers', [
+            'transfer_reference' => null,
+            'transfer_date' => '2026-09-16',
+        ]);
+
+        $this->actingAs($this->finance)->get(route('finance.drp.show', $batch))->assertOk();
     }
 
     public function test_generate_voucher_creates_voucher_and_allows_repeated_print(): void

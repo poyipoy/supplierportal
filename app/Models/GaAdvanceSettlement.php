@@ -37,6 +37,10 @@ class GaAdvanceSettlement extends Model
         'revision_reason',
         'submitted_by',
         'submitted_at',
+        'ga_approved_by',
+        'ga_approved_at',
+        'ga_edited_by',
+        'ga_edited_at',
         'verified_by',
         'verified_at',
         'completed_at',
@@ -51,6 +55,8 @@ class GaAdvanceSettlement extends Model
             'refund_transfer_date' => 'date',
             'revision_number' => 'integer',
             'submitted_at' => 'datetime',
+            'ga_approved_at' => 'datetime',
+            'ga_edited_at' => 'datetime',
             'verified_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
@@ -84,6 +90,26 @@ class GaAdvanceSettlement extends Model
     public function submitter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    public function gaApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ga_approved_by');
+    }
+
+    public function gaEditor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ga_edited_by');
+    }
+
+    public function isEditedByGa(): bool
+    {
+        return $this->ga_edited_at !== null;
+    }
+
+    public function isPendingGa(): bool
+    {
+        return $this->status === GaAdvanceSettlementStatus::PENDING_GA->value;
     }
 
     public function verifier(): BelongsTo

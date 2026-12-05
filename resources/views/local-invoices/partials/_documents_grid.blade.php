@@ -69,10 +69,10 @@
                         <x-ui.icon :name="$cat['icon']" size="sm" />
                     </div>
                     <div class="tw:min-w-0">
-                        <span class="tw:block tw:font-bold tw:text-ui-sm tw:text-on-surface tw:truncate" title="{{ $cat['title'] }}">
+                        <span class="tw:block tw:font-bold tw:text-ui-sm tw:text-on-surface tw:truncate" data-ui-tooltip="{{ $cat['title'] }}" data-ui-tooltip-when="overflow">
                             {{ $cat['title'] }}
                         </span>
-                        <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant tw:truncate" title="{{ $cat['subtitle'] }}">
+                        <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant tw:truncate" data-ui-tooltip="{{ $cat['subtitle'] }}" data-ui-tooltip-when="overflow">
                             {{ $cat['subtitle'] }}
                         </span>
                     </div>
@@ -102,7 +102,7 @@
                                         <x-ui.icon name="file-text" size="sm" />
                                     </div>
                                     <div class="tw:min-w-0 tw:flex-1">
-                                        <span class="tw:font-semibold tw:text-ui-xs tw:text-on-surface tw:block tw:truncate" title="{{ $doc->original_filename }}">
+                                        <span class="tw:font-semibold tw:text-ui-xs tw:text-on-surface tw:block tw:truncate" data-ui-tooltip="{{ $doc->original_filename }}" data-ui-tooltip-when="overflow">
                                             {{ $doc->original_filename }}
                                         </span>
                                         @if($doc->formatted_file_size)

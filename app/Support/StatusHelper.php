@@ -21,6 +21,7 @@ use App\Enums\SupplierAuditStatus;
 use App\Enums\SupplierBankAccountStatus;
 use App\Enums\SupplierChangeRequestStatus;
 use App\Enums\SupplierRegistrationAttemptStatus;
+use App\Models\GaClaim;
 use App\Models\Quotation;
 use App\Models\Shipment;
 use DateTimeInterface;
@@ -81,6 +82,30 @@ class StatusHelper
             'DRAFT' => 'neutral',
             default => GaClaimStatus::tryFromWithLegacyOrNull($status)?->tone() ?? 'neutral',
         };
+    }
+
+    /** Tone for GaClaim::advanceState(): warning where someone owes an action, success once settled. */
+    public static function gaAdvanceStateTone(?string $state): string
+    {
+        return match ($state) {
+            GaClaim::ADVANCE_STATE_SETTLED => 'success',
+            GaClaim::ADVANCE_STATE_OPEN, GaClaim::ADVANCE_STATE_AWAITING_DEPT_HEAD, GaClaim::ADVANCE_STATE_AWAITING_GA => 'warning',
+            GaClaim::ADVANCE_STATE_CANCELLED => 'error',
+            GaClaim::ADVANCE_STATE_AWAITING_DISBURSEMENT,
+            GaClaim::ADVANCE_STATE_AWAITING_FINANCE,
+            GaClaim::ADVANCE_STATE_AWAITING_SHORTFALL_PAYMENT => 'info',
+            default => 'neutral',
+        };
+    }
+
+    public static function gaAdvanceStateLabel(?string $state): string
+    {
+        if ($state === null) {
+            return '-';
+        }
+        $key = 'ga.advance.state.'.$state;
+
+        return app('translator')->has($key) ? __($key) : __('status.meta.unknown_value', ['value' => $state]);
     }
 
     public static function registrationTone(string|SupplierRegistrationAttemptStatus $status): string

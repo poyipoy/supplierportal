@@ -136,3 +136,44 @@ test('realtime toast and navbar notification handlers route through WorkspaceShe
     assert.match(appJs, /ensureWorkspaceShell/);
 });
 
+test('navigateInWorkspaceOrTop delegates to parent WorkspaceShell or preserves _embed=1 when called inside an embed iframe', async () => {
+    const opened = [];
+    const assigned = [];
+    const parentWin = {
+        location: { origin: 'http://adasi_portal_supplier.test', href: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims' },
+        AdasiWorkspaceShell: {
+            openUrl(url) { opened.push(url); },
+        },
+    };
+    const embedWin = {
+        top: parentWin,
+        parent: parentWin,
+        document: { documentElement: { dataset: { workspaceEmbed: 'true' } } },
+        location: {
+            origin: 'http://adasi_portal_supplier.test',
+            href: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q/settlement?_embed=1',
+            assign(url) { assigned.push(url); },
+        },
+        AdasiPortal: { pathPrefix: 'v1/ADSI_DEV', httpPrefix: '/v1/ADSI_DEV' },
+    };
+    embedWin.self = embedWin;
+
+    const viaParent = await navigateInWorkspaceOrTop('/v1/ADSI_DEV/employee/claims/0vl4MN9q', { win: embedWin });
+    assert.deepEqual(viaParent, {
+        navigated: true,
+        inShell: true,
+        url: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q',
+    });
+    assert.deepEqual(opened, ['http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q']);
+    assert.deepEqual(assigned, []);
+
+    parentWin.AdasiWorkspaceShell = null;
+    const fallbackEmbed = await navigateInWorkspaceOrTop('/v1/ADSI_DEV/employee/claims/0vl4MN9q', { win: embedWin });
+    assert.deepEqual(fallbackEmbed, {
+        navigated: true,
+        inShell: false,
+        url: 'http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q?_embed=1',
+    });
+    assert.deepEqual(assigned, ['http://adasi_portal_supplier.test/v1/ADSI_DEV/employee/claims/0vl4MN9q?_embed=1']);
+});
+

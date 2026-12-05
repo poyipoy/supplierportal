@@ -1,4 +1,5 @@
 import { isTrustedSameOrigin } from './origin-validator.js';
+import { projectPortalLink, resolveAnyPortalUrl, TYPE_RESOURCE } from './portal-context-url.js';
 import {
     appendEmbedParam,
     isDownloadOrBinaryUrl,
@@ -12,16 +13,42 @@ import {
 function getParentShell() {
     if (typeof window === 'undefined' || window.parent === window) return null;
     try {
-        if (!isTrustedSameOrigin(window.parent.location.origin, window)) return null;
+        if (!isTrustedSameOrigin(window.parent.location.origin, window.location.origin)) return null;
         return window.parent.AdasiWorkspaceShell || null;
     } catch {
         return null;
     }
 }
 
+const bootedBridgeWindows = new WeakMap();
+const waitingBridgeWindows = new WeakSet();
+
 export function bootWorkspaceEmbedBridge() {
+    if (typeof window === 'undefined') return null;
+    if (bootedBridgeWindows.has(window)) {
+        return bootedBridgeWindows.get(window);
+    }
+
     const shell = getParentShell();
-    if (!shell) return null;
+    if (!shell) {
+        if (!waitingBridgeWindows.has(window) && window.parent && window.parent !== window) {
+            try {
+                if (isTrustedSameOrigin(window.parent.location.origin, window.location.origin)) {
+                    waitingBridgeWindows.add(window);
+                    window.parent.addEventListener('adasi:workspace-shell-ready', () => {
+                        waitingBridgeWindows.delete(window);
+                        bootWorkspaceEmbedBridge();
+                    }, { once: true });
+                }
+            } catch {
+                // Cross-origin parent cannot attach ready listener.
+            }
+        }
+        return null;
+    }
+
+    waitingBridgeWindows.delete(window);
+    bootedBridgeWindows.set(window, shell);
 
     const origin = window.location.origin;
     const rawPortalPrefix = String(window.AdasiPortal?.pathPrefix || '').replace(/^\/+|\/+$/g, '');
@@ -34,6 +61,80 @@ export function bootWorkspaceEmbedBridge() {
             return raw;
         }
     };
+
+    const getParentContextLinks = () => {
+        try {
+            return window.parent?.AdasiWorkspaceShellConfig?.contextLinks || null;
+        } catch {
+            return null;
+        }
+    };
+
+    const anchorOriginalUrls = new WeakMap();
+
+    const projectAnchorElement = (anchor) => {
+        if (!anchor || anchor.tagName !== 'A' || anchor.hasAttribute('data-no-link-projection')) return;
+        const contextLinks = getParentContextLinks();
+        if (!contextLinks?.enabled || !contextLinks?.linkProjection) return;
+
+        const rawHref = anchor.getAttribute('href');
+        if (!rawHref || rawHref.startsWith('#') || rawHref.includes('favoriteContext=')) return;
+
+        const projected = projectPortalLink(rawHref, origin, contextLinks);
+        if (!projected || projected === rawHref) return;
+
+        anchorOriginalUrls.set(anchor, toAbsoluteUrl(rawHref));
+        anchor.setAttribute('href', projected);
+    };
+
+    const projectAnchorLinks = (root = document) => {
+        const contextLinks = getParentContextLinks();
+        if (!contextLinks?.enabled || !contextLinks?.linkProjection || !root) return;
+
+        if (root.nodeType === 1 && root.tagName === 'A' && root.hasAttribute('href')) {
+            projectAnchorElement(root);
+        }
+        root.querySelectorAll?.('a[href]').forEach(projectAnchorElement);
+    };
+
+    const resolveAnchorUrl = (anchor, rawHref) => {
+        const absUrl = toAbsoluteUrl(rawHref);
+        const contextLinks = getParentContextLinks();
+        if (contextLinks?.enabled && absUrl.includes('favoriteContext=')) {
+            const resolved = resolveAnyPortalUrl(absUrl, origin, contextLinks);
+            if (resolved?.internalUrl) {
+                return { absUrl, internalUrl: resolved.internalUrl, kind: resolved.kind, wasProjected: true };
+            }
+        }
+        const remembered = anchor ? anchorOriginalUrls.get(anchor) : null;
+        if (remembered) {
+            return { absUrl, internalUrl: remembered, kind: null, wasProjected: absUrl.includes('favoriteContext=') };
+        }
+        return { absUrl, internalUrl: absUrl, kind: null, wasProjected: false };
+    };
+
+    projectAnchorLinks(document);
+    document.addEventListener('adasi:server-tabs:updated', (event) => {
+        projectAnchorLinks(event?.target instanceof Element ? event.target : document);
+    });
+    window.AdasiDataTableEvents?.on?.('draw', (event) => {
+        const tableEl = event?.target instanceof Element ? event.target : document;
+        projectAnchorLinks(tableEl);
+    });
+    if (typeof MutationObserver === 'function' && document.body) {
+        const linkProjectionObserver = new MutationObserver((mutations) => {
+            const contextLinks = getParentContextLinks();
+            if (!contextLinks?.enabled || !contextLinks?.linkProjection) return;
+            for (const mutation of mutations) {
+                for (const node of mutation.addedNodes) {
+                    if (node && node.nodeType === 1) {
+                        projectAnchorLinks(node);
+                    }
+                }
+            }
+        });
+        linkProjectionObserver.observe(document.body, { childList: true, subtree: true });
+    }
 
     const normalizeToastOptions = (options = {}) => {
         if (!options || typeof options !== 'object') return options;
@@ -115,30 +216,50 @@ export function bootWorkspaceEmbedBridge() {
     }, true);
 
     // Delegate Image Lightbox triggers in capture phase to parent fullscreen lightbox.
+    const isAttachmentImageAnchor = (el) => {
+        if (!el || el.tagName !== 'A' || !el.hasAttribute('href') || !el.querySelector('img')) return false;
+        const resolved = resolveAnchorUrl(el, el.getAttribute('href') || '');
+        return resolved.internalUrl.includes('/attachments/');
+    };
+
+    const resolveLightboxTrigger = (target) => {
+        const explicit = target?.closest?.('[data-lightbox-image], a.image-preview-trigger, a[data-lightbox-preview], a[href*="/attachments/"]:has(img), a.qc-evidence-preview');
+        if (explicit) return explicit;
+        const imgAnchor = target?.closest?.('a[href]');
+        return isAttachmentImageAnchor(imgAnchor) ? imgAnchor : null;
+    };
+
     document.addEventListener('click', (event) => {
-        const trigger = event.target?.closest?.('[data-lightbox-image], a.image-preview-trigger, a[data-lightbox-preview], a[href*="/attachments/"]:has(img), a.qc-evidence-preview');
+        const trigger = resolveLightboxTrigger(event.target);
         if (!trigger) return;
-        const href = trigger.getAttribute('href') || trigger.dataset.lightboxImage || trigger.dataset.src;
+        const rawHref = trigger.getAttribute('href') || trigger.dataset.lightboxImage || trigger.dataset.src;
         const img = trigger.querySelector('img');
-        if (!href || !(img || /\.(jpe?g|png|webp|gif|bmp|svg)(\?.*)?$/i.test(href) || trigger.hasAttribute('data-lightbox-image') || trigger.classList.contains('image-preview-trigger'))) {
+        if (!rawHref) return;
+        const resolvedTrigger = trigger.tagName === 'A' ? resolveAnchorUrl(trigger, rawHref) : { internalUrl: toAbsoluteUrl(rawHref) };
+        const href = resolvedTrigger.internalUrl;
+        if (!(img || /\.(jpe?g|png|webp|gif|bmp|svg)(\?.*)?$/i.test(href) || trigger.hasAttribute('data-lightbox-image') || trigger.classList.contains('image-preview-trigger'))) {
             return;
         }
         event.preventDefault();
         event.stopImmediatePropagation();
 
         const container = trigger.closest('.row, [class~="tw:grid"], .card, [data-lightbox-group]') || document;
-        const triggers = Array.from(container.querySelectorAll('[data-lightbox-image], a.image-preview-trigger, a[data-lightbox-preview], a[href*="/attachments/"]:has(img), a.qc-evidence-preview'));
+        const candidates = Array.from(container.querySelectorAll('[data-lightbox-image], a.image-preview-trigger, a[data-lightbox-preview], a[href*="/attachments/"]:has(img), a.qc-evidence-preview, a[href]:has(img)'));
+        const triggers = candidates.filter((item) => item.matches('[data-lightbox-image], a.image-preview-trigger, a[data-lightbox-preview], a[href*="/attachments/"]:has(img), a.qc-evidence-preview') || isAttachmentImageAnchor(item));
         const gallery = triggers.map((item) => {
-            const itemHref = item.getAttribute('href') || item.dataset.lightboxImage || item.dataset.src;
+            const itemRawHref = item.getAttribute('href') || item.dataset.lightboxImage || item.dataset.src;
+            const itemResolved = item.tagName === 'A' && itemRawHref
+                ? resolveAnchorUrl(item, itemRawHref).internalUrl
+                : toAbsoluteUrl(itemRawHref);
             const itemImg = item.querySelector('img');
             return {
-                src: toAbsoluteUrl(itemHref),
+                src: itemResolved,
                 title: item.getAttribute('title') || item.dataset.title || itemImg?.getAttribute('alt') || '',
-                downloadUrl: toAbsoluteUrl(itemHref),
+                downloadUrl: itemResolved,
             };
         }).filter((item) => item.src);
         const idx = triggers.indexOf(trigger);
-        window.AdasiLightbox?.open?.(toAbsoluteUrl(href), trigger.getAttribute('title') || trigger.dataset.title || img?.getAttribute('alt') || '', toAbsoluteUrl(href), gallery, idx >= 0 ? idx : 0);
+        window.AdasiLightbox?.open?.(href, trigger.getAttribute('title') || trigger.dataset.title || img?.getAttribute('alt') || '', href, gallery, idx >= 0 ? idx : 0);
     }, true);
 
     // Classify internal navigation clicks (bubble phase so AJAX/ServerTabs/DataTables run first).
@@ -163,7 +284,7 @@ export function bootWorkspaceEmbedBridge() {
         const rawHref = anchor.getAttribute('href');
         if (!rawHref || rawHref.startsWith('#') || /^(javascript|mailto|tel|blob):/i.test(rawHref)) return;
 
-        const absUrl = toAbsoluteUrl(rawHref);
+        const { absUrl, internalUrl, kind, wasProjected } = resolveAnchorUrl(anchor, rawHref);
         if (!isSameOriginUrl(absUrl, origin)) {
             const safeExternal = safeWebUrl(absUrl, origin);
             event.preventDefault();
@@ -173,11 +294,19 @@ export function bootWorkspaceEmbedBridge() {
             return;
         }
 
-        if (isDownloadOrBinaryUrl(absUrl, origin)) return;
+        if (isDownloadOrBinaryUrl(internalUrl, origin)) {
+            if (wasProjected && kind === TYPE_RESOURCE) {
+                // Navigating an iframe directly to portal.page sends Sec-Fetch-Dest: iframe (403);
+                // use the resolved internal download/binary URL instead.
+                event.preventDefault();
+                window.location.assign(internalUrl);
+            }
+            return;
+        }
 
-        if (isTopLevelOnlyUrl(absUrl, origin, prefix)) {
+        if (kind === TYPE_RESOURCE || isTopLevelOnlyUrl(internalUrl, origin, prefix)) {
             event.preventDefault();
-            shell.breakoutToTop(absUrl);
+            shell.breakoutToTop(internalUrl);
             return;
         }
 
@@ -187,8 +316,13 @@ export function bootWorkspaceEmbedBridge() {
             || anchor.hasAttribute('data-tabs-link')
             || anchor.closest?.('[data-server-tabs-nav]')
         ) {
+            if (wasProjected) {
+                event.preventDefault();
+                window.location.assign(appendEmbedParam(internalUrl, origin));
+                return;
+            }
             if (!rawHref.includes('_embed=') && !String(anchor.href || '').includes('_embed=')) {
-                const embeddedHref = appendEmbedParam(absUrl, origin);
+                const embeddedHref = appendEmbedParam(internalUrl, origin);
                 anchor.href = embeddedHref;
                 if (typeof anchor.setAttribute === 'function') {
                     anchor.setAttribute('href', embeddedHref);
@@ -232,7 +366,7 @@ export function bootWorkspaceEmbedBridge() {
 
         if (typeof shell.handleEmbedLinkClick === 'function') {
             const clickOptions = anchor.dataset.workspaceDetailSwitch === 'true' ? { detailSwitch: true } : {};
-            const outcome = shell.handleEmbedLinkClick(window, absUrl, linkLabel, clickOptions);
+            const outcome = shell.handleEmbedLinkClick(window, internalUrl, linkLabel, clickOptions);
             if (outcome === 'handled') {
                 closeEnclosingOverlay(anchor);
                 event.preventDefault();
@@ -240,8 +374,15 @@ export function bootWorkspaceEmbedBridge() {
             }
         }
 
+        if (wasProjected) {
+            // Never append _embed=1 to portal.page (SEC-07 rejects it with 403); navigate iframe to internalUrl.
+            event.preventDefault();
+            window.location.assign(appendEmbedParam(internalUrl, origin));
+            return;
+        }
+
         if (!anchor.href.includes('_embed=')) {
-            anchor.href = appendEmbedParam(absUrl, origin);
+            anchor.href = appendEmbedParam(internalUrl, origin);
         }
     });
 

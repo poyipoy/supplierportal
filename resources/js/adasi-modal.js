@@ -3,7 +3,7 @@ const bootedDocuments = new WeakSet();
 
 const TOP_DIALOG_BLOCKER_SELECTOR = '.swal2-container, [data-session-expired-modal][open]';
 const INNER_POPUP_SELECTOR = '.ui-calendar-panel:not([hidden]), .ui-time-panel:not([hidden])';
-const INNER_SELECT_POPOVER_SELECTOR = '.ui-custom-select__popover[data-ui-select-open="true"], .ui-custom-select__popover.is-open';
+const INNER_SELECT_POPOVER_SELECTOR = '.ui-custom-select__popover[data-ui-select-open="true"], .ui-custom-select__popover.is-open, .ui-searchable-select__popover[data-ui-searchable-select-open="true"], .ui-searchable-select__popover.is-open';
 
 function normalizeModalTargetSelector(trigger, attrName) {
     const raw = (trigger?.getAttribute?.(attrName) || '').trim();

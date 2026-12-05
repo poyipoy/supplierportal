@@ -1,6 +1,7 @@
 export const PAYLOAD_PREFIX = 'scv2';
 export const APPLICATION = 'erp';
 export const TYPE = 'session';
+export const TYPE_RESOURCE = 'resource';
 export const MAX_RAW_LENGTH = 2048;
 export const MAX_DECODED_BYTES = 1536;
 export const MAX_JSON_DEPTH = 4;
@@ -130,11 +131,12 @@ function safeDecodeUriComponentStrict(raw) {
     }
 }
 
-export function encodeScv2Payload(description, action, argument) {
+export function encodeScv2Payload(description, action, argument, type = TYPE) {
+    const resolvedType = type === TYPE_RESOURCE ? TYPE_RESOURCE : TYPE;
     const payload = {
         description,
         application: APPLICATION,
-        type: TYPE,
+        type: resolvedType,
         action,
         path: null,
         argument,
@@ -143,7 +145,7 @@ export function encodeScv2Payload(description, action, argument) {
     return bytesToBase64(textEncoder.encode(`${PAYLOAD_PREFIX}${json}`));
 }
 
-export function decodeScv2Payload(raw) {
+export function decodeScv2Payload(raw, { allowResource = false } = {}) {
     if (typeof raw !== 'string' || raw === '' || textEncoder.encode(raw).length > MAX_RAW_LENGTH) {
         return null;
     }
@@ -184,7 +186,10 @@ export function decodeScv2Payload(raw) {
         }
     }
 
-    if (data.application !== APPLICATION || data.type !== TYPE) {
+    const validType = allowResource
+        ? (data.type === TYPE || data.type === TYPE_RESOURCE)
+        : data.type === TYPE;
+    if (data.application !== APPLICATION || !validType) {
         return null;
     }
 
@@ -210,7 +215,7 @@ export function decodeScv2Payload(raw) {
     return {
         description,
         application: APPLICATION,
-        type: TYPE,
+        type: data.type,
         action: data.action,
         path: null,
         argument,
@@ -293,11 +298,13 @@ export function buildSessionIndex(sessionMap) {
     return [];
 }
 
-/**
- * Project a clean internal portal URL into its canonical Infor-style context URL.
- */
-export function projectShellUrl(internalUrl, origin, contextLinks) {
+function projectUrlWithIndex(internalUrl, origin, contextLinks, mapSource, payloadType, { lossless = false } = {}) {
     if (!internalUrl || !contextLinks || !contextLinks.enabled) {
+        return null;
+    }
+
+    const rawString = String(internalUrl).trim();
+    if (!rawString || rawString.includes('signature=') || rawString.includes('favoriteContext=')) {
         return null;
     }
 
@@ -305,12 +312,12 @@ export function projectShellUrl(internalUrl, origin, contextLinks) {
     let baseOrigin;
     try {
         baseOrigin = new URL(origin);
-        parsed = new URL(internalUrl, baseOrigin);
+        parsed = new URL(rawString, baseOrigin);
     } catch {
         return null;
     }
 
-    if (parsed.origin !== baseOrigin.origin) {
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== baseOrigin.origin) {
         return null;
     }
 
@@ -320,7 +327,7 @@ export function projectShellUrl(internalUrl, origin, contextLinks) {
         return null;
     }
 
-    const index = buildSessionIndex(contextLinks.sessionMap);
+    const index = buildSessionIndex(mapSource);
     const matched = matchPathAgainstIndex(appRelativePath, index);
     if (!matched) {
         return null;
@@ -339,7 +346,11 @@ export function projectShellUrl(internalUrl, origin, contextLinks) {
 
     if (rawSearch !== '') {
         for (const pair of rawSearch.split('&')) {
-            if (pair === '' || !pair.includes('=')) {
+            if (pair === '') {
+                continue;
+            }
+            if (!pair.includes('=')) {
+                if (lossless) return null;
                 continue;
             }
             const eqIdx = pair.indexOf('=');
@@ -349,10 +360,22 @@ export function projectShellUrl(internalUrl, origin, contextLinks) {
             // except standard form filters where `+` may come from HTML GET forms.
             const key = safeDecodeUriComponentStrict(rawKey.replace(/\+/g, '%20'));
             const val = safeDecodeUriComponentStrict(rawVal.replace(/\+/g, '%20'));
-            if (key === null || val === null || key.includes('[')) {
+            if (key === null || val === null) {
+                if (lossless) return null;
                 continue;
             }
-            if (val === '' || !allowlist.has(key)) {
+            if (key === '_embed') {
+                continue;
+            }
+            if (key.includes('[')) {
+                if (lossless && val !== '') return null;
+                continue;
+            }
+            if (val === '') {
+                continue;
+            }
+            if (!allowlist.has(key)) {
+                if (lossless) return null;
                 continue;
             }
             if (filteredQuery.has(key)) {
@@ -387,11 +410,12 @@ export function projectShellUrl(internalUrl, origin, contextLinks) {
         return null;
     }
 
+    const resolvedType = payloadType === TYPE_RESOURCE ? TYPE_RESOURCE : TYPE;
     const description = String(entry.description || entry.action);
     const jsonString = JSON.stringify({
         description,
         application: APPLICATION,
-        type: TYPE,
+        type: resolvedType,
         action: entry.action,
         path: null,
         argument,
@@ -400,7 +424,7 @@ export function projectShellUrl(internalUrl, origin, contextLinks) {
         return null;
     }
 
-    const favoriteContext = encodeScv2Payload(description, entry.action, argument);
+    const favoriteContext = encodeScv2Payload(description, entry.action, argument, resolvedType);
     if (textEncoder.encode(favoriteContext).length > MAX_RAW_LENGTH) {
         return null;
     }
@@ -410,13 +434,75 @@ export function projectShellUrl(internalUrl, origin, contextLinks) {
         return null;
     }
 
-    return `${baseOrigin.origin}${appPath}?${buildContextQueryString(favoriteContext, entry.logicalId)}`;
+    const hashPart = parsed.hash || '';
+    return `${baseOrigin.origin}${appPath}?${buildContextQueryString(favoriteContext, entry.logicalId)}${hashPart}`;
 }
 
 /**
- * Reverse-resolve an Infor-style context URL back to its clean internal portal URL for popstate/tabs.
+ * Project a clean internal portal URL into its canonical Infor-style context URL.
  */
-export function resolveContextUrl(contextUrl, origin, contextLinks) {
+export function projectShellUrl(internalUrl, origin, contextLinks, options = {}) {
+    return projectUrlWithIndex(internalUrl, origin, contextLinks, contextLinks?.sessionMap, TYPE, options);
+}
+
+/**
+ * Project an authenticated non-shell resource URL into its canonical Infor-style resource URL (`type: "resource"`).
+ */
+export function projectResourceUrl(internalUrl, origin, contextLinks, options = {}) {
+    if (!contextLinks?.linkProjection) {
+        return null;
+    }
+    return projectUrlWithIndex(internalUrl, origin, contextLinks, contextLinks?.resourceMap, TYPE_RESOURCE, {
+        lossless: true,
+        ...options,
+    });
+}
+
+/**
+ * Project any eligible internal portal link (shell session first, then non-shell resource) losslessly.
+ * Preserves root-relative vs absolute URL style matching the input `rawUrl`.
+ */
+export function projectPortalLink(rawUrl, origin, contextLinks) {
+    if (!rawUrl || typeof rawUrl !== 'string' || !contextLinks?.enabled || !contextLinks?.linkProjection) {
+        return null;
+    }
+
+    const trimmed = rawUrl.trim();
+    if (
+        !trimmed
+        || trimmed.startsWith('#')
+        || trimmed.startsWith('//')
+        || /^(?:javascript|mailto|tel|blob|data):/i.test(trimmed)
+        || trimmed.includes('signature=')
+        || trimmed.includes('favoriteContext=')
+    ) {
+        return null;
+    }
+
+    const isRootRelative = trimmed.startsWith('/');
+    if (!isRootRelative && !/^https?:\/\//i.test(trimmed)) {
+        return null;
+    }
+
+    const projected = projectShellUrl(trimmed, origin, contextLinks, { lossless: true })
+        || projectResourceUrl(trimmed, origin, contextLinks, { lossless: true });
+    if (!projected) {
+        return null;
+    }
+
+    if (isRootRelative) {
+        try {
+            const parsedProjected = new URL(projected, origin);
+            return `${parsedProjected.pathname}${parsedProjected.search}${parsedProjected.hash}`;
+        } catch {
+            return projected;
+        }
+    }
+
+    return projected;
+}
+
+function resolveUrlWithIndex(contextUrl, origin, contextLinks, { allowResource = false } = {}) {
     if (!contextUrl || !contextLinks || !contextLinks.enabled) {
         return null;
     }
@@ -465,12 +551,17 @@ export function resolveContextUrl(contextUrl, origin, contextLinks) {
         return null;
     }
 
-    const payload = decodeScv2Payload(rawFavoriteContext);
+    const payload = decodeScv2Payload(rawFavoriteContext, { allowResource });
     if (!payload) {
         return null;
     }
 
-    const index = buildSessionIndex(contextLinks.sessionMap);
+    const isResource = payload.type === TYPE_RESOURCE;
+    if (isResource && !contextLinks.linkProjection) {
+        return null;
+    }
+
+    const index = buildSessionIndex(isResource ? contextLinks.resourceMap : contextLinks.sessionMap);
     const entry = index.find((item) => item.action === payload.action);
     if (!entry) {
         return null;
@@ -548,16 +639,40 @@ export function resolveContextUrl(contextUrl, origin, contextLinks) {
     const qs = encodeQueryPairs(sortedQueryEntries);
 
     const httpResolvedPath = `${basePath}${resolvedPath}`;
+    const hashPart = parsed.hash || '';
 
     return {
+        kind: isResource ? TYPE_RESOURCE : TYPE,
         action: entry.action,
         route: entry.route,
         logicalId: entry.logicalId,
         params: routeParams,
         query: Object.fromEntries(sortedQueryEntries),
-        internalPath: `${httpResolvedPath}${qs !== '' ? `?${qs}` : ''}`,
-        internalUrl: `${baseOrigin.origin}${httpResolvedPath}${qs !== '' ? `?${qs}` : ''}`,
+        internalPath: `${httpResolvedPath}${qs !== '' ? `?${qs}` : ''}${hashPart}`,
+        internalUrl: `${baseOrigin.origin}${httpResolvedPath}${qs !== '' ? `?${qs}` : ''}${hashPart}`,
     };
+}
+
+/**
+ * Reverse-resolve an Infor-style context URL (`type: "session"`) back to its clean internal portal URL.
+ */
+export function resolveContextUrl(contextUrl, origin, contextLinks) {
+    return resolveUrlWithIndex(contextUrl, origin, contextLinks, { allowResource: false });
+}
+
+/**
+ * Reverse-resolve a projected non-shell resource URL (`type: "resource"`) back to its internal URL.
+ */
+export function resolveResourceUrl(contextUrl, origin, contextLinks) {
+    const resolved = resolveUrlWithIndex(contextUrl, origin, contextLinks, { allowResource: true });
+    return resolved?.kind === TYPE_RESOURCE ? resolved : null;
+}
+
+/**
+ * Reverse-resolve either a `session` or `resource` projected portal URL back to its internal URL.
+ */
+export function resolveAnyPortalUrl(contextUrl, origin, contextLinks) {
+    return resolveUrlWithIndex(contextUrl, origin, contextLinks, { allowResource: true });
 }
 
 export function getContextRootUrl(origin, contextLinks, fallbackShortcutsUrl = '') {

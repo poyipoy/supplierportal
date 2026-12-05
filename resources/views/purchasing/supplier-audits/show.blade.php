@@ -13,6 +13,7 @@
     $canRevise = Gate::allows('requestRevision', $audit);
     $canDeadline = Gate::allows('changeDeadline', $audit);
     $canCancel = Gate::allows('cancel', $audit);
+    $scale = $audit->usesScale();
 @endphp
 <div class="tw:grid tw:gap-5">
     <x-ui.page-header :title="$audit->supplierName()" :description="$audit->template?->title" :eyebrow="__('supplier_audit.title')">
@@ -88,7 +89,7 @@
                     </li>
                     <li class="tw:grid tw:content-start tw:gap-2">
                         <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface"><span class="tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;">2.</span> {{ __('supplier_audit.next_step.assess') }}</p>
-                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" style="text-wrap: pretty;">{{ __('supplier_audit.labels.summary_help') }}</p>
+                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" style="text-wrap: pretty;">{{ $scale ? __('supplier_audit.labels.summary_help_scale') : __('supplier_audit.labels.summary_help') }}</p>
                     </li>
                     <li class="tw:grid tw:content-start tw:gap-2">
                         <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface"><span class="tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;">3.</span> {{ __('supplier_audit.next_step.upload') }}</p>
@@ -138,10 +139,16 @@
                 <h2 id="answers-title" class="tw:m-0 tw:text-ui-base tw:font-semibold tw:text-on-surface">{{ __('supplier_audit.labels.answers') }}</h2>
                 <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" data-answer-summary>
                     <span class="tw:sr-only">{{ __('supplier_audit.labels.summary') }}:</span>
-                    {{ __('supplier_audit.labels.yes_count') }} {{ $answerCounts['yes'] }} · {{ __('supplier_audit.labels.no_count') }} {{ $answerCounts['no'] }} · {{ __('supplier_audit.labels.empty_count') }} {{ $answerCounts['empty'] }}
+                    @if($scale)
+                        @php $totals = $answerCounts['scale']; @endphp
+                        {{ __('supplier_audit.labels.scale_summary', ['total' => $totals['total'], 'max' => $totals['max'], 'percent' => $totals['achievement'] !== null ? $totals['achievement'].'%' : '—']) }}
+                        · {{ __('supplier_audit.labels.na_count') }} {{ $totals['na'] }} · {{ __('supplier_audit.labels.empty_count') }} {{ $totals['empty'] }}
+                    @else
+                        {{ __('supplier_audit.labels.yes_count') }} {{ $answerCounts['yes'] }} · {{ __('supplier_audit.labels.no_count') }} {{ $answerCounts['no'] }} · {{ __('supplier_audit.labels.empty_count') }} {{ $answerCounts['empty'] }}
+                    @endif
                 </p>
             </div>
-            @include('supplier-audits._answers-readonly', ['sections' => $sections])
+            @include('supplier-audits._answers-readonly', ['sections' => $sections, 'scale' => $scale])
         </section>
 
         <aside class="tw:grid tw:content-start tw:gap-4">

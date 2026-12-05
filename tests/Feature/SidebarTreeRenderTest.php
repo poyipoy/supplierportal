@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\SupplierScope;
 use App\Models\User;
+use App\Support\PageRegistry;
 use App\Support\PortalContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -29,6 +30,41 @@ class SidebarTreeRenderTest extends TestCase
         );
     }
 
+    private function xpath(string $html): \DOMXPath
+    {
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+
+        return new \DOMXPath($dom);
+    }
+
+    /** A leaf link rendered directly in the role tree (not nested in any group). */
+    private function assertTopLevelLeaf(string $html, string $routeName): void
+    {
+        $nodes = $this->xpath($html)->query(sprintf(
+            '//nav[contains(@class,"sidebar-menu")]//a[@data-sidebar-level="1" and @href="%s" and not(ancestor::*[@data-sidebar-group])]',
+            PageRegistry::url($routeName),
+        ));
+        $this->assertGreaterThan(0, $nodes->length, "Expected [{$routeName}] to render as a top-level sidebar leaf.");
+    }
+
+    private function assertLinkInsideGroup(string $html, string $groupId, string $routeName): void
+    {
+        $nodes = $this->xpath($html)->query(sprintf(
+            '//*[@id="sidebar-panel-%s"]//a[@href="%s"]',
+            $groupId,
+            PageRegistry::url($routeName),
+        ));
+        $this->assertGreaterThan(0, $nodes->length, "Expected [{$routeName}] inside sidebar group [{$groupId}].");
+    }
+
+    /** Expanded tree triggers are plain disclosures; aria-haspopup is only added by JS in rail mode. */
+    private function assertNoSsrHaspopupOnGroupTriggers(string $html): void
+    {
+        $nodes = $this->xpath($html)->query('//button[@data-sidebar-group-trigger and @aria-haspopup]');
+        $this->assertSame(0, $nodes->length, 'Sidebar group triggers must not render aria-haspopup server-side.');
+    }
+
     public function test_purchasing_sidebar_renders_hierarchical_l1_l2_tree_with_ssr_active_branch_expanded(): void
     {
         $user = User::factory()->create([
@@ -47,7 +83,7 @@ class SidebarTreeRenderTest extends TestCase
         $response->assertSee('data-sidebar-group="purchasing-local"', false);
         $response->assertSee('data-sidebar-group="purchasing-drp"', false);
         $response->assertSee('data-sidebar-group="purchasing-master"', false);
-        $response->assertSee('data-sidebar-group="purchasing-collaboration"', false);
+        $response->assertSee('data-sidebar-group="purchasing-suppliers"', false);
         $response->assertSee('data-sidebar-group="purchasing-reporting"', false);
 
         // Active route (purchasing.requisitions.index) opens its L1 and L2 ancestors in SSR HTML
@@ -55,6 +91,34 @@ class SidebarTreeRenderTest extends TestCase
         $this->assertTriggerExpanded($html, 'purchasing-procurement', true);
         $this->assertTriggerExpanded($html, 'purchasing-sourcing', true);
         $this->assertTriggerExpanded($html, 'purchasing-master', false);
+
+        $this->assertStringNotContainsString('data-sidebar-group="purchasing-overview"', $html);
+        $this->assertStringNotContainsString('data-sidebar-group="purchasing-collaboration"', $html);
+        $this->assertTopLevelLeaf($html, 'purchasing.dashboard');
+        $this->assertLinkInsideGroup($html, 'purchasing-logistics', 'purchasing.claims.index');
+        $this->assertLinkInsideGroup($html, 'purchasing-suppliers', 'purchasing.import-suppliers.index');
+        $this->assertLinkInsideGroup($html, 'purchasing-suppliers', 'purchasing.local-vendors.index');
+        $this->assertLinkInsideGroup($html, 'purchasing-suppliers', 'supplier-registrations.index');
+        $this->assertLinkInsideGroup($html, 'purchasing-local', 'purchasing.local-procurement.index');
+        $this->assertNoSsrHaspopupOnGroupTriggers($html);
+    }
+
+    public function test_approval_queues_render_directly_below_dashboard_before_role_groups(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'finance',
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ]);
+
+        $html = $this->actingAs($user)->get(route('finance.dashboard'))->assertOk()->getContent();
+
+        $approval = strpos($html, 'data-sidebar-approval="dept-head"');
+        $this->assertNotFalse($approval, 'Finance sees the Dept Head escalation queue.');
+        $this->assertLessThan(strpos($html, 'data-sidebar-group="finance-ap"'), $approval);
+        $this->assertTopLevelLeaf($html, 'finance.dashboard');
+        $this->assertTopLevelLeaf($html, 'finance.approval-settings.index');
+        $this->assertLinkInsideGroup($html, 'finance-master', 'supplier-registrations.index');
     }
 
     public function test_finance_sidebar_renders_direct_dashboard_and_nested_drp_branch(): void
@@ -122,6 +186,9 @@ class SidebarTreeRenderTest extends TestCase
         $this->assertStringContainsString('data-sidebar-group="supplier-import-business"', $importHtml);
         $this->assertStringContainsString('data-sidebar-group="supplier-import-orders"', $importHtml);
         $this->assertTriggerExpanded($importHtml, 'supplier-import-business', true);
+        $this->assertStringNotContainsString('data-sidebar-group="supplier-import-overview"', $importHtml);
+        $this->assertTopLevelLeaf($importHtml, 'supplier.dashboard');
+        $this->assertLinkInsideGroup($importHtml, 'supplier-import-orders', 'supplier.outstanding-materials.index');
 
         $localResponse = $this->actingAs($supplier)
             ->withSession(['supplier_context' => PortalContext::SCOPE_LOCAL])
@@ -133,6 +200,12 @@ class SidebarTreeRenderTest extends TestCase
         $this->assertStringContainsString('data-sidebar-group="supplier-local-invoice"', $localHtml);
         $this->assertStringContainsString('data-sidebar-group="supplier-local-info"', $localHtml);
         $this->assertTriggerExpanded($localHtml, 'supplier-local-invoice', true);
+        $this->assertLinkInsideGroup($localHtml, 'supplier-local-invoice', 'local-supplier.purchase-orders.index');
+        $this->assertTopLevelLeaf($localHtml, 'local-supplier.information');
+        $this->assertMatchesRegularExpression(
+            '/href="'.preg_quote(e(PageRegistry::url('local-supplier.information')), '/').'".*?'.preg_quote(e(__('navigation.adasi_information')), '/').'<\/span>/s',
+            $localHtml,
+        );
     }
 
     public function test_admin_and_compact_roles_render_expected_tree_or_direct_links(): void
@@ -148,6 +221,8 @@ class SidebarTreeRenderTest extends TestCase
         $this->assertStringContainsString('data-sidebar-group="admin-administration"', $adminResponse->getContent());
         $this->assertStringContainsString('data-sidebar-group="admin-users-system"', $adminResponse->getContent());
         $this->assertStringContainsString('data-sidebar-group="admin-master-data"', $adminResponse->getContent());
+        $this->assertTopLevelLeaf($adminResponse->getContent(), 'exports.index');
+        $this->assertNoSsrHaspopupOnGroupTriggers($adminResponse->getContent());
 
         $qc = User::factory()->create([
             'role' => 'qc',

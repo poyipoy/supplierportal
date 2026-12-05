@@ -12,6 +12,18 @@ class Department extends Model
 {
     use HasHashids;
 
+    public const DEPT_HEAD_MODE_DEFAULT = 'default';
+
+    public const DEPT_HEAD_MODE_REQUIRED = 'required';
+
+    public const DEPT_HEAD_MODE_EXEMPT = 'exempt';
+
+    public const DEPT_HEAD_MODES = [
+        self::DEPT_HEAD_MODE_DEFAULT,
+        self::DEPT_HEAD_MODE_REQUIRED,
+        self::DEPT_HEAD_MODE_EXEMPT,
+    ];
+
     protected static function booted(): void
     {
         static::saved(static function (): void {
@@ -26,6 +38,7 @@ class Department extends Model
     protected $fillable = [
         'name',
         'head_employee_id',
+        'dept_head_approval_mode',
         'is_active',
         'created_by',
         'updated_by',
@@ -101,11 +114,25 @@ class Department extends Model
             ? $this->head
             : $this->head()->with('user')->first();
 
+        // Reload if a caller sparsely eager-loaded head without the columns needed to verify eligibility.
+        if ($head !== null && (
+            ! array_key_exists('is_active', $head->getAttributes())
+            || ! array_key_exists('user_id', $head->getAttributes())
+        )) {
+            $head = $this->head()->with('user')->first();
+        }
+
         if ($head === null || ! $head->is_active || $head->user_id === null) {
             return false;
         }
 
         $user = $head->relationLoaded('user') ? $head->user : $head->user()->first();
+        if ($user !== null && (
+            ! array_key_exists('is_active', $user->getAttributes())
+            || ! array_key_exists('account_status', $user->getAttributes())
+        )) {
+            $user = $head->user()->first();
+        }
 
         return $user !== null && $user->isAuthenticationEligible();
     }
@@ -113,5 +140,24 @@ class Department extends Model
     public function hasInvalidHead(): bool
     {
         return $this->head_employee_id !== null && ! $this->hasValidHead();
+    }
+
+    public function deptHeadApprovalMode(): string
+    {
+        $mode = (string) ($this->dept_head_approval_mode ?? self::DEPT_HEAD_MODE_DEFAULT);
+
+        return in_array($mode, self::DEPT_HEAD_MODES, true) ? $mode : self::DEPT_HEAD_MODE_DEFAULT;
+    }
+
+    public static function deptHeadModeLabel(string $mode, ?string $locale = null): string
+    {
+        $normalized = in_array($mode, self::DEPT_HEAD_MODES, true) ? $mode : self::DEPT_HEAD_MODE_DEFAULT;
+
+        return __('departments.dept_head_modes.'.$normalized, [], $locale);
+    }
+
+    public function deptHeadApprovalModeLabel(?string $locale = null): string
+    {
+        return self::deptHeadModeLabel($this->deptHeadApprovalMode(), $locale);
     }
 }

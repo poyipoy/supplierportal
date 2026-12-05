@@ -211,6 +211,8 @@
     border-radius: var(--md-shape-md, 6px);
     box-sizing: border-box;
     box-shadow: var(--ui-shadow-2);
+    flex-direction: column;
+    pointer-events: none;
     padding: 0;
     overflow: hidden;
     max-width: calc(100vw - 1rem);
@@ -219,7 +221,7 @@
     opacity: 0;
     transform: translateY(-0.25rem);
     transition-property: opacity, transform, display, overlay;
-    transition-duration: var(--ui-motion-fast, 150ms);
+    transition-duration: 0ms;
     transition-timing-function: var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1));
     transition-behavior: allow-discrete;
 }
@@ -237,8 +239,10 @@
 .ui-custom-select__popover:is(:popover-open, .\:popover-open, .is-open) {
     display: flex;
     flex-direction: column;
+    pointer-events: auto;
     opacity: 1;
     transform: translateY(0);
+    transition-duration: var(--ui-motion-fast, 150ms);
 }
 
 @starting-style {
@@ -264,6 +268,74 @@
     .ui-custom-select__popover--compact[popover]:popover-open {
         min-width: max(anchor-size(width), 5.5rem);
         max-width: min(max(anchor-size(width), 14rem), calc(100vw - 1rem));
+    }
+}
+
+/* Searchable Select Popover (Top-Layer Popover + CSS Anchor Positioning) */
+.ui-searchable-select__trigger[data-ui-searchable-select-open="true"] {
+    anchor-name: --adasi-active-searchable-select-anchor;
+}
+
+.ui-searchable-select__popover[popover] {
+    background-color: var(--ui-menu-bg, var(--md-surface));
+    color: var(--md-on-surface);
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-md, 6px);
+    box-sizing: border-box;
+    box-shadow: var(--ui-shadow-2);
+    flex-direction: column;
+    pointer-events: none;
+    padding: 0;
+    overflow: hidden;
+    max-width: calc(100vw - 1rem);
+    max-height: min(22rem, calc(100dvh - 1rem));
+    opacity: 0;
+    transform: translateY(-0.25rem);
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0ms;
+    transition-timing-function: var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1));
+    transition-behavior: allow-discrete;
+}
+
+.ui-searchable-select__popover:not([popover]) {
+    display: none;
+}
+
+@supports not selector(:popover-open) {
+    .ui-searchable-select__popover[popover]:not(.\:popover-open):not(.is-open) {
+        display: none;
+    }
+}
+
+.ui-searchable-select__popover:is(:popover-open, .\:popover-open, .is-open) {
+    display: flex;
+    flex-direction: column;
+    pointer-events: auto;
+    opacity: 1;
+    transform: translateY(0);
+    transition-duration: var(--ui-motion-fast, 150ms);
+    z-index: calc(var(--ui-z-modal, 1055) + 10);
+}
+
+@starting-style {
+    .ui-searchable-select__popover:is(:popover-open, .is-open) {
+        opacity: 0;
+        transform: translateY(-0.25rem);
+    }
+}
+
+@supports (position-area: block-end) {
+    .ui-searchable-select__popover[popover]:popover-open {
+        position: fixed;
+        inset: auto;
+        margin-block: 0.375rem;
+        margin-inline: 0;
+        position-anchor: --adasi-active-searchable-select-anchor;
+        position-area: block-end span-inline-end;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+        width: anchor-size(width);
+        min-width: min(max(anchor-size(width), 14rem), calc(100vw - 1rem));
+        max-width: calc(100vw - 1rem);
     }
 }
 
@@ -521,6 +593,7 @@
     .ui-custom-select__trigger,
     .ui-custom-select__chevron,
     .ui-custom-select__popover,
+    .ui-searchable-select__popover,
     .ui-custom-select__search-input,
     .ui-custom-select__search-clear,
     .ui-custom-select__option {
@@ -538,7 +611,8 @@
         outline-offset: 2px;
     }
 
-    .ui-custom-select__popover:is(:popover-open, .\:popover-open, .is-open) {
+    .ui-custom-select__popover:is(:popover-open, .\:popover-open, .is-open),
+    .ui-searchable-select__popover:is(:popover-open, .\:popover-open, .is-open) {
         border: 1px solid CanvasText;
         outline: 2px solid CanvasText;
     }

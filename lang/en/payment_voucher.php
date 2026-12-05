@@ -59,6 +59,11 @@ return [
         'ga' => 'General Affairs',
         'admin' => 'Admin',
     ],
+    'branches' => [
+        'deltamas' => 'Delta Mas (Cikarang Pusat)',
+        'deltasilicon8' => 'Delta Silicon 8 (Cikarang Pusat)',
+        'tangerang' => 'Jatiuwung (Tangerang)',
+    ],
     'payee_types' => [
         'supplier' => 'Registered Supplier',
         'employee' => 'Active Employee',
@@ -80,6 +85,9 @@ return [
         'supporting_help' => 'Attach memo, proforma, delivery order, or supporting receipt stored on private storage.',
     ],
     'fields' => [
+        'company_branch' => 'Company Header Branch',
+        'company_branch_help' => 'Choose the company branch letterhead to print on the voucher PDF.',
+        'company_branch_print' => 'Letterhead branch for PDF',
         'payee_type' => 'Payee Source',
         'supplier' => 'Select Supplier',
         'supplier_placeholder' => 'Search registered Supplier...',
@@ -139,6 +147,7 @@ return [
         'voided_banner' => 'This voucher has been voided and cannot be treated as an active payment instruction.',
         'pending_approval_banner' => 'This voucher is awaiting Department Head approval and is locked from DRP Claim until approved.',
         'pending_approval_escalated_banner' => 'This voucher is escalated to Finance / Admin approval because the payee is the Department Head of their department.',
+        'pending_ga_banner' => 'This voucher is awaiting GA approval and is locked from DRP Claim until approved.',
         'dept_head_approved_by' => 'Dept Head approved by :name on :date',
         'dept_head_escalated_approved_by' => 'Approved via Finance / Admin escalation by :name on :date',
         'bank_snapshot_card' => 'Destination Bank Snapshot',
@@ -171,6 +180,8 @@ return [
         'void_role' => 'You are not authorized to void this voucher.',
         'void_status' => 'Only FINAL payment vouchers can be voided.',
         'void_reason' => 'Void reason is mandatory.',
+        'invalid_branch' => 'Selected company branch letterhead is not valid.',
+        'invalid_format' => 'Requested voucher PDF format is not valid.',
     ],
     'table' => [
         'reference_prefix' => 'Ref:',

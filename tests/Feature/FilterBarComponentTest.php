@@ -58,10 +58,11 @@ class FilterBarComponentTest extends TestCase
 </x-ui.filter-bar>
 BLADE, ['items' => $items]);
 
+        $this->assertStringContainsString('<search', $html);
         $this->assertStringContainsString('<form', $html);
         $this->assertStringContainsString('id="sampleFilterForm"', $html);
         $this->assertStringContainsString('action="/invoices"', $html);
-        $this->assertStringContainsString('role="search"', $html);
+        $this->assertStringNotContainsString('role="search"', $html);
         $this->assertStringContainsString('data-server-tabs-form', $html);
         $this->assertStringContainsString('data-adasi-filter-bar', $html);
         $this->assertStringContainsString('data-filter-bar-mode="submit"', $html);
@@ -107,6 +108,8 @@ BLADE);
 
         $this->assertStringNotContainsString('<form', $html);
         $this->assertStringNotContainsString('type="submit"', $html);
+        $this->assertStringNotContainsString('role="search"', $html);
+        $this->assertStringContainsString('<search', $html);
         $this->assertStringContainsString('<div', $html);
         $this->assertStringContainsString('id="liveFilterBar"', $html);
         $this->assertStringContainsString('data-filter-bar-mode="live"', $html);

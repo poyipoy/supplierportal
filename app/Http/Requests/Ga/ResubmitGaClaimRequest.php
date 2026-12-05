@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Ga;
 
 use App\Models\GaClaim;
+use App\Support\BusinessTime;
+use App\Support\Ga\ClaimRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,6 +17,23 @@ class ResubmitGaClaimRequest extends FormRequest
         return $claim instanceof GaClaim && ($this->user()?->can('resubmit', $claim) ?? false);
     }
 
+    protected function prepareForValidation(): void
+    {
+        $claimType = (string) $this->input('claim_type');
+        if (in_array($claimType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true)) {
+            $items = ClaimRules::normalizeUpdItems($this->all());
+            $merged = ['upd_items' => $items];
+            $sum = ClaimRules::sumUpdAmounts($items);
+            if ($sum !== null) {
+                $merged['amount'] = $sum;
+            }
+            if (! $this->filled('claim_date')) {
+                $merged['claim_date'] = ClaimRules::earliestUpdDate($items) ?? BusinessTime::today()->toDateString();
+            }
+            $this->merge($merged);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -24,8 +43,10 @@ class ResubmitGaClaimRequest extends FormRequest
         $claim = $this->route('claim');
         $hasDocument = $claim instanceof GaClaim && $claim->documents()->exists();
         $employeeId = $claim instanceof GaClaim ? (int) $claim->employee_id : 0;
+        $claimType = (string) $this->input('claim_type');
+        $isUpd = in_array($claimType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
 
-        return [
+        $rules = [
             'employee_bank_account_id' => [
                 'nullable',
                 'integer',
@@ -45,6 +66,8 @@ class ResubmitGaClaimRequest extends FormRequest
                 'max:10240',
             ],
         ];
+
+        return $isUpd ? array_merge($rules, ClaimRules::upd()) : $rules;
     }
 
     /**
@@ -55,6 +78,7 @@ class ResubmitGaClaimRequest extends FormRequest
         return [
             'employee_bank_account_id.exists' => __('ga.validation.bank_account_invalid'),
             'supporting.required' => __('ga.validation.supporting_required'),
+            ...ClaimRules::messages(),
         ];
     }
 }

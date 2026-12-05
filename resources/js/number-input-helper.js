@@ -66,11 +66,16 @@
         return '';
     }
 
+    const VIEWPORT_PADDING = 8;
+
     function getOrCreateBadge() {
         if (!activeBadge) {
             activeBadge = document.createElement('div');
             activeBadge.className = 'ui-number-preview-badge';
             activeBadge.setAttribute('aria-hidden', 'true');
+            if ('popover' in activeBadge && typeof activeBadge.showPopover === 'function') {
+                activeBadge.setAttribute('popover', 'manual');
+            }
             document.body.appendChild(activeBadge);
         }
         return activeBadge;
@@ -80,31 +85,35 @@
         const rect = input.getBoundingClientRect();
         const badgeWidth = badge.offsetWidth || 160;
         const badgeHeight = badge.offsetHeight || 26;
-        const spaceAbove = rect.top;
+        const vw = window.innerWidth || document.documentElement?.clientWidth || 1024;
+        const vh = window.innerHeight || document.documentElement?.clientHeight || 768;
+        const spaceAbove = rect.top - VIEWPORT_PADDING;
+        const spaceBelow = vh - rect.bottom - VIEWPORT_PADDING;
 
-        // Position above input if space permits, otherwise below
-        let top = spaceAbove > badgeHeight + 6 
-            ? rect.top + window.scrollY - badgeHeight - 6 
-            : rect.bottom + window.scrollY + 6;
+        // Place above input if space permits (or has more room than below), otherwise flip below
+        // so the focused field is never obscured (WCAG 2.4.11).
+        let top = (spaceAbove >= badgeHeight + 6 || spaceAbove >= spaceBelow)
+            ? rect.top - badgeHeight - 6
+            : rect.bottom + 6;
+        top = Math.max(VIEWPORT_PADDING, Math.min(vh - badgeHeight - VIEWPORT_PADDING, top));
 
         const style = window.getComputedStyle ? window.getComputedStyle(input) : null;
         const isRightAligned = (style && style.textAlign === 'right') ||
-            input.classList.contains('tw:text-end') ||
-            input.classList.contains('tw:text-right') ||
-            (input.getAttribute('class') || '').includes('text-right');
+            input.classList?.contains('tw:text-end') ||
+            input.classList?.contains('tw:text-right') ||
+            (input.getAttribute?.('class') || '').includes('text-right');
 
         let left = isRightAligned
-            ? rect.right + window.scrollX - badgeWidth
-            : rect.left + window.scrollX;
+            ? rect.right - badgeWidth
+            : rect.left;
 
-        // Keep within viewport horizontally (accounting for horizontal document scroll)
-        const minLeft = window.scrollX + 8;
-        const maxLeft = Math.max(minLeft, window.scrollX + window.innerWidth - badgeWidth - 12);
+        const minLeft = VIEWPORT_PADDING;
+        const maxLeft = Math.max(minLeft, vw - badgeWidth - VIEWPORT_PADDING);
         if (left > maxLeft) left = maxLeft;
         if (left < minLeft) left = minLeft;
 
-        badge.style.top = `${top}px`;
-        badge.style.left = `${left}px`;
+        badge.style.top = `${Math.round(top)}px`;
+        badge.style.left = `${Math.round(left)}px`;
     }
 
     function updateBadge(input) {
@@ -112,8 +121,11 @@
         const cleanNum = raw.replace(/[^\d.-]/g, '');
         const num = parseFloat(cleanNum);
 
-        const threshold = input.dataset?.minThreshold
+        const parsedMinThreshold = input.dataset?.minThreshold !== undefined
             ? parseFloat(input.dataset.minThreshold)
+            : NaN;
+        const threshold = Number.isFinite(parsedMinThreshold)
+            ? parsedMinThreshold
             : ((input.dataset?.formatNumber === 'true' || input.dataset?.annualRateInput !== undefined) ? 1 : 1000);
 
         if (!raw || isNaN(num) || num <= 0 || (threshold > 0 && Math.abs(num) < threshold)) {
@@ -122,7 +134,7 @@
         }
 
         const badge = getOrCreateBadge();
-        const formatted = formatNumberWithCommas(raw);
+        const formatted = formatNumberWithCommas(cleanNum);
         const compact = formatCompactEn(num);
         const unit = detectUnit(input);
 
@@ -139,6 +151,13 @@
         }
         badge.replaceChildren(...nodes);
 
+        if (typeof badge.showPopover === 'function' && badge.getAttribute?.('popover') === 'manual') {
+            try {
+                if (!badge.matches?.(':popover-open')) {
+                    badge.showPopover();
+                }
+            } catch {}
+        }
         badge.classList.add('is-visible');
         activeInput = input;
         positionBadge(input, badge);
@@ -147,6 +166,13 @@
     function hideBadge() {
         if (activeBadge) {
             activeBadge.classList.remove('is-visible');
+            if (typeof activeBadge.hidePopover === 'function') {
+                try {
+                    if (activeBadge.matches?.(':popover-open')) {
+                        activeBadge.hidePopover();
+                    }
+                } catch {}
+            }
         }
         activeInput = null;
     }
@@ -200,10 +226,20 @@
             }
         }, { capture: true, passive: true });
 
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && activeBadge?.classList?.contains('is-visible')) {
+                hideBadge();
+            }
+        }, true);
+
         let repositionRaf = null;
         let scrollEndFallbackTimer = null;
         const syncBadgePosition = () => {
-            if (activeInput && activeBadge && activeBadge.classList.contains('is-visible')) {
+            if (!activeInput || activeInput.isConnected === false) {
+                hideBadge();
+                return;
+            }
+            if (activeBadge && activeBadge.classList.contains('is-visible')) {
                 positionBadge(activeInput, activeBadge);
             }
         };
@@ -215,18 +251,18 @@
             });
         };
 
+        document.addEventListener('scroll', scheduleBadgePosition, { capture: true, passive: true });
         if ('onscrollend' in window) {
-            window.addEventListener('scroll', scheduleBadgePosition, { passive: true });
-            window.addEventListener('scrollend', syncBadgePosition, { passive: true });
+            document.addEventListener('scrollend', syncBadgePosition, { capture: true, passive: true });
         } else {
-            window.addEventListener('scroll', () => {
-                scheduleBadgePosition();
+            document.addEventListener('scroll', () => {
                 clearTimeout(scrollEndFallbackTimer);
                 scrollEndFallbackTimer = setTimeout(syncBadgePosition, 100);
-            }, { passive: true });
+            }, { capture: true, passive: true });
         }
 
         window.addEventListener('resize', scheduleBadgePosition, { passive: true });
+        window.addEventListener('pagehide', hideBadge, { passive: true });
     }
 
     if (document.readyState === 'loading') {

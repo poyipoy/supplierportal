@@ -347,26 +347,27 @@
                                     </div>
 
                                     <div>
-                                        <label class="ui-label tw:text-ui-xs tw:font-semibold">
-                                            {{ __('finance.drp_ui.reference_label') }} <span class="tw:text-error">*</span>
+                                        <label for="transfer_reference_{{ $batch->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                            {{ __('finance.drp_ui.reference_optional_label') }}
                                         </label>
                                         <input
+                                            id="transfer_reference_{{ $batch->id }}"
                                             type="text"
                                             name="transfer_reference"
                                             class="ui-input ui-input--sm"
                                             placeholder="{{ __('finance.drp_ui.reference_example') }}"
-                                            required
                                             maxlength="100"
                                         >
                                     </div>
 
                                     <div>
-                                        <label class="ui-label tw:text-ui-xs tw:font-semibold">
+                                        <label for="payment_notes_{{ $batch->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                             {{ __('finance.payment.settlement_notes') }}
                                         </label>
                                         <textarea
+                                            id="payment_notes_{{ $batch->id }}"
                                             name="payment_notes"
-                                            class="ui-textarea tw:text-ui-xs tw:px-2 tw:py-1"
+                                            class="ui-textarea"
                                             rows="2"
                                             placeholder="{{ __('finance.drp_ui.notes_example') }}"
                                             maxlength="1000"
@@ -381,7 +382,7 @@
                                                        id="has_adjustment_{{ $batch->id }}"
                                                        x-model="hasAdjustment"
                                                 >
-                                                <label class="ui-check-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="has_adjustment_{{ $batch->id }}">
+                                                <label class="ui-check-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="has_adjustment_{{ $batch->id }}">
                                                     {{ __('finance.payment.actual_adjustment') }}
                                                 </label>
                                             </div>
@@ -495,7 +496,7 @@
 
                                                                         <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-2 tw:items-end">
                                                                             <div>
-                                                                                <label class="ui-label tw:text-ui-xs tw:font-semibold tw:mb-1">
+                                                                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">
                                                                                     {{ $isCorrectionRequired ? __('finance.drp_ui.remaining_transfer') : __('finance.drp_ui.actual_transfer') }}
                                                                                 </label>
                                                                                 <input

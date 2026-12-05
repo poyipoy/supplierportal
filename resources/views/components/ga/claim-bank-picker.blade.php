@@ -17,7 +17,7 @@
 @endphp
 
 <div>
-    <label for="{{ $idPrefix }}-bank-account" class="ui-label tw:mb-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+    <label for="{{ $idPrefix }}-bank-account" class="ui-label tw:mb-1.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
         {{ __('ga.labels.bank_account') }}
         @if($activeBanks->count() > 1 || $boundInactive)
             <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>

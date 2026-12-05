@@ -122,7 +122,7 @@
                                 @foreach($inspection->attachments as $att)
                                     <div>
                                         <a href="{{ route('attachments.show', $att) }}" class="tw:block tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden tw:h-20 tw:bg-surface-low image-preview-trigger" title="{{ $att->file_name }}">
-                                            <img src="{{ route('attachments.show', $att) }}" alt="{{ $att->file_name }}" class="tw:w-full tw:h-full tw:object-cover">
+                                            <img src="{{ route('attachments.show', $att) }}" alt="{{ __('claims.copy.qc_evidence_thumbnail_alt', ['file' => $att->file_name]) }}" width="107" height="80" loading="lazy" decoding="async" class="tw:w-full tw:h-full tw:object-cover">
                                         </a>
                                     </div>
                                 @endforeach

@@ -829,7 +829,8 @@ class CalendarController {
     }
 
     isDisabled() {
-        return this.wrapper.classList.contains('is-disabled')
+        return this.wrapper.isConnected === false
+            || this.wrapper.classList.contains('is-disabled')
             || this.wrapper.dataset.calendarDisabled === 'true'
             || Boolean(this.trigger?.disabled)
             || Boolean(this.native[0]?.matches?.(':disabled'));

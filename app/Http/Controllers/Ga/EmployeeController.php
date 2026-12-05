@@ -59,6 +59,7 @@ class EmployeeController extends Controller
             $escaped = '%'.addcslashes(trim($rawSearch), '%_').'%';
             $query->where(function ($q) use ($escaped) {
                 $q->where('name', 'like', $escaped)
+                    ->orWhere('npk', 'like', $escaped)
                     ->orWhere('department', 'like', $escaped)
                     ->orWhere('account_number', 'like', $escaped)
                     ->orWhereHas('departmentRef', fn ($d) => $d->where('name', 'like', $escaped))
@@ -155,6 +156,7 @@ class EmployeeController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
+            'npk' => ['nullable', 'string', 'max:40'],
             'department_id' => [
                 'bail',
                 'required',
@@ -229,6 +231,7 @@ class EmployeeController extends Controller
 
             $employee = new Employee([
                 'name' => $validated['name'],
+                'npk' => filled($validated['npk'] ?? null) ? trim((string) $validated['npk']) : null,
                 'department_id' => $lockedDepartment->id,
                 'department' => $lockedDepartment->name,
                 'bank_name' => trim((string) $validated['bank_name']),
@@ -321,6 +324,7 @@ class EmployeeController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
+            'npk' => ['nullable', 'string', 'max:40'],
             'department_id' => $departmentRule,
             'bank_name' => ['sometimes', 'required_with:account_number,account_holder_name', 'string', 'max:100'],
             'account_number' => ['sometimes', 'required_with:bank_name,account_holder_name', 'string', 'max:50'],
@@ -464,6 +468,9 @@ class EmployeeController extends Controller
                     'name' => $validated['name'],
                     'is_active' => $nextActive,
                 ];
+                if (array_key_exists('npk', $validated)) {
+                    $updatePayload['npk'] = filled($validated['npk']) ? trim((string) $validated['npk']) : null;
+                }
 
                 if ($isMovingDepartment && $effectiveDept instanceof Department) {
                     $updatePayload['department_id'] = $effectiveDept->id;

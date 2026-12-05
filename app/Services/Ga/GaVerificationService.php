@@ -49,6 +49,10 @@ class GaVerificationService
                 throw new BusinessRuleException(__('ga.validation.basic_required'));
             }
 
+            if ($clm->isAdvanceShortfall()) {
+                throw new BusinessRuleException(__('ga.settlement.shortfall_managed_by_settlement'));
+            }
+
             if ($approve) {
                 $bankAccount = $this->resolveClaimBankAccount($clm, $employee, lock: true, requireActive: true);
                 $approved = $this->approveClaimLocked(
@@ -168,6 +172,7 @@ class GaVerificationService
             'voucher_number' => $numbers->nextVoucherNumber(),
             'voucher_date' => BusinessTime::today()->toDateString(),
             'source_department' => $sourceDepartment ?? PaymentVoucher::departmentForUser($financeActor),
+            'company_branch' => $claim->resolvedCompanyBranch(),
             'status' => $initialStatus,
             'payment_method' => PaymentVoucher::METHOD_BANK,
             'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
@@ -202,6 +207,7 @@ class GaVerificationService
             [
                 'voucher_number' => $voucher->voucher_number,
                 'status' => $voucher->status,
+                'company_branch' => $voucher->company_branch,
                 'ga_claim_id' => $claim->id,
                 'claim_number' => $claim->claim_number,
             ]

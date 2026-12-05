@@ -49,6 +49,18 @@ class PortalPageController extends Controller
                 );
             }
 
+            $rawFavoriteContext = $request->query('favoriteContext');
+            if (is_string($rawFavoriteContext) && $rawFavoriteContext !== '') {
+                $decodedPayload = PortalContextCodec::decodeScv2Payload($rawFavoriteContext, allowResource: true);
+                if ($decodedPayload['type'] === PortalContextCodec::TYPE_RESOURCE) {
+                    $resolvedResource = PortalContextCodec::resolveResource($request, $user);
+
+                    return redirect()
+                        ->to($resolvedResource['internalUrl'], 302)
+                        ->header('Cache-Control', 'no-store, private');
+                }
+            }
+
             $resolved = PortalContextCodec::resolve($request, $user);
 
             if (! WorkspaceShell::enabled()) {

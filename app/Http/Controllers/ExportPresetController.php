@@ -15,24 +15,32 @@ class ExportPresetController extends Controller
         $data = $request->validate(['export_key' => ['required', 'string', 'max:64']]);
         $user = $request->user();
         $exportKey = $data['export_key'];
-        $service->definition($exportKey, $user, presets: true);
+        $definition = $service->definition($exportKey, $user, presets: true);
+        $includeTeam = ! $user->isSupplier() && ! str_starts_with($exportKey, 'supplier.');
 
-        $personal = ExportPreset::query()
-            ->where('user_id', $user->id)
+        $rows = ExportPreset::query()
             ->where('export_key', $exportKey)
-            ->where('scope', ExportPreset::SCOPE_PERSONAL)
+            ->where(function ($query) use ($user, $includeTeam): void {
+                $query->where(function ($personal) use ($user): void {
+                    $personal->where('scope', ExportPreset::SCOPE_PERSONAL)
+                        ->where('user_id', $user->id);
+                });
+                if ($includeTeam) {
+                    $query->orWhere('scope', ExportPreset::SCOPE_TEAM);
+                }
+            })
             ->orderBy('name')
-            ->get()
-            ->map(fn (ExportPreset $preset) => $service->present($preset, $user))
+            ->get();
+
+        $personal = $rows
+            ->filter(static fn (ExportPreset $preset): bool => ($preset->scope ?: ExportPreset::SCOPE_PERSONAL) === ExportPreset::SCOPE_PERSONAL)
+            ->map(fn (ExportPreset $preset) => $service->present($preset, $user, $definition))
             ->values();
 
-        $team = (! $user->isSupplier() && ! str_starts_with($exportKey, 'supplier.'))
-            ? ExportPreset::query()
-                ->where('export_key', $exportKey)
-                ->where('scope', ExportPreset::SCOPE_TEAM)
-                ->orderBy('name')
-                ->get()
-                ->map(fn (ExportPreset $preset) => $service->present($preset, $user))
+        $team = $includeTeam
+            ? $rows
+                ->filter(static fn (ExportPreset $preset): bool => $preset->scope === ExportPreset::SCOPE_TEAM)
+                ->map(fn (ExportPreset $preset) => $service->present($preset, $user, $definition))
                 ->values()
             : collect();
 

@@ -7,9 +7,14 @@ import {
     buildHistoryProjection,
     encodeScv2Payload,
     decodeScv2Payload,
+    projectPortalLink,
+    projectResourceUrl,
     projectShellUrl,
+    resolveAnyPortalUrl,
     resolveContextUrl,
     resolvePopstateNavigation,
+    resolveResourceUrl,
+    TYPE_RESOURCE,
 } from '../../resources/js/portal-context-url.js';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -223,4 +228,85 @@ test('subdirectory basePath projects, resolves, handles popstate, and rejects si
         resolveContextUrl(projected.replace(basePath, ''), origin, contextLinks),
         null
     );
+});
+
+test('projectPortalLink supports lossless shell projection, resource projection, fragments, and skips unsafe links', () => {
+    const origin = 'http://localhost:8000';
+    const contextLinks = {
+        enabled: true,
+        linkProjection: true,
+        appUuid: fixture.appUuid,
+        basePath: '',
+        pathPrefix: '/v1/ADSI_DEV',
+        sessionMap: [
+            {
+                action: 'fingaad000m000',
+                route: 'finance.ga-claims.advances.index',
+                logicalId: 'lid://adasi.portal.finance',
+                pathTemplate: '/v1/ADSI_DEV/finance/ga-claims/advances',
+                params: [],
+                queryAllowlist: ['queue', 'q', 'page'],
+                hashedKeys: [],
+                description: 'Advance Payment Monitoring',
+            },
+        ],
+        resourceMap: [
+            {
+                action: 'resatt4100r000',
+                route: 'attachments.show',
+                logicalId: 'lid://adasi.portal.shared',
+                pathTemplate: '/v1/ADSI_DEV/attachments/{attachment}',
+                params: ['attachment'],
+                queryAllowlist: ['download', 'inline'],
+                hashedKeys: ['attachment'],
+                description: 'Attachment Document',
+            },
+            {
+                action: 'resprfsec0r000',
+                route: 'profile.security',
+                logicalId: 'lid://adasi.portal.shared',
+                pathTemplate: '/v1/ADSI_DEV/profile/security',
+                params: [],
+                queryAllowlist: [],
+                hashedKeys: [],
+                description: 'Security Settings',
+            },
+        ],
+    };
+
+    // Lossless shell link with allowlisted query + fragment
+    const advUrl = `${origin}/v1/ADSI_DEV/finance/ga-claims/advances?queue=awaiting_shortfall_payment&q=MEDI#list`;
+    const projectedAdv = projectPortalLink(advUrl, origin, contextLinks);
+    assert.ok(projectedAdv?.startsWith(`${origin}/v1/ADSI_DEV/${fixture.appUuid}?favoriteContext=`));
+    assert.ok(projectedAdv?.endsWith('#list'));
+    const resolvedAdv = resolveAnyPortalUrl(projectedAdv, origin, contextLinks);
+    assert.equal(resolvedAdv?.kind, 'session');
+    assert.equal(resolvedAdv?.internalUrl, `${origin}/v1/ADSI_DEV/finance/ga-claims/advances?q=MEDI&queue=awaiting_shortfall_payment#list`);
+
+    // Lossless guard refuses to drop unknown query param
+    assert.equal(
+        projectPortalLink(`${origin}/v1/ADSI_DEV/finance/ga-claims/advances?queue=all&unknown=1`, origin, contextLinks),
+        null
+    );
+
+    // Non-shell resource projection (absolute and root-relative)
+    const attUrl = `/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1`;
+    const projectedAtt = projectPortalLink(attUrl, origin, contextLinks);
+    assert.ok(projectedAtt?.startsWith(`/v1/ADSI_DEV/${fixture.appUuid}?favoriteContext=`));
+    assert.equal(resolveContextUrl(projectedAtt, origin, contextLinks), null, 'session resolver rejects resource type');
+    const resolvedAtt = resolveResourceUrl(projectedAtt, origin, contextLinks);
+    assert.equal(resolvedAtt?.kind, TYPE_RESOURCE);
+    assert.equal(resolvedAtt?.internalUrl, `${origin}${attUrl}`);
+
+    // Resource rejected when linkProjection flag is off
+    const disabledLinks = { ...contextLinks, linkProjection: false };
+    assert.equal(projectResourceUrl(`${origin}/v1/ADSI_DEV/profile/security`, origin, disabledLinks), null);
+    assert.equal(projectPortalLink(`${origin}/v1/ADSI_DEV/profile/security`, origin, disabledLinks), null);
+    assert.equal(resolveResourceUrl(projectedAtt, origin, disabledLinks), null);
+
+    // Signed URLs, fragments, cross-origin, and already-projected URLs are never rewritten
+    assert.equal(projectPortalLink(`${origin}/v1/ADSI_DEV/profile/security?signature=abc`, origin, contextLinks), null);
+    assert.equal(projectPortalLink('#section', origin, contextLinks), null);
+    assert.equal(projectPortalLink('https://evil.example/v1/ADSI_DEV/profile/security', origin, contextLinks), null);
+    assert.equal(projectPortalLink(projectedAdv, origin, contextLinks), null);
 });

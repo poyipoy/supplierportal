@@ -2,7 +2,7 @@
 
 return [
     'title' => 'Supplier Audit',
-    'description' => 'ISO 14001, ISO 9001 & AGC AFC supplier audit checklist.',
+    'description' => 'Local Supplier audit checklist assigned by Purchasing.',
     'eyebrow' => 'Local Supplier',
     'purchasing_description' => 'Assign the audit checklist to local suppliers, review submitted answers, and publish the assessment result.',
     'supplier_description' => 'Complete the audit checklist assigned by Purchasing and download the assessment result.',
@@ -38,6 +38,8 @@ return [
         'replace_reason' => 'Replacement reason',
         'progress' => 'Progress',
         'no_deadline' => 'No deadline',
+        'rating' => 'Score',
+        'na' => 'N/A',
     ],
 
     'labels' => [
@@ -64,6 +66,11 @@ return [
         'result_pending' => 'The assessment result has not been published yet.',
         'cancelled_note' => 'This audit was cancelled by Purchasing.',
         'selected_count' => ':count selected',
+        'rating_option' => 'Score :score',
+        'na_count' => 'N/A',
+        'scale_summary' => 'Score :total of max. :max · Achievement :percent',
+        'section_scale' => 'Score :total · Max. :max · Achievement :percent',
+        'summary_help_scale' => 'Scores come from the supplier. Finding notes, finding category, and photo/document references are filled in by the auditor in the export file.',
     ],
 
     'actions' => [
@@ -119,7 +126,6 @@ return [
         'invalid_criterion' => 'The submitted answers do not belong to this audit.',
         'score_range' => 'Score must be a whole number from 1 to 5.',
         'answer_limit' => 'Submit at most :count audit answers in one request.',
-        'answer_limit' => 'Submit at most :count audit answers in one request.',
         'answer_required' => ':criterion must be answered Yes or No.',
         'score_required' => ':criterion needs a score from 1 to 5 because the answer is Yes.',
         'score_prohibited' => ':criterion cannot have a score because the answer is No.',
@@ -127,6 +133,9 @@ return [
         'replace_reason_required' => 'A reason is required to replace the published result.',
         'result_file' => 'The result file must be a PDF, XLSX, JPG, or PNG file of at most 10 MB.',
         'result_store' => 'The result file could not be stored. Please try again.',
+        'rating_required' => ':criterion needs a score from 0 to 4 or N/A.',
+        'rating_range' => 'The score must be 0, 1, 2, 3, 4, or N/A.',
+        'answer_format' => 'The answer format does not match this audit checklist. Reload the page and try again.',
     ],
 
     'reject_reasons' => [
@@ -219,6 +228,37 @@ return [
             'score' => 'Score',
             'point' => 'Point',
             'finding' => 'Finding/Notes',
+        ],
+        'scale' => [
+            'sheet' => 'Checklist',
+            'supplier' => 'Supplier',
+            'audit_date' => 'Audit Date',
+            'lead_auditor' => 'Lead Auditor',
+            'period' => 'Period',
+            'scale_label' => 'Score Scale',
+            'finding_label' => 'Finding',
+            'max' => 'Max.',
+            'achievement' => 'Achievement',
+            'columns' => [
+                'no' => 'No.',
+                'item' => 'Inspection Item / Criterion',
+                'score' => "Score\n(0–4 / N/A)",
+                'note' => 'Finding Notes / Objective Evidence',
+                'category' => "Finding\nCategory",
+                'reference' => "Photo /\nDocument Ref.",
+            ],
+            'categories' => [
+                'ok' => 'OK',
+                'observation' => 'Observation',
+                'minor' => 'Minor',
+                'major' => 'Major',
+            ],
+            'category_help' => [
+                'ok' => 'compliant',
+                'observation' => 'potential issue / improvement opportunity',
+                'minor' => 'partial deviation with no direct impact on the product',
+                'major' => 'system missing or not running, or direct impact on product quality',
+            ],
         ],
     ],
 
@@ -319,6 +359,8 @@ return [
         'none_match' => 'No criteria match this filter.',
         'expand_all' => 'Expand all',
         'collapse_all' => 'Collapse all',
+        'na' => 'N/A',
+        'low_scale' => 'Score ≤ 2',
     ],
 
     'score_scale' => [
@@ -329,6 +371,17 @@ return [
         '3' => 'Adequate',
         '4' => 'Good',
         '5' => 'Very good / fully documented',
+    ],
+
+    'scale' => [
+        'title' => 'Score scale',
+        'intro' => 'Choose one score from 0 to 4 for each criterion, or N/A when the criterion does not apply. N/A is excluded from the maximum score.',
+        '0' => 'Not in place / not done',
+        '1' => 'In place, but not followed / not compliant',
+        '2' => 'Partly followed, not yet consistent',
+        '3' => 'Consistent, with minor gaps',
+        '4' => 'Consistent, documented & effective',
+        'na' => 'Not applicable (excluded from the maximum score)',
     ],
 
     'form' => [
@@ -344,6 +397,8 @@ return [
         'section_partial' => 'in progress',
         'section_empty' => 'not started',
         'section_error' => 'needs attention',
+        'shortcuts_scale' => '0–4 = Score · N = N/A · Enter or ↓ = next unanswered',
+        'submit_summary_scale' => 'Scored :scored · N/A :na. After submitting, the form is locked until Purchasing requests a revision.',
     ],
 
     'autosave' => [

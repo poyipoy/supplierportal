@@ -4,9 +4,16 @@
 
 @section('content')
 @php
+    use App\Models\GaClaim;
     use App\Models\PaymentVoucher;
     use App\Support\Money;
+    use App\Support\Pdf\FormDocument;
     use App\Support\StatusHelper;
+
+    $settledAdvanceNominative = $voucher->gaClaim
+        && $voucher->gaClaim->isAdvanceRequest()
+        && $voucher->gaClaim->advance_category === GaClaim::ADVANCE_ENTERTAINMENT
+        && $voucher->gaClaim->resolvedEntertainmentDetails()->isNotEmpty();
 @endphp
 
 <div class="tw:mx-auto tw:max-w-5xl tw:grid tw:gap-6 tw:pb-12">
@@ -19,9 +26,14 @@
         ])"
     >
         <x-slot:status>
-            <x-ui.status-chip :tone="StatusHelper::localFinanceTone($voucher->status)">
-                {{ StatusHelper::localFinanceLabel($voucher->status) }}
-            </x-ui.status-chip>
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
+                <x-ui.status-chip :tone="StatusHelper::localFinanceTone($voucher->status)">
+                    {{ StatusHelper::localFinanceLabel($voucher->status) }}
+                </x-ui.status-chip>
+                @if($voucher->isEditedByGa())
+                    <x-ui.status-chip tone="info">{{ __('ga.ga_approval.edit.edited_badge') }}</x-ui.status-chip>
+                @endif
+            </div>
         </x-slot:status>
 
         <x-slot:actions>
@@ -47,15 +59,13 @@
                 </x-ui.button>
             @endif
 
-            <x-ui.button :href="route($routePrefix.'.print', ['paymentVoucher' => $voucher, 'download' => 1])" variant="outline" size="sm" data-download-pdf data-no-loader>
-                <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
-                {{ __('payment_voucher.actions.download_pdf') }}
-            </x-ui.button>
-
-            <x-ui.button :href="route($routePrefix.'.print', $voucher)" target="_blank" rel="noopener" variant="primary" size="sm">
-                <x-slot:leading><x-ui.icon name="printer" size="sm" /></x-slot:leading>
-                {{ __('payment_voucher.actions.print_pdf') }}
-            </x-ui.button>
+            <x-payment.branch-header-picker
+                mode="print-toolbar"
+                :selected="$voucher->resolvedCompanyBranch()"
+                :print-url="route($routePrefix.'.print', $voucher)"
+                :download-url="route($routePrefix.'.print', $voucher)"
+                id-prefix="pv-show-branch"
+            />
         </x-slot:actions>
     </x-ui.page-header>
 
@@ -73,6 +83,22 @@
                     ]) }}
                 </div>
             </div>
+        </x-ui.alert>
+    @elseif($voucher->isPendingApproval() && $voucher->gaClaim?->isPendingGa())
+        <x-ui.alert tone="warning" :title="__('ga.ga_approval.banners.pending_title')">
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+                <div>{{ __('payment_voucher.labels.pending_ga_banner') }}</div>
+                @if(auth()->user()?->can('decideAsGa', $voucher->gaClaim))
+                    <x-ui.button :href="route('ga.approvals.show', $voucher->gaClaim)" variant="primary" size="sm">
+                        <x-slot:leading><x-ui.icon name="clipboard-check" size="sm" /></x-slot:leading>
+                        {{ __('ga.ga_approval.actions.open_approval_page') }}
+                    </x-ui.button>
+                @endif
+            </div>
+        </x-ui.alert>
+    @elseif($voucher->isPendingApproval() && $voucher->gaClaim?->isAdvanceShortfall())
+        <x-ui.alert tone="info">
+            {{ __('ga.settlement.shortfall_parent_notice', ['number' => $voucher->gaClaim->advanceClaim?->claim_number ?? '-']) }}
         </x-ui.alert>
     @elseif($voucher->isPendingApproval())
         @php
@@ -127,6 +153,10 @@
                     <div>
                         <dt class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">NPWP</dt>
                         <dd class="tw:m-0 tw:mt-0.5 ui-tabular-nums tw:text-on-surface">{{ $voucher->npwp_snapshot ?: '-' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('payment_voucher.fields.company_branch') }}</dt>
+                        <dd class="tw:m-0 tw:mt-0.5 tw:font-semibold tw:text-on-surface">{{ FormDocument::branchLabel($voucher->resolvedCompanyBranch()) }}</dd>
                     </div>
                     @if($voucher->payee_department_snapshot)
                         <div>
@@ -187,6 +217,72 @@
                     </div>
                 </div>
             </x-ui.card>
+
+            @if($voucher->gaClaim && $voucher->gaClaim->isUpd())
+                @php
+                    $voucher->gaClaim->loadMissing('updItems');
+                @endphp
+                @if($voucher->gaClaim->updItems->isNotEmpty())
+                    <x-ui.card :title="__('ga.upd.detail_title')">
+                        <div class="tw:grid tw:gap-3">
+                            <dl class="tw:m-0 tw:grid tw:grid-cols-2 tw:gap-3 tw:text-ui-xs">
+                                <div>
+                                    <dt class="tw:text-on-surface-variant">{{ __('ga.upd.period') }}</dt>
+                                    <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ \App\Support\Pdf\UpdClaimPdf::formatPeriod($voucher->gaClaim->upd_period ?? $voucher->gaClaim->claim_date?->format('Y-m')) }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="tw:text-on-surface-variant">{{ __('ga.upd.npk') }}</dt>
+                                    <dd class="tw:m-0 tw:font-semibold ui-tabular-nums tw:text-on-surface">{{ $voucher->gaClaim->upd_npk ?: ($voucher->gaClaim->employee?->npk ?: '-') }}</dd>
+                                </div>
+                            </dl>
+                            <div class="tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant">
+                                <table class="tw:w-full tw:text-ui-xs">
+                                    <thead>
+                                        <tr class="tw:text-left tw:text-on-surface-variant tw:bg-surface-low">
+                                            <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_date') }}</th>
+                                            <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_claim') }}</th>
+                                            <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_destination') }}</th>
+                                            <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-center">{{ __('ga.upd.col_eligibility') }}</th>
+                                            <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-end">{{ __('ga.upd.col_amount') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($voucher->gaClaim->updItems as $updLine)
+                                            <tr class="tw:border-t tw:border-outline-variant">
+                                                <td class="tw:px-2.5 tw:py-1.5 ui-tabular-nums">{{ $updLine->item_date ? $regionalFormatter->date($updLine->item_date) : '-' }}</td>
+                                                <td class="tw:px-2.5 tw:py-1.5 tw:font-semibold">{{ $updLine->claim_description }}</td>
+                                                <td class="tw:px-2.5 tw:py-1.5 tw:text-on-surface-variant">{{ $updLine->destination ?: '-' }}</td>
+                                                <td class="tw:px-2.5 tw:py-1.5 tw:text-center">{{ $updLine->eligibility_code }}</td>
+                                                <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums tw:font-semibold">Rp {{ $regionalFormatter->money($updLine->amount, 2) }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </x-ui.card>
+                @endif
+            @endif
+
+            @if($settledAdvanceNominative)
+                <x-ui.card :title="__('ga.entertainment.detail_title')">
+                    <x-slot:actions>
+                        <x-payment.branch-header-picker
+                            mode="print-toolbar"
+                            :selected="$voucher->resolvedCompanyBranch()"
+                            :print-url="route($routePrefix.'.print', $voucher)"
+                            :download-url="route($routePrefix.'.print', $voucher)"
+                            format="nominative"
+                            :print-label="__('ga.entertainment.print_nominative_pdf')"
+                            print-variant="outline-primary"
+                            id-prefix="pv-show-nominative-branch"
+                        />
+                    </x-slot:actions>
+                    <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
+                        {{ __('ga.entertainment.intro') }}
+                    </p>
+                </x-ui.card>
+            @endif
         </div>
 
         <div class="tw:grid tw:gap-6 tw:content-start">

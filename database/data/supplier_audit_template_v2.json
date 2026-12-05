@@ -1,0 +1,228 @@
+{
+    "code": "ISO_14001_9001_AGC_AFC",
+    "version": 2,
+    "title": "Checklist Audit Subcont",
+    "scoring_scheme": "SCALE_0_4_NA",
+    "sections": [
+        {
+            "code": "1",
+            "title": "PROCESS QUALITY CONTROL",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 1,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 1,
+                    "text": "Setiap perubahan 4M (Man, Machine, Method, Material) dikendalikan, dan customer diberi tahu sebelum perubahan diterapkan."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 2,
+                    "text": "Approval awal produksi (first piece / setup approval) dan last piece check dilakukan & tercatat"
+                },
+                {
+                    "number": 3,
+                    "sort_order": 3,
+                    "text": "Karakteristik proses yang kritis dianalisis dan ada tindakan yang jelas saat proses tidak stabil."
+                }
+            ]
+        },
+        {
+            "code": "2",
+            "title": "OPERATION STANDARD",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 2,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 4,
+                    "text": "SOP / IK / WI tersedia di area kerja, menggunakan revisi terbaru, terkontrol, dan mudah dipahami (dilengkapi visual)."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 5,
+                    "text": "Operator bekerja sesuai standar kerja yang berlaku."
+                },
+                {
+                    "number": 3,
+                    "sort_order": 6,
+                    "text": "Kompetensi operator terjamin dan dibuktikan dengan skill matrix, record training, serta sertifikasi (untuk proses khusus / inspektor)."
+                }
+            ]
+        },
+        {
+            "code": "3",
+            "title": "INSPECTION CONTROL",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 3,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 7,
+                    "text": "Standar inspeksi (incoming, in-process, outgoing) tersedia dan memuat kriteria OK/NG, jumlah sampel, serta sampling plan."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 8,
+                    "text": "Hasil inspeksi tercatat lengkap & produk diberi identifikasi status inspeksi (OK / NG / hold)"
+                }
+            ]
+        },
+        {
+            "code": "4",
+            "title": "INSPECTION TOOLS, MC & EQUIPMENT CONTROL",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 4,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 9,
+                    "text": "Semua alat ukur terdaftar dan terkalibrasi (label dan sertifikat masih berlaku). Untuk alat ukur kritis, dilakukan juga MSA / GR&R."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 10,
+                    "text": "Mesin, jig, dies, dan tooling dirawat sesuai jadwal preventive maintenance, dan daily check diisi."
+                }
+            ]
+        },
+        {
+            "code": "5",
+            "title": "OPERATION CONTROL",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 5,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 11,
+                    "text": "Area kerja tertata rapi (5R/5S), dengan layout dan alur material yang jelas sehingga tidak ada potensi part tercampur."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 12,
+                    "text": "Parameter proses / setting mesin ditetapkan, ditampilkan di mesin, dan dimonitor."
+                },
+                {
+                    "number": 3,
+                    "sort_order": 13,
+                    "text": "Kondisi tempat penyimpanan barang yang memadai dengan mempertimbangkan kondisi lingkungan dan karakteristik barang"
+                }
+            ]
+        },
+        {
+            "code": "6",
+            "title": "QUALITY CONTROL REFLECTION",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 6,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 14,
+                    "text": "Keluhan customer ditangani tepat waktu"
+                },
+                {
+                    "number": 2,
+                    "sort_order": 15,
+                    "text": "Efektivitas tindakan perbaikan diverifikasi dan distandarisasi (revisi dokumen, yokoten ke line/produk lain)"
+                },
+                {
+                    "number": 3,
+                    "sort_order": 16,
+                    "text": "Target kualitas (PPM, reject rate internal) ditetapkan, dimonitor, dan dievaluasi secara berkala."
+                },
+                {
+                    "number": 4,
+                    "sort_order": 17,
+                    "text": "Temuan audit sebelumnya telah ditindaklanjuti sampai berstatus closed."
+                }
+            ]
+        },
+        {
+            "code": "7",
+            "title": "NG-PART CONTROL",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 7,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 18,
+                    "text": "Produk NG diberi identifikasi (tag / label merah) dan dipisahkan di area karantina yang jelas."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 19,
+                    "text": "Disposisi produk NG (repair, rework, scrap) mengikuti prosedur, mendapat persetujuan, dan diikuti re-inspeksi 100%."
+                },
+                {
+                    "number": 3,
+                    "sort_order": 20,
+                    "text": "Data NG dicatat dan dianalisis secara rutin (pareto, tren) sebagai dasar improvement."
+                }
+            ]
+        },
+        {
+            "code": "8",
+            "title": "SERVICE RATE",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 8,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 21,
+                    "text": "Pengiriman tepat waktu dan tepat jumlah sesuai PO / jadwal pengiriman."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 22,
+                    "text": "Permintaan, keluhan, dan komunikasi dari customer direspons dengan cepat."
+                },
+                {
+                    "number": 3,
+                    "sort_order": 23,
+                    "text": "Kapasitas produksi memadai, dan tersedia contingency plan (stok pengaman, mesin cadangan)."
+                }
+            ]
+        },
+        {
+            "code": "9",
+            "title": "K3 (KESELAMATAN & KESEHATAN KERJA)",
+            "level": 1,
+            "parent_code": null,
+            "sheet_number": 1,
+            "sort_order": 9,
+            "criteria": [
+                {
+                    "number": 1,
+                    "sort_order": 24,
+                    "text": "APD sesuai jenis pekerjaan tersedia dan digunakan dengan benar."
+                },
+                {
+                    "number": 2,
+                    "sort_order": 25,
+                    "text": "Sarana tanggap darurat lengkap dan terawat: APAR, hydrant, jalur evakuasi, P3K, dan rambu K3."
+                },
+                {
+                    "number": 3,
+                    "sort_order": 26,
+                    "text": "Bahan kimia dan limbah B3 dikelola sesuai aturan: SDS/MSDS, label, penyimpanan, dan TPS limbah."
+                }
+            ]
+        }
+    ]
+}

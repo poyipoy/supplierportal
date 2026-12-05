@@ -1,6 +1,37 @@
 import { t } from './i18n.js';
 import { replaceWithSanitizedServerFragment } from './dom-sanitize.js';
 import { setTableBusy } from './adasi-loader.js';
+import { resolveContextUrl } from './portal-context-url.js';
+
+function getActiveContextLinks() {
+    if (typeof window === 'undefined') return null;
+    if (window.AdasiWorkspaceShellConfig?.contextLinks) {
+        return window.AdasiWorkspaceShellConfig.contextLinks;
+    }
+    try {
+        if (window.parent && window.parent !== window && window.parent.location?.origin === window.location?.origin) {
+            return window.parent.AdasiWorkspaceShellConfig?.contextLinks || null;
+        }
+    } catch {
+        // Cross-origin parent cannot be inspected.
+    }
+    return null;
+}
+
+export function resolveInternalServerTabUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl.includes('favoriteContext=')) {
+        return rawUrl;
+    }
+    const contextLinks = getActiveContextLinks();
+    if (!contextLinks?.enabled) {
+        return rawUrl;
+    }
+    const origin = typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'http://localhost';
+    const resolved = resolveContextUrl(rawUrl, origin, contextLinks);
+    return resolved?.internalUrl || rawUrl;
+}
 
 function applyServerFragment(target, rawHtml) {
     if (!target) return;
@@ -177,7 +208,8 @@ function init(containerSelector, options = {}) {
         const tabLink = e.target.closest('[data-server-tab]');
         if (tabLink) {
             e.preventDefault();
-            const url = tabLink.getAttribute('href') || tabLink.dataset.serverTab;
+            const rawUrl = tabLink.getAttribute('href') || tabLink.dataset.serverTab;
+            const url = rawUrl ? resolveInternalServerTabUrl(rawUrl) : null;
             if (url) {
                 // Optimistic: record previous tab and immediately update visual state
                 const currentActive = container.querySelector('[data-server-tab][aria-current="page"]');
@@ -191,11 +223,35 @@ function init(containerSelector, options = {}) {
             return;
         }
 
+        // --- Filter reset & chip removal link delegation (inside swapped content only) ---
+        const resetLink = e.target.closest('[data-server-tabs-reset]');
+        if (resetLink && resetLink.closest?.('[data-server-tabs-content]')) {
+            if (e.defaultPrevented || (e.button !== undefined && e.button !== 0) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+                return;
+            }
+            const rawUrl = resetLink.getAttribute('href');
+            const url = rawUrl ? resolveInternalServerTabUrl(rawUrl) : null;
+            if (url) {
+                e.preventDefault();
+                const hiddenTab = container.querySelector('[data-server-tabs-form] input[name="tab"]');
+                const activeTabName = hiddenTab?.value
+                    || container.querySelector('[data-server-tab][aria-current="page"]')?.dataset.tabName;
+                if (activeTabName) {
+                    cacheInvalidateForTab(activeTabName);
+                } else {
+                    cacheInvalidateAll();
+                }
+                fetchAndSwap(state, url, true, null, null, { preserveScroll: true });
+            }
+            return;
+        }
+
         // --- Pagination link delegation ---
         const pageLink = e.target.closest('.pagination a');
         if (pageLink) {
             e.preventDefault();
-            const url = pageLink.getAttribute('href');
+            const rawUrl = pageLink.getAttribute('href');
+            const url = rawUrl ? resolveInternalServerTabUrl(rawUrl) : null;
             if (url) fetchAndSwap(state, url, true, null, null, { preserveScroll: false });
         }
     });
@@ -240,7 +296,8 @@ function init(containerSelector, options = {}) {
         const tabLink = e.target.closest('[data-server-tab]');
         if (!tabLink) return;
 
-        const url = tabLink.getAttribute('href') || tabLink.dataset.serverTab;
+        const rawUrl = tabLink.getAttribute('href') || tabLink.dataset.serverTab;
+        const url = rawUrl ? resolveInternalServerTabUrl(rawUrl) : null;
         if (!url) return;
 
         // Don't prefetch if already cached or already fetching
@@ -464,13 +521,24 @@ function releaseSubmittedForm(state, explicitForm = null) {
     Promise.resolve().then(reset);
 }
 
+function isElementVisibleForBusyHost(el) {
+    if (!el || el.hidden) return false;
+    if (typeof el.getBoundingClientRect === 'function') {
+        const rect = el.getBoundingClientRect();
+        if (rect && rect.width <= 0 && rect.height <= 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function resolveServerTabsBusyTarget(tableTarget) {
     if (!tableTarget) return { host: null, mode: 'region' };
 
     const uiTables = tableTarget.querySelectorAll?.('.ui-data-table') ?? [];
     if (uiTables.length === 1) {
         const scrollHost = uiTables[0].querySelector?.('.ui-data-table__scroll');
-        if (scrollHost) {
+        if (scrollHost && isElementVisibleForBusyHost(scrollHost)) {
             return { host: scrollHost, mode: 'table' };
         }
         return { host: uiTables[0], mode: 'region' };
@@ -478,7 +546,7 @@ function resolveServerTabsBusyTarget(tableTarget) {
 
     if (tableTarget.classList?.contains?.('ui-data-table')) {
         const scrollHost = tableTarget.querySelector?.('.ui-data-table__scroll');
-        if (scrollHost) {
+        if (scrollHost && isElementVisibleForBusyHost(scrollHost)) {
             return { host: scrollHost, mode: 'table' };
         }
         return { host: tableTarget, mode: 'region' };

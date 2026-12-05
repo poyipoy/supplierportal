@@ -80,7 +80,7 @@
         {{-- Card Header: Title, Status Badge, and Helper Note --}}
         <div>
             <div class="tw:flex tw:items-start tw:justify-between tw:gap-2">
-                <label for="{{ $resolvedId }}" class="tw:text-ui-xs tw:font-bold tw:text-on-surface tw:cursor-pointer tw:mb-0 tw:leading-tight">
+                <label for="{{ $resolvedId }}" class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:cursor-pointer tw:mb-0 tw:leading-tight">
                     {{ $label }}
                     @if($requiredWhen !== null)
                         <span x-show="{{ $requiredWhen }}" @if(!$required) style="display: none" @endif>
@@ -135,36 +135,34 @@
         {{-- Card Body: Centered Expanding Dropzone OR Compact Scrollable File List --}}
         <div class="tw:mt-3 tw:flex-1 tw:flex tw:flex-col tw:justify-start tw:gap-2.5">
             {{-- 1. Full Dropzone (When !hasFiles) - Centered & Expands to Fill Row Height --}}
-            <div
+            <button
+                type="button"
+                data-file-upload-trigger
                 x-show="!hasFiles"
+                @disabled($disabled)
                 @click="$refs.fileInput.click()"
                 @dragover.prevent="isDragging = true"
                 @dragleave.prevent="isDragging = false"
                 @drop.prevent="handleDrop($event)"
-                tabindex="0"
-                @keydown.enter.prevent="$refs.fileInput.click()"
-                @keydown.space.prevent="$refs.fileInput.click()"
-                class="group tw:relative tw:flex tw:flex-col tw:items-center tw:justify-center tw:text-center tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface tw:p-4 tw:flex-1 tw:min-h-[110px] tw:transition-colors tw:cursor-pointer tw:hover:border-primary tw:hover:bg-primary/5 tw:focus:outline-hidden tw:focus:ring-2 tw:focus:ring-primary tw:focus:border-primary"
+                class="group tw:relative tw:w-full tw:flex tw:flex-col tw:items-center tw:justify-center tw:text-center tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface tw:p-4 tw:flex-1 tw:min-h-[110px] tw:transition-colors tw:cursor-pointer tw:hover:border-primary tw:hover:bg-primary/5 tw:focus:outline-hidden tw:focus:ring-2 tw:focus:ring-primary tw:focus:border-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
                 :class="{
                     'tw:border-primary tw:bg-primary-container/20': isDragging,
                     'tw:border-error tw:bg-error-container/20': serverError || clientError
                 }"
-                role="button"
                 aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
                 :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
-                :aria-invalid="(clientError || serverError) ? 'true' : 'false'"
             >
-                <div class="tw:w-9 tw:h-9 tw:rounded-full tw:bg-primary/10 tw:text-primary tw:flex tw:items-center tw:justify-center tw:mb-1.5 tw:group-hover:bg-primary tw:group-hover:text-primary-foreground tw:transition-colors">
+                <span class="tw:w-9 tw:h-9 tw:rounded-full tw:bg-primary/10 tw:text-primary tw:flex tw:items-center tw:justify-center tw:mb-1.5 tw:group-hover:bg-primary tw:group-hover:text-primary-foreground tw:transition-colors">
                     <x-ui.icon name="upload-cloud" size="sm" />
-                </div>
+                </span>
 
-                <div class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:group-hover:underline">
+                <span class="tw:block tw:text-ui-xs tw:font-semibold tw:text-primary tw:group-hover:underline">
                     {{ __('common.upload.choose') }} <span class="tw:text-on-surface-variant tw:font-normal">{{ __('common.upload.drag') }}</span>
-                </div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
+                </span>
+                <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
                     {{ $formatText }} @if($multiple) · {{ __('common.review.upload_maximum', ['count' => $maxFiles]) }} @endif
-                </div>
-            </div>
+                </span>
+            </button>
 
             {{-- 2. File List (When hasFiles) - Max height 144px + Scrollbar + Add/Limit Control --}}
             <template x-if="hasFiles">
@@ -184,7 +182,7 @@
                                         <x-ui.icon name="file-check" size="sm" />
                                     </div>
                                     <div class="tw:min-w-0 tw:flex-1">
-                                        <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:truncate" x-text="file.name" :title="file.name"></div>
+                                        <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:truncate" x-text="file.name" :data-ui-tooltip="file.name" data-ui-tooltip-when="overflow"></div>
                                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:flex tw:items-center tw:gap-1.5 tw:mt-0.5">
                                             <template x-if="file.size">
                                                 <span class="ui-tabular-nums" x-text="file.size"></span>
@@ -224,7 +222,7 @@
                                         <x-ui.icon name="file-up" size="sm" />
                                     </div>
                                     <div class="tw:min-w-0 tw:flex-1">
-                                        <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:truncate" x-text="file.name" :title="file.name"></div>
+                                        <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:truncate" x-text="file.name" :data-ui-tooltip="file.name" data-ui-tooltip-when="overflow"></div>
                                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:flex tw:items-center tw:gap-1.5 tw:mt-0.5">
                                             <span class="ui-tabular-nums" x-text="formatBytes(file.size)"></span>
                                             <span>·</span>
@@ -252,25 +250,22 @@
                     <div>
                         @if($multiple)
                             {{-- Multi-upload: Can add more files --}}
-                            <div
+                            <button
+                                type="button"
                                 x-show="canAddMore"
+                                @disabled($disabled)
                                 @click="$refs.fileInput.click()"
                                 @dragover.prevent="isDragging = true"
                                 @dragleave.prevent="isDragging = false"
                                 @drop.prevent="handleDrop($event)"
-                                tabindex="0"
-                                @keydown.enter.prevent="$refs.fileInput.click()"
-                                @keydown.space.prevent="$refs.fileInput.click()"
-                                role="button"
                                 aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
                                 :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
-                                :aria-invalid="(clientError || serverError) ? 'true' : 'false'"
-                                class="ui-focus-ring tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors"
+                                class="ui-focus-ring tw:w-full tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-transparent tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
                                 :class="{ 'tw:border-primary tw:bg-primary/10': isDragging }"
                             >
                                 <x-ui.icon name="plus" size="sm" />
                                 <span>{{ __('common.upload.add') }} (<span x-text="totalFilesCount"></span>/{{ $maxFiles }})</span>
-                            </div>
+                            </button>
 
                             {{-- Multi-upload: Max files limit reached notice --}}
                             <div
@@ -282,25 +277,22 @@
                             </div>
                         @else
                             {{-- Single-upload: Replace file action --}}
-                            <div
+                            <button
+                                type="button"
+                                @disabled($disabled)
                                 @click="$refs.fileInput.click()"
                                 @dragover.prevent="isDragging = true"
                                 @dragleave.prevent="isDragging = false"
                                 @drop.prevent="handleDrop($event)"
-                                tabindex="0"
-                                @keydown.enter.prevent="$refs.fileInput.click()"
-                                @keydown.space.prevent="$refs.fileInput.click()"
-                                role="button"
                                 aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
                                 :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
-                                :aria-invalid="(clientError || serverError) ? 'true' : 'false'"
-                                class="ui-focus-ring tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors"
+                                class="ui-focus-ring tw:w-full tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:py-1.5 tw:px-3 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-transparent tw:hover:border-primary tw:hover:bg-primary/5 tw:text-ui-xs tw:font-semibold tw:text-primary tw:cursor-pointer tw:transition-colors tw:disabled:cursor-not-allowed tw:disabled:opacity-60"
                                 :class="{ 'tw:border-primary tw:bg-primary/10': isDragging }"
                                 title="{{ __('common.upload.replace_title') }}"
                             >
                                 <x-ui.icon name="refresh-cw" size="sm" />
                                 <span>{{ __('common.upload.replace') }}</span>
-                            </div>
+                            </button>
                         @endif
                     </div>
                 </div>
@@ -314,10 +306,14 @@
             name="{{ $inputName }}"
             type="file"
             class="tw:sr-only"
-            @required($required && !$hasExisting)
             @if($requiredWhen !== null)
+                @required($required && !$hasExisting)
                 :required="({{ $requiredWhen }}) && existingFiles.length === 0"
-                :aria-required="Boolean({{ $requiredWhen }})"
+                :aria-required="Boolean({{ $requiredWhen }}) ? 'true' : 'false'"
+            @elseif($required)
+                @required(!$hasExisting)
+                :required="existingFiles.length === 0"
+                aria-required="true"
             @endif
             @disabled($disabled)
             @if($multiple) multiple @endif

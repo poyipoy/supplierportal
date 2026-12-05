@@ -5,11 +5,17 @@
 @section('content')
 @php
     use App\Models\GaClaim;
+    use App\Support\Ga\ClaimRules;
 
     $isEntertainment = $claim->advance_category === GaClaim::ADVANCE_ENTERTAINMENT;
+    $initialEntertainmentItems = $isEntertainment ? ClaimRules::initialEntertainmentItemsForForm(old(), $prefill) : [];
     $formatter = $regionalFormatter ?? null;
     $money = fn ($v) => 'Rp '.$regionalFormatter->money((string) $v, 2);
     $jsLabels = [
+        'eventHeading' => __('ga.entertainment.event_heading', ['index' => ':index']),
+        'removeEvent' => __('ga.entertainment.remove_event_aria', ['index' => ':index']),
+        'eventAdded' => __('ga.entertainment.event_added'),
+        'eventRemoved' => __('ga.entertainment.event_removed'),
         'relationAdded' => __('ga.entertainment.relation_added'),
         'relationRemoved' => __('ga.entertainment.relation_removed'),
         'rowLabel' => __('ga.entertainment.row_label'),
@@ -27,7 +33,7 @@
     $selectedBank = (string) old('shortfall_bank_account_id', $prefill['shortfall_bank_account_id'] ?? $claim->employee_bank_account_id);
 @endphp
 
-<div class="tw:mx-auto {{ $isEntertainment ? 'tw:max-w-6xl' : 'tw:max-w-4xl' }} tw:grid tw:gap-6 tw:pb-20">
+<div class="tw:mx-auto tw:w-full {{ $isEntertainment ? 'tw:max-w-6xl' : 'tw:max-w-4xl' }} tw:grid tw:gap-6 tw:pb-20">
     <x-ui.page-header :title="__('ga.settlement.title')" :description="$claim->claim_number.' · '.$claim->typeDisplay()" :eyebrow="__('navigation.claim_vouchers')">
         <x-slot:status>
             @if($settlement)
@@ -35,6 +41,17 @@
             @endif
         </x-slot:status>
         <x-slot:actions>
+            @if(! empty($voucherPrintUrl) && $claim->paymentVoucher)
+                <x-payment.branch-header-picker
+                    mode="print-toolbar"
+                    :selected="$claim->paymentVoucher->resolvedCompanyBranch()"
+                    :print-url="$voucherPrintUrl"
+                    :download-url="$voucherPrintUrl"
+                    :print-label="__('ga.settlement.download_advance_voucher').' ('.$claim->paymentVoucher->voucher_number.')'"
+                    print-variant="outline"
+                    id-prefix="settlement-advance-branch"
+                />
+            @endif
             @if($discardUrl)
                 <form method="POST" action="{{ $discardUrl }}"
                     onsubmit="event.preventDefault(); window.AdasiAlert.confirm({title: {{ json_encode(__('ga.drafts.discard'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, text: {{ json_encode(__('ga.drafts.discard_confirm'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, confirmText: {{ json_encode(__('ga.drafts.discard'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, cancelText: {{ json_encode(__('local_invoice.actions.cancel'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}}).then(r => { if (r.isConfirmed) { this.submit(); } });">
@@ -56,14 +73,25 @@
 
     <form method="POST" action="{{ $storeUrl }}" enctype="multipart/form-data" data-async-submit
         class="tw:grid tw:gap-6 tw:lg:grid-cols-12 tw:items-start"
-        x-data="gaSettlementForm({ advanceAmount: @js((string) $claim->amount), realization: @js((string) old('realization_amount', $prefill['realization_amount'] ?? '')), isEntertainment: @js($isEntertainment), otherType: @js((string) config('ga_claims.entertainment_other_type', 'other')), relations: @js(old('relations', $prefill['relations'] ?? [])), maxRelations: @js((int) config('ga_claims.max_relations', 20)), labels: @js($jsLabels) })"
-        x-on:input.debounce.300ms="refresh()"
+        x-data="gaSettlementForm({
+            advanceAmount: @js((string) $claim->amount),
+            realization: @js((string) old('realization_amount', $prefill['realization_amount'] ?? '')),
+            isEntertainment: @js($isEntertainment),
+            otherType: @js((string) config('ga_claims.entertainment_other_type', 'other')),
+            items: @js($initialEntertainmentItems),
+            maxItems: @js((int) config('ga_claims.max_entertainment_items', 25)),
+            maxRelations: @js((int) config('ga_claims.max_relations', 20)),
+            relationSearchUrl: @js($relationSearchUrl),
+            labels: @js($jsLabels)
+        })"
+        x-on:input.debounce.200ms="refresh()"
         x-on:change="$event.target.name === 'relation_lookup' ? pickSuggestion($event) : refresh()">
         @csrf
 
         <div class="tw:grid tw:gap-6 {{ $isEntertainment ? 'tw:lg:col-span-8' : 'tw:lg:col-span-12' }} tw:min-w-0">
+            <div data-async-error-summary hidden></div>
             @if($errors->any())
-                <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
+                <x-ui.alert tone="error" data-server-error-summary :title="__('js.async_form.errors_title')">
                     <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1">
                         @foreach($errors->all() as $error)
                             <li>{{ $error }}</li>
@@ -76,7 +104,7 @@
                 <dl class="tw:m-0 tw:grid tw:grid-cols-2 tw:sm:grid-cols-4 tw:gap-3 tw:text-ui-xs">
                     <div><dt class="tw:text-on-surface-variant">{{ __('ga.advance.category') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ GaClaim::advanceCategoryLabel($claim->advance_category) }}</dd></div>
                     <div><dt class="tw:text-on-surface-variant">{{ __('ga.labels.employee') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ $claim->employee?->name }}</dd></div>
-                    <div><dt class="tw:text-on-surface-variant">{{ __('ga.advance.disbursed_on') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ $formatter?->date($claim->paid_at) ?? '-' }}</dd></div>
+                    <div><dt class="tw:text-on-surface-variant">{{ __('ga.advance.disbursed_on') }}</dt><dd class="tw:m-0 tw:font-semibold">{{ $formatter?->date($claim->disbursedOn()) ?? '-' }}</dd></div>
                     <div><dt class="tw:text-on-surface-variant">{{ __('ga.settlement.advance_amount') }}</dt><dd class="tw:m-0 tw:font-semibold ui-tabular-nums">{{ $money($claim->amount) }}</dd></div>
                 </dl>
             </x-ui.form-section>
@@ -87,14 +115,14 @@
                         'prefill' => $prefill,
                         'idPrefix' => 'stl-ent',
                         'valueName' => 'realization_amount',
-                        'valueModel' => 'realization',
+                        'showDescriptionField' => false,
                         'relationSearchUrl' => $relationSearchUrl,
                         'today' => $today,
                     ])
                 </x-ui.form-section>
             @else
                 <x-ui.form-section :title="__('ga.settlement.realization')" :description="__('ga.settlement.realization_help')">
-                    <x-ui.input name="realization_amount" type="text" inputmode="decimal" :label="__('ga.settlement.realization')" :value="old('realization_amount', $prefill['realization_amount'] ?? '')" x-model="realization" required class="ui-tabular-nums tw:sm:max-w-sm" />
+                    <x-ui.input name="realization_amount" type="text" inputmode="decimal" :label="__('ga.settlement.realization')" :value="old('realization_amount', $prefill['realization_amount'] ?? '')" x-model="realization" required data-format-number="true" data-min-threshold="1000" data-unit="IDR" class="ui-tabular-nums tw:sm:max-w-sm" />
                 </x-ui.form-section>
             @endif
 
@@ -111,7 +139,7 @@
                         <span class="tw:block tw:mt-0.5 tw:text-on-surface-variant">{{ $refundAccount['account_holder'] ?? '' }}</span>
                     </div>
                     <x-ui.date-picker name="refund_transfer_date" id="stl-refund-date" :label="__('ga.settlement.refund_transfer_date')" :value="old('refund_transfer_date', $prefill['refund_transfer_date'] ?? '')" :max="$today" required />
-                    <x-ui.file-upload name="refund_proof" :label="__('ga.settlement.refund_proof')" accept=".pdf,.jpg,.jpeg,.png" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.refund_proof_max_files', 2)" :existingFiles="$existingFiles['refund_proof'] ?? []" />
+                    <x-ui.file-upload name="refund_proof" :label="__('ga.settlement.refund_proof')" accept=".pdf,.jpg,.jpeg,.png" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.refund_proof_max_files', 2)" :existingFiles="$existingFiles['refund_proof'] ?? []" :required="true" required-when="outcome === 'REFUND'" />
                 </fieldset>
 
                 <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:grid tw:gap-4" x-show="outcome === 'SHORTFALL'" x-cloak x-bind:disabled="outcome !== 'SHORTFALL'">
@@ -138,7 +166,7 @@
             </x-ui.form-section>
 
             <x-ui.form-section :title="__('ga.settlement.receipts')" :description="__('ga.settlement.receipts_help')">
-                <x-ui.file-upload name="settlement_receipt" :label="__('ga.settlement.receipts')" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'doc', 'docx']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.settlement_receipt_max_files', 10)" :existingFiles="$existingFiles['settlement_receipt'] ?? []" />
+                <x-ui.file-upload name="settlement_receipt" :label="__('ga.settlement.receipts')" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'doc', 'docx']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.settlement_receipt_max_files', 10)" :existingFiles="$existingFiles['settlement_receipt'] ?? []" required />
                 <x-ui.textarea name="remarks" :label="__('ga.settlement.remarks')" :value="old('remarks', $prefill['remarks'] ?? '')" rows="2" maxlength="1000" />
             </x-ui.form-section>
 
@@ -157,7 +185,7 @@
         </div>
 
         @if($isEntertainment)
-            <aside class="tw:lg:col-span-4 tw:lg:sticky tw:self-start" style="top: calc(var(--topbar-height, 56px) + 1.25rem)" aria-labelledby="stl-completeness-title">
+            <aside class="tw:min-w-0 tw:lg:col-span-4 tw:lg:sticky tw:self-start" style="top: calc(var(--topbar-height, 56px) + 1.25rem)" aria-labelledby="stl-completeness-title">
                 @include('ga.claims.partials.completeness-panel', ['panelId' => 'stl-completeness'])
             </aside>
         @endif

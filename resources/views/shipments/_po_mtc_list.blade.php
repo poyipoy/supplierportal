@@ -8,9 +8,9 @@
                 <ul class="tw:list-none tw:ps-0 tw:m-0 tw:mt-1 tw:grid tw:gap-1 tw:text-ui-xs">
                     @foreach($shipment->mtcAttachments as $file)
                         <li>
-                            <a href="{{ route('attachments.show', $file) }}" target="_blank" rel="noopener" class="tw:inline-flex tw:items-center tw:gap-1 tw:no-underline tw:max-w-full tw:min-w-0">
+                            <a href="{{ route('attachments.show', $file) }}" target="_blank" rel="noopener" class="tw:inline-flex tw:items-center tw:gap-1 tw:no-underline tw:max-w-full tw:min-w-0" data-ui-tooltip="{{ $file->file_name }}" data-ui-tooltip-when="overflow">
                                 <x-ui.icon name="file-text" size="sm" class="tw:shrink-0" />
-                                <span class="tw:truncate" title="{{ $file->file_name }}">{{ $file->file_name }}</span>
+                                <span class="tw:truncate" data-ui-tooltip-measure>{{ $file->file_name }}</span>
                             </a>
                         </li>
                     @endforeach

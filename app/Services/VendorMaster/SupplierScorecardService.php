@@ -145,6 +145,7 @@ class SupplierScorecardService
                 SupplierAudit::STATUS_RESULT_PUBLISHED,
             ])
             ->latest('id')
+            ->with('template')
             ->first();
 
         $auditNumerator = 0;
@@ -153,7 +154,12 @@ class SupplierScorecardService
         if ($latestAudit !== null) {
             $answers = $latestAudit->answers()->get(['answer', 'score']);
             $totalCriteria = $answers->count();
-            if ($totalCriteria > 0) {
+            if ($latestAudit->usesScale()) {
+                // Skala 0–4 / N/A: Σ skor ÷ (4 × kriteria non-N/A), sama dengan Pencapaian di checklist.
+                $totals = SupplierAuditAnswer::scaleTotals($answers);
+                $auditNumerator = $totals['total'];
+                $auditDenominator = $totals['max'];
+            } elseif ($totalCriteria > 0) {
                 $auditDenominator = $totalCriteria * SupplierAuditAnswer::SCORE_MAX;
                 $auditNumerator = (int) $answers
                     ->where('answer', SupplierAuditAnswer::ANSWER_YES)

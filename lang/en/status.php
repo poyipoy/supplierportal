@@ -86,6 +86,7 @@ return [
         'payment_scheduled' => 'Payment Scheduled',
     ],
     'ga_settlement' => [
+        'pending_ga' => 'Awaiting GA approval',
         'submitted' => 'Awaiting verification',
         'need_revision' => 'Needs revision',
         'awaiting_payment' => 'Awaiting shortfall payment',
@@ -95,6 +96,7 @@ return [
         'draft' => 'Draft',
         'submitted' => 'Submitted',
         'pending_dept_head' => 'Pending Dept Head Approval',
+        'pending_ga' => 'Pending GA Approval',
         'basic_verified' => 'Basic Verification Complete',
         'under_verification' => 'Under Verification',
         'under_review' => 'Under Review',

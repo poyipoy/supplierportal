@@ -108,34 +108,34 @@ Bagian ini dicatat agar perbaikan berikutnya tidak meregresinya.
 
 | ID | Prioritas | Area | Temuan | Upaya |
 |---|---|---|---|---|
-| F-00 | **P1** | Penjaga | Guardrail MWG gagal 2/13 akibat view baru yang belum di-commit | Kecil |
-| F-01 | **P1** | A11y | Judul dokumen selalu statis, termasuk saat tab workspace berganti (`c99d9c1f`) | Kecil |
-| F-02 | **P1** | A11y | Drawer sidebar mobile tanpa `role="dialog"` dan latar belakang tidak `inert` | Sedang |
-| F-03 | **P1** | Keamanan | CSP masih `'unsafe-eval'`, `script-src-attr 'unsafe-inline'`, `style-src 'unsafe-inline'`; Trusted Types belum dipakai; host font kedaluwarsa | Besar (bertahap) |
+| F-00 | **P1** | Penjaga | Guardrail MWG gagal 2/13 akibat view baru yang belum di-commit → ditangani di REMEDIATION-RESULT | Kecil |
+| F-01 | **P1** | A11y | Judul dokumen selalu statis, termasuk saat tab workspace berganti (`c99d9c1f`) → ditangani di REMEDIATION-RESULT | Kecil |
+| F-02 | **P1** | A11y | Drawer sidebar mobile tanpa `role="dialog"` dan latar belakang tidak `inert` → ditangani di REMEDIATION-RESULT | Sedang |
+| F-03 | **P1** | Keamanan | CSP masih `'unsafe-eval'`, `script-src-attr 'unsafe-inline'`, `style-src 'unsafe-inline'`; Trusted Types belum dipakai; host font kedaluwarsa → langkah 1 ditangani di REMEDIATION-RESULT | Besar (bertahap) |
 | F-04 | P2 | Overlay | Lima overlay kustom (`x-ui.dialog`, smart panel, chat drawer, lightbox, session-expired), sesuai keputusan Q2; layak ditinjau ulang | Sedang–besar |
-| F-05 | P2 | A11y | ±140 atribut `title=` di Blade + 30 di JS dipakai sebagai tooltip; 27 dipasangkan dengan `truncate` | Sedang |
-| F-06 | P2 | Performa | CSS CDN yang memblokir render, ±70 KB skrip inline di layout, script sinkron; semuanya diulang per iframe tab | Sedang |
+| F-05 | P2 | A11y | ±140 atribut `title=` di Blade + 30 di JS dipakai sebagai tooltip; 27 dipasangkan dengan `truncate` → ditangani di REMEDIATION-RESULT | Sedang |
+| F-06 | P2 | Performa | CSS CDN yang memblokir render, ±70 KB skrip inline di layout, script sinkron; semuanya diulang per iframe tab → langkah 1–2 ditangani di REMEDIATION-RESULT | Sedang |
 | F-07 | P2 | Performa | `Cache-Control: no-store` global + `beforeunload` tanpa syarat mempersempit bfcache | Keputusan |
-| F-08 | P2 | Formulir | Kontrol `.ui-input/.ui-select/.ui-textarea` 0.875rem; iOS Safari melakukan zoom saat fokus | Kecil |
-| F-09 | P2 | A11y | 175 `<table>`, hanya 16 `<caption>` + 3 `aria-label` | Kecil (di komponen) |
-| F-10 | P2 | Tata kelola | Belum ada kebijakan dukungan browser (Baseline) tertulis | Kecil |
-| F-11 | P2 | Keamanan | Belum ada COOP, CORP, `Reporting-Endpoints`, atau isolasi Fetch Metadata; cookie tanpa prefiks `__Host-` | Sedang |
-| F-12 | P3 | HTML | `role="search"` belum diganti elemen `<search>` | Kecil |
-| F-14 | P3 | JS | Dua regresi `legacy-scan` baru: `[...arr].reverse()` dan `innerHTML = ''` | Kecil |
-| F-15 | P3 | Performa | Thumbnail lampiran tanpa `width`/`height`/`loading="lazy"`; `alt` berisi nama file | Kecil |
+| F-08 | P2 | Formulir | Kontrol `.ui-input/.ui-select/.ui-textarea` 0.875rem; iOS Safari melakukan zoom saat fokus → ditangani di REMEDIATION-RESULT | Kecil |
+| F-09 | P2 | A11y | 175 `<table>`, hanya 16 `<caption>` + 3 `aria-label` → ditangani di REMEDIATION-RESULT | Kecil (di komponen) |
+| F-10 | P2 | Tata kelola | Belum ada kebijakan dukungan browser (Baseline) tertulis → ditangani di REMEDIATION-RESULT | Kecil |
+| F-11 | P2 | Keamanan | Belum ada COOP, CORP, `Reporting-Endpoints`, atau isolasi Fetch Metadata; cookie tanpa prefiks `__Host-` → COOP/CORP/Reporting-Endpoints ditangani di REMEDIATION-RESULT | Sedang |
+| F-12 | P3 | HTML | `role="search"` belum diganti elemen `<search>` → ditangani di REMEDIATION-RESULT | Kecil |
+| F-14 | P3 | JS | Dua regresi `legacy-scan` baru: `[...arr].reverse()` dan `innerHTML = ''` → ditangani di REMEDIATION-RESULT | Kecil |
+| F-15 | P3 | Performa | Thumbnail lampiran tanpa `width`/`height`/`loading="lazy"`; `alt` berisi nama file → ditangani di REMEDIATION-RESULT | Kecil |
 | F-16 | P3 | Performa | Fallback font tanpa `font-size-adjust`; `content-visibility` belum dipakai di halaman matriks | Kecil–sedang |
 | F-17 | P3 | A11y/UX | Panel tab disembunyikan `hidden` + `display:none !important`, sehingga find-in-page tidak bisa menemukan isinya | Sedang |
-| F-18 | P3 | A11y | Level heading judul dialog campuran (`<h2>` ×37, `<h5>` ×15) | Kecil |
+| F-18 | P3 | A11y | Level heading judul dialog campuran (`<h2>` ×37, `<h5>` ×15) → ditangani di REMEDIATION-RESULT | Kecil |
 | F-19 | P3 | Performa | `app.css` 417 KB raw / 62 KB gzip sebagai satu stylesheet pemblokir render | Investigasi |
 | F-20 | P3 | JS/tanggal | Tombol "Hari ini" di kalender memakai tanggal perangkat, bukan zona bisnis | Kecil |
 | F-21 | P3 | Responsif | 23 media query berbasis px vs 3 berbasis em, padahal `text-scale` aktif | Sedang |
-| F-22 | P3 | A11y | Dropzone `x-ui.file-upload` berupa `div[role=button]`: Space dipicu di `keydown` dan ada `aria-invalid` | Kecil |
+| F-22 | P3 | A11y | Dropzone `x-ui.file-upload` berupa `div[role=button]`: Space dipicu di `keydown` dan ada `aria-invalid` → ditangani di REMEDIATION-RESULT | Kecil |
 | F-23 | P3 | HTML | Pembuka modal lewat `data-ui-modal-open` (JS), belum Invoker Commands (`command`/`commandfor`) | Peluang |
-| F-24 | P3 | CSS | Beberapa tinggi viewport masih `100vh` tanpa pasangan `dvh` | Kecil |
+| F-24 | P3 | CSS | Beberapa tinggi viewport masih `100vh` tanpa pasangan `dvh` → ditangani di REMEDIATION-RESULT | Kecil |
 | F-25 | P3 | A11y (pihak ketiga) | Header sortir DataTables berupa `div[role=button]`, bukan `<button>` di dalam `<th>` | Upstream |
 | F-26 | P3 | Keamanan/UX | Passkey/WebAuthn belum tersedia (saat ini TOTP 2FA) | Peluang |
 | F-27 | P3 | JS | Fallback `document.execCommand('copy')` sudah tidak diperlukan | Kecil |
-| F-28 | P3 | Dokumen | AGENTS.md/CLAUDE.md menyebut Alpine 3.4.2, padahal yang terpasang 3.15.12 | Kecil |
+| F-28 | P3 | Dokumen | AGENTS.md/CLAUDE.md menyebut Alpine 3.4.2, padahal yang terpasang 3.15.12 → ditangani di REMEDIATION-RESULT | Kecil |
 
 ID F-13 sengaja tidak dipakai. Temuan `switch` sudah diputuskan di rencana sebelumnya (lihat §4).
 
@@ -264,6 +264,8 @@ ID F-13 sengaja tidak dipakai. Temuan `switch` sudah diputuskan di rencana sebel
 ---
 
 ## 6. Roadmap yang disarankan
+
+Prompt eksekusi untuk agent pelaksana Gelombang 0–2: [MODERN-WEB-GUIDANCE-REMEDIATION-PROMPT-20261202.md](../plans/MODERN-WEB-GUIDANCE-REMEDIATION-PROMPT-20261202.md).
 
 **Gelombang 0 — sebelum commit berikutnya:**
 F-00 (hijaukan guardrail pada view baru) dan F-14 (dua regresi `legacy-scan`).

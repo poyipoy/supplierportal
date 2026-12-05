@@ -45,7 +45,7 @@ class SupplierAuditController extends Controller
     {
         Gate::authorize('view', $supplierAudit);
 
-        $supplierAudit->load(['answers', 'latestResult']);
+        $supplierAudit->load(['template', 'answers', 'latestResult']);
 
         return view('local-supplier.supplier-audits.show', [
             'audit' => $supplierAudit,
@@ -63,7 +63,7 @@ class SupplierAuditController extends Controller
                 ->with('info', __('supplier_audit.errors.locked'));
         }
 
-        $supplierAudit->load('answers');
+        $supplierAudit->load(['template', 'answers']);
 
         return view('local-supplier.supplier-audits.edit', [
             'audit' => $supplierAudit,

@@ -21,7 +21,8 @@ class SidebarShellTest extends TestCase
         $this->assertStringContainsString('id="sidebarOverlay"', $layout);
         $this->assertStringContainsString('id="mainWrapper"', $layout);
         $this->assertStringContainsString('id="sidebar"', $sidebar);
-        $this->assertStringContainsString('class="sidebar-control"', $sidebar);
+        $this->assertStringContainsString('<search class="sidebar-control"', $sidebar);
+        $this->assertStringNotContainsString('role="search"', $sidebar);
         $this->assertStringContainsString('id="sidebarMenuSearch"', $sidebar);
         $this->assertStringContainsString('sidebar-search__icon-btn', $sidebar);
         $this->assertStringContainsString('sidebar-search-empty', $sidebar);
@@ -82,7 +83,12 @@ class SidebarShellTest extends TestCase
         $this->assertStringContainsString('AdasiSidebarPreferences?.write(this.desktopCollapsed)', $runtime);
         $this->assertStringContainsString('syncSidebarTooltips()', $runtime);
         $this->assertStringContainsString('sidebarReturnFocus', $runtime);
-        $this->assertStringContainsString('trapSidebarFocus(event)', $runtime);
+        $this->assertStringContainsString('syncMobileSidebarDrawerModality', $runtime);
+        $this->assertStringNotContainsString('trapSidebarFocus', $runtime);
+        $this->assertStringNotContainsString('trapSidebarFocus', file_get_contents(resource_path('views/layouts/app.blade.php')));
+        $sidebarMarkup = file_get_contents(resource_path('views/partials/sidebar.blade.php'));
+        $this->assertStringContainsString("x-bind:role=\"(!viewportIsDesktop && mobileOpen) ? 'dialog' : null\"", $sidebarMarkup);
+        $this->assertStringContainsString("x-bind:aria-modal=\"(!viewportIsDesktop && mobileOpen) ? 'true' : null\"", $sidebarMarkup);
         $this->assertStringContainsString("document.querySelector('.sidebar-toggle--mobile')", $runtime);
         $this->assertStringContainsString('dataset.sidebarMotionReady', $runtime);
         $this->assertStringContainsString('document.documentElement.dataset.sidebarCollapsed', $runtime);
@@ -139,6 +145,11 @@ class SidebarShellTest extends TestCase
         $this->assertStringContainsString('.sidebar-nav-tooltip', $styles);
         $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)', $styles);
         $this->assertStringContainsString('html[data-sidebar-collapsed="true"]', $styles);
+        $this->assertStringContainsString('transform: translate3d(0, 0, 0);', $styles);
+        $this->assertStringContainsString('backface-visibility: hidden;', $styles);
+        $this->assertMatchesRegularExpression('/\.sidebar\s*\{[^}]*overflow-x:\s*clip;/s', $styles);
+        $this->assertMatchesRegularExpression('/\.sidebar-splitter\s*\{[^}]*position:\s*fixed;[^}]*inset-inline-start:\s*calc\(var\(--sidebar-width\)\s*-\s*0\.5rem\s*-\s*0\.5px\);/s', $styles);
+        $this->assertStringContainsString('html[data-sidebar-collapsed="true"] .sidebar-splitter', $styles);
         $this->assertStringContainsString('.ui-splitter', $styles);
         $this->assertStringContainsString('.sidebar-splitter', $styles);
         $this->assertStringContainsString('.sidebar-splitter[data-sidebar-edge="right"]', $styles);

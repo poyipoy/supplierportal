@@ -65,6 +65,12 @@
         :eyebrow="__('navigation.master_data')"
     >
         <x-slot:actions>
+            @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                <x-ui.button :href="route('finance.approval-settings.index')" variant="outline" size="sm">
+                    <x-ui.icon name="sliders-horizontal" size="sm" />
+                    <span>{{ __('navigation.approval_settings') }}</span>
+                </x-ui.button>
+            @endif
             <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#addDepartmentModal">
                 <x-ui.icon name="plus" size="sm" />
                 <span>{{ __('departments.actions.add') }}</span>
@@ -173,6 +179,13 @@
                             <a href="{{ route($resolvedPrefix.'.show', $dept) }}" class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:no-underline tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-xs">
                                 {{ $dept->name }}
                             </a>
+                            @if($dept->dept_head_approval_mode && $dept->dept_head_approval_mode !== \App\Models\Department::DEPT_HEAD_MODE_DEFAULT)
+                                <div class="tw:mt-1">
+                                    <x-ui.status-chip :tone="$dept->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_REQUIRED ? 'warning' : 'info'">
+                                        {{ \App\Models\Department::deptHeadModeLabel($dept->dept_head_approval_mode) }}
+                                    </x-ui.status-chip>
+                                </div>
+                            @endif
                             <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">
                                 @if($dept->head)
                                     <span class="tw:font-semibold tw:text-on-surface">{{ $dept->head->name }}</span>
@@ -304,9 +317,16 @@
                     @endphp
                     <tr>
                         <td>
-                            <a href="{{ route($resolvedPrefix.'.show', $dept) }}" class="tw:font-bold tw:text-ui-sm tw:text-on-surface tw:no-underline tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-xs">
-                                {{ $dept->name }}
-                            </a>
+                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
+                                <a href="{{ route($resolvedPrefix.'.show', $dept) }}" class="tw:font-bold tw:text-ui-sm tw:text-on-surface tw:no-underline tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-xs">
+                                    {{ $dept->name }}
+                                </a>
+                                @if($dept->dept_head_approval_mode && $dept->dept_head_approval_mode !== \App\Models\Department::DEPT_HEAD_MODE_DEFAULT)
+                                    <x-ui.status-chip :tone="$dept->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_REQUIRED ? 'warning' : 'info'">
+                                        {{ \App\Models\Department::deptHeadModeLabel($dept->dept_head_approval_mode) }}
+                                    </x-ui.status-chip>
+                                @endif
+                            </div>
                         </td>
                         <td>
                             @if($dept->head)
@@ -477,6 +497,21 @@
                             size="sm"
                         />
                     </div>
+                    @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                        <div>
+                            <label for="add-department-approval-mode" class="ui-label tw:mb-1 tw:font-semibold">
+                                {{ __('departments.fields.dept_head_approval_mode') }}
+                            </label>
+                            <select id="add-department-approval-mode" name="dept_head_approval_mode" class="ui-select ui-select--sm">
+                                @foreach(\App\Models\Department::DEPT_HEAD_MODES as $modeOption)
+                                    <option value="{{ $modeOption }}" @selected(($isAddOld ? old('dept_head_approval_mode', \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) : \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) === $modeOption)>
+                                        {{ __('departments.dept_head_modes.'.$modeOption) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
+                        </div>
+                    @endif
                 </div>
                 <div class="modal-footer tw:gap-2">
                     <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
@@ -552,6 +587,22 @@
                                 size="sm"
                             />
                         </div>
+                        @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                            @php $editModeVal = $isEditOld ? (string) old('dept_head_approval_mode', $dept->deptHeadApprovalMode()) : $dept->deptHeadApprovalMode(); @endphp
+                            <div>
+                                <label for="edit-department-approval-mode-{{ $dept->hash }}" class="ui-label tw:mb-1 tw:font-semibold">
+                                    {{ __('departments.fields.dept_head_approval_mode') }}
+                                </label>
+                                <select id="edit-department-approval-mode-{{ $dept->hash }}" name="dept_head_approval_mode" class="ui-select ui-select--sm">
+                                    @foreach(\App\Models\Department::DEPT_HEAD_MODES as $modeOption)
+                                        <option value="{{ $modeOption }}" @selected($editModeVal === $modeOption)>
+                                            {{ __('departments.dept_head_modes.'.$modeOption) }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
+                            </div>
+                        @endif
                     </div>
                     <div class="modal-footer tw:gap-2">
                         <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>

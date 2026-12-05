@@ -17,7 +17,7 @@
             <div class="modal-body tw:grid tw:gap-4 tw:p-5">
                 <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="materialCode">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="materialCode">
                             {{ __('admin.copy.material_code') }} <span class="tw:text-error">*</span>
                         </label>
                         <input
@@ -33,7 +33,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="materialRawCategory">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="materialRawCategory">
                             {{ __('admin.copy.raw_material_category') }} <span class="tw:text-on-surface-variant tw:font-normal">{{ __('admin.copy.optional') }}</span>
                         </label>
                         <input
@@ -48,7 +48,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="materialHsCategory">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="materialHsCategory">
                             {{ __('admin.copy.hs_code_category') }} <span class="tw:text-on-surface-variant tw:font-normal">{{ __('admin.copy.optional') }}</span>
                         </label>
                         <select name="hs_category" id="materialHsCategory" class="ui-select">
@@ -60,7 +60,7 @@
                     </div>
 
                     <div>
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="materialDensity">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="materialDensity">
                             {{ __('admin.copy.density_profile') }} <span class="tw:text-error">*</span>
                         </label>
                         <select name="density_profile" id="materialDensity" class="ui-select" required>
@@ -71,7 +71,7 @@
                     </div>
 
                     <div class="tw:sm:col-span-2">
-                        <label class="ui-label tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="materialManufacturer">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="materialManufacturer">
                             {{ __('admin.copy.manufacturer_scope') }} <span class="tw:text-error">*</span>
                         </label>
                         <select name="manufacturer_scope" id="materialManufacturer" class="ui-select" required>

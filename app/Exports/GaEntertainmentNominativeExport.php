@@ -46,6 +46,8 @@ class GaEntertainmentNominativeExport implements GeneratesWorkbook, HasLocalePre
                         ->whereHas('advanceSettlement', fn ($s) => $s->whereIn('status', ['AWAITING_PAYMENT', 'COMPLETED'])));
             }))
             ->orderBy('given_on')
+            ->orderBy('ga_claim_id')
+            ->orderBy('sort_order')
             ->orderBy('id');
     }
 
@@ -66,15 +68,19 @@ class GaEntertainmentNominativeExport implements GeneratesWorkbook, HasLocalePre
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Nominatif');
         $headings = array_map(fn (string $key): string => __('ga.nominative_export.columns.'.$key, [], $locale),
-            ['no', 'given_on', 'venue', 'address', 'type', 'value', 'relation', 'position', 'company', 'business_type', 'purpose', 'claim', 'employee']);
+            ['no', 'given_on', 'venue', 'address', 'type', 'value', 'total_person', 'relation', 'position', 'company', 'business_type', 'purpose', 'claim', 'employee']);
         $sheet->fromArray($headings, null, 'A1');
 
         $row = 2;
         $number = 0;
-        $this->query()->chunkById(200, function ($details) use ($sheet, &$row, &$number, $locale): void {
+        $this->query()->chunk(200, function ($details) use ($sheet, &$row, &$number, $locale): void {
             foreach ($details as $detail) {
                 $claim = $detail->claim;
-                $value = $claim->isAdvanceRequest() ? (string) $claim->advanceSettlement?->realization_amount : (string) $claim->amount;
+                $value = $detail->amount !== null
+                    ? (string) $detail->amount
+                    : ($claim->isAdvanceRequest() ? (string) $claim->advanceSettlement?->realization_amount : (string) $claim->amount);
+                $totalPerson = (int) ($detail->total_person ?? max(1, $detail->relations->count()));
+                $purpose = filled($detail->business_purpose) ? (string) $detail->business_purpose : (string) ($claim->description ?? '');
                 $number++;
                 foreach ($detail->relations as $index => $relation) {
                     $text = fn ($v) => SpreadsheetCellSanitizer::text($v);
@@ -85,11 +91,12 @@ class GaEntertainmentNominativeExport implements GeneratesWorkbook, HasLocalePre
                         $index === 0 ? $text($detail->venue_address) : null,
                         $index === 0 ? $text($detail->typeDisplay($locale)) : null,
                         $index === 0 && $value !== '' ? (float) $value : null,
+                        $index === 0 ? $totalPerson : null,
                         $text($relation->relation_name),
                         $text($relation->position),
                         $text($relation->company_name),
                         $text($relation->business_type),
-                        $index === 0 ? $text($detail->business_purpose) : null,
+                        $index === 0 ? $text($purpose) : null,
                         $index === 0 ? $text($claim->claim_number) : null,
                         $index === 0 ? $text($claim->employee?->name) : null,
                     ], null, 'A'.$row);
@@ -97,7 +104,9 @@ class GaEntertainmentNominativeExport implements GeneratesWorkbook, HasLocalePre
                 }
             }
         });
-        $sheet->getStyle('F2:F'.max(2, $row))->getNumberFormat()->setFormatCode('#,##0.00');
+        $lastDataRow = max(2, $row - 1);
+        $sheet->getStyle('F2:F'.$lastDataRow)->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle('G2:G'.$lastDataRow)->getNumberFormat()->setFormatCode('0');
 
         $tempPath = tempnam(sys_get_temp_dir(), 'nominatif_');
         if ($tempPath === false) {

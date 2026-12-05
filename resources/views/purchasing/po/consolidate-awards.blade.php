@@ -185,7 +185,7 @@
                     {{ old('confirm_port_of_discharge') ? 'checked' : '' }}
                     required
                 >
-                <label for="consolidationConfirmPort" class="tw:text-ui-xs tw:font-semibold tw:cursor-pointer">
+                <label for="consolidationConfirmPort" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:cursor-pointer">
                     {{ __('purchasing.copy.confirm_port_of_discharge_checkbox') }}
                 </label>
                 @error('confirm_port_of_discharge')<div class="ui-field-error tw:block">{{ $message }}</div>@enderror

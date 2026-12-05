@@ -244,3 +244,71 @@ test('AdasiTooltip overflow-gated triggers show only while their label is trunca
     assert.equal(tip.textContent, 'Master Data Local PO & GR');
     assert.equal(tip.getAttribute('data-ui-placement'), 'top');
 });
+
+test('AdasiTooltip adds tabindex="0" to truncated non-interactive elements, removes it when fitting, and skips interactive elements', () => {
+    const { doc, body } = makeDoc();
+    const allNodes = [];
+    const register = (node) => {
+        node.ownerDocument = doc;
+        allNodes.push(node);
+        return node;
+    };
+    doc.querySelectorAll = (selector) => allNodes.filter((n) => {
+        if (selector.includes('[data-ui-tooltip-when="overflow"]') && n.getAttribute('data-ui-tooltip-when') === 'overflow') return true;
+        if (selector.includes('[data-ui-overflow-tabindex]') && n.hasAttribute('data-ui-overflow-tabindex')) return true;
+        return false;
+    });
+
+    const spanLabel = register(makeNode('SPAN', {
+        attrs: {
+            'data-ui-tooltip': 'Very long supplier filename.pdf',
+            'data-ui-tooltip-when': 'overflow',
+        },
+        parentElement: body,
+    }));
+    spanLabel.scrollWidth = 100;
+    spanLabel.clientWidth = 100;
+
+    const btn = register(makeNode('BUTTON', {
+        attrs: {
+            'data-ui-tooltip': 'Selected long option',
+            'data-ui-tooltip-when': 'overflow',
+        },
+        parentElement: body,
+    }));
+    btn.scrollWidth = 240;
+    btn.clientWidth = 100;
+
+    const nestedSpan = register(makeNode('SPAN', {
+        attrs: {
+            'data-ui-tooltip': 'Inner span',
+            'data-ui-tooltip-when': 'overflow',
+        },
+        parentElement: btn,
+    }));
+    nestedSpan.scrollWidth = 240;
+    nestedSpan.clientWidth = 100;
+    btn.closest = (sel) => (sel.includes('button') ? btn : null);
+
+    bootAdasiTooltips(doc);
+
+    assert.equal(spanLabel.getAttribute('tabindex'), null);
+    assert.equal(spanLabel.getAttribute('data-ui-overflow-tabindex'), null);
+    assert.equal(btn.getAttribute('data-ui-overflow-tabindex'), null);
+    assert.equal(nestedSpan.getAttribute('tabindex'), null);
+
+    // Truncate -> gains tabindex="0" and marker; hover/focus opens tooltip
+    spanLabel.scrollWidth = 220;
+    AdasiTooltip.refresh(doc);
+    assert.equal(spanLabel.getAttribute('tabindex'), '0');
+    assert.equal(spanLabel.getAttribute('data-ui-overflow-tabindex'), 'true');
+    doc.dispatchEvent({ type: 'focusin', target: spanLabel });
+    assert.equal(AdasiTooltip.getElement(doc).hidden, false);
+
+    // Un-truncate -> removes tabindex="0" and hides tooltip on refresh
+    spanLabel.scrollWidth = 100;
+    AdasiTooltip.refresh(doc);
+    assert.equal(spanLabel.getAttribute('tabindex'), null);
+    assert.equal(spanLabel.getAttribute('data-ui-overflow-tabindex'), null);
+    assert.equal(AdasiTooltip.getElement(doc).hidden, true);
+});

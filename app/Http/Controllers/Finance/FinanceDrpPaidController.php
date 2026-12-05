@@ -148,7 +148,7 @@ class FinanceDrpPaidController extends Controller
         }
 
         $data = $request->validate([
-            'transfer_reference' => ['required', 'string', 'max:100'],
+            'transfer_reference' => ['nullable', 'string', 'max:100'],
             'transfer_date' => ['required', 'date_format:Y-m-d'],
             'payment_notes' => ['nullable', 'string', 'max:1000'],
             'override_reason' => ['nullable', 'string', 'max:1000'],

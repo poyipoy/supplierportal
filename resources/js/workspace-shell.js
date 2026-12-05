@@ -40,13 +40,15 @@ import {
     buildShortcutsHistoryProjection,
     resolveContextUrl,
     resolvePopstateNavigation,
+    resolveResourceUrl,
+    TYPE_RESOURCE,
 } from './portal-context-url.js';
 import { syncSplitterGripY } from './splitter.js';
 
 function cleanPageTitle(rawTitle, fallback = 'ADASI Portal') {
     if (!rawTitle || typeof rawTitle !== 'string') return fallback;
     const stripped = rawTitle
-        .replace(/\s+-\s+(?:ADASI(?:\s+Supplier)?\s+Portal|Portal\s+(?:Supplier\s+)?ADASI)$/i, '')
+        .replace(/\s+[–-]\s+(?:ADASI(?:\s+Supplier)?\s+Portal|Portal\s+(?:Supplier\s+)?ADASI)$/i, '')
         .trim();
     return stripped || fallback;
 }
@@ -1001,7 +1003,7 @@ export function bootWorkspaceShell() {
     };
 
     const resolveLinkTarget = (rawHref) => {
-        if (!rawHref) return { url: '', key: null };
+        if (!rawHref) return { url: '', key: null, kind: null };
         try {
             const parsed = new URL(rawHref, origin);
             if (config.contextLinks?.enabled) {
@@ -1011,6 +1013,15 @@ export function bootWorkspaceShell() {
                     return {
                         url: contextMatch.internalUrl,
                         key: matchPathKey(contextPath) || resolveModuleKey(contextMatch.internalUrl, indexPaths, origin),
+                        kind: 'session',
+                    };
+                }
+                const resourceMatch = resolveResourceUrl(parsed.toString(), origin, config.contextLinks);
+                if (resourceMatch?.internalUrl) {
+                    return {
+                        url: resourceMatch.internalUrl,
+                        key: null,
+                        kind: TYPE_RESOURCE,
                     };
                 }
             }
@@ -1021,14 +1032,15 @@ export function bootWorkspaceShell() {
                 parsed.searchParams.forEach((value, name) => {
                     if (!resolved.searchParams.has(name)) resolved.searchParams.set(name, value);
                 });
-                return { url: resolved.toString(), key: mapped.key };
+                return { url: resolved.toString(), key: mapped.key, kind: null };
             }
             return {
                 url: stripEmbedParam(parsed.toString(), origin),
                 key: matchPathKey(path),
+                kind: null,
             };
         } catch {
-            return { url: '', key: null };
+            return { url: '', key: null, kind: null };
         }
     };
 
@@ -1577,7 +1589,6 @@ export function bootWorkspaceShell() {
                 const actionLabel = String(template).replace(':pane', titleText);
                 toggleBtn.setAttribute('aria-expanded', isMin ? 'false' : 'true');
                 toggleBtn.setAttribute('aria-label', actionLabel);
-                toggleBtn.title = actionLabel;
             }
             if (restoreBtn) {
                 const orderIdx = minimizedOrder.indexOf(paneKey);
@@ -1589,7 +1600,6 @@ export function bootWorkspaceShell() {
                 }
                 const expandLabel = String(i18n.expandPane || 'Expand :pane').replace(':pane', titleText);
                 restoreBtn.setAttribute('aria-label', expandLabel);
-                restoreBtn.title = expandLabel;
             }
         }
 
@@ -2031,8 +2041,15 @@ export function bootWorkspaceShell() {
 
     const syncTopbarTitle = (label) => {
         const liveTitleEl = topbarTitleEl?.isConnected ? topbarTitleEl : document.querySelector('.top-navbar .topbar-page-title');
-        if (liveTitleEl && label) liveTitleEl.textContent = label;
-        document.title = 'ADASI Supplier Portal';
+        const trimmed = typeof label === 'string' ? label.trim() : '';
+        if (liveTitleEl && trimmed) liveTitleEl.textContent = trimmed;
+        if (!trimmed || /^ADASI(?:\s+Supplier)?\s+Portal$/i.test(trimmed)) {
+            document.title = 'ADASI Supplier Portal';
+        } else if (/(?:–|-)\s*ADASI(?:\s+Supplier)?\s+Portal$/i.test(trimmed)) {
+            document.title = trimmed;
+        } else {
+            document.title = `${trimmed} – ADASI Supplier Portal`;
+        }
     };
 
     const syncSidebarHighlight = (activeUrl) => {
@@ -2300,7 +2317,6 @@ export function bootWorkspaceShell() {
                 actBtn.dataset.shortcutsMenuTrigger = 'true';
             }
             actBtn.setAttribute('aria-label', action.label);
-            actBtn.title = action.label;
             const actIcon = cloneTemplateIcon(action.iconName);
             if (actIcon) actBtn.appendChild(actIcon);
             else actBtn.textContent = action.menuTrigger ? '⋮' : (action.iconName === 'x' ? '×' : '★');
@@ -2456,7 +2472,6 @@ export function bootWorkspaceShell() {
         btn.className = 'workspace-session__close ui-focus-ring';
         const closeLabel = i18n.closeSession || i18n.closeTab || 'Close session';
         btn.setAttribute('aria-label', `${closeLabel}: ${label}`);
-        btn.title = closeLabel;
         btn.dataset.workspaceSessionClose = frameId;
         const icon = cloneTemplateIcon('x');
         if (icon) btn.appendChild(icon);
@@ -2473,7 +2488,6 @@ export function bootWorkspaceShell() {
         btn.setAttribute('aria-label', `${actionsLabel}: ${label}`);
         btn.setAttribute('aria-haspopup', 'menu');
         btn.setAttribute('aria-expanded', 'false');
-        btn.title = actionsLabel;
         btn.dataset.workspaceGroupMenu = groupId;
         const icon = cloneTemplateIcon('square-stack');
         if (icon) btn.appendChild(icon);
@@ -4315,7 +4329,6 @@ export function bootWorkspaceShell() {
                 ? (i18n.closeGroup || 'Close session group')
                 : (i18n.closeSession || i18n.closeTab || 'Close session');
             closeBtn.setAttribute('aria-label', `${closeLabel}: ${item.title}`);
-            closeBtn.title = closeLabel;
             closeBtn.dataset.workspaceGroupPageClose = item.frameId;
             const closeIcon = cloneTemplateIcon('x');
             if (closeIcon) closeBtn.appendChild(closeIcon);
@@ -6089,7 +6102,7 @@ export function bootWorkspaceShell() {
         const target = resolveLinkTarget(anchor.href);
         const url = target.url || anchor.href;
         if (!isSameOriginUrl(url, origin)) return;
-        if (isTopLevelOnlyUrl(url, origin, pathPrefix)) return;
+        if (target.kind === TYPE_RESOURCE || isTopLevelOnlyUrl(url, origin, pathPrefix)) return;
 
         event.preventDefault();
         window.dispatchEvent(new CustomEvent('ui-sidebar-flyout-dismiss'));
@@ -6143,7 +6156,7 @@ export function bootWorkspaceShell() {
         const target = resolveLinkTarget(anchor.href);
         const url = target.url || anchor.href;
         if (!isSameOriginUrl(url, origin)) return;
-        if (isTopLevelOnlyUrl(url, origin, pathPrefix)) return;
+        if (target.kind === TYPE_RESOURCE || isTopLevelOnlyUrl(url, origin, pathPrefix)) return;
 
         event.preventDefault();
         const label = anchor.getAttribute('title')
@@ -6363,6 +6376,10 @@ export function bootWorkspaceShell() {
 
             const target = resolveLinkTarget(absUrl);
             const cleanTarget = target.url || stripEmbedParam(absUrl, origin);
+            if (target.kind === TYPE_RESOURCE) {
+                breakoutToTop(cleanTarget);
+                return 'handled';
+            }
             const targetModuleKey = target.key || resolveModuleForUrl(cleanTarget, ctx.group.moduleKey);
             const parentFrame = ctx.group.frames[0];
 
@@ -6547,5 +6564,8 @@ export function bootWorkspaceShell() {
     });
 
     window.AdasiWorkspaceShell = api;
+    try {
+        window.dispatchEvent(new CustomEvent('adasi:workspace-shell-ready', { detail: { shell: api } }));
+    } catch {}
     return api;
 }
