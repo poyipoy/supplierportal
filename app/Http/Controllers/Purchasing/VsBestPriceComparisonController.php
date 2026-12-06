@@ -95,7 +95,7 @@ class VsBestPriceComparisonController extends Controller
                 $this->queryService->vsBestSummaryCacheKey($currency, $context),
                 now()->addMinutes(5),
                 function () use ($competitiveThreshold, $currency, $context) {
-                    $summaryQuery = $this->queryService->buildVsBestQuery(null, null, $currency, $context);
+                    $summaryQuery = $this->queryService->buildVsBestQuery(null, null, $currency, $context, applyDefaultOrder: false);
 
                     return $this->queryService->buildVsBestSummary($summaryQuery, $competitiveThreshold);
                 }
@@ -115,7 +115,7 @@ class VsBestPriceComparisonController extends Controller
                 now()->addSeconds(60),
                 function () use ($dateFrom, $dateTo, $currency, $context, $material, $keyword, $competitiveThreshold) {
                     $summaryQuery = $this->queryService->applyVsBestKeywordFilter(
-                        $this->queryService->buildVsBestQuery($dateFrom, $dateTo, $currency, $context, $material),
+                        $this->queryService->buildVsBestQuery($dateFrom, $dateTo, $currency, $context, $material, applyDefaultOrder: false),
                         $keyword
                     );
 
@@ -124,7 +124,8 @@ class VsBestPriceComparisonController extends Controller
             );
         }
 
-        $dataTable = DataTables::query($this->queryService->buildVsBestQuery($dateFrom, $dateTo, $currency, $context, $material))
+        $dataTable = DataTables::query($this->queryService->buildVsBestQuery($dateFrom, $dateTo, $currency, $context, $material, applyDefaultOrder: false))
+            ->defaultOrder(fn ($query) => $this->queryService->applyDefaultVsBestOrder($query))
             ->filter(function ($query) use ($keyword) {
                 $this->queryService->applyVsBestKeywordFilter($query, $keyword);
             })

@@ -79,12 +79,12 @@ class PurchaseRequisitionController extends Controller
                         ->whereNotNull('quotations.submitted_at')
                         ->whereNull('quotations.deleted_at'),
                     'submitted_supplier_count',
-                )
-                ->orderBy('created_at', 'desc');
+                );
 
             RequisitionExportFilters::apply($query, $filters);
 
             $payload = DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query->orderBy('purchase_requisitions.created_at', 'desc'))
                 ->filter(fn ($query) => null)
                 ->setRowId(fn (PurchaseRequisition $pr): string => $pr->getRouteKey())
                 ->addIndexColumn()
@@ -92,7 +92,8 @@ class PurchaseRequisitionController extends Controller
                 ->addColumn('period_name', fn ($pr) => $pr->period->display_label ?? '-')
                 ->addColumn('creator_name', fn ($pr) => $pr->creator->name ?? '-')
                 ->addColumn('item_count', fn ($pr) => trans_choice('purchasing.copy.item_count', (int) $pr->items_count, ['count' => (int) $pr->items_count]))
-                ->addColumn('total_kg', fn ($pr) => NumberFormat::maxDecimals($pr->total_kg).' kg')
+                ->orderColumn('item_count', 'items_count $1')
+                ->editColumn('total_kg', fn ($pr) => NumberFormat::maxDecimals($pr->total_kg).' kg')
                 ->addColumn('supplier_count', fn ($pr) => $pr->invited_suppliers_count)
                 ->addColumn('status_badge', function ($pr) {
                     $tone = match ($pr->status) {

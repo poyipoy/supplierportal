@@ -2,12 +2,19 @@
 
 namespace App\Support\DataTables;
 
+use App\Support\DataTables\Concerns\HardensDataTablePagingAndOrdering;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Yajra\DataTables\QueryDataTable;
 
 class SafeQueryDataTable extends QueryDataTable
 {
+    use HardensDataTablePagingAndOrdering;
+
+    public const MIN_PAGE_LENGTH = 1;
+
+    public const MAX_PAGE_LENGTH = 100;
+
     /**
      * Security-sensitive columns that must never be exposed to client-controlled
      * DataTables search, filter, or ordering clauses.
@@ -45,6 +52,10 @@ class SafeQueryDataTable extends QueryDataTable
         }
 
         if (str_contains($column, '.') && ! $this->isAllowedQualifiedColumn($column)) {
+            return true;
+        }
+
+        if ($this->isColumnExplicitlyBlacklisted($column, $this->getTablePrefix($this->query))) {
             return true;
         }
 

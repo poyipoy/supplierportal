@@ -15,8 +15,14 @@ class VsBestPriceQueryService
 {
     use PriceComparisonSharedTrait;
 
-    public function buildVsBestQuery(?Carbon $dateFrom = null, ?Carbon $dateTo = null, string $currency = 'IDR', ?EvaluationContext $context = null, ?array $material = null)
-    {
+    public function buildVsBestQuery(
+        ?Carbon $dateFrom = null,
+        ?Carbon $dateTo = null,
+        string $currency = 'IDR',
+        ?EvaluationContext $context = null,
+        ?array $material = null,
+        bool $applyDefaultOrder = true,
+    ) {
         $currentStatuses = ['submitted', 'accepted'];
         $context ??= EvaluationContext::current();
 
@@ -121,6 +127,15 @@ class VsBestPriceQueryService
                 : $query->where('current_pr_items.shape', $material['shape']);
         }
 
+        if ($applyDefaultOrder) {
+            $this->applyDefaultVsBestOrder($query);
+        }
+
+        return $query;
+    }
+
+    public function applyDefaultVsBestOrder($query)
+    {
         return $query->orderByRaw('potential_difference_idr DESC')
             ->orderBy('current_pr_items.material_name');
     }

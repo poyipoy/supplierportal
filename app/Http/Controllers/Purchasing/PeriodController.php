@@ -15,12 +15,13 @@ class PeriodController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $query = Period::with('creator:id,name')
-                ->orderByDesc('year')
-                ->orderByRaw('month IS NULL DESC')
-                ->orderByDesc('month');
+            $query = Period::with('creator:id,name');
 
             return DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query
+                    ->orderByDesc('year')
+                    ->orderByRaw('month IS NULL DESC')
+                    ->orderByDesc('month'))
                 ->addColumn('name_display', fn ($p) => $p->name)
                 ->addColumn('month_display', fn ($p) => $p->is_annual ? __('purchasing.copy.annual') : date('F', mktime(0, 0, 0, $p->month, 1)).' ('.$p->month.')')
                 ->addColumn('year_display', fn ($p) => $p->year)

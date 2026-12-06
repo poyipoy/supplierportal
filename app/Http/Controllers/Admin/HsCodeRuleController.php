@@ -28,12 +28,13 @@ class HsCodeRuleController extends Controller
     public function data(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', HsCodeRule::class);
-        $query = HsCodeRule::query()->orderBy('priority')->orderBy('id');
+        $query = HsCodeRule::query();
         $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()));
         $query->when($request->filled('category'), fn ($q) => $q->where('material_category', $request->string('category')->toString()));
         $query->when($request->filled('shape'), fn ($q) => $q->where('shape', $request->string('shape')->toString()));
 
         return DataTables::eloquent($query)
+            ->defaultOrder(fn ($q) => $q->orderBy('priority')->orderBy('id'))
             ->addIndexColumn()
             ->removeColumn('rule_key')
             ->addColumn('material_category_label', fn (HsCodeRule $rule) => MaterialMaster::hsCategoryLabel($rule->material_category))

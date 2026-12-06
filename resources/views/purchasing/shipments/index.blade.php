@@ -116,58 +116,7 @@
                     <th scope="col" class="tw:text-end" style="width: 96px;">{{ __('common.table.action') }}</th>
                 </tr>
             </thead>
-            <tbody>
-                @forelse($shipments as $shp)
-                    @php
-                        $pos = $shp->purchaseOrders();
-                        $totalQty = (int) $shp->items->sum('shipped_qty');
-                        $totalKg = (float) $shp->items->sum('actual_weight_kg');
-                    @endphp
-                    <tr>
-                        <td class="tw:font-bold tw:text-on-surface">
-                            <a href="{{ route('purchasing.shipments.show', $shp) }}" class="tw:text-primary tw:no-underline">
-                                {{ $shp->shipment_number }}
-                            </a>
-                        </td>
-                        <td class="tw:font-semibold">{{ $shp->supplier->company_name ?? $shp->supplier->name ?? '-' }}</td>
-                        <td>
-                            @if($pos->isEmpty())
-                                <span class="tw:text-on-surface-variant">-</span>
-                            @else
-                                @foreach($pos as $po)
-                                    <span class="ui-status-chip ui-status-chip--neutral tw:me-1">{{ $po->po_number }}</span>
-                                @endforeach
-                            @endif
-                        </td>
-                        <td class="tw:text-center ui-tabular-nums">{{ $regionalFormatter->number((string) $shp->items->count(), 'plain') }}</td>
-                        <td class="tw:text-center tw:font-bold tw:text-primary ui-tabular-nums">{{ $regionalFormatter->number(number_format($totalQty), 'international') }} pcs</td>
-                        <td class="tw:text-center ui-tabular-nums tw:text-on-surface-variant">{{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalKg), 'decimal') }} Kg</td>
-                        <td class="tw:text-on-surface-variant ui-tabular-nums">{{ $shp->shipment_date ? $regionalFormatter->date($shp->shipment_date, 'human') : '-' }}</td>
-                        <td class="tw:text-on-surface-variant ui-tabular-nums">{{ $shp->estimated_arrival_date ? $regionalFormatter->date($shp->estimated_arrival_date, 'human') : '-' }}</td>
-                        <td class="tw:text-on-surface-variant ui-tabular-nums">
-                            @if($shp->actual_arrival_date)
-                                <span class="tw:text-success tw:font-bold">{{ $regionalFormatter->date($shp->actual_arrival_date, 'human') }}</span>
-                            @else
-                                <span class="tw:text-on-surface-variant">-</span>
-                            @endif
-                        </td>
-                        <td>{!! \App\Support\StatusHelper::shipmentMissingDocumentsHtml($shp) !!}</td>
-                        <td class="tw:text-center">
-                            {!! \App\Support\StatusHelper::badge(\App\Support\StatusHelper::shipmentBadge($shp->status), \App\Support\StatusHelper::shipmentLabel($shp->status)) !!}
-                        </td>
-                        <td class="tw:text-end">
-                            <x-ui.row-action
-                                :href="route('purchasing.shipments.show', $shp)"
-                                :context="$shp->shipment_number"
-                            />
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="12" class="tw:text-center tw:py-4 tw:text-on-surface-variant">{{ __('shipments.copy.no_shipments_matching_filter_criteria') }}</td>
-                    </tr>
-                @endforelse
-            </tbody>
+            <tbody></tbody>
         </table>
     </x-ui.data-table>
 </div>

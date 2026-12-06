@@ -25,13 +25,14 @@ class MaterialMasterController extends Controller
     public function data(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', MaterialMaster::class);
-        $query = MaterialMaster::query()->orderBy('material_code');
+        $query = MaterialMaster::query();
         $query->when($request->filled('status'), fn ($q) => $q->where('is_active', $request->string('status')->toString() === 'active'));
         $query->when($request->filled('category'), fn ($q) => $q->where('hs_category', $request->string('category')->toString()));
         $query->when($request->filled('density'), fn ($q) => $q->where('density_profile', $request->string('density')->toString()));
         $query->when($request->filled('manufacturer'), fn ($q) => $q->where('manufacturer_scope', $request->string('manufacturer')->toString()));
 
         return DataTables::eloquent($query)
+            ->defaultOrder(fn ($q) => $q->orderBy('material_code'))
             ->addIndexColumn()
             ->addColumn('hs_category_label', fn (MaterialMaster $material) => $material->hs_category
                 ? MaterialMaster::hsCategoryLabel($material->hs_category)

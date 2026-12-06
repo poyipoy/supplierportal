@@ -31,13 +31,13 @@ final class InspectionExportFilters
     public static function apply(Builder $query, array $filters): void
     {
         if (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
+            $query->where($query->qualifyColumn('status'), $filters['status']);
         }
         if (! empty($filters['start_date'])) {
-            $query->where('inspected_at', '>=', BusinessTime::toStorage(BusinessTime::parseDate($filters['start_date'])));
+            $query->where($query->qualifyColumn('inspected_at'), '>=', BusinessTime::toStorage(BusinessTime::parseDate($filters['start_date'])));
         }
         if (! empty($filters['end_date'])) {
-            $query->where('inspected_at', '<', BusinessTime::toStorage(BusinessTime::parseDate($filters['end_date'])->addDay()));
+            $query->where($query->qualifyColumn('inspected_at'), '<', BusinessTime::toStorage(BusinessTime::parseDate($filters['end_date'])->addDay()));
         }
     }
 

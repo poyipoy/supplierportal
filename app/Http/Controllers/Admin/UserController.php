@@ -34,9 +34,10 @@ class UserController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $query = User::with('supplier:id,user_id,company_name')->orderBy('created_at', 'desc');
+            $query = User::with('supplier:id,user_id,company_name');
 
             return DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query->orderBy('created_at', 'desc'))
                 ->whitelist(['name', 'email', 'role', 'is_active', 'created_at'])
                 ->addIndexColumn()
                 ->addColumn('name_display', function ($user) {

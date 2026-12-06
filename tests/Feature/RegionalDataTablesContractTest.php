@@ -68,19 +68,22 @@ class RegionalDataTablesContractTest extends TestCase
         $foreign = $this->shipment($this->supplierB, 'SH-REG-006', '2026-10-01', '2026-10-04', null, 5, '4.2500');
         $this->preference($this->supplierA);
         $queries = $this->watchPreferences();
-        // Preserve the controller's current latest(shipment_date) SQL order under either client direction.
+        // Client-requested sort on shipment_date now overrides defaultOrder() in both directions.
         $ascending = $this->shipmentAjax($this->supplierA, 'supplier', [
             'date_from' => '2026-09-01', 'date_to' => '2026-10-31', 'order' => [['column' => 5, 'dir' => 'asc']],
         ])->assertOk();
         $this->assertSame(1, $queries->count);
         $rowsAsc = $ascending->json('data');
-        $this->assertSame([$late->shipment_number, $early->shipment_number], array_map('strip_tags', array_column($rowsAsc, 'shipment_number_display')));
-        $this->assertSame('<span class="ui-tabular-nums">02 Oct 2026</span>', $rowsAsc[0]['shipment_date']);
-        $this->assertSame('02/10/2026', strip_tags($rowsAsc[0]['shipment_date_display']));
-        $this->assertSame('30/09/2026', strip_tags($rowsAsc[1]['shipment_date_display']));
-        $this->assertSame('25 pcs', strip_tags($rowsAsc[0]['total_qty']));
-        $this->assertSame('0,13 Kg', strip_tags($rowsAsc[0]['actual_weight']));
-        $this->assertSame('0.13 Kg', strip_tags($rowsAsc[0]['total_weight']));
+        $this->assertSame([$early->shipment_number, $late->shipment_number], array_map('strip_tags', array_column($rowsAsc, 'shipment_number_display')));
+        $this->assertSame('<span class="ui-tabular-nums">30 Sep 2026</span>', $rowsAsc[0]['shipment_date']);
+        $this->assertSame('30/09/2026', strip_tags($rowsAsc[0]['shipment_date_display']));
+        $this->assertSame('02/10/2026', strip_tags($rowsAsc[1]['shipment_date_display']));
+        $this->assertSame('1.250 pcs', strip_tags($rowsAsc[0]['total_qty']));
+        $this->assertSame('1.234,57 Kg', strip_tags($rowsAsc[0]['actual_weight']));
+        $this->assertSame('1234.57 Kg', strip_tags($rowsAsc[0]['total_weight']));
+        $this->assertSame('25 pcs', strip_tags($rowsAsc[1]['total_qty']));
+        $this->assertSame('0,13 Kg', strip_tags($rowsAsc[1]['actual_weight']));
+        $this->assertSame('0.13 Kg', strip_tags($rowsAsc[1]['total_weight']));
         $this->assertSame('2026-10-02', $early->fresh()->actual_arrival_date->toDateString());
         $this->assertStringNotContainsString($foreign->shipment_number, $ascending->getContent());
 
@@ -89,7 +92,10 @@ class RegionalDataTablesContractTest extends TestCase
             'date_from' => '2026-09-01', 'date_to' => '2026-10-31', 'order' => [['column' => 5, 'dir' => 'desc']],
         ])->assertOk();
         $this->assertLessThanOrEqual(1, $queries->count);
-        $this->assertSame([$late->shipment_number, $early->shipment_number], array_map('strip_tags', array_column($descending->json('data'), 'shipment_number_display')));
+        $rowsDesc = $descending->json('data');
+        $this->assertSame([$late->shipment_number, $early->shipment_number], array_map('strip_tags', array_column($rowsDesc, 'shipment_number_display')));
+        $this->assertSame('<span class="ui-tabular-nums">02 Oct 2026</span>', $rowsDesc[0]['shipment_date']);
+        $this->assertSame('02/10/2026', strip_tags($rowsDesc[0]['shipment_date_display']));
 
         $filtered = $this->shipmentAjax($this->supplierA, 'supplier', ['date_from' => '2026-10-01', 'status' => 'draft'])->assertOk();
         $this->assertSame([$late->shipment_number], array_map('strip_tags', array_column($filtered->json('data'), 'shipment_number_display')));
@@ -118,9 +124,8 @@ class RegionalDataTablesContractTest extends TestCase
 
         $queries->count = 0;
         $html = $this->actingAs($this->purchasing)->get(route('purchasing.shipments.index'))->assertOk()->getContent();
-        $this->assertSame(1, $queries->count);
-        $this->assertStringContainsString('30/09/2026', $html);
-        $this->assertStringContainsString('02/10/2026', $html);
+        $this->assertLessThanOrEqual(1, $queries->count);
+        $this->assertStringContainsString('<tbody></tbody>', $html);
         $this->assertStringNotContainsString('30 Sep 2026', $html);
     }
 

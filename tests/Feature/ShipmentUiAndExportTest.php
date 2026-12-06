@@ -111,12 +111,12 @@ class ShipmentUiAndExportTest extends TestCase
         $this->assertStringContainsString('Edit draft', $actionHtml);
         $this->assertStringContainsString('Cancel shipment', $actionHtml);
 
-        // Verify SSR view also renders the actions
+        // SSR index renders the DataTables shell without redundant SSR row double-fetching
         $ssrResponse = $this->actingAs($this->supplierA)->get(route('supplier.shipments.index'));
         $ssrResponse->assertOk()
-            ->assertSee('Submit')
-            ->assertSee('Edit draft')
-            ->assertSee('Cancel shipment');
+            ->assertSee('id="supplierShipmentTable"', false)
+            ->assertSee('<tbody></tbody>', false)
+            ->assertSee('.btn-submit-draft', false);
     }
 
     public function test_purchasing_can_dispatch_shipments_excel_export(): void

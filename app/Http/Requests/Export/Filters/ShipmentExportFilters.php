@@ -46,23 +46,27 @@ final class ShipmentExportFilters
     {
         foreach (['status', 'supplier_id'] as $field) {
             if (! empty($filters[$field])) {
-                $query->where($field, $filters[$field]);
+                $query->where($query->qualifyColumn($field), $filters[$field]);
             }
         }
         if (! empty($filters['start_date'])) {
-            $query->whereDate('shipment_date', '>=', $filters['start_date']);
+            $query->whereDate($query->qualifyColumn('shipment_date'), '>=', $filters['start_date']);
         }
         if (! empty($filters['end_date'])) {
-            $query->whereDate('shipment_date', '<=', $filters['end_date']);
+            $query->whereDate($query->qualifyColumn('shipment_date'), '<=', $filters['end_date']);
         }
         if (! empty($filters['shipment_number'])) {
-            $query->where('shipment_number', 'like', '%'.trim($filters['shipment_number']).'%');
+            $query->where($query->qualifyColumn('shipment_number'), 'like', '%'.trim($filters['shipment_number']).'%');
         }
         if ($search = trim((string) ($filters['search'] ?? ''))) {
-            $query->where(fn ($q) => $q->where('shipment_number', 'like', '%'.$search.'%')
-                ->orWhere('supplier_reference', 'like', '%'.$search.'%')
-                ->orWhere('invoice_number', 'like', '%'.$search.'%')
-                ->orWhere('notes', 'like', '%'.$search.'%')
+            $shipmentNumberCol = $query->qualifyColumn('shipment_number');
+            $supplierRefCol = $query->qualifyColumn('supplier_reference');
+            $invoiceNumberCol = $query->qualifyColumn('invoice_number');
+            $notesCol = $query->qualifyColumn('notes');
+            $query->where(fn ($q) => $q->where($shipmentNumberCol, 'like', '%'.$search.'%')
+                ->orWhere($supplierRefCol, 'like', '%'.$search.'%')
+                ->orWhere($invoiceNumberCol, 'like', '%'.$search.'%')
+                ->orWhere($notesCol, 'like', '%'.$search.'%')
                 ->orWhereHas('supplier', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
                 ->orWhereHas('items.purchaseOrder', fn ($q) => $q->where('po_number', 'like', '%'.$search.'%'))
                 ->orWhereHas('items.quotationItem.prItem', fn ($q) => $q->where('material_name', 'like', '%'.$search.'%')));

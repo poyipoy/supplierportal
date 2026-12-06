@@ -36,14 +36,14 @@ class AuthAuditLogController extends Controller
 
         $query = AuthAuditLog::query()
             ->with('user:id,name,email')
-            ->when($userFilter, fn ($query, User $user) => $query->where('user_id', $user->getKey()))
-            ->when($validated['email'] ?? null, fn ($query, $email) => $query->where('email_attempted', 'like', '%'.trim($email).'%'))
-            ->when($validated['event'] ?? null, fn ($query, $event) => $query->where('event', $event))
-            ->when($validated['date_from'] ?? null, fn ($query, $date) => $query->where('created_at', '>=', Carbon::parse($date)->startOfDay()))
-            ->when($validated['date_to'] ?? null, fn ($query, $date) => $query->where('created_at', '<=', Carbon::parse($date)->endOfDay()))
-            ->orderByDesc('created_at');
+            ->when($userFilter, fn ($query, User $user) => $query->where('auth_audit_logs.user_id', $user->getKey()))
+            ->when($validated['email'] ?? null, fn ($query, $email) => $query->where('auth_audit_logs.email_attempted', 'like', '%'.trim($email).'%'))
+            ->when($validated['event'] ?? null, fn ($query, $event) => $query->where('auth_audit_logs.event', $event))
+            ->when($validated['date_from'] ?? null, fn ($query, $date) => $query->where('auth_audit_logs.created_at', '>=', Carbon::parse($date)->startOfDay()))
+            ->when($validated['date_to'] ?? null, fn ($query, $date) => $query->where('auth_audit_logs.created_at', '<=', Carbon::parse($date)->endOfDay()));
 
         return DataTables::eloquent($query)
+            ->defaultOrder(fn ($query) => $query->orderByDesc('auth_audit_logs.created_at'))
             ->whitelist(['created_at', 'event', 'user.name', 'email_attempted', 'ip_address', 'user_agent'])
             ->addColumn('user_display', fn (AuthAuditLog $log): string => $log->user?->name ?? __('admin.copy.unknown_deleted_user'))
             ->addColumn('event_display', fn (AuthAuditLog $log): string => __(in_array($log->event, AuthAuditLog::EVENTS, true)

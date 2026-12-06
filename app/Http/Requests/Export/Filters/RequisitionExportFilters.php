@@ -25,17 +25,19 @@ final class RequisitionExportFilters
     public static function apply(Builder $query, array $filters): void
     {
         if (! empty($filters['period_id'])) {
-            $query->where('period_id', $filters['period_id']);
+            $query->where($query->qualifyColumn('period_id'), $filters['period_id']);
         }
         if (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
+            $query->where($query->qualifyColumn('status'), $filters['status']);
         }
         if ($search = trim((string) ($filters['search'] ?? ''))) {
-            $query->where(fn ($q) => $q->where('pr_number', 'like', '%'.$search.'%')
+            $prNumberColumn = $query->qualifyColumn('pr_number');
+            $createdAtColumn = $query->qualifyColumn('created_at');
+            $query->where(fn ($q) => $q->where($prNumberColumn, 'like', '%'.$search.'%')
                 ->orWhereHas('period', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
                 ->orWhereHas('creator', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
                 ->orWhereHas('items', fn ($q) => $q->where('material_name', 'like', '%'.$search.'%'))
-                ->orWhere('created_at', 'like', '%'.$search.'%'));
+                ->orWhere($createdAtColumn, 'like', '%'.$search.'%'));
         }
     }
 

@@ -83,8 +83,7 @@ class PurchaseOrderController extends Controller
                     ->latest('qc_inspections.inspected_at')
                     ->limit(1),
                 'latest_ng_inspection_id',
-            )
-            ->orderBy('created_at', 'desc');
+            );
 
         PurchaseOrderExportFilters::apply($query, $filters);
         // PUR-08: is_overdue reads this flag instead of querying per row.
@@ -99,6 +98,7 @@ class PurchaseOrderController extends Controller
 
         if ($request->ajax()) {
             $payload = DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query->orderBy('purchase_orders.created_at', 'desc'))
                 ->filter(fn ($query) => null)
                 ->setRowId(fn (PurchaseOrder $po): string => $po->getRouteKey())
                 ->setRowAttr([

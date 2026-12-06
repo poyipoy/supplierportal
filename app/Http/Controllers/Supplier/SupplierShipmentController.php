@@ -46,38 +46,44 @@ class SupplierShipmentController extends Controller
     public function index(Request $request, RegionalDisplayFormatter $regionalFormatter)
     {
         Gate::authorize('viewAny', Shipment::class);
-        $supplierId = auth()->id();
-
-        $query = Shipment::query()
-            ->where('supplier_id', $supplierId)
-            ->with(['items.purchaseOrder', 'documents.latestAttachment'])
-            ->withCount('mtcAttachments')
-            ->latest('shipment_date');
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->query('status'));
-        }
-
-        if ($request->filled('date_from')) {
-            $query->whereDate('shipment_date', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->whereDate('shipment_date', '<=', $request->date_to);
-        }
-
-        if ($search = trim((string) $request->input('search.value', $request->input('search')))) {
-            $query->where(function ($q) use ($search) {
-                $q->where('shipment_number', 'like', "%{$search}%")
-                    ->orWhere('supplier_reference', 'like', "%{$search}%")
-                    ->orWhere('invoice_number', 'like', "%{$search}%")
-                    ->orWhere('notes', 'like', "%{$search}%")
-                    ->orWhereHas('items.purchaseOrder', fn ($po) => $po->where('po_number', 'like', "%{$search}%"));
-            });
-        }
 
         if ($request->ajax()) {
+            $supplierId = auth()->id();
+
+            $query = Shipment::query()
+                ->where('shipments.supplier_id', $supplierId)
+                ->with(['items.purchaseOrder', 'documents.latestAttachment'])
+                ->withCount('mtcAttachments');
+
+            if ($request->filled('status')) {
+                $query->where('shipments.status', $request->query('status'));
+            }
+
+            if ($request->filled('date_from')) {
+                $query->whereDate('shipments.shipment_date', '>=', $request->date_from);
+            }
+
+            if ($request->filled('date_to')) {
+                $query->whereDate('shipments.shipment_date', '<=', $request->date_to);
+            }
+
+            if ($search = trim((string) $request->input('search.value', $request->input('search')))) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('shipments.shipment_number', 'like', "%{$search}%")
+                        ->orWhere('shipments.supplier_reference', 'like', "%{$search}%")
+                        ->orWhere('shipments.invoice_number', 'like', "%{$search}%")
+                        ->orWhere('shipments.notes', 'like', "%{$search}%")
+                        ->orWhereHas('items.purchaseOrder', fn ($po) => $po->where('po_number', 'like', "%{$search}%"));
+                });
+            }
+
+            $actualWeights = [];
+            $resolveActualWeight = static function (Shipment $shp) use (&$actualWeights): float {
+                return $actualWeights[$shp->id] ??= (float) $shp->items->sum('actual_weight_kg');
+            };
+
             return DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query->latest('shipment_date'))
                 ->whitelist(['shipment_number', 'po_references', 'supplier_reference', 'shipment_date', 'estimated_arrival_date', 'status'])
                 ->orderColumn('po_references', false)
                 ->filter(fn ($query) => null)
@@ -105,18 +111,15 @@ class SupplierShipmentController extends Controller
 
                     return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.e($regionalFormatter->number($text, 'international')).' pcs</span>';
                 })
-                ->addColumn('actual_weight', function ($shp) use ($regionalFormatter) {
-                    $total = (float) $shp->items->sum('actual_weight_kg');
-                    $text = NumberFormat::maxDecimals($total);
+                ->addColumn('actual_weight', function ($shp) use ($regionalFormatter, $resolveActualWeight) {
+                    $text = NumberFormat::maxDecimals($resolveActualWeight($shp));
 
                     return '<span class="ui-tabular-nums">'.e($regionalFormatter->number($text, 'decimal')).' Kg</span>';
                 })
-                ->addColumn('total_weight', function ($shp) {
-                    $total = (float) $shp->items->sum('actual_weight_kg');
-
-                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.NumberFormat::maxDecimals($total).' Kg</span>';
+                ->addColumn('total_weight', function ($shp) use ($resolveActualWeight) {
+                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.NumberFormat::maxDecimals($resolveActualWeight($shp)).' Kg</span>';
                 })
-                ->addColumn('shipment_date', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($shp->shipment_date->format('d M Y')).'</span>' : '-')
+                ->editColumn('shipment_date', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($shp->shipment_date->format('d M Y')).'</span>' : '-')
                 ->addColumn('shipment_date_display', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->shipment_date, 'human')).'</span>' : '-')
                 ->addColumn('estimated_arrival', fn ($shp) => $shp->estimated_arrival_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->estimated_arrival_date, 'human')).'</span>' : '-')
                 ->addColumn('missing_documents', fn ($shp) => StatusHelper::shipmentMissingDocumentsHtml($shp))
@@ -161,9 +164,7 @@ class SupplierShipmentController extends Controller
                 ->toJson();
         }
 
-        $shipments = $query->paginate(15)->withQueryString();
-
-        return view('supplier.shipments.index', compact('shipments'));
+        return view('supplier.shipments.index');
     }
 
     /**

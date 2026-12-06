@@ -2,6 +2,7 @@
 
 namespace App\Support\DataTables;
 
+use App\Support\DataTables\Concerns\HardensDataTablePagingAndOrdering;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -10,6 +11,8 @@ use Yajra\DataTables\EloquentDataTable;
 
 class SafeEloquentDataTable extends EloquentDataTable
 {
+    use HardensDataTablePagingAndOrdering;
+
     protected function isBlacklisted($column): bool
     {
         if (! is_string($column) || $column === '') {
@@ -28,7 +31,31 @@ class SafeEloquentDataTable extends EloquentDataTable
             return true;
         }
 
-        return parent::isBlacklisted($column);
+        $baseTable = $this->query->getModel()->getTable();
+
+        if ($this->isColumnExplicitlyBlacklisted($column, $baseTable)) {
+            return true;
+        }
+
+        if (! parent::isBlacklisted($column)) {
+            return false;
+        }
+
+        // Yajra's columnSearch() resolves base columns to `<table>.<column>` before
+        // compileQuerySearch(); allow that exact base-table qualification when the
+        // unqualified column is permitted and neither form is blacklisted.
+        if (substr_count($column, '.') === 1) {
+            [$prefix, $unqualified] = explode('.', $column, 2);
+
+            if (
+                strcasecmp($prefix, $baseTable) === 0
+                && ! parent::isBlacklisted($unqualified)
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -58,6 +85,22 @@ class SafeEloquentDataTable extends EloquentDataTable
 
         if (str_contains($column, '.') && ! $this->isAllowedEloquentDottedColumn($column)) {
             return $this->query->getModel()->getQualifiedKeyName();
+        }
+
+        // Prevent `SELECT *` from clobbering base model columns (e.g. `id`, `created_at`, `status`)
+        // or hydrating joined table attributes (e.g. `users.password`) when Yajra performs a LEFT JOIN
+        // for an eager-loaded relation during ordering.
+        if (str_contains($column, '.')) {
+            $parts = explode('.', $column);
+            array_pop($parts);
+            $relation = (string) preg_replace('/\[.*?\]/', '', implode('.', $parts));
+
+            if ($relation !== '' && ! $this->isNotEagerLoaded($relation)) {
+                $baseQuery = $this->getBaseQueryBuilder();
+                if (empty($baseQuery->columns) || $baseQuery->columns === ['*']) {
+                    $this->query->select($this->query->getModel()->getTable().'.*');
+                }
+            }
         }
 
         return parent::resolveRelationColumn($column);

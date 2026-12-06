@@ -85,10 +85,10 @@ class MaterialClaimController extends Controller
 
     public function dataHistory(Request $request, RegionalDisplayFormatter $regionalFormatter)
     {
-        $query = MaterialClaim::with(['purchaseOrder:id,po_number,supplier_id', 'purchaseOrder.supplier:id,name', 'inspection'])
-            ->orderBy('created_at', 'desc');
+        $query = MaterialClaim::with(['purchaseOrder:id,po_number,supplier_id', 'purchaseOrder.supplier:id,name', 'inspection']);
 
         $payload = DataTables::eloquent($query)
+            ->defaultOrder(fn ($query) => $query->orderBy('material_claims.created_at', 'desc'))
             ->setRowId(fn (MaterialClaim $c): string => $c->getRouteKey())
             ->addColumn('claim_id', fn ($c) => $c->claim_number)
             ->addColumn('po_number', fn ($c) => $c->purchaseOrder->po_number ?? '-')

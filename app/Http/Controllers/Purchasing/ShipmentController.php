@@ -36,14 +36,20 @@ class ShipmentController extends Controller
     {
         Gate::authorize('viewAny', Shipment::class);
         $filters = ShipmentExportFilters::validated($request);
-        $query = Shipment::query()
-            ->with(['supplier:id,name', 'items.purchaseOrder', 'documents.latestAttachment'])
-            ->withCount('mtcAttachments')
-            ->latest('shipment_date');
-        ShipmentExportFilters::apply($query, $filters);
 
         if ($request->ajax()) {
+            $query = Shipment::query()
+                ->with(['supplier:id,name', 'items.purchaseOrder', 'documents.latestAttachment'])
+                ->withCount('mtcAttachments');
+            ShipmentExportFilters::apply($query, $filters);
+
+            $actualWeights = [];
+            $resolveActualWeight = static function (Shipment $shp) use (&$actualWeights): float {
+                return $actualWeights[$shp->id] ??= (float) $shp->items->sum('actual_weight_kg');
+            };
+
             $payload = DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query->latest('shipment_date'))
                 ->filter(fn ($query) => null)
                 ->setRowId(fn (Shipment $shp): string => $shp->getRouteKey())
                 ->addColumn('shipment_number_display', function ($shp) {
@@ -67,18 +73,15 @@ class ShipmentController extends Controller
 
                     return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.e($regionalFormatter->number($text, 'international')).' pcs</span>';
                 })
-                ->addColumn('actual_weight', function ($shp) use ($regionalFormatter) {
-                    $total = (float) $shp->items->sum('actual_weight_kg');
-                    $text = NumberFormat::maxDecimals($total);
+                ->addColumn('actual_weight', function ($shp) use ($regionalFormatter, $resolveActualWeight) {
+                    $text = NumberFormat::maxDecimals($resolveActualWeight($shp));
 
                     return '<span class="ui-tabular-nums">'.e($regionalFormatter->number($text, 'decimal')).' Kg</span>';
                 })
-                ->addColumn('total_weight', function ($shp) {
-                    $total = (float) $shp->items->sum('actual_weight_kg');
-
-                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.NumberFormat::maxDecimals($total).' Kg</span>';
+                ->addColumn('total_weight', function ($shp) use ($resolveActualWeight) {
+                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.NumberFormat::maxDecimals($resolveActualWeight($shp)).' Kg</span>';
                 })
-                ->addColumn('shipment_date', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($shp->shipment_date->format('d M Y')).'</span>' : '-')
+                ->editColumn('shipment_date', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($shp->shipment_date->format('d M Y')).'</span>' : '-')
                 ->addColumn('shipment_date_display', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->shipment_date, 'human')).'</span>' : '-')
                 ->addColumn('estimated_arrival', fn ($shp) => $shp->estimated_arrival_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->estimated_arrival_date, 'human')).'</span>' : '-')
                 ->addColumn('actual_arrival', function ($shp) use ($regionalFormatter) {
@@ -107,16 +110,11 @@ class ShipmentController extends Controller
             return response()->json($payload);
         }
 
-        $shipments = $query->paginate(15)->withQueryString();
-        PurchasingNavigation::rememberRecordWindow(
-            'purchasing.shipments.index',
-            $shipments->getCollection()->map->getRouteKey()->all(),
-        );
         $suppliers = User::importEligible()
             ->orWhereIn('id', DB::table('purchase_orders')->distinct()->pluck('supplier_id'))
             ->orderBy('name')->get();
 
-        return view('purchasing.shipments.index', compact('shipments', 'suppliers'));
+        return view('purchasing.shipments.index', compact('suppliers'));
     }
 
     private function resolveSupplierFilter(mixed $value): ?User

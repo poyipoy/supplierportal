@@ -53,27 +53,32 @@ final class PurchaseOrderExportFilters
     {
         foreach (['supplier_id', 'po_number'] as $field) {
             if (! empty($filters[$field])) {
-                $field === 'supplier_id' ? $query->where($field, $filters[$field]) : $query->where($field, 'like', '%'.trim($filters[$field]).'%');
+                $column = $query->qualifyColumn($field);
+                $field === 'supplier_id' ? $query->where($column, $filters[$field]) : $query->where($column, 'like', '%'.trim($filters[$field]).'%');
             }
         }
         if (($filters['status'] ?? null) === 'overdue') {
             // Gate 2 PUR-08: the single SQL twin of PurchaseOrder::is_overdue.
             PurchaseOrder::whereOverdue($query);
         } elseif (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
+            $query->where($query->qualifyColumn('status'), $filters['status']);
         }
         if (! empty($filters['start_date'])) {
-            $query->where('created_at', '>=', BusinessTime::toStorage(BusinessTime::parseDate($filters['start_date'])));
+            $query->where($query->qualifyColumn('created_at'), '>=', BusinessTime::toStorage(BusinessTime::parseDate($filters['start_date'])));
         }
         if (! empty($filters['end_date'])) {
-            $query->where('created_at', '<', BusinessTime::toStorage(BusinessTime::parseDate($filters['end_date'])->addDay()));
+            $query->where($query->qualifyColumn('created_at'), '<', BusinessTime::toStorage(BusinessTime::parseDate($filters['end_date'])->addDay()));
         }
         if ($search = trim((string) ($filters['search'] ?? ''))) {
-            $query->where(fn ($q) => $q->where('po_number', 'like', '%'.$search.'%')
+            $poNumberCol = $query->qualifyColumn('po_number');
+            $notesCol = $query->qualifyColumn('notes');
+            $statusCol = $query->qualifyColumn('status');
+            $etaCol = $query->qualifyColumn('estimated_arrival');
+            $query->where(fn ($q) => $q->where($poNumberCol, 'like', '%'.$search.'%')
                 ->orWhereHas('supplier', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
                 ->orWhereHas('quotations.purchaseRequisition.period', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
                 ->orWhereHas('quotations.purchaseRequisition', fn ($q) => $q->where('pr_number', 'like', '%'.$search.'%'))
-                ->orWhere('notes', 'like', '%'.$search.'%')->orWhere('status', 'like', '%'.$search.'%')->orWhere('estimated_arrival', 'like', '%'.$search.'%'));
+                ->orWhere($notesCol, 'like', '%'.$search.'%')->orWhere($statusCol, 'like', '%'.$search.'%')->orWhere($etaCol, 'like', '%'.$search.'%'));
         }
     }
 

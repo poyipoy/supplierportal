@@ -70,8 +70,7 @@ class SupplierPurchaseOrderController extends Controller
                     ->limit(1),
                 'latest_claim_id',
             )
-            ->where('supplier_id', auth()->id())
-            ->orderBy('created_at', 'desc');
+            ->where('purchase_orders.supplier_id', auth()->id());
 
         PurchaseOrderExportFilters::apply($query, $filters);
         // PUR-08: is_overdue reads this flag instead of querying per row.
@@ -86,6 +85,7 @@ class SupplierPurchaseOrderController extends Controller
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query->orderBy('purchase_orders.created_at', 'desc'))
                 ->whitelist(['po_number', 'period_name', 'pr_reference', 'remark_display', 'status', 'estimated_arrival'])
                 ->orderColumn('period_name', false)
                 ->orderColumn('pr_reference', false)

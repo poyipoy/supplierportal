@@ -274,9 +274,20 @@ class HashidUrlSecurityTest extends TestCase
                 'status' => Shipment::STATUS_DRAFT,
             ]))
             ->assertOk()
-            ->assertSee($supplierShipment->shipment_number)
-            ->assertDontSee($otherSupplierShipment->shipment_number)
             ->assertSee('value="'.$this->supplier->getRouteKey().'" selected', false);
+
+        $ajaxFiltered = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.shipments.index', [
+                'supplier_id' => $this->supplier->getRouteKey(),
+                'status' => Shipment::STATUS_DRAFT,
+            ]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1);
+
+        $shipmentDisplays = array_column($ajaxFiltered->json('data') ?? [], 'shipment_number_display');
+        $this->assertCount(1, $shipmentDisplays);
+        $this->assertStringContainsString($supplierShipment->shipment_number, (string) $shipmentDisplays[0]);
+        $this->assertStringNotContainsString($otherSupplierShipment->shipment_number, implode("\n", $shipmentDisplays));
 
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.shipments.index', ['status' => 'not-a-shipment-status']))

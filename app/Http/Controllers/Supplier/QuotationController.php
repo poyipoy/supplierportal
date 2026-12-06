@@ -147,7 +147,7 @@ class QuotationController extends Controller
             ->withExists([
                 'cancelledInvitedSuppliers as is_cancelled_invitation' => fn ($query) => $query->where('users.id', $supplierId),
             ])
-            ->where('period_id', $period_id)
+            ->where('purchase_requisitions.period_id', $period_id)
             ->accessibleBySupplier($supplierId);
 
         if ($request->filled('pr_number')) {
@@ -158,7 +158,7 @@ class QuotationController extends Controller
             if ($request->status === 'cancelled') {
                 $query->cancelledForSupplier($supplierId);
             } elseif ($request->status === 'unresponded') {
-                $query->whereIn('status', ['submitted', 'bidding'])
+                $query->whereIn('purchase_requisitions.status', ['submitted', 'bidding'])
                     ->whereDoesntHave('cancelledInvitedSuppliers', fn ($s) => $s->where('users.id', $supplierId))
                     ->whereDoesntHave('quotations', function ($q) use ($supplierId) {
                         $q->where('supplier_id', $supplierId);
@@ -183,7 +183,8 @@ class QuotationController extends Controller
                 ['label' => __('status.pr.cancelled')]
             );
 
-            return DataTables::eloquent($query->orderByDesc('purchase_requisitions.updated_at'))
+            return DataTables::eloquent($query)
+                ->defaultOrder(fn ($query) => $query->orderByDesc('purchase_requisitions.updated_at'))
                 ->whitelist(['pr_number', 'updated_at', 'status'])
                 ->filter(fn ($query) => null)
                 ->addIndexColumn()

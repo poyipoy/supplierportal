@@ -42,10 +42,10 @@ class QcInspectionController extends Controller
             'quotations' => fn ($query) => $query->withCount('items'),
             'shipmentItems.shipment',
             'qcInspections:id,po_id,shipment_id',
-        ])
-            ->orderBy('actual_arrival', 'asc');
+        ]);
 
         return DataTables::eloquent($query)
+            ->defaultOrder(fn ($query) => $query->orderBy('purchase_orders.actual_arrival', 'asc'))
             ->addColumn('po_number_display', fn ($po) => $po->po_number)
             ->addColumn('supplier_name', fn ($po) => $po->supplier->name ?? '-')
             ->addColumn('arrival_date', fn ($po) => $po->actual_arrival ? $regionalFormatter->date($po->actual_arrival, 'human') : '-')
@@ -75,12 +75,12 @@ class QcInspectionController extends Controller
 
     public function dataHistory(Request $request)
     {
-        $query = QcInspection::with(['purchaseOrder:id,po_number,supplier_id', 'purchaseOrder.supplier:id,name', 'shipment', 'inspector:id,name'])
-            ->orderBy('inspected_at', 'desc');
+        $query = QcInspection::with(['purchaseOrder:id,po_number,supplier_id', 'purchaseOrder.supplier:id,name', 'shipment', 'inspector:id,name']);
 
         InspectionExportFilters::apply($query, InspectionExportFilters::validated($request));
 
         return DataTables::eloquent($query)
+            ->defaultOrder(fn ($query) => $query->orderBy('qc_inspections.inspected_at', 'desc'))
             ->addColumn('po_number', fn ($i) => $i->purchaseOrder->po_number ?? '-')
             ->addColumn('supplier_name', fn ($i) => $i->purchaseOrder->supplier->name ?? '-')
             ->addColumn('inspected_date', fn ($i) => $i->inspected_at ? BusinessTime::format($i->inspected_at, 'd M Y, H:i') : '-')
@@ -270,9 +270,9 @@ class QcInspectionController extends Controller
     private function waitingPurchaseOrdersQuery()
     {
         return PurchaseOrder::query()->where(function ($query) {
-            $query->where('status', 'waiting_qc')
+            $query->where('purchase_orders.status', 'waiting_qc')
                 ->orWhere(function ($claimQuery) {
-                    $claimQuery->where('status', 'claim_needed')
+                    $claimQuery->where('purchase_orders.status', 'claim_needed')
                         ->whereHas('shipmentItems', function ($itemQuery) {
                             $itemQuery->whereHas('shipment', fn ($shipmentQuery) => $shipmentQuery
                                 ->where('status', Shipment::STATUS_ARRIVED))

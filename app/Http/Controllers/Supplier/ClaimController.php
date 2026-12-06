@@ -31,12 +31,12 @@ class ClaimController extends Controller
     public function index(Request $request, RegionalDisplayFormatter $regionalFormatter)
     {
         $query = MaterialClaim::with(['purchaseOrder:id,po_number,supplier_id'])
-            ->where('supplier_id', auth()->id())
-            ->orderBy('created_at', 'desc');
+            ->where('material_claims.supplier_id', auth()->id());
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
-                ->whitelist(['id', 'claim_number', 'po_number', 'created_at', 'deadline', 'status'])
+                ->defaultOrder(fn ($query) => $query->orderBy('material_claims.created_at', 'desc'))
+                ->whitelist(['id', 'po_number', 'created_at', 'deadline', 'status'])
                 ->orderColumn('po_number', false)
                 ->filterColumn('po_number', function ($query, $keyword) {
                     $query->whereHas('purchaseOrder', fn ($po) => $po->where('po_number', 'like', '%'.$keyword.'%'));
