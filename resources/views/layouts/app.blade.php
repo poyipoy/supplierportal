@@ -486,7 +486,8 @@
     @endif
     <script>
         window.AdasiDataTable = Object.freeze({
-            defaults: () => ({ processing: true, pageLength: window.AdasiPreferences?.pageSize || 25, lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]], language: @js(__('datatables')) }),
+            defaults: () => ({ processing: true, searchDelay: 300, pageLength: window.AdasiPreferences?.pageSize || 25, lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]], language: @js(__('datatables')) }),
+            errorMessage: @js(__('common.states.load_failed')),
         });
         if (window.DataTable?.Dom?.s) {
             if (typeof window.DataTable.util?.object?.assignDeepObjects === 'function') {
@@ -633,6 +634,9 @@
                     }
                 }
 
+                window.AdasiDataTables?.promoteScrollRegion?.(wrapper);
+                window.AdasiTableScroll?.refresh?.(wrapper);
+
                 if (event?.type === 'draw') {
                     announceDataTableSort(api, tableNode, wrapper);
                 }
@@ -668,6 +672,20 @@
                 const api = new ApiCtor(settings);
                 initializedTables.add(tableNode);
                 lastSortSignature.set(tableNode, orderSignature(api));
+                const wrapper = api.table().container();
+                if (wrapper) {
+                    window.AdasiDataTables?.promoteScrollRegion?.(wrapper);
+                    window.AdasiTableScroll?.refresh?.(wrapper);
+                }
+            });
+            window.DataTable.Dom.s(document).on('destroy.dt', (_event, settings) => {
+                const ApiCtor = window.DataTable?.Api;
+                if (!ApiCtor || !settings) return;
+                const wrapper = new ApiCtor(settings).table()?.container?.() || null;
+                const tableNode = settings?.table || settings?.nTable || null;
+                if (wrapper || tableNode) {
+                    window.AdasiDataTables?.restoreScrollRegion?.(wrapper, tableNode);
+                }
             });
             window.DataTable.Dom.s(document).on('preInit.dt', (_event, settings) => {
                 const tableNode = settings?.table;

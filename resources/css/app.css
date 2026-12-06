@@ -248,6 +248,7 @@
         --ui-table-row-stripe-bg: #F6F8FB;
         --ui-table-col-name-bg: #F6F8FB;
         --ui-table-row-hover-bg: #E6F0FC;
+        --ui-table-scroll-shadow: rgba(var(--md-scrim-rgb), 0.14);
         --ui-best-price-bg: var(--md-success-container);
         --ui-best-price-fg: var(--md-on-success-container);
         --ui-best-price-hover-bg: #D6F0E1;
@@ -380,6 +381,7 @@
         --ui-table-row-stripe-bg: #1A2330;
         --ui-table-col-name-bg: #1A2330;
         --ui-table-row-hover-bg: #1D2F47;
+        --ui-table-scroll-shadow: rgba(var(--md-scrim-rgb), 0.48);
         --ui-best-price-hover-bg: #174F3A;
         --ui-best-price-row-bg: rgba(var(--md-success-rgb), 0.14);
         --ui-calendar-range-bg: var(--md-primary-container);
@@ -5061,8 +5063,14 @@ div.dt-container div.dt-paging ul.pagination {
         padding-inline: 0;
         width: auto;
     }
-.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) :is(.dt-info, .dt-paging) {
+.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) :is(.dt-info, .dt-paging, .dt-length) {
         padding: 0;
+    }
+.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) .dt-length {
+        font-size: var(--ui-font-size-xs);
+    }
+.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) > .dt-layout-start {
+        gap: var(--ui-space-2) var(--ui-space-4);
     }
 .dt-container .dt-info {
         font-size: var(--ui-font-size-xs);
@@ -5125,14 +5133,17 @@ table.dataTable td.dt-nowrap {
         justify-content: space-between;
         gap: var(--ui-space-3);
     }
-.dt-container > .dt-layout-row:has(.dt-length, .dt-search) {
+.dt-container > .dt-layout-row:has(.dt-length, .dt-search):not(:has(.dt-info, .dt-paging)) {
         background: var(--md-surface);
         border-bottom: 1px solid var(--md-outline-variant);
         margin: 0 !important;
         padding: var(--ui-density-panel-block, .875rem) var(--ui-density-panel-inline, 1rem);
     }
-.dt-container > .dt-layout-row:has(.dt-length, .dt-search) :is(.dt-length, .dt-search) {
+.dt-container > .dt-layout-row:has(.dt-length, .dt-search):not(:has(.dt-info, .dt-paging)) :is(.dt-length, .dt-search) {
         padding: 0;
+    }
+.dt-container > .dt-layout-row.dt-layout-table {
+        position: relative;
     }
 .dt-container > .dt-layout-row.dt-layout-table,
 div.dt-container div.dt-layout-table > div {
@@ -5151,6 +5162,11 @@ div.dt-container div.dt-layout-full {
     }
 div.dt-container div.dt-layout-full > *:only-child {
         margin-inline: auto;
+    }
+div.dt-container div.dt-length {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--ui-space-2);
     }
 div.dt-container div.dt-length label,
 div.dt-container div.dt-search label {
@@ -7329,7 +7345,7 @@ table.dataTable thead > tr > :is(th, td):is(.dt-type-numeric, .dt-type-date, .dt
     transition: background-color 150ms ease;
 }
 :is(.ui-data-table table, .ui-table.ui-table--hover):not(.ui-quotation-readonly):not(.quotation-items-table) > tbody > tr:not(:has(> td[colspan]:only-child)):not(:has(> td.dt-empty)):hover > :is(td:first-child.ui-sticky-col, th:first-child.ui-sticky-col, td:first-child.ui-table-sticky-col) {
-    box-shadow: inset -1px 0 0 var(--md-outline-variant);
+    box-shadow: inset -1px 0 0 var(--md-outline-variant), var(--ui-sticky-scroll-shadow-left, 0 0 0 transparent);
 }
 @media (prefers-reduced-motion: reduce) {
     :is(.ui-data-table table, .ui-table.ui-table--hover) > tbody > tr > :is(td, th) {
@@ -8629,7 +8645,15 @@ div.dt-container div.dt-processing {
    while long/wide procurement tables scroll. Opaque token backgrounds keep
    sticky cells legible over scrolled content (light and dark). Vertical
    overscroll chains to the page once the table hits its top/bottom; horizontal
-   stays contained so a trackpad swipe does not trigger browser back/forward. */
+   stays contained so a trackpad swipe does not trigger browser back/forward.
+   WCAG 2.4.11: scroll-padding keeps focused cells clear of sticky headers and columns. */
+.ui-data-table__scroll-frame {
+    position: relative;
+}
+.ui-data-table__scroll {
+    scroll-padding-inline-start: var(--ui-table-sticky-scroll-pad-start, 0px);
+    scroll-padding-inline-end: var(--ui-table-sticky-scroll-pad-end, 0px);
+}
 .ui-table-sticky {
     max-height: calc(100vh - var(--topbar-height) - var(--ui-table-sticky-offset, 12rem));
     max-height: calc(100dvh - var(--topbar-height) - var(--ui-table-sticky-offset, 12rem));
@@ -8637,16 +8661,57 @@ div.dt-container div.dt-processing {
     overflow: auto;
     overscroll-behavior-x: contain;
     overscroll-behavior-y: auto;
+    scroll-padding-top: var(--ui-table-sticky-scroll-pad-top, calc(var(--ui-density-table-head-min, 2.125rem) + 0.5rem));
+    scroll-padding-bottom: var(--ui-table-sticky-scroll-pad-bottom, 0px);
+    scroll-padding-inline-start: var(--ui-table-sticky-scroll-pad-start, 0px);
+    scroll-padding-inline-end: var(--ui-table-sticky-scroll-pad-end, 0px);
 }
-.ui-table-sticky > table { border-collapse: separate; border-spacing: 0; }
-.ui-table-sticky > table > thead > tr > th {
+/* DataTables 3.1.5 nests table.dataTable inside .dt-container > .dt-layout-table > .dt-layout-full.
+   Relinquish scrollport duties on the outer wrapper so pagination/info/length rows stay pinned
+   outside the bounded scrollport with zero double scrollbars (works pre-JS and post-promotion). */
+.ui-data-table__scroll[data-dt-scroll-host="true"],
+.ui-data-table__scroll:has(> .dt-container),
+.ui-table-sticky:has(> .dt-container) {
+    overflow: visible;
+    max-height: none;
+    min-height: 0;
+}
+.ui-data-table__scroll:has(> .dt-container) > .dt-container > .dt-layout-table > .dt-layout-full {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    min-width: 0;
+    max-width: 100%;
+}
+.ui-table-sticky:has(> .dt-container) > .dt-container > .dt-layout-table > .dt-layout-full {
+    max-height: calc(100vh - var(--topbar-height) - var(--ui-table-sticky-offset, 12rem));
+    max-height: calc(100dvh - var(--topbar-height) - var(--ui-table-sticky-offset, 12rem));
+    min-height: 12rem;
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: auto;
+    scroll-padding-top: var(--ui-table-sticky-scroll-pad-top, calc(var(--ui-density-table-head-min, 2.125rem) + 0.5rem));
+    scroll-padding-bottom: var(--ui-table-sticky-scroll-pad-bottom, 0px);
+    scroll-padding-inline-start: var(--ui-table-sticky-scroll-pad-start, 0px);
+    scroll-padding-inline-end: var(--ui-table-sticky-scroll-pad-end, 0px);
+}
+.ui-table-sticky > table,
+.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.ui-table-sticky > table > thead > tr > th,
+.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead > tr > th {
     position: sticky;
     top: 0;
     z-index: 3;
     background-color: var(--ui-table-header-bg);
 }
-.ui-table-sticky > table > thead > tr:nth-child(2) > th { top: var(--ui-table-sticky-head-row, 2.25rem); }
-.ui-table-sticky > table > tfoot > tr > :is(th, td) {
+.ui-table-sticky > table > thead > tr:nth-child(2) > th,
+.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead > tr:nth-child(2) > th {
+    top: var(--ui-table-sticky-head-row, 2.25rem);
+}
+.ui-table-sticky > table > tfoot > tr > :is(th, td),
+.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > tfoot > tr > :is(th, td) {
     position: sticky;
     bottom: 0;
     z-index: 2;
@@ -8657,20 +8722,112 @@ div.dt-container div.dt-processing {
     left: var(--ui-sticky-col-left, 0);
     z-index: 1;
     background-color: var(--ui-table-cell-bg, var(--md-surface));
-    box-shadow: inset -1px 0 0 var(--md-outline-variant);
+    box-shadow: inset -1px 0 0 var(--md-outline-variant), var(--ui-sticky-scroll-shadow-left, 0 0 0 transparent);
 }
-.ui-table-sticky > table > thead .ui-sticky-col {
+.ui-table-sticky > table > thead :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right),
+.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right) {
     z-index: 4;
     background-color: var(--ui-table-header-bg);
 }
-.ui-table-sticky > table > tfoot .ui-sticky-col {
+.ui-table-sticky > table > tfoot :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right),
+.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > tfoot :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right) {
     z-index: 4;
     background-color: var(--md-surface-container-low);
 }
-.ui-table-sticky:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.ui-table-sticky:focus-visible,
+.ui-table-sticky:has(> .dt-container) > .dt-container > .dt-layout-table > .dt-layout-full:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+}
 /* DataTables sets position: relative on sortable headers (for the sort icons); keep them sticky.
    A sticky cell is still the containing block for those absolutely positioned icons. */
-.ui-table-sticky.ui-data-table__scroll > table.dataTable > thead > tr > th { position: sticky; }
+.ui-table-sticky.ui-data-table__scroll > table.dataTable > thead > tr > th,
+.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead > tr > th {
+    position: sticky;
+}
+/* Horizontal scrollability affordance shadows (crisp shadows, never opaque fades that wash out numbers).
+   Uses @container scroll-state(scrollable) progressive enhancement plus [data-scroll-left/right] fallback. */
+.ui-data-table__scroll-frame::before,
+.ui-data-table__scroll-frame::after,
+.dt-container > .dt-layout-row.dt-layout-table::before,
+.dt-container > .dt-layout-row.dt-layout-table::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: 0.75rem;
+    pointer-events: none;
+    z-index: 5;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: var(--ui-motion-fast, 150ms);
+    transition-timing-function: var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1));
+}
+.ui-data-table__scroll-frame::before,
+.dt-container > .dt-layout-row.dt-layout-table::before {
+    inset-inline-start: 0;
+    background: linear-gradient(to right, var(--ui-table-scroll-shadow), transparent);
+}
+.ui-data-table__scroll-frame::after,
+.dt-container > .dt-layout-row.dt-layout-table::after {
+    inset-inline-end: 0;
+    background: linear-gradient(to left, var(--ui-table-scroll-shadow), transparent);
+}
+.ui-data-table__scroll-frame[data-scroll-left="true"]:not(:has([data-dt-scroll-host="true"])):not(:has(.ui-sticky-col, .ui-table-sticky-col))::before,
+.dt-container > .dt-layout-row.dt-layout-table[data-scroll-left="true"]:not(:has(.ui-sticky-col, .ui-table-sticky-col))::before {
+    opacity: 1;
+}
+.ui-data-table__scroll-frame[data-scroll-right="true"]:not(:has([data-dt-scroll-host="true"])):not(:has(.ui-sticky-col-right))::after,
+.dt-container > .dt-layout-row.dt-layout-table[data-scroll-right="true"]:not(:has(.ui-sticky-col-right))::after {
+    opacity: 1;
+}
+:is(.ui-data-table__scroll, .ui-table-sticky)[data-scroll-left="true"] :is(.ui-sticky-col[data-sticky-edge="left"], .ui-sticky-col:not(:has(+ .ui-sticky-col)), .ui-table-sticky-col) {
+    --ui-sticky-scroll-shadow-left: 6px 0 10px -4px var(--ui-table-scroll-shadow);
+}
+:is(.ui-data-table__scroll, .ui-table-sticky)[data-scroll-right="true"] .ui-sticky-col-right {
+    --ui-sticky-scroll-shadow-right: -6px 0 10px -4px var(--ui-table-scroll-shadow);
+}
+@supports (container-type: scroll-state) {
+    .ui-data-table__scroll:not([data-dt-scroll-host="true"]):not(:has(> .dt-container)),
+    .ui-table-sticky:not([data-dt-scroll-host="true"]):not(:has(> .dt-container)) {
+        container-type: scroll-state;
+    }
+    @container scroll-state(scrollable: left) {
+        .ui-sticky-col[data-sticky-edge="left"],
+        .ui-sticky-col:not(:has(+ .ui-sticky-col)),
+        .ui-table-sticky-col {
+            --ui-sticky-scroll-shadow-left: 6px 0 10px -4px var(--ui-table-scroll-shadow);
+        }
+    }
+    @container scroll-state(scrollable: right) {
+        .ui-sticky-col-right {
+            --ui-sticky-scroll-shadow-right: -6px 0 10px -4px var(--ui-table-scroll-shadow);
+        }
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ui-data-table__scroll-frame::before,
+    .ui-data-table__scroll-frame::after,
+    .dt-container > .dt-layout-row.dt-layout-table::before,
+    .dt-container > .dt-layout-row.dt-layout-table::after {
+        transition: none;
+    }
+}
+@media (forced-colors: active) {
+    .ui-data-table__scroll-frame::before,
+    .ui-data-table__scroll-frame::after,
+    .dt-container > .dt-layout-row.dt-layout-table::before,
+    .dt-container > .dt-layout-row.dt-layout-table::after {
+        background: none;
+    }
+}
+@media print {
+    .ui-data-table__scroll-frame::before,
+    .ui-data-table__scroll-frame::after,
+    .dt-container > .dt-layout-row.dt-layout-table::before,
+    .dt-container > .dt-layout-row.dt-layout-table::after {
+        display: none;
+    }
+}
 .ui-quotation-readonly tr.is-offer-row > :is(td, th):not(.ui-col-data-name) { background-color: var(--md-surface); }
 .ui-quotation-readonly tbody + tbody { border-top: 2px solid var(--md-outline-variant); }
 .ui-quotation-readonly thead th { white-space: nowrap; }
@@ -9153,6 +9310,21 @@ div.dt-container div.dt-processing {
     .content-area :is(.ui-input, .ui-select):not(textarea, select[multiple], select[size]:not([size="1"]), .ui-input--sm, .ui-select--sm, [type="range"], .ui-input-group--sm > *, :is(table, .ui-table, .ui-export-designer-modal) *, [class*="tw:min-h-"]) {
         min-height: var(--ui-control-height-md);
     }
+    /* Per-table density="compact" opt-in; never loosens a user's denser "dense" preference. */
+    :root:not([data-density="dense"]) :is(.ui-data-table.ui-table--compact, .ui-table.ui-table--compact) {
+        --ui-table-cell-block: 0.375rem;
+        --ui-table-cell-inline: 0.625rem;
+        --ui-density-table-cell-block: 0.375rem;
+        --ui-density-table-cell-inline: 0.625rem;
+        --ui-density-table-head-block: 0.25rem;
+        --ui-density-table-head-min: 1.875rem;
+        --ui-density-table-action-min: 1.75rem;
+        --ui-density-table-action-block: 0.125rem;
+        --ui-density-table-action-inline: 0.5rem;
+        --ui-density-table-chip-min: 1.25rem;
+        --ui-density-table-chip-block: 0.0625rem;
+        --ui-density-row-min: 2rem;
+    }
     /* Input matrices are functional editors, with measured legacy geometry. */
     :is(.pr-items-table, .quotation-items-table, .qc-dimension-grid, [data-annual-rates-matrix], .ui-export-designer-modal) {
         --ui-table-cell-block: .625rem;
@@ -9317,7 +9489,7 @@ div.dt-container div.dt-processing {
     left: 0;
     z-index: 2;
     background-color: var(--ui-table-cell-bg, var(--md-surface));
-    box-shadow: inset -1px 0 0 var(--md-outline-variant);
+    box-shadow: inset -1px 0 0 var(--md-outline-variant), var(--ui-sticky-scroll-shadow-left, 0 0 0 transparent);
 }
 
 .quotation-sticky-material.ui-table-sticky-col {
@@ -9334,7 +9506,7 @@ thead .ui-table-sticky-col {
     right: 0;
     z-index: 2;
     background-color: var(--ui-table-cell-bg, var(--md-surface));
-    box-shadow: inset 1px 0 0 var(--md-outline-variant);
+    box-shadow: inset 1px 0 0 var(--md-outline-variant), var(--ui-sticky-scroll-shadow-right, 0 0 0 transparent);
     white-space: nowrap;
 }
 

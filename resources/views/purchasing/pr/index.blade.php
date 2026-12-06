@@ -102,7 +102,7 @@
         const table = new DataTable(tableEl, {
             processing: true,
             serverSide: true,
-            layout: { topStart: null, topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
             search: { search: @json((string) request('search', '')) },
             ajax: {
                 url: '{{ route("purchasing.requisitions.index") }}',

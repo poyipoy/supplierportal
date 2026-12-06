@@ -362,10 +362,12 @@ function observeDataTables(win, doc, { onActionResponse, onServerTouch }, tokens
 function guardDataTables(win) {
     const ext = win.DataTable?.ext;
     if (!ext || ext.errMode !== 'alert') return;
-    ext.errMode = (settings, techNote, message) => {
+    const guarded = (settings, techNote, message) => {
         if (sessionExpiredByResponse(settings?.jqXHR)) return;
         win.alert?.(message);
     };
+    guarded.adasiSessionAlertGuard = true;
+    ext.errMode = guarded;
 }
 
 function extractResponseReasonAsync(response, callback) {

@@ -208,10 +208,10 @@
                 <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs tw:w-full">
                     <thead class="tw:text-center">
                         <tr>
-                            <th scope="col" style="width: 40px;">{{ __('purchasing.copy.no') }}</th>
+                            <th scope="col" class="ui-sticky-col" style="--ui-sticky-col-left: 0; width: 2.5rem; min-width: 2.5rem;">{{ __('purchasing.copy.no') }}</th>
+                            <th scope="col" class="tw:text-start ui-sticky-col" style="--ui-sticky-col-left: 2.5rem; min-width: 12rem;">{{ __('purchasing.copy.material') }}</th>
                             <th scope="col">HS Code</th>
                             <th scope="col">{{ __('purchasing.copy.hs_status') }}</th>
-                            <th scope="col" class="tw:text-start ui-sticky-col">{{ __('purchasing.copy.material') }}</th>
                             <th scope="col" class="tw:text-start">{{ __('purchasing.copy.grade') }}</th>
                             <th scope="col">{{ __('purchasing.copy.shape') }}</th>
                             <th scope="col" class="tw:text-start">{{ __('purchasing.copy.dimensions_mm') }}</th>
@@ -240,14 +240,14 @@
                                 };
                             @endphp
                             <tr>
-                                <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums">{{ $index + 1 }}</td>
+                                <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums ui-sticky-col" style="--ui-sticky-col-left: 0; width: 2.5rem; min-width: 2.5rem;">{{ $index + 1 }}</td>
+                                <td class="tw:text-start tw:font-bold tw:text-on-surface ui-sticky-col ui-col-data-name" style="--ui-sticky-col-left: 2.5rem;">{{ $item->material_name }}</td>
                                 <td class="tw:text-center tw:font-semibold tw:text-on-surface">
                                     {{ $item->hs_code ?? '-' }}
                                 </td>
                                 <td class="tw:text-center">
                                     <span class="ui-status-chip {{ $hsStatusTone }}">{{ $hsStatusLabel }}</span>
                                 </td>
-                                <td class="tw:text-start tw:font-bold tw:text-on-surface ui-sticky-col ui-col-data-name">{{ $item->material_name }}</td>
                                 <td class="tw:text-start tw:text-on-surface-variant ui-col-data-name">{{ $item->grade_label ?? '-' }}</td>
                                 <td class="tw:text-center">{{ $item->shape ?: '-' }}</td>
                                 <td class="tw:text-start tw:text-on-surface-variant">{{ $item->dimension_label }}</td>

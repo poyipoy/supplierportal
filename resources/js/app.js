@@ -1,6 +1,7 @@
 import './debug-logger.js';
 import { onDataTableEvent, offDataTableEvent } from './datatables-events.js';
-import { applyAdasiDataTablesSkin } from './datatables-skin.js';
+import { applyAdasiDataTablesSkin, AdasiDataTables } from './datatables-skin.js';
+import { bootTableScrollHints, refreshTableScrollHints, syncTableScrollElement } from './table-scroll-hints.js';
 import { AdasiModal, bootAdasiModals } from './adasi-modal.js';
 import { AdasiDropdown, bootAdasiDropdowns } from './adasi-dropdown.js';
 import { AdasiSelect, bootAdasiSelects } from './adasi-select.js';
@@ -36,7 +37,12 @@ import { toInternalPortalUrl } from './portal-link-resolver.js';
 
 window.Alpine = Alpine;
 applyAdasiDataTablesSkin(window.DataTable);
+window.AdasiDataTables = AdasiDataTables;
 window.AdasiDataTableEvents = Object.freeze({ on: onDataTableEvent, off: offDataTableEvent });
+window.AdasiTableScroll = Object.freeze({
+    refresh: refreshTableScrollHints,
+    syncElement: syncTableScrollElement,
+});
 window.AdasiModal = AdasiModal;
 window.AdasiDropdown = AdasiDropdown;
 window.AdasiSelect = AdasiSelect;
@@ -602,6 +608,7 @@ Alpine.data('adasiShell', () => ({
 
 Alpine.start();
 bootAdasiSelects(document);
+bootTableScrollHints(document);
 window.AdasiCalendar.initialize(document);
 
 window.AdasiDismissDropdowns = (exceptToggle = null, options = {}) => {

@@ -102,7 +102,7 @@
             processing: true,
             serverSide: true,
             ajax: '{{ route("admin.users.index") }}',
-            layout: { topStart: null, topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
             columns: [
                 { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false, className: 'tw:text-center' },
                 { data: 'name_display', name: 'name' },

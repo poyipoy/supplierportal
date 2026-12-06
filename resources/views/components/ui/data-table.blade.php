@@ -88,16 +88,16 @@
                 <div class="ui-data-table__cards-container tw:p-3 tw:grid tw:gap-2.5 tw:md:hidden" x-show="viewMode === 'cards'">
                     {{ $cards }}
                 </div>
-                <div class="ui-data-table__scroll tw:overflow-x-auto tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}" :class="{ 'tw:hidden tw:md:block': viewMode === 'cards' }">
-                    {!! $tableSlotHtml !!}
+                <div class="ui-data-table__scroll-frame tw:w-full tw:min-w-0 tw:max-w-full" :class="{ 'tw:hidden tw:md:block': viewMode === 'cards' }">
+                    <div @class(['ui-data-table__scroll tw:w-full tw:min-w-0 tw:max-w-full', 'ui-table-sticky' => $sticky, 'tw:overflow-x-auto' => ! $sticky]) role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">
+                        {!! $tableSlotHtml !!}
+                    </div>
                 </div>
             </div>
         @else
-            @if($sticky)
-                <div class="ui-data-table__scroll ui-table-sticky tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">{!! $tableSlotHtml !!}</div>
-            @else
-                <div class="ui-data-table__scroll tw:overflow-x-auto tw:w-full tw:min-w-0 tw:max-w-full" role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">{!! $tableSlotHtml !!}</div>
-            @endif
+            <div class="ui-data-table__scroll-frame tw:w-full tw:min-w-0 tw:max-w-full">
+                <div @class(['ui-data-table__scroll tw:w-full tw:min-w-0 tw:max-w-full', 'ui-table-sticky' => $sticky, 'tw:overflow-x-auto' => ! $sticky]) role="region" tabindex="0" aria-label="{{ $scrollLabel ?? $title ?? __('js.tables.scroll_region') }}">{!! $tableSlotHtml !!}</div>
+            </div>
         @endisset
     @endif
 

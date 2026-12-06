@@ -70,21 +70,19 @@
     </x-ui.filter-bar>
 
     <x-ui.data-table :title="__('admin.copy.security_event_log')" :description="__('admin.copy.events_are_shown_with_actor_time_network_context_and_retained_metadata')">
-        <div class="ui-data-table__scroll tw:overflow-x-auto">
-            <table id="authAuditTable" class="ui-table ui-table--hover tw:align-middle tw:w-full tw:m-0 tw:text-ui-sm">
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('admin.copy.date_time') }}</th>
-                        <th scope="col">{{ __('admin.copy.event') }}</th>
-                        <th scope="col">{{ __('admin.copy.actor') }}</th>
-                        <th scope="col">{{ __('admin.copy.attempted_email') }}</th>
-                        <th scope="col">{{ __('admin.copy.ip_address') }}</th>
-                        <th scope="col">{{ __('admin.copy.user_agent') }}</th>
-                        <th scope="col">{{ __('admin.copy.context') }}</th>
-                    </tr>
-                </thead>
-            </table>
-        </div>
+        <table id="authAuditTable" class="ui-table ui-table--hover tw:align-middle tw:w-full tw:m-0 tw:text-ui-sm">
+            <thead>
+                <tr>
+                    <th scope="col">{{ __('admin.copy.date_time') }}</th>
+                    <th scope="col">{{ __('admin.copy.event') }}</th>
+                    <th scope="col">{{ __('admin.copy.actor') }}</th>
+                    <th scope="col">{{ __('admin.copy.attempted_email') }}</th>
+                    <th scope="col">{{ __('admin.copy.ip_address') }}</th>
+                    <th scope="col">{{ __('admin.copy.user_agent') }}</th>
+                    <th scope="col">{{ __('admin.copy.context') }}</th>
+                </tr>
+            </thead>
+        </table>
     </x-ui.data-table>
 </div>
 @endsection
@@ -99,7 +97,7 @@
         const table = new DataTable(tableEl, {
             processing: true,
             serverSide: true,
-            layout: { topStart: null, topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
             order: [],
 
             ajax: {

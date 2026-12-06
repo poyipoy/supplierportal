@@ -640,10 +640,10 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
     assert.deepEqual(parsedLayout, {
         topStart: null,
         topEnd: null,
-        bottomStart: 'info',
+        bottomStart: ['pageLength', 'info'],
         bottomEnd: 'paging',
-    }, 'default DataTables pageLength/search rows stay omitted');
-    assert.equal(dtCalls.options.pageLength, 50, 'AdasiPreferences.pageSize sets initial pageLength without a dropdown');
+    }, 'default DataTables search stays omitted while pageLength is restored in the footer');
+    assert.equal(dtCalls.options.pageLength, undefined, 'vsBestTable inherits shared DataTable.defaults.pageLength from AdasiPreferences');
     assert.equal(searchClear.hidden, true, 'clear button stays hidden while search input is empty');
 
     // Typing unhides clear button immediately and schedules 250ms debounced search.

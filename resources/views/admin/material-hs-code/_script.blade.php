@@ -30,7 +30,7 @@ const bootMaterialHsMaster = () => {
     const materialsTable = new DataTable('#materialsTable', {
         processing: true,
         serverSide: true,
-        layout: { topStart: null, topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+        layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
         ajax: {
             url: @json(route($masterRoutePrefix.'.material-masters.data')),
             data: (data) => Object.assign(data, {
@@ -59,7 +59,7 @@ const bootMaterialHsMaster = () => {
     const rulesTable = new DataTable('#rulesTable', {
         processing: true,
         serverSide: true,
-        layout: { topStart: null, topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+        layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
         ajax: {
             url: @json(route($masterRoutePrefix.'.hs-code-rules.data')),
             data: (data) => Object.assign(data, {

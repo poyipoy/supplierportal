@@ -3874,10 +3874,6 @@
         const vsBestSearchInput = document.getElementById('vsBestTableSearch');
         const vsBestSearchClear = document.getElementById('vsBestTableSearchClear');
 
-        const allowedPageLengths = [10, 25, 50, 100];
-        const prefPageSize = Number(window.AdasiPreferences?.pageSize);
-        const initialPageLength = allowedPageLengths.includes(prefPageSize) ? prefPageSize : 25;
-
         const initialSearch = String(vsBestSearchInput?.value ?? '').trim();
         const syncSearchClearVisibility = () => {
             if (vsBestSearchClear && vsBestSearchInput) {
@@ -3918,23 +3914,29 @@
             const dtOptions = {
                 processing: true,
                 serverSide: true,
-                pageLength: initialPageLength,
-                // PUR-04: only the table scrolls (sticky header and Material column); info and
-                // paging stay outside the scroll region, while search/length live in the card header.
+                // PUR-04: only the table scrolls (sticky header and Material column); pageLength,
+                // info, and paging stay outside the scroll region, while search lives in the toolbar.
                 layout: {
                     topStart: null,
                     topEnd: null,
-                    bottomStart: 'info',
+                    bottomStart: ['pageLength', 'info'],
                     bottomEnd: 'paging',
                 },
                 initComplete: function() {
                     const container = this.api().table().container();
-                    const region = container?.querySelector('.dt-layout-table > .dt-layout-full')
-                        || this.api().table().node()?.parentElement;
-                    region?.classList.add('ui-data-table__scroll', 'ui-table-sticky');
-                    region?.setAttribute('role', 'region');
-                    region?.setAttribute('tabindex', '0');
-                    region?.setAttribute('aria-label', @js(__('purchasing.copy.price_benchmark_details')));
+                    const promoted = window.AdasiDataTables?.promoteScrollRegion?.(container, {
+                        sticky: true,
+                        label: @js(__('purchasing.copy.price_benchmark_details')),
+                    });
+                    if (!promoted) {
+                        const region = container?.querySelector('.dt-layout-table > .dt-layout-full')
+                            || this.api().table().node()?.parentElement;
+                        region?.classList.add('ui-data-table__scroll', 'ui-table-sticky');
+                        region?.setAttribute('role', 'region');
+                        region?.setAttribute('tabindex', '0');
+                        region?.setAttribute('aria-label', @js(__('purchasing.copy.price_benchmark_details')));
+                    }
+                    window.AdasiTableScroll?.refresh?.(container);
                 },
                 ajax: {
                     url: tableDataUrl,
@@ -3947,10 +3949,15 @@
                         return json.data || [];
                     },
                     error: function(xhr, error, thrown) {
+                        window._activeVsBestTable?.processing?.(false);
+                        if (window.AdasiDataTables?.handleAjaxError) {
+                            window.AdasiDataTables.handleAjaxError(xhr, error, thrown, 'vsBestTable');
+                            return;
+                        }
                         if (error === 'abort' || xhr?.aborted || xhr?.statusText === 'abort') return;
                         window.AdasiDebug?.error('[vsBestTable] AJAX error:', error, thrown);
                         if (window.AdasiToast && typeof window.AdasiToast.error === 'function') {
-                            window.AdasiToast.error('Gagal memuat data tabel perbandingan harga.');
+                            window.AdasiToast.error(window.AdasiI18n?.t?.('js.server_tabs.failed') || window.AdasiDataTable?.errorMessage || 'Unable to load data');
                         }
                     }
                 },

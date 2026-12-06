@@ -568,6 +568,45 @@ BLADE);
         $this->assertStringNotContainsString('aria-labelledby="custom-table-title"', $captionedHtml);
     }
 
+    public function test_data_table_applies_sticky_class_with_cards_slot_and_compact_density_class(): void
+    {
+        $cardsStickyHtml = Blade::render(<<<'BLADE'
+<x-ui.data-table title="Approvals" :sticky="true" density="compact" scroll-label="Approvals queue">
+    <x-slot:cards>
+        <div>Mobile card</div>
+    </x-slot:cards>
+    <table>
+        <thead><tr><th>Document</th></tr></thead>
+        <tbody><tr><td>DOC-001</td></tr></tbody>
+    </table>
+</x-ui.data-table>
+BLADE);
+
+        $this->assertNoCompilerLeakage($cardsStickyHtml);
+        $this->assertStringContainsString('ui-table--compact', $cardsStickyHtml);
+        $this->assertStringContainsString('ui-data-table__cards-container', $cardsStickyHtml);
+        $this->assertStringContainsString('ui-data-table__scroll-frame', $cardsStickyHtml);
+        $this->assertMatchesRegularExpression('/class="ui-data-table__scroll\b[^"]*\bui-table-sticky\b[^"]*"/', $cardsStickyHtml);
+        $this->assertDoesNotMatchRegularExpression('/class="ui-data-table__scroll\b[^"]*\btw:overflow-x-auto\b[^"]*"/', $cardsStickyHtml);
+        $this->assertStringContainsString('aria-label="Approvals queue"', $cardsStickyHtml);
+
+        $cardsNonStickyHtml = Blade::render(<<<'BLADE'
+<x-ui.data-table title="Approvals" :sticky="false">
+    <x-slot:cards>
+        <div>Mobile card</div>
+    </x-slot:cards>
+    <table>
+        <thead><tr><th>Document</th></tr></thead>
+        <tbody><tr><td>DOC-001</td></tr></tbody>
+    </table>
+</x-ui.data-table>
+BLADE);
+
+        $this->assertNoCompilerLeakage($cardsNonStickyHtml);
+        $this->assertStringNotContainsString('ui-table-sticky', $cardsNonStickyHtml);
+        $this->assertMatchesRegularExpression('/class="ui-data-table__scroll\b[^"]*\btw:overflow-x-auto\b[^"]*"/', $cardsNonStickyHtml);
+    }
+
     public function test_textarea_supports_conditional_required_optional_label_and_helper_visibility(): void
     {
         $previousLocale = app()->getLocale();

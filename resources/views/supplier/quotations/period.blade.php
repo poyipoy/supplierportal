@@ -99,7 +99,7 @@
         const table = new DataTable(tableEl, {
             processing: true,
             serverSide: true,
-            layout: { topStart: null, topEnd: null, bottomStart: 'info', bottomEnd: 'paging' },
+            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
             ajax: {
                 url: '{{ route("supplier.quotations.period", $period->id) }}',
                 data: function(d) {
