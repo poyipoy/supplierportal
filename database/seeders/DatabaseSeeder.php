@@ -16,44 +16,48 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // ─── Admin ───
-        $admin = User::create([
+        $admin = new User;
+        $admin->forceFill([
             'name' => 'Administrator',
             'email' => 'admin@adasi.com',
             'password' => Hash::make('password'),
             'role' => 'admin',
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
             'is_active' => true,
-        ]);
+        ])->save();
 
         // ─── Purchasing ───
-        User::create([
+        $purchasing = new User;
+        $purchasing->forceFill([
             'name' => 'Purchasing ADASI',
             'email' => 'purchasing@adasi.com',
             'password' => Hash::make('password'),
             'role' => 'purchasing',
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
             'is_active' => true,
-        ]);
+        ])->save();
 
         // ─── QC ───
-        User::create([
+        $qc = new User;
+        $qc->forceFill([
             'name' => 'QC Inspector',
             'email' => 'qc@adasi.com',
             'password' => Hash::make('password'),
             'role' => 'qc',
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
             'is_active' => true,
-        ]);
+        ])->save();
 
         // ─── Supplier 1 ───
-        $supplier1 = User::create([
+        $supplier1 = new User;
+        $supplier1->forceFill([
             'name' => 'Supplier Satu',
             'email' => 'supplier1@test.com',
             'password' => Hash::make('password'),
             'role' => 'supplier',
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
             'is_active' => true,
-        ]);
+        ])->save();
 
         $supplier1->supplierScopes()->firstOrCreate(['scope' => 'import']);
         Supplier::create([
@@ -66,14 +70,15 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // ─── Supplier 2 ───
-        $supplier2 = User::create([
+        $supplier2 = new User;
+        $supplier2->forceFill([
             'name' => 'Supplier Dua',
             'email' => 'supplier2@test.com',
             'password' => Hash::make('password'),
             'role' => 'supplier',
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
             'is_active' => true,
-        ]);
+        ])->save();
 
         $supplier2->supplierScopes()->firstOrCreate(['scope' => 'import']);
         Supplier::create([

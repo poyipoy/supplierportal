@@ -188,7 +188,7 @@ class LocalImportRevalidationTest extends TestCase
         $other = User::factory()->create(['role' => 'purchasing']);
         $this->actingAs($other)->postJson($this->revalidateUrl($import, 'purchasing'), ['expected_attempt' => $import->attempt])->assertForbidden();
         $this->actingAs($this->supplier)->postJson($this->revalidateUrl($import), ['expected_attempt' => $import->attempt])->assertForbidden();
-        $this->actor->update(['is_active' => false]);
+        $this->actor->forceFill(['is_active' => false])->save();
         $this->actingAs($this->actor)->postJson($this->revalidateUrl($import), ['expected_attempt' => $import->attempt])->assertUnauthorized();
     }
 
@@ -196,7 +196,7 @@ class LocalImportRevalidationTest extends TestCase
     {
         [$import] = $this->preview();
         $stale = $this->actor->fresh();
-        $this->actor->update(['role' => 'supplier']);
+        $this->actor->forceFill(['role' => 'supplier'])->save();
         $this->expectException(AuthorizationException::class);
         app(LocalProcurementImportService::class)->revalidate($stale, $import, (int) $import->attempt);
     }
@@ -223,7 +223,7 @@ class LocalImportRevalidationTest extends TestCase
     {
         [$import] = $this->preview();
         $import->update(['status' => 'FAILED']);
-        $this->actor->update(['role' => $role]);
+        $this->actor->forceFill(['role' => $role])->save();
         $this->parentPo();
         $this->actingAs($this->actor->fresh())->postJson($this->revalidateUrl($import, $prefix), ['expected_attempt' => $import->attempt])->assertStatus(202);
         app(LocalProcurementImportService::class)->preview($import->id);

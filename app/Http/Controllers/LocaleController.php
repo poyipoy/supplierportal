@@ -62,7 +62,10 @@ class LocaleController extends Controller
 
         $returnTo = $this->safeReturnPath($request->input('return_to'));
         if ($returnTo !== null) {
-            return redirect()->to(PortalPath::stripBaseUrl($returnTo, $request));
+            $strippedReturn = $this->safeReturnPath(PortalPath::stripBaseUrl($returnTo, $request));
+            if ($strippedReturn !== null) {
+                return redirect()->to($strippedReturn);
+            }
         }
 
         return $user instanceof User
@@ -110,17 +113,34 @@ class LocaleController extends Controller
 
     private function safeReturnPath(mixed $returnTo): ?string
     {
-        if (! is_string($returnTo) || ! str_starts_with($returnTo, '/')) {
+        if (! is_string($returnTo) || strlen($returnTo) > 4096 || ! str_starts_with($returnTo, '/') || str_starts_with($returnTo, '//')) {
             return null;
         }
 
-        $decoded = rawurldecode($returnTo);
-        if (str_starts_with($decoded, '//') || str_contains($decoded, '\\') || preg_match('/[\r\n]/', $decoded)) {
+        $decoded = $returnTo;
+        for ($index = 0; $index < 3; $index++) {
+            $decoded = rawurldecode($decoded);
+            if (preg_match('/[\x00-\x1F\x7F\\\\]/', $decoded) === 1) {
+                return null;
+            }
+        }
+
+        if (str_starts_with($decoded, '//')) {
             return null;
         }
 
-        $parts = parse_url($decoded);
-        if ($parts === false || isset($parts['scheme']) || isset($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+        $originalParts = parse_url($returnTo);
+        $decodedParts = parse_url($decoded);
+        if (! is_array($originalParts)
+            || ! is_array($decodedParts)
+            || isset($originalParts['scheme'])
+            || isset($originalParts['host'])
+            || isset($originalParts['user'])
+            || isset($originalParts['pass'])
+            || isset($decodedParts['scheme'])
+            || isset($decodedParts['host'])
+            || isset($decodedParts['user'])
+            || isset($decodedParts['pass'])) {
             return null;
         }
 

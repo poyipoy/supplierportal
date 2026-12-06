@@ -17,8 +17,24 @@ class LocalInvoiceMigrationTest extends TestCase
         $this->assertSame('adasi_portal_test', DB::connection()->getDatabaseName());
         $migration = require database_path('migrations/2026_09_08_000001_add_supplier_business_scopes.php');
         $migration->down();
-        $supplier = User::create(['name' => 'Legacy supplier', 'email' => 'legacy@example.test', 'password' => 'password', 'role' => 'supplier', 'is_active' => true]);
-        $admin = User::create(['name' => 'Legacy admin', 'email' => 'admin@example.test', 'password' => 'password', 'role' => 'admin', 'is_active' => true]);
+        $supplier = (new User)->forceFill([
+            'name' => 'Legacy supplier',
+            'email' => 'legacy@example.test',
+            'password' => 'password',
+            'role' => 'supplier',
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ]);
+        $supplier->save();
+        $admin = (new User)->forceFill([
+            'name' => 'Legacy admin',
+            'email' => 'admin@example.test',
+            'password' => 'password',
+            'role' => 'admin',
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ]);
+        $admin->save();
         $migration->up();
         (require database_path('migrations/2026_09_11_000001_update_user_roles_accounting_to_finance_and_add_ga.php'))->up();
         $this->assertDatabaseHas('supplier_scopes', ['supplier_id' => $supplier->id, 'scope' => 'import']);

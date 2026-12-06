@@ -54,8 +54,11 @@
         }
     };
 
+    // A projected export link (favoriteContext) points at the GET-only portal page; POST to its internal URL.
+    const internalHref = (href) => window.AdasiPortalLinks?.toInternal?.(href) || href;
+
     const isAsyncExportControl = (control) => control.matches(selector)
-        || isAsyncExportUrl(control instanceof HTMLFormElement ? control.action : control.href);
+        || isAsyncExportUrl(control instanceof HTMLFormElement ? control.action : internalHref(control.href));
 
     const notify = (type, title, text) => {
         if (window.AdasiToast) {
@@ -695,7 +698,7 @@
             return url.toString();
         }
 
-        return new URL(control.href, window.location.origin).toString();
+        return new URL(internalHref(control.href), window.location.origin).toString();
     };
 
     const busyElementFor = (control) => control instanceof HTMLFormElement

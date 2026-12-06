@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\NotificationSummaryService;
 use App\Services\NotificationUrlResolver;
+use App\Services\RegionalDisplayFormatter;
 use App\Support\NotificationCategory;
 use App\Support\NotificationDomain;
 use App\Support\PortalContext;
@@ -39,6 +40,7 @@ class NotificationController extends Controller
             'navbarNotificationGroups' => $summary['groups'],
             'navbarNotificationCounts' => $counts->map(fn ($count) => $count['unread']),
             'navbarNotificationTotals' => $counts->map(fn ($count) => $count['total']),
+            'regionalFormatter' => app(RegionalDisplayFormatter::class),
         ]);
     }
 

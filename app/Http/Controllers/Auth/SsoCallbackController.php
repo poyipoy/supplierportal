@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Events\AuthSecurityEvent;
 use App\Http\Controllers\Controller;
+use App\Services\Auth\SessionReconnectService;
 use App\Services\Auth\Sso\SsoTransactionStore;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -106,6 +107,7 @@ class SsoCallbackController extends Controller
             'sso.verified_at' => now()->timestamp, // biz-time:ignore session verification is an instant
             'sso.client_id' => $transaction['client_id'],
         ]);
+        app(SessionReconnectService::class)->markGrantSsoAuthenticated($request, $request->user());
         $request->session()->forget('sso.intended');
         event(new AuthSecurityEvent('sso_authorization_completed', $request->user(), metadata: ['client_id' => $transaction['client_id']]));
 

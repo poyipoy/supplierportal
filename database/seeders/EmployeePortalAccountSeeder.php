@@ -190,7 +190,8 @@ class EmployeePortalAccountSeeder extends Seeder
                     return;
                 }
 
-                $user = User::create([
+                $user = new User;
+                $user->forceFill([
                     'name' => $employeeName,
                     'email' => $candidateEmail,
                     'password' => Hash::make(self::DEFAULT_PASSWORD),
@@ -198,7 +199,7 @@ class EmployeePortalAccountSeeder extends Seeder
                     'is_active' => true,
                     'account_status' => User::ACCOUNT_STATUS_ACTIVE,
                     'must_change_password' => false,
-                ]);
+                ])->save();
 
                 $passwordHistory->record($user, (string) $user->password);
                 $lockedEmployee->update(['user_id' => $user->id]);
@@ -210,4 +211,3 @@ class EmployeePortalAccountSeeder extends Seeder
         }
     }
 }
-

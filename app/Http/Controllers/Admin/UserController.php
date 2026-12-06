@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Events\AuthSecurityEvent;
+use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\LocalInvoice;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Auth\KnownDeviceService;
 use App\Services\Auth\PasswordHistoryService;
-use App\Services\Auth\RememberTokenService;
+use App\Services\Auth\SessionRevocationService;
+use App\Services\Employee\DepartmentService;
 use App\Services\Ga\EmployeeAccountService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Services\NotificationService;
@@ -34,6 +37,7 @@ class UserController extends Controller
             $query = User::with('supplier:id,user_id,company_name')->orderBy('created_at', 'desc');
 
             return DataTables::eloquent($query)
+                ->whitelist(['name', 'email', 'role', 'is_active', 'created_at'])
                 ->addIndexColumn()
                 ->addColumn('name_display', function ($user) {
                     $html = '<div class="tw:font-semibold tw:text-on-surface">'.e($user->name).'</div>';
@@ -133,15 +137,16 @@ class UserController extends Controller
         try {
             DB::beginTransaction();
 
-            $user = User::create([
+            $user = new User;
+            $user->forceFill([
                 'name' => $request->name,
                 'email' => Str::lower(trim($request->email)),
                 'password' => Hash::make($request->password),
                 'role' => $request->role,
-                'is_active' => $request->has('is_active') ? true : false,
+                'is_active' => $request->boolean('is_active'),
                 'account_status' => User::ACCOUNT_STATUS_ACTIVE,
                 'must_change_password' => true,
-            ]);
+            ])->save();
 
             app(PasswordHistoryService::class)->record($user, (string) $user->password);
 
@@ -232,11 +237,50 @@ class UserController extends Controller
             $oldRole = $user->role;
             $oldScopes = $user->supplierScopes()->orderBy('scope')->pluck('scope')->all();
             $oldActive = (bool) $user->is_active;
+            $targetActive = $request->boolean('is_active');
             $passwordChanged = $request->filled('password');
+
+            if ($user->id === auth()->id() && ! $targetActive) {
+                DB::rollBack();
+
+                return back()->withInput($request->except(['password', 'password_confirmation']))->with('error', __('admin.copy.you_cannot_deactivate_your_own_account'));
+            }
+
+            if ($user->id === auth()->id() && $oldRole === 'admin' && $request->role !== 'admin') {
+                DB::rollBack();
+
+                return back()->withInput($request->except(['password', 'password_confirmation']))->with('error', __('admin.copy.you_cannot_demote_your_own_account'));
+            }
+
+            if ($oldRole === 'admin' && $oldActive && $user->account_status === User::ACCOUNT_STATUS_ACTIVE
+                && ($request->role !== 'admin' || ! $targetActive)) {
+                $remainingAdmins = User::query()
+                    ->where('role', 'admin')
+                    ->where('is_active', true)
+                    ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
+                    ->whereKeyNot($user->id)
+                    ->lockForUpdate()
+                    ->count();
+
+                if ($remainingAdmins === 0) {
+                    DB::rollBack();
+
+                    return back()->withInput($request->except(['password', 'password_confirmation']))->with('error', __('admin.copy.cannot_remove_last_active_admin'));
+                }
+            }
+
+            $linkedEmployeeToUnlink = null;
+            if (! in_array($request->role, EmployeeAccountService::LINKABLE_ROLES, true)) {
+                $linkedEmployeeToUnlink = Employee::where('user_id', $user->id)->lockForUpdate()->first();
+                if ($linkedEmployeeToUnlink !== null) {
+                    app(DepartmentService::class)->assertNotHead($linkedEmployeeToUnlink);
+                }
+            }
+
             $data = [
                 'name' => $request->name,
                 'role' => $request->role,
-                'is_active' => $request->has('is_active') ? true : false,
+                'is_active' => $targetActive,
             ];
 
             if ($passwordChanged) {
@@ -254,13 +298,8 @@ class UserController extends Controller
 
             $securityChanged = $passwordChanged
                 || $oldRole !== $request->role
-                || $oldActive !== $request->has('is_active')
+                || $oldActive !== $targetActive
                 || $scopesChanged;
-
-            if ($securityChanged) {
-                $data['auth_session_version'] = ((int) $user->auth_session_version) + 1;
-                $data['remember_token'] = Str::random(60);
-            }
 
             if ($passwordChanged) {
                 app(PasswordHistoryService::class)->seedIfEmpty($user);
@@ -272,8 +311,15 @@ class UserController extends Controller
                 app(PasswordHistoryService::class)->record($user, (string) $user->password);
             }
 
+            if (! $targetActive) {
+                app(KnownDeviceService::class)->revokeAllForUser($user);
+            }
+
             if ($securityChanged) {
-                app(RememberTokenService::class)->revokeOtherTokens($user);
+                app(SessionRevocationService::class)->revokeOtherSessions(
+                    $user,
+                    $targetActive && $user->id === auth()->id() ? $request : null,
+                );
             }
 
             if ($request->role === 'supplier') {
@@ -297,18 +343,15 @@ class UserController extends Controller
                 }
             }
 
-            if (! in_array($request->role, EmployeeAccountService::LINKABLE_ROLES, true)) {
-                $linkedEmployee = Employee::where('user_id', $user->id)->lockForUpdate()->first();
-                if ($linkedEmployee !== null) {
-                    $linkedEmployee->update(['user_id' => null]);
-                    app(LocalFinanceAuditService::class)->record(
-                        $linkedEmployee,
-                        'employee_account_unlinked',
-                        $request->user(),
-                        ['user_id' => $user->id],
-                        ['user_id' => null, 'reason' => 'user_role_changed']
-                    );
-                }
+            if ($linkedEmployeeToUnlink !== null) {
+                $linkedEmployeeToUnlink->update(['user_id' => null]);
+                app(LocalFinanceAuditService::class)->record(
+                    $linkedEmployeeToUnlink,
+                    'employee_account_unlinked',
+                    $request->user(),
+                    ['user_id' => $user->id],
+                    ['user_id' => null, 'reason' => 'user_role_changed']
+                );
             }
 
             if ($request->role === 'supplier') {
@@ -351,6 +394,10 @@ class UserController extends Controller
 
             return redirect()->route('admin.users.index')->with('success', __('admin.copy.user_successfully_updated'));
 
+        } catch (BusinessRuleException $e) {
+            DB::rollBack();
+
+            return back()->withInput($request->except(['password', 'password_confirmation']))->with('error', $e->getMessage());
         } catch (\Exception $e) {
             DB::rollBack();
             report($e);
@@ -370,13 +417,51 @@ class UserController extends Controller
 
         try {
             DB::beginTransaction();
-            if ($user->supplier) {
-                $user->supplier()->delete();
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedUser->role === 'admin' && $lockedUser->is_active && $lockedUser->account_status === User::ACCOUNT_STATUS_ACTIVE) {
+                $remainingAdmins = User::query()
+                    ->where('role', 'admin')
+                    ->where('is_active', true)
+                    ->where('account_status', User::ACCOUNT_STATUS_ACTIVE)
+                    ->whereKeyNot($lockedUser->id)
+                    ->lockForUpdate()
+                    ->count();
+
+                if ($remainingAdmins === 0) {
+                    DB::rollBack();
+
+                    return back()->with('error', __('admin.copy.cannot_remove_last_active_admin'));
+                }
             }
-            $user->delete();
+
+            $linkedEmployee = Employee::where('user_id', $lockedUser->id)->lockForUpdate()->first();
+            if ($linkedEmployee !== null) {
+                app(DepartmentService::class)->assertNotHead($linkedEmployee);
+            }
+
+            $deletedId = $lockedUser->id;
+            $deletedEmail = $lockedUser->email;
+
+            app(SessionRevocationService::class)->revokeOtherSessions($lockedUser);
+            app(KnownDeviceService::class)->revokeAllForUser($lockedUser);
+            if ($lockedUser->supplier) {
+                $lockedUser->supplier()->delete();
+            }
+            $lockedUser->delete();
             DB::commit();
 
+            event(new AuthSecurityEvent('account_deactivated', null, $deletedEmail, [
+                'target_user_id' => $deletedId,
+                'actor_user_id' => auth()->id(),
+                'reason' => 'admin_deleted',
+            ]));
+
             return redirect()->route('admin.users.index')->with('success', __('admin.copy.user_successfully_deleted'));
+        } catch (BusinessRuleException $e) {
+            DB::rollBack();
+
+            return back()->with('error', $e->getMessage());
         } catch (\Exception $e) {
             DB::rollBack();
 

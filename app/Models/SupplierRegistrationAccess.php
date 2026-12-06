@@ -72,9 +72,29 @@ class SupplierRegistrationAccess extends Model
     /** A final decision revokes workflow access, but its result remains readable. */
     public function canViewStatus(): bool
     {
-        return $this->user?->isSupplier()
+        if (! ($this->user?->isSupplier()
             && $this->latestAttempt !== null
             && $this->expires_at?->isFuture()
-            && (! $this->isRevoked() || $this->hasFinalResult());
+            && (! $this->isRevoked() || $this->hasFinalResult()))) {
+            return false;
+        }
+
+        if ($this->latestAttempt->isApproved()
+            && ! ($this->user->is_active && $this->user->account_status === User::ACCOUNT_STATUS_ACTIVE)) {
+            return false;
+        }
+
+        if ($this->isRevoked()) {
+            $hasNewerCycle = static::query()
+                ->where('user_id', $this->user_id)
+                ->where('id', '>', $this->id)
+                ->exists();
+
+            if ($hasNewerCycle) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

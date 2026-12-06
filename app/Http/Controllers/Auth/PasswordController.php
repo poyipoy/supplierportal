@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\PasswordHistoryService;
 use App\Services\Auth\SessionRevocationService;
+use App\Support\Auth\PasswordHashVerifier;
+use Closure;
 use Illuminate\Auth\Events\OtherDeviceLogout;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,14 +29,24 @@ class PasswordController extends Controller
         SessionRevocationService $revocation,
     ): RedirectResponse {
         $validated = $request->validateWithBag('updatePassword', [
-            'current_password' => ['required', 'string', 'max:255', 'current_password'],
+            'current_password' => [
+                'required',
+                'string',
+                'max:255',
+                function (string $attribute, mixed $value, Closure $fail) use ($request): void {
+                    $user = $request->user();
+                    if (! $user instanceof User || ! is_string($value) || ! PasswordHashVerifier::check($value, (string) $user->getAuthPassword())) {
+                        $fail(__('validation.current_password'));
+                    }
+                },
+            ],
             'password' => ['required', Password::defaults(), 'confirmed', 'different:current_password'],
         ]);
 
         DB::transaction(function () use ($request, $validated, $passwordHistory, $revocation): void {
             $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
 
-            if (! Hash::check($validated['current_password'], $user->password)) {
+            if (! PasswordHashVerifier::check($validated['current_password'], (string) $user->password)) {
                 throw ValidationException::withMessages(['current_password' => __('validation.current_password')])->errorBag('updatePassword');
             }
 

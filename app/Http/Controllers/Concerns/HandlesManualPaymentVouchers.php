@@ -491,6 +491,10 @@ trait HandlesManualPaymentVouchers
         $paymentVoucher->load([
             'supplierUser.supplier',
             'employee',
+            'gaClaim.employee.user',
+            'gaClaim.employee.activeBankAccounts',
+            'gaClaim.bankAccount',
+            'gaClaim.paymentVoucher',
             'gaClaim.department.head.user',
             'gaClaim.deptHeadApprover',
             'gaClaim.deptHeadRejector',

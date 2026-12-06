@@ -36,6 +36,7 @@ return [
     'two_factor_enabled' => 'Autentikasi dua faktor aktif.',
     'two_factor_enabled_help' => 'Gunakan aplikasi autentikator atau kode pemulihan saat masuk.',
     'regenerate_codes' => 'Buat Ulang Kode Pemulihan',
+    'regenerate_codes_help' => 'Masukkan kode autentikator 6 digit saat ini untuk membuat ulang kode pemulihan.',
     'disable_help' => 'Untuk menonaktifkan autentikasi dua faktor, verifikasi kode autentikator atau kode pemulihan.',
     'code' => 'Kode autentikator atau kode pemulihan',
     'disable' => 'Nonaktifkan Autentikasi Dua Faktor',

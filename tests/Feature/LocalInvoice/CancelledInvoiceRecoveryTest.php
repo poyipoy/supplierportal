@@ -171,7 +171,7 @@ class CancelledInvoiceRecoveryTest extends TestCase
 
     public function test_pending_supplier_cannot_bypass_eligibility_with_an_existing_local_scope(): void
     {
-        $this->supplier->update(['account_status' => User::ACCOUNT_STATUS_PENDING]);
+        $this->supplier->forceFill(['account_status' => User::ACCOUNT_STATUS_PENDING])->save();
         $this->assertFalse($this->supplier->fresh()->can('resubmit', $this->invoice));
         $this->expectException(AuthorizationException::class);
         app(InvoiceSubmissionService::class)->resubmit($this->supplier->fresh(), $this->invoice, $this->payload, []);

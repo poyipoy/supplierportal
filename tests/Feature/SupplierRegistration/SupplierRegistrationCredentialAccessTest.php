@@ -297,7 +297,7 @@ class SupplierRegistrationCredentialAccessTest extends TestCase
         $user = $this->register();
         $receipt = session('registration_receipt');
         $this->decide($user, SupplierRegistrationAttempt::STATUS_APPROVED);
-        $user->update(['role' => 'purchasing']);
+        $user->forceFill(['role' => 'purchasing'])->save();
         $this->post(route('supplier.registration.access'), ['reference' => $receipt['reference'], 'access_key' => $receipt['access_key']])
             ->assertSessionHas('error', __('registration.feedback.invalid_access'));
         $this->assertNull(session('registration_access_id'));

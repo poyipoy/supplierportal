@@ -343,6 +343,8 @@ return [
         'attempt_revision' => 'Active attempt is not in revision status.',
         'request_pending' => 'Only pending registrations can be requested for revision.',
         'reject_status' => 'This registration cannot be rejected in its current status.',
+        'reject_active_account' => 'Cannot reject registration because the supplier account is already active.',
+        'reject_stale_attempt' => 'Only the latest registration attempt can be rejected.',
         'approve_pending' => 'Only pending registrations can be approved.',
         'scope_required' => 'At least one valid supplier scope (import or local) must be assigned upon approval.',
         'pending' => 'Pending',

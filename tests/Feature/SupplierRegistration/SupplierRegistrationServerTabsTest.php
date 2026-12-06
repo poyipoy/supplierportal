@@ -106,15 +106,17 @@ class SupplierRegistrationServerTabsTest extends TestCase
         $this->assertSame(5, substr_count($response->json('nav'), 'search=Logam'), 'every status link keeps the search term');
     }
 
-    public function test_a_bare_xhr_without_the_header_still_reaches_the_legacy_datatables_branch(): void
+    public function test_a_bare_xhr_without_the_header_does_not_return_legacy_datatables_json(): void
     {
         $this->pendingAttempt();
 
-        $this->actingAs($this->reviewer)
+        $response = $this->actingAs($this->reviewer)
             ->withHeaders(['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'])
             ->get(route('supplier-registrations.index', ['draw' => 1]))
-            ->assertOk()
-            ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+            ->assertOk();
+
+        $this->assertNull(json_decode($response->getContent(), true));
+        $response->assertDontSee('"recordsTotal"', false);
     }
 
     public function test_fragment_requests_are_authorized_like_the_page(): void

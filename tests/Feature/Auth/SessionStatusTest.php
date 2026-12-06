@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\AuthReconnectGrant;
 use App\Models\AuthRememberToken;
 use App\Models\User;
 use App\Services\Auth\KnownDeviceService;
@@ -13,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -64,10 +66,10 @@ class SessionStatusTest extends TestCase
 
     public function test_a_remember_cookie_does_not_resurrect_session_on_session_status_or_passive_polls(): void
     {
-        $user = User::factory()->create(['role' => 'admin', 'remember_token' => 'plain-remember-token']);
+        $user = User::factory()->create(['role' => 'admin']);
 
         $this->asFreshDevice()
-            ->withCookie(...$this->recallerCookie($user, 'plain-remember-token'))
+            ->withCookie(...$this->issueRememberRecallerCookie($user, 'plain-remember-token'))
             ->getJson(route('session.status', ['passive' => 1]))
             ->assertUnauthorized()
             ->assertJson([
@@ -77,7 +79,10 @@ class SessionStatusTest extends TestCase
             ->assertJsonMissingPath('csrf_token');
 
         $this->assertGuest();
-        $this->assertNotSame('plain-remember-token', $user->fresh()->remember_token);
+        $this->assertDatabaseMissing('auth_remember_tokens', [
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', 'plain-remember-token'),
+        ]);
         $this->assertDatabaseHas('auth_audit_logs', [
             'user_id' => $user->id,
             'event' => 'session_timeout',
@@ -88,9 +93,8 @@ class SessionStatusTest extends TestCase
         ]);
 
         // Passive badge poll must also refuse silent Remember-Me resurrection.
-        $user->forceFill(['remember_token' => 'second-remember-token'])->saveQuietly();
         $this->asFreshDevice()
-            ->withCookie(...$this->recallerCookie($user, 'second-remember-token'))
+            ->withCookie(...$this->issueRememberRecallerCookie($user, 'second-remember-token'))
             ->getJson(route('notifications.unread-count'))
             ->assertUnauthorized()
             ->assertJson([
@@ -100,9 +104,8 @@ class SessionStatusTest extends TestCase
         $this->assertGuest();
 
         // Top-level HTML browser navigation with a valid unrevoked Remember-Me cookie still works.
-        $user->forceFill(['remember_token' => 'html-remember-token'])->saveQuietly();
         $this->asFreshDevice()
-            ->withCookie(...$this->recallerCookie($user, 'html-remember-token'))
+            ->withCookie(...$this->issueRememberRecallerCookie($user, 'html-remember-token'))
             ->get('/dashboard')
             ->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($user);
@@ -131,11 +134,10 @@ class SessionStatusTest extends TestCase
     public function test_a_background_poll_refuses_remembered_mfa_while_html_pending_challenge_preserves_safe_return(): void
     {
         [$user, $secret] = $this->mfaUser();
-        $user->forceFill(['remember_token' => 'mfa-poll-remember-token'])->saveQuietly();
 
         // Passive badge poll must never silently stage MFA or keep a session alive via Remember-Me.
         $this->asFreshDevice()
-            ->withCookie(...$this->recallerCookie($user, 'mfa-poll-remember-token'))
+            ->withCookie(...$this->issueRememberRecallerCookie($user, 'mfa-poll-remember-token'))
             ->getJson(route('notifications.unread-count'))
             ->assertUnauthorized()
             ->assertJson([
@@ -143,14 +145,16 @@ class SessionStatusTest extends TestCase
                 'reason' => 'idle_timeout',
             ]);
         $this->assertGuest();
-        $this->assertNotSame('mfa-poll-remember-token', $user->fresh()->remember_token);
+        $this->assertDatabaseMissing('auth_remember_tokens', [
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', 'mfa-poll-remember-token'),
+        ]);
         $this->assertNull(session(TwoFactorService::PENDING_LOGIN_KEY));
 
         // Top-level HTML visit with a valid Remember-Me cookie still stages the MFA code challenge.
-        $user->forceFill(['remember_token' => 'mfa-html-remember-token'])->saveQuietly();
         $page = route('profile.edit', absolute: false);
         $this->asFreshDevice()
-            ->withCookie(...$this->recallerCookie($user, 'mfa-html-remember-token'))
+            ->withCookie(...$this->issueRememberRecallerCookie($user, 'mfa-html-remember-token'))
             ->get($page)
             ->assertRedirect(route('two-factor.challenge'));
         $this->assertGuest();
@@ -318,6 +322,10 @@ class SessionStatusTest extends TestCase
             'password' => 'password',
         ])->assertRedirect();
 
+        AuthReconnectGrant::query()
+            ->where('user_id', $user->id)
+            ->update(['sso_authenticated' => true]);
+
         $sessionCookieName = config('session.cookie');
         $knownDeviceCookieName = (string) config('auth_security.known_device.cookie_name', 'adasi_known_device');
         $sessionId = $login->getCookie($sessionCookieName)?->getValue();
@@ -410,10 +418,15 @@ class SessionStatusTest extends TestCase
         ])->postJson(route('session.reconnect'))->assertForbidden();
         $this->withoutHeader('Origin');
 
-        // 2. Manual "Sign In Again" (?reauth=1) terminates session, revokes grant, and preserves url.intended.
+        // 2. Legacy GET ?reauth=1 must NOT log out (GET logout CSRF oracle removed); explicit POST /session/reauth terminates session, revokes grant, and preserves url.intended.
         $reauthPage = route('profile.edit', ['reauth' => 1], absolute: false);
         $this->withCookie($sessionCookieName, $sessionId)
             ->get($reauthPage)
+            ->assertOk();
+        $this->assertAuthenticatedAs($user);
+
+        $this->withCookie($sessionCookieName, $sessionId)
+            ->post(route('session.reauth'), ['intended' => route('profile.edit', absolute: false)])
             ->assertRedirect(route('login'));
         $this->assertGuest();
         $this->assertSame(route('profile.edit', absolute: false), session('url.intended'));
@@ -746,6 +759,20 @@ class SessionStatusTest extends TestCase
             'ga' => ['ga', false],
             'forced password change' => ['purchasing', true],
         ];
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function issueRememberRecallerCookie(User $user, string $plainToken): array
+    {
+        AuthRememberToken::query()->create([
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', $plainToken),
+            'session_id' => 'remember-test-'.Str::random(12),
+            'last_used_at' => now(),
+            'expires_at' => now()->addDays(30),
+        ]);
+
+        return $this->recallerCookie($user, $plainToken);
     }
 
     /** @return array{0: string, 1: string} */

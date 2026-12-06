@@ -95,21 +95,70 @@
                     data-ui-dropdown-trigger
                     popovertarget="topbarNotificationPopover"
                     aria-controls="topbarNotificationPopover"
+                    aria-haspopup="dialog"
                     aria-expanded="false"
                 >
                     <x-slot:badge>
-                        <span class="notif-badge topbar-counter {{ $initNotifCount > 0 ? '' : 'tw:hidden' }}" aria-hidden="true" data-locale-ignore>{{ $initNotifCount }}</span>
+                        <span class="notif-badge topbar-counter ui-tabular-nums {{ $initNotifCount > 0 ? '' : 'tw:hidden' }}" aria-hidden="true" data-locale-ignore>{{ $initNotifCount }}</span>
                     </x-slot:badge>
                 </x-ui.icon-button>
-                <div id="topbarNotificationPopover" popover="auto" data-ui-dropdown-menu data-ui-auto-close="outside" class="dropdown-menu dropdown-menu-end notification-dropdown tw:shadow-ui-1 tw:border tw:border-outline-variant">
+                <div
+                    id="topbarNotificationPopover"
+                    popover="auto"
+                    role="dialog"
+                    aria-label="{{ __('common.notification.title') }}"
+                    data-ui-dropdown-menu
+                    data-ui-auto-close="outside"
+                    class="dropdown-menu dropdown-menu-end notification-dropdown"
+                >
                     <div
-                        class="tw:flex tw:min-h-48 tw:min-w-[min(18rem,calc(100vw-2rem))] tw:w-full tw:items-center tw:justify-center tw:p-4 tw:text-ui-sm tw:text-on-surface-variant"
                         data-notification-summary-container
                         data-notification-summary-state="idle"
                         aria-live="polite"
-                    >
-                        {{ __('navigation.notification_open') }}
-                    </div>
+                    ></div>
+                    <template data-notification-skeleton-template>
+                        <div class="notification-skeleton" aria-busy="true">
+                            <span class="tw:sr-only" role="status">{{ __('js.notification.loading') }}</span>
+                            <div class="notification-skeleton__menu" aria-hidden="true">
+                                <span class="ui-skeleton notification-skeleton__heading"></span>
+                                <span class="ui-skeleton notification-skeleton__tab"></span>
+                                <span class="ui-skeleton notification-skeleton__tab"></span>
+                                <span class="ui-skeleton notification-skeleton__tab"></span>
+                                <span class="ui-skeleton notification-skeleton__tab"></span>
+                            </div>
+                            <div class="notification-skeleton__pane" aria-hidden="true">
+                                <div class="notification-skeleton__header">
+                                    <div class="tw:grid tw:gap-1.5">
+                                        <span class="ui-skeleton notification-skeleton__title"></span>
+                                        <span class="ui-skeleton notification-skeleton__subtitle"></span>
+                                    </div>
+                                    <span class="ui-skeleton notification-skeleton__pill"></span>
+                                </div>
+                                <div class="notification-skeleton__list">
+                                    @for($i = 0; $i < 4; $i++)
+                                        <div class="notification-skeleton__row">
+                                            <span class="ui-skeleton notification-skeleton__icon"></span>
+                                            <div class="notification-skeleton__lines">
+                                                <span class="ui-skeleton notification-skeleton__line notification-skeleton__line--title"></span>
+                                                <span class="ui-skeleton notification-skeleton__line notification-skeleton__line--body"></span>
+                                                <span class="ui-skeleton notification-skeleton__line notification-skeleton__line--meta"></span>
+                                            </div>
+                                        </div>
+                                    @endfor
+                                </div>
+                                <div class="notification-skeleton__footer">
+                                    <span class="ui-skeleton notification-skeleton__button"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                    <template data-notification-error-template>
+                        <div class="notification-error-state" role="alert">
+                            <x-ui.icon name="alert-circle" size="lg" class="tw:text-error" />
+                            <p class="notification-error-state__message">{{ __('js.notification.failed') }}</p>
+                            <x-ui.button type="button" variant="outline" size="sm" data-notification-retry>{{ __('common.actions.retry') }}</x-ui.button>
+                        </div>
+                    </template>
                 </div>
             </div>
         </div>
@@ -232,16 +281,118 @@
 @once
     @push('scripts')
         <script>
-            async function loadNotificationSummary(dropdown) {
-                const container = dropdown?.querySelector('[data-notification-summary-container]');
-                const state = container?.dataset.notificationSummaryState;
+            const notificationOrientationObservers = new WeakMap();
+            let notificationReturnFocusOnHidden = false;
 
-                if (!container || state === 'loading' || state === 'loaded') {
+            function notificationCountsSignature(categoryCounts) {
+                if (!categoryCounts || typeof categoryCounts !== 'object') {
+                    return '';
+                }
+
+                return Object.keys(categoryCounts)
+                    .sort()
+                    .map((key) => `${key}:${Number(categoryCounts[key]?.unread || 0)}/${Number(categoryCounts[key]?.total || 0)}`)
+                    .join('|');
+            }
+
+            function readPanelSignature(dropdown) {
+                const badges = dropdown?.querySelectorAll?.('[data-notification-category-count]');
+                if (!badges?.length) {
+                    return '';
+                }
+
+                return [...badges]
+                    .map((badge) => `${badge.dataset.notificationCategoryCount}:${Number(badge.dataset.notificationUnreadCount || 0)}/${Number(badge.dataset.notificationTotal || 0)}`)
+                    .sort()
+                    .join('|');
+            }
+
+            function renderNotificationTemplate(dropdown, selector, fallbackText) {
+                const container = dropdown?.querySelector?.('[data-notification-summary-container]');
+                if (!container) {
                     return;
                 }
 
+                const template = dropdown.querySelector(selector);
+                if (template?.content?.firstElementChild) {
+                    container.className = '';
+                    container.replaceChildren(template.content.cloneNode(true));
+                    return;
+                }
+
+                container.textContent = fallbackText;
+            }
+
+            function syncNotificationHeader(dropdown) {
+                if (!dropdown) {
+                    return;
+                }
+
+                const activeTab = dropdown.querySelector('[data-notification-category][aria-selected="true"], [data-notification-category].active');
+                const titleEl = dropdown.querySelector('[data-notification-active-title]');
+                const summaryEl = dropdown.querySelector('[data-notification-unread-summary]');
+
+                if (titleEl && activeTab?.dataset.notificationCategoryTitle) {
+                    titleEl.textContent = activeTab.dataset.notificationCategoryTitle;
+                }
+
+                if (summaryEl) {
+                    const countBadge = activeTab?.querySelector('[data-notification-category-count]');
+                    const activeUnread = countBadge
+                        ? Number(countBadge.dataset.notificationUnreadCount || 0)
+                        : Number(document.querySelector('.notif-badge')?.textContent || 0);
+                    summaryEl.textContent = window.AdasiI18n.choice('js.notification.unread_count', activeUnread, { count: activeUnread });
+                }
+            }
+            window.syncNotificationHeader = syncNotificationHeader;
+
+            function syncNotificationTablistOrientation(dropdown) {
+                const popover = dropdown?.querySelector?.('.notification-dropdown');
+                const tablist = dropdown?.querySelector?.('.notification-menu[role="tablist"]');
+                if (!popover || !tablist) {
+                    return;
+                }
+
+                const applyOrientation = () => {
+                    const width = popover.getBoundingClientRect?.().width || window.innerWidth || 800;
+                    tablist.setAttribute('aria-orientation', width <= 480 ? 'horizontal' : 'vertical');
+                };
+
+                applyOrientation();
+
+                if (typeof ResizeObserver === 'function' && !notificationOrientationObservers.has(popover)) {
+                    const observer = new ResizeObserver(applyOrientation);
+                    observer.observe(popover);
+                    notificationOrientationObservers.set(popover, observer);
+                }
+            }
+
+            async function loadNotificationSummary(dropdown, options = {}) {
+                const { preserveState = false, silent = false, focusAfterLoad = false } = options;
+                const container = dropdown?.querySelector('[data-notification-summary-container]');
+                const state = container?.dataset.notificationSummaryState;
+                const isDirty = container?.dataset.notificationSummaryDirty === 'true';
+
+                if (!container || state === 'loading' || (state === 'loaded' && !isDirty)) {
+                    return;
+                }
+
+                const prevTab = preserveState
+                    ? dropdown.querySelector('[data-notification-category][aria-selected="true"], [data-notification-category].active')?.dataset.notificationCategory
+                    : null;
+                const prevUnreadOnly = preserveState
+                    ? Boolean(dropdown.querySelector('[data-notification-unread-filter]')?.checked)
+                    : false;
+                const prevScrollTop = preserveState
+                    ? Number(dropdown.querySelector('.notification-list')?.scrollTop || 0)
+                    : 0;
+
+                delete container.dataset.notificationSummaryDirty;
                 container.dataset.notificationSummaryState = 'loading';
-                container.textContent = @js(__('js.notification.loading'));
+
+                if (!silent) {
+                    renderNotificationTemplate(dropdown, '[data-notification-skeleton-template]', @js(__('js.notification.loading')));
+                }
 
                 try {
                     const response = await fetch(dropdown.dataset.notificationSummaryUrl, {
@@ -268,19 +419,61 @@
                     container.className = '';
                     container.replaceChildren(panel);
 
+                    if (preserveState) {
+                        const filterCheckbox = dropdown.querySelector('[data-notification-unread-filter]');
+                        if (filterCheckbox) {
+                            filterCheckbox.checked = prevUnreadOnly;
+                        }
+                        if (prevTab) {
+                            const targetTab = dropdown.querySelector(`[data-notification-category="${CSS.escape(prevTab)}"]`);
+                            if (targetTab) {
+                                window.AdasiTabs?.show?.(targetTab);
+                            }
+                        }
+                        const list = dropdown.querySelector('.notification-list');
+                        if (list && prevScrollTop > 0) {
+                            list.scrollTop = prevScrollTop;
+                        }
+                    }
+
+                    syncNotificationHeader(dropdown);
+                    syncNotificationMarkButton(dropdown);
+                    syncNotificationTablistOrientation(dropdown);
+                    window.AdasiTooltip?.refresh?.(dropdown);
+                    container.dataset.notificationSummarySig = readPanelSignature(dropdown);
+
                     if (container.dataset.notificationSummaryDirty === 'true') {
                         delete container.dataset.notificationSummaryDirty;
                         container.dataset.notificationSummaryState = 'idle';
-                        await loadNotificationSummary(dropdown);
+                        await loadNotificationSummary(dropdown, { preserveState: true, silent: true });
 
                         return;
                     }
 
                     container.dataset.notificationSummaryState = 'loaded';
+
+                    if (focusAfterLoad) {
+                        const nextFocus = dropdown.querySelector('[data-notification-category][aria-selected="true"]')
+                            || dropdown.querySelector('[data-notification-unread-filter]');
+                        try {
+                            nextFocus?.focus?.({ preventScroll: true });
+                        } catch {
+                            nextFocus?.focus?.();
+                        }
+                    }
                 } catch (error) {
                     window.AdasiDebug?.error(error);
                     container.dataset.notificationSummaryState = 'error';
-                    container.textContent = @js(__('js.notification.failed'));
+                    renderNotificationTemplate(dropdown, '[data-notification-error-template]', @js(__('js.notification.failed')));
+
+                    if (focusAfterLoad) {
+                        const retryBtn = dropdown.querySelector('[data-notification-retry]');
+                        try {
+                            retryBtn?.focus?.({ preventScroll: true });
+                        } catch {
+                            retryBtn?.focus?.();
+                        }
+                    }
                 }
             }
 
@@ -291,7 +484,49 @@
                 }
             });
 
+            document.addEventListener('adasi:dropdown-hidden', function (event) {
+                const dropdown = event.target.closest('[data-notification-dropdown]');
+                if (!dropdown) {
+                    return;
+                }
+
+                window.AdasiTooltip?.hide?.();
+
+                if (notificationReturnFocusOnHidden) {
+                    notificationReturnFocusOnHidden = false;
+                    const toggle = dropdown.querySelector('[data-ui-dropdown-trigger]');
+                    try {
+                        toggle?.focus?.({ preventScroll: true });
+                    } catch {
+                        toggle?.focus?.();
+                    }
+                }
+            });
+
             document.addEventListener('click', function (event) {
+                const retryBtn = event.target.closest('[data-notification-retry]');
+                if (retryBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const dropdown = retryBtn.closest('[data-notification-dropdown]');
+                    const container = dropdown?.querySelector('[data-notification-summary-container]');
+                    if (container) {
+                        delete container.dataset.notificationSummaryDirty;
+                        container.dataset.notificationSummaryState = 'idle';
+                    }
+                    loadNotificationSummary(dropdown, { focusAfterLoad: true });
+                    return;
+                }
+
+                const closeBtn = event.target.closest('[data-notification-close]');
+                if (closeBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    notificationReturnFocusOnHidden = true;
+                    closeNotificationDropdown(closeBtn);
+                    return;
+                }
+
                 const toggle = event.target.closest('[data-notification-dropdown] [data-ui-dropdown-trigger]');
                 if (toggle) {
                     loadNotificationSummary(toggle.closest('[data-notification-dropdown]'));
@@ -300,12 +535,9 @@
 
             function setNotificationBadgeState(badge, unread, total) {
                 badge.textContent = unread > 0 ? unread : total;
-                ['tw:bg-error', 'tw:text-error-foreground'].forEach((className) => {
-                    badge.classList.toggle(className, unread > 0);
-                });
-                ['tw:border', 'tw:border-outline-variant', 'tw:bg-surface', 'tw:text-on-surface-variant'].forEach((className) => {
-                    badge.classList.toggle(className, unread <= 0);
-                });
+                badge.dataset.notificationUnreadCount = String(unread);
+                badge.dataset.notificationHasUnread = unread > 0 ? '1' : '0';
+                badge.dataset.notificationTotal = String(total);
             }
 
             function updateNotificationUnreadBadge(count) {
@@ -324,7 +556,29 @@
 
                     badge.closest('button[data-ui-dropdown-trigger]')?.setAttribute('aria-label', label);
                 });
+
+                document.querySelectorAll('[data-notification-dropdown]').forEach((dropdown) => {
+                    if (dropdown.querySelector('[data-notification-category]')) {
+                        syncNotificationHeader(dropdown);
+                    } else {
+                        dropdown.querySelectorAll('[data-notification-unread-summary]').forEach((summary) => {
+                            summary.textContent = window.AdasiI18n.choice('js.notification.unread_count', Number(count), { count });
+                        });
+                    }
+                });
             }
+
+            // "Mark all" only acts on unread items of the visible tab; disable it when there is nothing left to mark.
+            function syncNotificationMarkButton(dropdown) {
+                const button = dropdown?.querySelector?.('[data-notification-mark-button]');
+                if (!button || button.getAttribute('aria-busy') === 'true') {
+                    return;
+                }
+
+                const pane = dropdown.querySelector('.notification-list > .tab-pane:not([hidden])');
+                button.disabled = !pane?.querySelector('[data-notification-item][data-notification-unread="1"]');
+            }
+            window.syncNotificationMarkButton = syncNotificationMarkButton;
 
             function updateNotificationCategoryBadges(categoryCounts) {
                 if (!categoryCounts) {
@@ -341,10 +595,55 @@
 
                     const unread = Number(counts.unread || 0);
                     const total = Number(counts.total || badge.dataset.notificationTotal || 0);
-                    badge.dataset.notificationTotal = total;
                     setNotificationBadgeState(badge, unread, total);
                 });
+
+                document.querySelectorAll('[data-notification-dropdown]').forEach((dropdown) => {
+                    syncNotificationHeader(dropdown);
+                });
             }
+
+            function syncNotificationPollingState(data) {
+                if (!data?.category_counts) {
+                    return;
+                }
+
+                const nextSig = notificationCountsSignature(data.category_counts);
+
+                document.querySelectorAll('[data-notification-dropdown]').forEach((dropdown) => {
+                    const container = dropdown.querySelector('[data-notification-summary-container]');
+                    const popover = dropdown.querySelector('.notification-dropdown');
+                    if (!container) {
+                        return;
+                    }
+
+                    const state = container.dataset.notificationSummaryState;
+                    if (state === 'loading') {
+                        if (container.dataset.notificationSummarySig !== nextSig) {
+                            container.dataset.notificationSummaryDirty = 'true';
+                        }
+                        return;
+                    }
+
+                    if (state !== 'loaded') {
+                        return;
+                    }
+
+                    if (nextSig && container.dataset.notificationSummarySig !== nextSig) {
+                        container.dataset.notificationSummaryDirty = 'true';
+                        const isOpen = Boolean(popover?.matches?.(':popover-open') || popover?.classList?.contains?.('show'));
+                        const isBusy = Boolean(popover?.querySelector?.('[data-processing="true"], [aria-busy="true"]'));
+
+                        if (isOpen && !isBusy) {
+                            loadNotificationSummary(dropdown, { preserveState: true, silent: true });
+                        }
+                    } else {
+                        syncNotificationHeader(dropdown);
+                        syncNotificationMarkButton(dropdown);
+                    }
+                });
+            }
+            window.syncNotificationPollingState = syncNotificationPollingState;
 
             function markNotificationItemsRead(dropdown, category) {
                 dropdown.querySelectorAll('[data-notification-item]').forEach((item) => {
@@ -354,8 +653,9 @@
 
                     item.classList.remove('tw:bg-primary-container');
                     item.dataset.notificationUnread = '0';
-                    item.querySelectorAll('[data-notification-new-badge]').forEach((badge) => badge.remove());
+                    item.querySelectorAll('[data-notification-new-badge], [data-notification-mark-one]').forEach((node) => node.remove());
                 });
+                window.AdasiTooltip?.hide?.();
             }
 
             function markSingleNotificationRead(notificationId) {
@@ -367,8 +667,9 @@
                 document.querySelectorAll(selector).forEach((item) => {
                     item.classList.remove('tw:bg-primary-container');
                     item.dataset.notificationUnread = '0';
-                    item.querySelectorAll('[data-notification-new-badge]').forEach((badge) => badge.remove());
+                    item.querySelectorAll('[data-notification-new-badge], [data-notification-mark-one]').forEach((node) => node.remove());
                 });
+                window.AdasiTooltip?.hide?.();
             }
 
             function syncNotificationReadState(data, notificationId = null) {
@@ -381,12 +682,15 @@
                     summaryContainer.dataset.notificationSummaryDirty = 'true';
                 }
 
-                if (data && typeof data.count !== 'undefined') {
-                    updateNotificationUnreadBadge(Number(data.count || 0));
-                }
-
                 if (data?.category_counts) {
                     updateNotificationCategoryBadges(data.category_counts);
+                    if (summaryContainer?.dataset.notificationSummaryState === 'loaded') {
+                        summaryContainer.dataset.notificationSummarySig = notificationCountsSignature(data.category_counts);
+                    }
+                }
+
+                if (data && typeof data.count !== 'undefined') {
+                    updateNotificationUnreadBadge(Number(data.count || 0));
                 }
             }
 
@@ -438,7 +742,7 @@
                     return;
                 }
 
-                const dropdown = tab.closest('.notification-dropdown');
+                const dropdown = tab.closest('[data-notification-dropdown]');
                 if (!dropdown) {
                     return;
                 }
@@ -451,8 +755,13 @@
                 }
 
                 if (markButton) {
-                    markButton.textContent = tab.dataset.notificationMarkLabel || @js(__('common.notification.mark_all'));
+                    const markLabel = tab.dataset.notificationMarkLabel || @js(__('common.notification.mark_all'));
+                    const labelTarget = markButton.querySelector('span:not(.ui-spinner):not(.ui-icon)') || markButton;
+                    labelTarget.textContent = markLabel;
                 }
+
+                syncNotificationHeader(dropdown);
+                syncNotificationMarkButton(dropdown);
             });
 
             document.addEventListener('submit', async function (event) {
@@ -463,13 +772,13 @@
 
                 event.preventDefault();
 
-                const dropdown = form.closest('.notification-dropdown');
-                    const categoryInput = form.querySelector('[data-notification-category-input]');
-                    const activeTab = dropdown?.querySelector('[data-notification-category].active, [data-notification-category][aria-selected="true"]');
-                    const scrollPane = dropdown?.querySelector('.notification-list');
-                    const scrollTop = scrollPane?.scrollTop || 0;
-                    const category = activeTab?.dataset.notificationCategory || categoryInput?.value || 'all';
-                    const button = form.querySelector('[data-notification-mark-button]');
+                const dropdown = form.closest('[data-notification-dropdown]');
+                const categoryInput = form.querySelector('[data-notification-category-input]');
+                const activeTab = dropdown?.querySelector('[data-notification-category].active, [data-notification-category][aria-selected="true"]');
+                const scrollPane = dropdown?.querySelector('.notification-list');
+                const scrollTop = scrollPane?.scrollTop || 0;
+                const category = activeTab?.dataset.notificationCategory || categoryInput?.value || 'all';
+                const button = form.querySelector('[data-notification-mark-button]');
                 const originalLabel = button?.textContent || @js(__('common.notification.mark_all'));
                 const formData = new FormData(form);
                 formData.set('category', category);
@@ -508,10 +817,16 @@
                     if (scrollPane) {
                         scrollPane.scrollTop = scrollTop;
                     }
-                    updateNotificationUnreadBadge(Number(data.unread_count || 0));
                     updateNotificationCategoryBadges(data.category_counts);
+                    updateNotificationUnreadBadge(Number(data.unread_count || 0));
+
+                    const summaryContainer = dropdown?.querySelector('[data-notification-summary-container]');
+                    if (summaryContainer && data.category_counts) {
+                        summaryContainer.dataset.notificationSummarySig = notificationCountsSignature(data.category_counts);
+                    }
                 } catch (error) {
                     window.AdasiDebug?.error(error);
+                    window.AdasiToast?.error?.(error.message);
                 } finally {
                     if (button) {
                         if (window.AdasiButton && typeof window.AdasiButton.stopLoading === 'function') {
@@ -521,6 +836,66 @@
                             button.textContent = originalLabel;
                         }
                     }
+                    syncNotificationHeader(dropdown);
+                    syncNotificationMarkButton(dropdown);
+                }
+            });
+
+            // Per-item "mark as read": same endpoint as opening the item, but stays in the panel.
+            document.addEventListener('click', async function (event) {
+                const button = event.target.closest('[data-notification-mark-one]');
+                if (!button) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (button.dataset.processing === 'true') {
+                    return;
+                }
+                button.dataset.processing = 'true';
+                button.disabled = true;
+
+                const item = button.closest('[data-notification-item]');
+                const dropdown = button.closest('[data-notification-dropdown]');
+
+                try {
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+                    const response = await fetch(button.dataset.notificationMarkUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+
+                    window.AdasiSessionSync?.handlePollResponse?.(response);
+
+                    if (!response.ok) {
+                        throw new Error(@js(__('common.review.failed_mark_notification')));
+                    }
+
+                    const data = await response.json();
+                    syncNotificationReadState(data, item?.dataset.notificationId || null);
+                    syncNotificationMarkButton(dropdown);
+
+                    // The button is gone now; keep keyboard focus on the item, or on the next unread one
+                    // when the "unread only" filter has just hidden this item.
+                    const main = item?.querySelector('[data-notification-read-url]');
+                    if (main && main.checkVisibility?.() !== false) {
+                        main.focus();
+                    } else {
+                        (dropdown?.querySelector('.tab-pane:not([hidden]) [data-notification-item][data-notification-unread="1"] [data-notification-read-url]')
+                            || dropdown?.querySelector('[data-notification-unread-filter]'))?.focus();
+                    }
+                } catch (error) {
+                    window.AdasiDebug?.error(error);
+                    window.AdasiToast?.error?.(error.message);
+                    button.dataset.processing = 'false';
+                    button.disabled = false;
                 }
             });
 

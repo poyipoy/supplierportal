@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
+use App\Services\Auth\KnownDeviceService;
+use App\Services\Auth\SessionInventoryService;
 use App\Support\Auth\SessionLifecycle;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +55,20 @@ class StartPortalSession extends StartSession
         }
 
         $this->saveSession($request);
+
+        if (config('session.driver') === 'database' && $session->getId() !== '') {
+            $user = $request->user();
+            if ($user instanceof User) {
+                $deviceHash = app(KnownDeviceService::class)->currentDeviceHash($request);
+                if ($deviceHash !== null) {
+                    app(SessionInventoryService::class)->bindDeviceHash(
+                        $session->getId(),
+                        (int) $user->getKey(),
+                        $deviceHash,
+                    );
+                }
+            }
+        }
 
         return $response;
     }

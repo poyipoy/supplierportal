@@ -2,9 +2,13 @@
 
 namespace App\Services\Ga;
 
+use App\Enums\GaAdvanceSettlementStatus;
 use App\Events\AuthSecurityEvent;
 use App\Models\Employee;
+use App\Models\GaAdvanceSettlement;
+use App\Models\GaClaim;
 use App\Models\User;
+use App\Services\Auth\KnownDeviceService;
 use App\Services\Auth\PasswordHistoryService;
 use App\Services\Auth\RememberTokenService;
 use App\Services\Employee\DepartmentService;
@@ -97,6 +101,8 @@ class EmployeeAccountService
             $events = [];
 
             if ($mode === self::MODE_CREATE_NEW) {
+                $this->assertCanModifyExistingAccountLink($lockedEmployee, $actor, self::MODE_CREATE_NEW);
+
                 $email = Str::lower(trim((string) ($accountInput['account_email'] ?? '')));
                 $plainPassword = (string) ($accountInput['account_password'] ?? '');
 
@@ -114,7 +120,8 @@ class EmployeeAccountService
                     ]);
                 }
 
-                $newUser = User::create([
+                $newUser = new User;
+                $newUser->forceFill([
                     'name' => $lockedEmployee->name,
                     'email' => $email,
                     'password' => Hash::make($plainPassword),
@@ -122,7 +129,7 @@ class EmployeeAccountService
                     'is_active' => (bool) $lockedEmployee->is_active,
                     'account_status' => User::ACCOUNT_STATUS_ACTIVE,
                     'must_change_password' => true,
-                ]);
+                ])->save();
 
                 $this->passwordHistory->record($newUser, (string) $newUser->password);
 
@@ -178,6 +185,10 @@ class EmployeeAccountService
 
                 $beforeUserId = $lockedEmployee->user_id;
                 if ((int) $beforeUserId !== (int) $targetUser->id) {
+                    if ($beforeUserId !== null) {
+                        $this->assertCanModifyExistingAccountLink($lockedEmployee, $actor, self::MODE_LINK_EXISTING);
+                    }
+
                     $lockedEmployee->update(['user_id' => $targetUser->id]);
 
                     if ($beforeUserId !== null) {
@@ -197,7 +208,7 @@ class EmployeeAccountService
             }
 
             if ($mode === self::MODE_UNLINK && $lockedEmployee->user_id !== null) {
-                app(DepartmentService::class)->assertNotHead($lockedEmployee);
+                $this->assertCanModifyExistingAccountLink($lockedEmployee, $actor, self::MODE_UNLINK);
 
                 $beforeUserId = (int) $lockedEmployee->user_id;
                 $lockedEmployee->update(['user_id' => null]);
@@ -249,6 +260,58 @@ class EmployeeAccountService
     }
 
     /**
+     * Guard against unauthorized displacement/unlinking of an existing linked user:
+     * - Never displace or unlink a Department Head's account (service-level SoD).
+     * - Non-Admin actors cannot displace or unlink an employee currently linked to an Admin account.
+     * - Non-Admin actors cannot unlink or replace their own linked employee account.
+     * - Unlinking is blocked while claims or settlements for this employee are pending approval.
+     */
+    private function assertCanModifyExistingAccountLink(Employee $lockedEmployee, User $actor, string $mode): void
+    {
+        if ($lockedEmployee->user_id === null) {
+            return;
+        }
+
+        app(DepartmentService::class)->assertNotHead($lockedEmployee);
+
+        /** @var User|null $currentLinkedUser */
+        $currentLinkedUser = User::whereKey((int) $lockedEmployee->user_id)->lockForUpdate()->first();
+
+        if ($currentLinkedUser instanceof User && $currentLinkedUser->isAdmin() && ! $actor->isAdmin()) {
+            throw ValidationException::withMessages([
+                'account_mode' => __('ga.validation.admin_account_protected'),
+            ]);
+        }
+
+        if ((int) $lockedEmployee->user_id === (int) $actor->id && ! $actor->isAdmin()) {
+            throw ValidationException::withMessages([
+                'account_mode' => __('ga.validation.cannot_unlink_own_account'),
+            ]);
+        }
+
+        if ($mode === self::MODE_UNLINK) {
+            $hasPendingClaim = GaClaim::query()
+                ->where('employee_id', $lockedEmployee->id)
+                ->whereIn('status', [
+                    GaClaim::STATUS_PENDING_GA,
+                    GaClaim::STATUS_PENDING_DEPT_HEAD,
+                ])
+                ->exists();
+
+            $hasPendingSettlement = ! $hasPendingClaim && GaAdvanceSettlement::query()
+                ->where('status', GaAdvanceSettlementStatus::PENDING_GA->value)
+                ->whereHas('advanceClaim', static fn ($query) => $query->where('employee_id', $lockedEmployee->id))
+                ->exists();
+
+            if ($hasPendingClaim || $hasPendingSettlement) {
+                throw ValidationException::withMessages([
+                    'account_mode' => __('ga.validation.cannot_unlink_with_pending_claims'),
+                ]);
+            }
+        }
+    }
+
+    /**
      * @param  array<int, array{type: string, user: User}>  $events
      */
     private function deactivateDisplacedEmployeeUser(int $previousUserId, array &$events): void
@@ -262,6 +325,7 @@ class EmployeeAccountService
                 'remember_token' => Str::random(60),
             ])->save();
             $this->rememberTokens->revokeOtherTokens($previousUser);
+            app(KnownDeviceService::class)->revokeAllForUser($previousUser);
             $events[] = [
                 'type' => 'deactivated',
                 'user' => $previousUser,
@@ -305,6 +369,9 @@ class EmployeeAccountService
             ])->save();
 
             $this->rememberTokens->revokeOtherTokens($linkedUser);
+            if (! $desiredActive) {
+                app(KnownDeviceService::class)->revokeAllForUser($linkedUser);
+            }
 
             return ! $desiredActive ? $linkedUser : null;
         });

@@ -1,3 +1,5 @@
+import { isSameOriginHttpUrl } from './origin-validator.js';
+
 const setLoginButtonLoading = (submitBtn, isLoading) => {
     if (!submitBtn) return;
     const spinner = submitBtn.querySelector('[data-login-submit-spinner]');
@@ -69,7 +71,7 @@ export function bootAuthLoginSplashForms() {
 
                 const payload = await response.json().catch(() => null);
 
-                if (response.ok && payload?.ok && typeof payload.redirect_url === 'string') {
+                if (response.ok && payload?.ok && typeof payload.redirect_url === 'string' && isSameOriginHttpUrl(payload.redirect_url, window.location.href)) {
                     keepLoading = true;
                     window.location.assign(payload.redirect_url);
                     return;

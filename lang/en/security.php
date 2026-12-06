@@ -36,6 +36,7 @@ return [
     'two_factor_enabled' => 'Two-factor authentication is enabled.',
     'two_factor_enabled_help' => 'Use your authenticator app or a recovery code when you sign in.',
     'regenerate_codes' => 'Regenerate Recovery Codes',
+    'regenerate_codes_help' => 'Enter a current 6-digit authenticator code to regenerate recovery codes.',
     'disable_help' => 'To disable two-factor authentication, verify an authenticator or recovery code.',
     'code' => 'Authenticator or recovery code',
     'disable' => 'Disable Two-Factor Authentication',

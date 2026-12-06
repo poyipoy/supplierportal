@@ -51,19 +51,26 @@ class GaDeptHeadApprovalService
             ? $claim->employee
             : $claim->employee()->first(['id', 'user_id', 'is_active']);
 
-        // Unconditional Segregation of Duties: a payee can NEVER approve or reject their own cash advance.
-        if (
-            ($actorEmployee !== null && (int) $actorEmployee->id === (int) $claim->employee_id)
-            || ($claimant !== null && $claimant->user_id !== null && (int) $claimant->user_id === (int) $actor->id)
-        ) {
-            return ['allowed' => false, 'escalated' => true, 'actor_employee' => $actorEmployee, 'reason' => 'self_approval'];
-        }
-
         $dept = $department ?? ($claim->relationLoaded('department')
             ? $claim->department
             : ($claim->department_id !== null ? $claim->department()->with('head.user')->first() : null));
 
         $escalated = $claim->requiresDeptHeadEscalation($dept);
+
+        $isPayee = ($claim->payee_user_id !== null && (int) $claim->payee_user_id === (int) $actor->id)
+            || ($actorEmployee !== null && (int) $actorEmployee->id === (int) $claim->employee_id)
+            || ($claimant !== null && $claimant->user_id !== null && (int) $claimant->user_id === (int) $actor->id);
+
+        // Finance users may directly approve or reject an escalated Dept Head claim (including
+        // their own Finance Dept Head claim) without escalating to another Finance user. Non-Finance
+        // payees and non-escalated claims keep strict payee Segregation of Duties.
+        $allowFinanceDirectSelfEscalation = $isPayee
+            && $escalated
+            && $actor->isFinance();
+
+        if ($isPayee && ! $allowFinanceDirectSelfEscalation) {
+            return ['allowed' => false, 'escalated' => true, 'actor_employee' => $actorEmployee, 'reason' => 'self_approval'];
+        }
 
         if ($escalated) {
             $allowed = $actor->isFinance() || $actor->isAdmin();
@@ -98,12 +105,7 @@ class GaDeptHeadApprovalService
 
     public function isMakerCheckerBlocked(User $actor, GaClaim $claim, ?Department $department = null): bool
     {
-        $access = $this->evaluateDecisionAccess($actor, $claim, $department);
-
-        return $access['allowed']
-            && $access['escalated']
-            && (bool) config('finance.maker_checker.dept_head_escalation', true)
-            && (int) $claim->submitted_by === (int) $actor->id;
+        return false;
     }
 
     /**
@@ -121,7 +123,7 @@ class GaDeptHeadApprovalService
         $wasEscalated = false;
         $nextStage = 'drp';
 
-        $updated = DB::transaction(function () use ($claim, $actor, $cleanNotes, $overrideReason, &$voucherNumber, &$wasEscalated, &$nextStage): GaClaim {
+        $updated = DB::transaction(function () use ($claim, $actor, $cleanNotes, &$voucherNumber, &$wasEscalated, &$nextStage): GaClaim {
             // Canonical lock order: departments -> employees (id asc) -> bank account -> ga_claims -> payment_vouchers.
             $department = $claim->department_id !== null
                 ? Department::query()->whereKey($claim->department_id)->lockForUpdate()->first()
@@ -184,12 +186,11 @@ class GaDeptHeadApprovalService
 
             $wasEscalated = $access['escalated'];
             if ($wasEscalated) {
-                app(MakerCheckerService::class)->assertDifferent(
+                app(MakerCheckerService::class)->assertActorsRecorded(
                     'dept_head_escalation',
                     $locked,
                     $actor,
                     [$locked->submitted_by],
-                    $overrideReason,
                     requireActors: true
                 );
             }
@@ -267,7 +268,7 @@ class GaDeptHeadApprovalService
 
         $voucherNumber = null;
 
-        $rejected = DB::transaction(function () use ($claim, $actor, $cleanReason, $overrideReason, &$voucherNumber): GaClaim {
+        $rejected = DB::transaction(function () use ($claim, $actor, $cleanReason, &$voucherNumber): GaClaim {
             // Canonical lock order: departments -> employees (id asc) -> ga_claims -> payment_vouchers.
             $department = $claim->department_id !== null
                 ? Department::query()->whereKey($claim->department_id)->lockForUpdate()->first()
@@ -322,12 +323,11 @@ class GaDeptHeadApprovalService
 
             $wasEscalated = $access['escalated'];
             if ($wasEscalated) {
-                app(MakerCheckerService::class)->assertDifferent(
+                app(MakerCheckerService::class)->assertActorsRecorded(
                     'dept_head_escalation',
                     $locked,
                     $actor,
                     [$locked->submitted_by],
-                    $overrideReason,
                     requireActors: true
                 );
             }
@@ -433,18 +433,32 @@ class GaDeptHeadApprovalService
         // Pending tab: strictly actionable PENDING_DEPT_HEAD claims.
         $query->where('status', GaClaim::STATUS_PENDING_DEPT_HEAD);
 
-        // Never list the actor's own advance claim in their pending approval queue (SoD).
-        if ($actorEmployeeId !== null) {
-            $query->where('employee_id', '!=', (int) $actorEmployeeId);
-        }
-        $query->whereDoesntHave('employee', fn (Builder $emp) => $emp->where('user_id', $actor->id));
+        // Enforce payee SoD for non-Finance users and for all non-escalated claims; Finance users
+        // may directly decide escalated Dept Head claims (including Finance Dept Head self-claims).
+        $applyPayeeExclusion = function (Builder $sub) use ($actor, $actorEmployeeId): void {
+            $sub->where(function (Builder $notPayee) use ($actor): void {
+                $notPayee->whereNull('payee_user_id')
+                    ->orWhere('payee_user_id', '!=', $actor->id);
+            });
+            if ($actorEmployeeId !== null) {
+                $sub->where('employee_id', '!=', (int) $actorEmployeeId);
+            }
+            $sub->whereDoesntHave('employee', fn (Builder $emp) => $emp->where('user_id', $actor->id));
+        };
 
-        $query->where(function (Builder $scope) use ($headedIds, $isEscalationRole): void {
+        if (! $actor->isFinance()) {
+            $applyPayeeExclusion($query);
+        }
+
+        $query->where(function (Builder $scope) use ($headedIds, $isEscalationRole, $actor, $applyPayeeExclusion): void {
             $hasBranch = false;
 
             if ($headedIds !== []) {
                 $hasBranch = true;
-                $scope->where(function (Builder $normal) use ($headedIds): void {
+                $scope->where(function (Builder $normal) use ($headedIds, $actor, $applyPayeeExclusion): void {
+                    if ($actor->isFinance()) {
+                        $applyPayeeExclusion($normal);
+                    }
                     $normal->whereIn('department_id', $headedIds)
                         ->where('dept_head_escalated', false)
                         ->whereNotExists(function ($exists): void {
@@ -558,7 +572,8 @@ class GaDeptHeadApprovalService
 
                 // Segregation of Duties: payee cannot bypass their own claim.
                 if (
-                    ($actorEmployeeId !== null && (int) $actorEmployeeId === (int) $locked->employee_id)
+                    ($locked->payee_user_id !== null && (int) $locked->payee_user_id === (int) $actor->id)
+                    || ($actorEmployeeId !== null && (int) $actorEmployeeId === (int) $locked->employee_id)
                     || ($claimant->user_id !== null && (int) $claimant->user_id === (int) $actor->id)
                 ) {
                     throw new AuthorizationException(__('ga.dept_head.self_approval_forbidden'));

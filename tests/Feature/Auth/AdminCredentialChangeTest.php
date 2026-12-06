@@ -25,8 +25,12 @@ class AdminCredentialChangeTest extends TestCase
         $this->putJson(route('admin.users.update', $target), $payload)->assertStatus(423);
         $this->assertSame($before, $target->fresh()->getAttributes());
         $this->assertDatabaseMissing('users', ['email' => 'new-user@example.test']);
-        foreach (['create', 'edit', 'store', 'update'] as $action) {
-            $this->assertContains('password.confirm', app('router')->getRoutes()->getByName('admin.users.'.$action)->gatherMiddleware());
+        foreach (['create', 'edit', 'store', 'update', 'destroy'] as $action) {
+            $middlewares = app('router')->getRoutes()->getByName('admin.users.'.$action)->gatherMiddleware();
+            $this->assertTrue(collect($middlewares)->contains(
+                static fn (mixed $m): bool => is_string($m)
+                    && ($m === 'password.confirm' || str_starts_with($m, 'password.confirm:')),
+            ), "Missing password.confirm middleware on admin.users.{$action}");
         }
     }
 

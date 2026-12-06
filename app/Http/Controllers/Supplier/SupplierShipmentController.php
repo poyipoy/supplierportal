@@ -78,7 +78,12 @@ class SupplierShipmentController extends Controller
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
+                ->whitelist(['shipment_number', 'po_references', 'supplier_reference', 'shipment_date', 'estimated_arrival_date', 'status'])
+                ->orderColumn('po_references', false)
                 ->filter(fn ($query) => null)
+                ->filterColumn('po_references', function ($query, $keyword) {
+                    $query->whereHas('items.purchaseOrder', fn ($po) => $po->where('po_number', 'like', '%'.$keyword.'%'));
+                })
                 ->addColumn('shipment_number_display', function ($shp) {
                     $url = route('supplier.shipments.show', $shp);
 

@@ -207,3 +207,37 @@ test('L1 trigger aria-haspopup follows rail mode only (expanded tree is plain di
         /if \(isL1RailTrigger\) \{\s*triggerEl\.setAttribute\('aria-haspopup', 'menu'\);\s*\} else \{\s*triggerEl\.removeAttribute\('aria-haspopup'\);\s*\}/,
     );
 });
+
+test('collapsing the rail folds open branches with the width and unfolds them after it grows', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const treeSource = await readFile(new URL('../../resources/js/sidebar-tree.js', import.meta.url), 'utf8');
+
+    const ruleBody = (selector) => {
+        const start = css.indexOf(`${selector} {`);
+        assert.notEqual(start, -1, `missing rule ${selector}`);
+        return css.slice(start, css.indexOf('}', start));
+    };
+
+    // Open branches must not snap away with display:none; they fold, fade, then leave the a11y tree.
+    assert.doesNotMatch(css, /html\[data-sidebar-collapsed="true"\] \.sidebar \.sidebar-tree__panel,/);
+    const railPanel = ruleBody('html[data-sidebar-collapsed="true"] .sidebar .sidebar-tree__panel');
+    assert.match(railPanel, /grid-template-rows: 0fr;/);
+    assert.match(railPanel, /opacity: 0;/);
+    assert.match(railPanel, /visibility: hidden;/);
+    assert.doesNotMatch(railPanel, /display:/);
+    assert.match(railPanel, /grid-template-rows var\(--ui-sidebar-motion-duration\)/);
+    assert.match(railPanel, /visibility 0s linear var\(--ui-sidebar-motion-duration\)/);
+
+    // Leaving the rail: the unfold waits for the width, keyed by a marker owned by sidebar-tree.js.
+    const unfold = ruleBody('.sidebar-menu[data-sidebar-rail-transition="expanding"] .sidebar-tree__panel');
+    assert.match(unfold, /grid-template-rows var\(--ui-sidebar-motion-unfold-duration\) var\(--ui-easing-standard\) var\(--ui-sidebar-motion-unfold-delay\)/);
+    assert.match(unfold, /visibility 0s linear var\(--ui-sidebar-motion-unfold-delay\)/);
+    assert.match(css, /html\[data-sidebar-motion-ready="true"\] \{[^}]*--ui-sidebar-motion-unfold-delay: 140ms;/);
+    assert.match(css, /prefers-reduced-motion: reduce\) \{\s*:root,\s*html\[data-sidebar-motion-ready="true"\] \{[^}]*--ui-sidebar-motion-unfold-duration: \.01ms;/);
+    assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.sidebar-tree__panel,/);
+
+    assert.match(treeSource, /navEl\.dataset\.sidebarRailTransition = 'expanding';/);
+    assert.match(treeSource, /const syncRailPresentation = \(\) => \{\s*markRailTransition\(\);/);
+    assert.match(treeSource, /if \(railActive \|\| prefersReducedMotion\(\) \|\| !navEl\.dataset\) \{/);
+});

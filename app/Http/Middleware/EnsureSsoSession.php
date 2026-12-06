@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Http\Controllers\Auth\SsoEntryController;
 use App\Services\Auth\Sso\SsoTransactionStore;
+use App\Support\Auth\SessionLifecycle;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,16 +19,19 @@ class EnsureSsoSession
 
         $exempt = $request->routeIs(
             'login', 'login.store', 'two-factor.*', 'passport.*', 'sso.*', 'logout',
-            'profile.security', 'password.update', 'password.confirm', 'password.confirm.store',
             'password.request', 'locale.*', 'supplier.register', 'supplier.register.store', 'supplier.registration.*',
             'receipts.verify-supplier', 'receipts.verify-ga',
-            'session.status', 'session.reconnect',
+            'session.status', 'session.reconnect', 'session.reauth',
+        );
+
+        $forcedPasswordChangeRoute = $request->routeIs(
+            'profile.security', 'password.update', 'password.confirm', 'password.confirm.store',
         );
 
         // Preserve forced password change before authorizing the portal session.
         // The transaction's final destination survives the detour via Security.
         if ($request->user()->must_change_password) {
-            if (! $exempt && ! $request->session()->has('sso.intended') && $request->isMethod('GET')) {
+            if (! $exempt && ! $forcedPasswordChangeRoute && ! $request->session()->has('sso.intended') && $request->isMethod('GET')) {
                 $request->session()->put('sso.intended', app(SsoTransactionStore::class)->safeIntendedUrl($request, $request->fullUrl()));
             }
 
@@ -35,7 +39,9 @@ class EnsureSsoSession
         }
 
         $verified = $request->session()->get('sso.verified_at');
-        if ($exempt || (is_int($verified) && $verified > 0 && $verified <= now()->timestamp // biz-time:ignore session proof is an instant
+        $now = now()->timestamp; // biz-time:ignore session proof is an instant
+        if ($exempt || (is_int($verified) && $verified > 0 && $verified <= $now
+            && ($verified + SessionLifecycle::absoluteTimeoutSeconds()) > $now
             && $request->session()->get('sso.client_id') === (string) config('sso.client_id'))) {
             return $next($request);
         }

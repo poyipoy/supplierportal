@@ -46,7 +46,7 @@ final class PortalSessionAuthorizer
         if (
             in_array('guest', $middlewares, true)
             || in_array('mfa.pending', $middlewares, true)
-            || (! $allowPasswordConfirm && in_array('password.confirm', $middlewares, true))
+            || (! $allowPasswordConfirm && self::hasPasswordConfirmMiddleware($middlewares))
         ) {
             return false;
         }
@@ -79,6 +79,21 @@ final class PortalSessionAuthorizer
         }
 
         return self::passesSupplierDomainRules($user, $routeName, $activeSupplierScope, allowLocalAttachments: $allowPasswordConfirm);
+    }
+
+    /**
+     * @param  array<int, mixed>  $middlewares
+     */
+    private static function hasPasswordConfirmMiddleware(array $middlewares): bool
+    {
+        foreach ($middlewares as $middleware) {
+            if (is_string($middleware)
+                && ($middleware === 'password.confirm' || str_starts_with($middleware, 'password.confirm:'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function requiredSupplierScope(string $routeName): ?string

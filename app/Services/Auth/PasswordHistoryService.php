@@ -3,8 +3,8 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Support\Auth\PasswordHashVerifier;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use SensitiveParameter;
 
 class PasswordHistoryService
@@ -17,7 +17,7 @@ class PasswordHistoryService
             return false;
         }
 
-        if (is_string($user->password) && $user->password !== '' && Hash::check($plainPassword, $user->password)) {
+        if (is_string($user->password) && $user->password !== '' && PasswordHashVerifier::check($plainPassword, $user->password)) {
             return true;
         }
 
@@ -31,7 +31,7 @@ class PasswordHistoryService
             if (is_string($storedHash)
                 && $storedHash !== ''
                 && $storedHash !== $user->password
-                && Hash::check($plainPassword, $storedHash)) {
+                && PasswordHashVerifier::check($plainPassword, $storedHash)) {
                 return true;
             }
         }

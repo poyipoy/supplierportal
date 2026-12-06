@@ -110,7 +110,7 @@ return [
         'one' => ':count notifikasi belum dibaca',
         'other' => ':count notifikasi belum dibaca',
     ],
-    'notification.failed' => 'Notifikasi gagal dimuat. Buka kembali untuk mencoba.',
+    'notification.failed' => 'Notifikasi gagal dimuat. Periksa koneksi lalu coba lagi.',
     'export.starting' => 'Memulai ekspor',
     'export.submitting' => 'Mengirim permintaan ekspor...',
     'export.starting_stage' => 'Memulai',

@@ -24,6 +24,9 @@ class KnownDeviceService
 
         $deviceHash = hash('sha256', $token);
         $request->attributes->set('auth_security.device_hash', $deviceHash);
+        if ($request->hasSession()) {
+            $request->session()->put('auth_security.device_hash', $deviceHash);
+        }
         $seenAt = now();
         $metadata = [
             'last_ip_address' => $request->ip() ?: null,
@@ -65,8 +68,18 @@ class KnownDeviceService
         }
 
         $token = $this->validToken($request->cookie($this->cookieName()));
+        if ($token !== null) {
+            return hash('sha256', $token);
+        }
 
-        return $token === null ? null : hash('sha256', $token);
+        if ($request->hasSession()) {
+            $sessionHash = $request->session()->get('auth_security.device_hash');
+            if (is_string($sessionHash) && preg_match('/\A[a-f0-9]{64}\z/D', $sessionHash) === 1) {
+                return $sessionHash;
+            }
+        }
+
+        return null;
     }
 
     public function devicesFor(User $user, ?string $currentDeviceHash): Collection
@@ -104,14 +117,35 @@ class KnownDeviceService
                 return false;
             }
 
-            $sessionIds = app(RememberTokenService::class)->revokeForDevice($user, $deviceHash);
+            $rememberSessionIds = app(RememberTokenService::class)->revokeForDevice($user, $deviceHash);
+            $activeSessionIds = app(SessionInventoryService::class)->revokeForDevice($user, $deviceHash);
+            $grantSessionIds = app(SessionReconnectService::class)->revokeForDevice($user, $deviceHash, 'known_device_revoked');
+
+            $sessionIds = array_values(array_unique(array_merge(
+                $rememberSessionIds,
+                $activeSessionIds,
+                $grantSessionIds,
+            )));
 
             if ($sessionIds !== []) {
                 app(SessionInventoryService::class)->revokeMany($user, $sessionIds);
-                app(SessionReconnectService::class)->markSessionsRevoked($sessionIds);
+                app(SessionReconnectService::class)->markSessionsRevoked($sessionIds, 'known_device_revoked');
             }
 
             return true;
+        });
+    }
+
+    public function revokeAllForUser(User $user): void
+    {
+        DB::transaction(function () use ($user): void {
+            DB::table('auth_known_devices')
+                ->where('user_id', $user->getKey())
+                ->delete();
+
+            app(RememberTokenService::class)->revokeOtherTokens($user, null);
+            app(SessionInventoryService::class)->revokeOtherSessions($user, null);
+            app(SessionReconnectService::class)->revokeOtherGrants($user, null, 'account_revoked');
         });
     }
 
@@ -161,12 +195,12 @@ class KnownDeviceService
             $this->cookieName(),
             $token,
             (int) config('auth_security.known_device.lifetime_days', 400) * 24 * 60,
-            '/',
+            (string) config('session.path', '/'),
             config('session.domain'),
             (bool) config('session.secure'),
             true,
             false,
-            'lax',
+            config('session.same_site', 'lax'),
         ));
     }
 

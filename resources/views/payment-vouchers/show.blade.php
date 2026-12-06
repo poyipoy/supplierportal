@@ -110,11 +110,21 @@
                 <div>
                     {{ __($pvEscalated ? 'payment_voucher.labels.pending_approval_escalated_banner' : 'payment_voucher.labels.pending_approval_banner') }}
                 </div>
-                @if($pvClaim && auth()->user()?->can('decideAsDeptHead', $pvClaim))
-                    <x-ui.button :href="route('dept-head.approvals.show', $pvClaim)" variant="primary" size="sm">
-                        <x-slot:leading><x-ui.icon name="user-check" size="sm" /></x-slot:leading>
-                        {{ __('ga.dept_head.actions.open_approval_page') }}
-                    </x-ui.button>
+                @if($pvClaim && $pvClaim->isPendingDeptHead() && auth()->user()?->can('decideAsDeptHead', $pvClaim))
+                    <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                        <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#deptHeadApproveModal">
+                            <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
+                            {{ __('ga.dept_head.actions.approve') }}
+                        </x-ui.button>
+                        <x-ui.button type="button" variant="danger-outline" size="sm" data-ui-modal-open="#deptHeadRejectModal">
+                            <x-slot:leading><x-ui.icon name="x-circle" size="sm" /></x-slot:leading>
+                            {{ __('ga.dept_head.actions.reject') }}
+                        </x-ui.button>
+                        <x-ui.button :href="route('dept-head.approvals.show', $pvClaim)" variant="outline" size="sm">
+                            <x-slot:leading><x-ui.icon name="user-check" size="sm" /></x-slot:leading>
+                            {{ __('ga.dept_head.actions.open_approval_page') }}
+                        </x-ui.button>
+                    </div>
                 @endif
             </div>
         </x-ui.alert>
@@ -383,5 +393,12 @@
         </div>
     </div>
 </div>
+
+@if($voucher->isPendingApproval() && $voucher->gaClaim?->isPendingDeptHead() && auth()->user()?->can('decideAsDeptHead', $voucher->gaClaim))
+    @include('dept-head.approvals._decision-modals', [
+        'claim' => $voucher->gaClaim,
+        'returnTo' => 'payment_voucher',
+    ])
+@endif
 @endsection
 

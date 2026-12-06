@@ -3,9 +3,8 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
-use Illuminate\Auth\SessionGuard;
+use App\Support\Auth\SessionLifecycle;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class SessionRevocationService
@@ -19,15 +18,41 @@ class SessionRevocationService
             'remember_token' => $rotateRememberToken ? Str::random(60) : $user->getRememberToken(),
         ])->saveQuietly();
 
-        $keepSessionId = $request?->user()?->is($user) ? $request->session()->getId() : null;
-        $this->rememberTokens->revokeOtherTokens($user, $keepSessionId);
+        $isCurrentSessionOwner = $request?->user()?->is($user) && $request->hasSession();
+        $oldSessionId = $isCurrentSessionOwner ? $request->session()->getId() : null;
+        $keepSessionId = $oldSessionId;
 
-        if ($request?->user()?->is($user)) {
+        if ($isCurrentSessionOwner) {
+            $request->session()->regenerate(true);
+            $request->session()->regenerateToken();
+            $keepSessionId = $request->session()->getId();
+
+            if (is_string($oldSessionId) && $oldSessionId !== '' && $keepSessionId !== '') {
+                $this->rememberTokens->rebindSession($user, $oldSessionId, $keepSessionId);
+            }
+        }
+
+        $this->rememberTokens->revokeOtherTokens($user, $keepSessionId);
+        app(SessionInventoryService::class)->revokeOtherSessions($user, $keepSessionId);
+
+        if ($isCurrentSessionOwner) {
             $request->session()->put('auth_session_version', (int) $user->auth_session_version);
+            SessionLifecycle::markSessionMutated($request);
+
+            $reconnect = app(SessionReconnectService::class);
+            $reconnect->refreshCurrentSessionGrant($request, $user, $oldSessionId);
+            $reconnect->revokeOtherGrants($user, $keepSessionId, 'other_sessions_revoked');
+
+            $deviceHash = app(KnownDeviceService::class)->currentDeviceHash($request);
+            if (is_string($deviceHash) && $deviceHash !== '' && is_string($keepSessionId) && $keepSessionId !== '') {
+                app(SessionInventoryService::class)->bindDeviceHash($keepSessionId, (int) $user->getKey(), $deviceHash);
+            }
 
             if ($rotateRememberToken) {
                 $this->rememberTokens->requeueCurrentSessionCookie($request, $user);
             }
+        } else {
+            app(SessionReconnectService::class)->revokeOtherGrants($user, null, 'other_sessions_revoked');
         }
 
         return (int) $user->auth_session_version;
@@ -65,23 +90,6 @@ class SessionRevocationService
             return;
         }
 
-        $guard = Auth::guard('web');
-
-        if (! $guard instanceof SessionGuard) {
-            return;
-        }
-
-        $cookies = $guard->getCookieJar();
-        $recallerName = $guard->getRecallerName();
-
-        if (! $request->cookies->has($recallerName) && ! $cookies->hasQueued($recallerName)) {
-            return;
-        }
-
-        $cookies->queue($cookies->make(
-            $recallerName,
-            $user->getAuthIdentifier().'|'.$user->getRememberToken().'|'.$guard->hashPasswordForCookie($user->getAuthPassword()),
-            RememberTokenService::REMEMBER_COOKIE_MINUTES,
-        ));
+        $this->rememberTokens->requeueCurrentSessionCookie($request, $user);
     }
 }

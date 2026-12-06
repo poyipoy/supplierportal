@@ -40,29 +40,40 @@ class SessionStatusController extends Controller
         $pending = $twoFactor->pendingLogin($request);
         $lifetime = (int) config('auth_security.two_factor.pending_lifetime_seconds', 600);
 
-        if ($user === null && isset($pending['user_id'], $pending['started_at'])
-            && ((int) $pending['started_at'] + $lifetime) >= now()->timestamp) {
-            if (SessionLifecycle::isPassiveStatusCheck($request)) {
+        if ($user === null && is_array($pending)) {
+            $pendingUser = isset($pending['user_id']) ? User::query()->find($pending['user_id']) : null;
+            $pendingValid = isset($pending['started_at'])
+                && ((int) $pending['started_at'] + $lifetime) >= now()->timestamp
+                && $twoFactor->isPendingLoginValidFor($pending, $pendingUser);
+
+            if ($pendingValid) {
+                if (SessionLifecycle::isPassiveStatusCheck($request)) {
+                    return response()->json([
+                        'authenticated' => false,
+                        'reason' => 'session_ended',
+                    ], 401);
+                }
+
+                // A pending MFA code challenge is already in flight; return to the page
+                // the dialog was opened on, never to an external origin.
+                $return = $request->query('return');
+                $pending['intended'] = TwoFactorService::safeIntendedUrl(
+                    $request,
+                    is_string($return) ? $return : (string) ($pending['intended'] ?? ''),
+                );
+                $request->session()->put(TwoFactorService::PENDING_LOGIN_KEY, $pending);
+                SessionLifecycle::markSessionMutated($request);
+
                 return response()->json([
                     'authenticated' => false,
-                    'reason' => 'session_ended',
+                    'two_factor_url' => route('two-factor.challenge'),
                 ], 401);
             }
 
-            // A pending MFA code challenge is already in flight; return to the page
-            // the dialog was opened on, never to an external origin.
-            $return = $request->query('return');
-            $pending['intended'] = TwoFactorService::safeIntendedUrl(
-                $request,
-                is_string($return) ? $return : (string) ($pending['intended'] ?? ''),
-            );
-            $request->session()->put(TwoFactorService::PENDING_LOGIN_KEY, $pending);
-            SessionLifecycle::markSessionMutated($request);
-
-            return response()->json([
-                'authenticated' => false,
-                'two_factor_url' => route('two-factor.challenge'),
-            ], 401);
+            if (! SessionLifecycle::isPassiveStatusCheck($request)) {
+                $twoFactor->forgetPendingLogin($request);
+                SessionLifecycle::markSessionMutated($request);
+            }
         }
 
         if ($request->cookies->has(SessionReconnectService::COOKIE_NAME)) {

@@ -19,7 +19,6 @@ use App\Services\Payment\PaymentExecutionService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Tests\Support\NativeFileFixtures;
 use Tests\TestCase;
 
@@ -312,7 +311,7 @@ class GaAdvanceDeptHeadApprovalTest extends TestCase
         $this->assertSame(0, PaymentVoucher::count());
 
         // 2. Department with inactive head user account.
-        $this->headUser->update(['is_active' => false]);
+        $this->headUser->forceFill(['is_active' => false])->save();
         User::resetSupplierScopeMemos();
 
         $this->actingAs($this->employeeUser)
@@ -376,7 +375,7 @@ class GaAdvanceDeptHeadApprovalTest extends TestCase
         $this->assertTrue($claim->paymentVoucher->isFinal());
     }
 
-    public function test_maker_checker_blocks_same_finance_user_who_submitted_escalated_advance(): void
+    public function test_finance_user_who_submitted_escalated_advance_can_directly_approve_without_second_finance(): void
     {
         // Finance A inputs an Advance Payment on behalf of Sales Dept Head via Payment Voucher.
         $claim = app(GaClaimService::class)->submitClaim($this->finance, [
@@ -390,17 +389,132 @@ class GaAdvanceDeptHeadApprovalTest extends TestCase
 
         $this->assertTrue($claim->dept_head_escalated);
 
-        // Finance A (maker) cannot approve their own submission.
-        try {
-            app(GaDeptHeadApprovalService::class)->approve($claim, $this->finance);
-            $this->fail('Maker-checker must block the same Finance user who submitted the escalated advance.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('maker_checker', $e->errors());
-        }
+        $service = app(GaDeptHeadApprovalService::class);
+        $this->assertFalse($service->isMakerCheckerBlocked($this->finance, $claim));
 
-        // Finance B (different checker) succeeds.
-        $approved = app(GaDeptHeadApprovalService::class)->approve($claim->fresh(), $this->financeChecker);
+        // Finance A sees direct Approve/Reject actions on Payment Voucher, GA Claim, and Dept Head Approval pages.
+        $this->actingAs($this->finance)
+            ->get(route('finance.payment-vouchers.show', $claim->paymentVoucher))
+            ->assertOk()
+            ->assertSee('deptHeadApproveModal')
+            ->assertSee('deptHeadRejectModal');
+
+        $this->actingAs($this->finance)
+            ->get(route('finance.ga-claims.show', $claim))
+            ->assertOk()
+            ->assertSee('deptHeadApproveModal')
+            ->assertSee('deptHeadRejectModal');
+
+        $this->actingAs($this->finance)
+            ->get(route('dept-head.approvals.show', $claim))
+            ->assertOk()
+            ->assertSee('deptHeadApproveModal')
+            ->assertDontSee(__('ga.dept_head.banners.maker_checker_notice'));
+
+        // Finance A (the same user who created the Payment Voucher) directly approves without escalating to Finance B.
+        $this->actingAs($this->finance)
+            ->postJson(route('dept-head.approvals.approve', $claim), [
+                'return_to' => 'payment_voucher',
+            ])
+            ->assertOk()
+            ->assertJson(['redirect' => route('finance.payment-vouchers.show', $claim->paymentVoucher)]);
+
+        $approved = $claim->fresh('paymentVoucher');
         $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $approved->status);
+        $this->assertSame($this->finance->id, (int) $approved->dept_head_approved_by);
+        $this->assertTrue($approved->dept_head_escalated);
+        $this->assertTrue($approved->paymentVoucher->isFinal());
+
+        // Another escalated claim (e.g. submitted by another Dept Head) is equally approvable by any Finance user.
+        $opsClaim = app(GaClaimService::class)->submitClaim($this->otherHeadUser, [
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'claim_date' => '2026-12-01',
+            'amount' => '800000.00',
+            'description' => 'Escalated Ops Dept Head advance',
+        ]);
+
+        $opsApproved = $service->approve($opsClaim->fresh(), $this->financeChecker);
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $opsApproved->status);
+        $this->assertSame($this->financeChecker->id, (int) $opsApproved->dept_head_approved_by);
+        $this->assertTrue($opsApproved->dept_head_escalated);
+    }
+
+    public function test_finance_dept_head_can_directly_approve_own_escalated_payment_voucher_while_non_head_finance_still_needs_head(): void
+    {
+        $financeDept = Department::create(['name' => 'Finance', 'is_active' => true]);
+        $financeHeadEmp = $this->makeEmployee($this->finance, 'Siti Finance Head', $financeDept, '5270004001');
+        $financeStaffEmp = $this->makeEmployee($this->financeChecker, 'Budi Finance Staff', $financeDept, '5270004002');
+        $financeDept->update(['head_employee_id' => $financeHeadEmp->id]);
+        User::resetSupplierScopeMemos();
+
+        // Finance Dept Head submits an Advance Payment Voucher for themselves.
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+                'payee_employee_id' => $financeHeadEmp->id,
+                'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+                'advance_category' => GaClaim::ADVANCE_PERSONAL,
+                'voucher_date' => '2026-12-01',
+                'dpp_amount' => '1250000.00',
+                'description' => 'Perjalanan dinas Dept Head Finance',
+                'supporting' => [NativeFileFixtures::upload('memo-fin-head.pdf', 20)],
+            ])
+            ->assertOk();
+
+        $headClaim = GaClaim::query()->where('employee_id', $financeHeadEmp->id)->firstOrFail();
+        $this->assertTrue($headClaim->dept_head_escalated);
+        $this->assertSame(GaClaim::STATUS_PENDING_DEPT_HEAD, $headClaim->status);
+
+        $service = app(GaDeptHeadApprovalService::class);
+        $this->assertTrue($service->canDecide($this->finance, $headClaim));
+        $this->assertTrue($service->scopedQueueQuery($this->finance, 'pending')->whereKey($headClaim->id)->exists());
+
+        // Finance Dept Head sees inline Approve button on Payment Voucher & GA Claim pages and approves directly.
+        $this->actingAs($this->finance)
+            ->get(route('finance.payment-vouchers.show', $headClaim->paymentVoucher))
+            ->assertOk()
+            ->assertSee('deptHeadApproveModal');
+
+        $this->actingAs($this->finance)
+            ->postJson(route('dept-head.approvals.approve', $headClaim), [
+                'return_to' => 'finance_ga_claim',
+            ])
+            ->assertOk()
+            ->assertJson(['redirect' => route('finance.ga-claims.show', $headClaim)]);
+
+        $headClaim->refresh();
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $headClaim->status);
+        $this->assertTrue($headClaim->dept_head_escalated);
+        $this->assertSame($this->finance->id, (int) $headClaim->dept_head_approved_by);
+        $this->assertTrue($headClaim->paymentVoucher->fresh()->isFinal());
+
+        // Non-head Finance staff submitting for themselves still cannot self-approve; Finance Dept Head approves it.
+        $this->actingAs($this->financeChecker)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+                'payee_employee_id' => $financeStaffEmp->id,
+                'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+                'advance_category' => GaClaim::ADVANCE_PERSONAL,
+                'voucher_date' => '2026-12-01',
+                'dpp_amount' => '600000.00',
+                'description' => 'Uang muka operasional staff Finance',
+                'supporting' => [NativeFileFixtures::upload('memo-fin-staff.pdf', 20)],
+            ])
+            ->assertOk();
+
+        $staffClaim = GaClaim::query()->where('employee_id', $financeStaffEmp->id)->firstOrFail();
+        $this->assertFalse($staffClaim->dept_head_escalated);
+        $this->assertFalse($service->canDecide($this->financeChecker, $staffClaim));
+        $this->assertFalse($service->scopedQueueQuery($this->financeChecker, 'pending')->whereKey($staffClaim->id)->exists());
+
+        $this->actingAs($this->financeChecker)
+            ->postJson(route('dept-head.approvals.approve', $staffClaim))
+            ->assertForbidden();
+
+        $approvedStaffClaim = $service->approve($staffClaim->fresh(), $this->finance);
+        $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $approvedStaffClaim->status);
+        $this->assertFalse($approvedStaffClaim->dept_head_escalated);
     }
 
     public function test_dynamic_head_reassignment_and_promotion_preserve_sod_and_routing(): void
@@ -516,5 +630,55 @@ class GaAdvanceDeptHeadApprovalTest extends TestCase
         $this->assertTrue($shortfall->isAdvanceShortfall());
         $this->assertSame(GaClaim::STATUS_READY_TO_PAY, $shortfall->status);
         $this->assertTrue($shortfall->paymentVoucher->isFinal());
+    }
+
+    public function test_finance_can_reject_escalated_claim_from_payment_voucher_detail_and_invalid_return_to_is_rejected(): void
+    {
+        $claim = app(GaClaimService::class)->submitClaim($this->finance, [
+            'employee_id' => $this->salesHead->id,
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'claim_date' => '2026-12-01',
+            'amount' => '950000.00',
+            'description' => 'Pengajuan Dept Head untuk uji reject langsung',
+        ], [], directToDrp: true);
+
+        // Unallowlisted return_to target must fail validation rather than risking open redirect.
+        $this->actingAs($this->finance)
+            ->postJson(route('dept-head.approvals.approve', $claim), [
+                'return_to' => 'https://evil.example.test',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['return_to']);
+
+        // Reject directly with return_to=payment_voucher redirects cleanly back to Payment Voucher detail.
+        $this->actingAs($this->finance)
+            ->postJson(route('dept-head.approvals.reject', $claim), [
+                'reason' => 'Nominal perlu direvisi sesuai memo terbaru',
+                'return_to' => 'payment_voucher',
+            ])
+            ->assertOk()
+            ->assertJson(['redirect' => route('finance.payment-vouchers.show', $claim->paymentVoucher)]);
+
+        $rejected = $claim->fresh('paymentVoucher');
+        $this->assertSame(GaClaim::STATUS_CANCELLED, $rejected->status);
+        $this->assertSame($this->finance->id, (int) $rejected->dept_head_rejected_by);
+        $this->assertTrue($rejected->paymentVoucher->isCancelled());
+
+        // Non-Finance Dept Head passing return_to=payment_voucher falls back to dept-head.approvals.show.
+        $subordinateClaim = app(GaClaimService::class)->submitClaim($this->employeeUser, [
+            'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
+            'advance_category' => GaClaim::ADVANCE_PERSONAL,
+            'claim_date' => '2026-12-01',
+            'amount' => '450000.00',
+            'description' => 'Uang muka operasional Sales',
+        ]);
+
+        $this->actingAs($this->headUser)
+            ->postJson(route('dept-head.approvals.approve', $subordinateClaim), [
+                'return_to' => 'payment_voucher',
+            ])
+            ->assertOk()
+            ->assertJson(['redirect' => route('dept-head.approvals.show', $subordinateClaim)]);
     }
 }

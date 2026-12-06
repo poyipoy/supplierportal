@@ -118,6 +118,21 @@ class RememberTokenService
             ]);
     }
 
+    public function rebindSession(User $user, string $oldSessionId, string $newSessionId): int
+    {
+        if ($oldSessionId === '' || $newSessionId === '' || hash_equals($oldSessionId, $newSessionId)) {
+            return 0;
+        }
+
+        return AuthRememberToken::query()
+            ->where('user_id', $user->getKey())
+            ->where('session_id', $oldSessionId)
+            ->update([
+                'session_id' => $newSessionId,
+                'last_used_at' => now(),
+            ]);
+    }
+
     public function revokeRecalledToken(Request $request, User $user): void
     {
         $tokenId = $request->attributes->get(self::RECALLED_TOKEN_ATTR);
@@ -129,6 +144,34 @@ class RememberTokenService
         AuthRememberToken::query()
             ->whereKey($tokenId)
             ->where('user_id', $user->getKey())
+            ->delete();
+    }
+
+    public function revokeCurrentRecallerCookie(Request $request, User $user): void
+    {
+        $this->revokeRecalledToken($request, $user);
+
+        $guard = Auth::guard('web');
+
+        if (! $guard instanceof SessionGuard) {
+            return;
+        }
+
+        $rawCookie = $request->cookie($guard->getRecallerName());
+
+        if (! is_string($rawCookie) || $rawCookie === '') {
+            return;
+        }
+
+        $parts = explode('|', $rawCookie, 3);
+
+        if (count($parts) !== 3 || (string) $parts[0] !== (string) $user->getAuthIdentifier() || $parts[1] === '') {
+            return;
+        }
+
+        AuthRememberToken::query()
+            ->where('user_id', $user->getKey())
+            ->where('token_hash', hash('sha256', $parts[1]))
             ->delete();
     }
 
@@ -216,11 +259,7 @@ class RememberTokenService
             return;
         }
 
-        $guard->getCookieJar()->queue($guard->getCookieJar()->make(
-            $recallerName,
-            $user->getAuthIdentifier().'|'.$user->getRememberToken().'|'.$guard->hashPasswordForCookie($user->getAuthPassword()),
-            self::REMEMBER_COOKIE_MINUTES,
-        ));
+        $guard->getCookieJar()->queue($guard->getCookieJar()->forget($recallerName));
     }
 
     public function hasPerDeviceTokens(User $user): bool

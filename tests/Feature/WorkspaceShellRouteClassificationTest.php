@@ -32,7 +32,11 @@ class WorkspaceShellRouteClassificationTest extends TestCase
             }
 
             // Password-confirmation routes must never be framed or wrapped.
-            if (in_array('password.confirm', $route->gatherMiddleware(), true)) {
+            $hasPasswordConfirm = collect($route->gatherMiddleware())->contains(
+                static fn (mixed $m): bool => is_string($m)
+                    && ($m === 'password.confirm' || str_starts_with($m, 'password.confirm:')),
+            );
+            if ($hasPasswordConfirm) {
                 $this->assertSame(
                     WorkspaceShell::CLASS_TOP_LEVEL_SECURITY,
                     $classification,

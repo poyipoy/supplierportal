@@ -6,6 +6,8 @@ import {
 import { bindSidebarRailFlyout } from './sidebar-flyout.js';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+// Covers --ui-sidebar-motion-unfold-delay (140ms) + --ui-sidebar-motion-unfold-duration (220ms) with slack.
+const RAIL_UNFOLD_SETTLE_MS = 450;
 
 const getAncestorGroupIds = (el, navEl) => {
     const chain = [];
@@ -196,7 +198,33 @@ export const bindSidebarTree = ({
         syncBadgeRollups();
     };
 
+    // Leaving the rail delays the unfold of open branches until the width has grown (CSS reads this marker).
+    // It is dropped afterwards so ordinary branch toggles keep their immediate 160ms transition.
+    let lastRailActive = Boolean(isRailActive());
+    let railTransitionTimer = null;
+    const markRailTransition = () => {
+        const railActive = Boolean(isRailActive());
+        if (railActive === lastRailActive) return;
+        lastRailActive = railActive;
+
+        if (railTransitionTimer !== null) {
+            win.clearTimeout(railTransitionTimer);
+            railTransitionTimer = null;
+        }
+        if (railActive || prefersReducedMotion() || !navEl.dataset) {
+            if (navEl.dataset) delete navEl.dataset.sidebarRailTransition;
+            return;
+        }
+
+        navEl.dataset.sidebarRailTransition = 'expanding';
+        railTransitionTimer = win.setTimeout(() => {
+            railTransitionTimer = null;
+            if (navEl.dataset) delete navEl.dataset.sidebarRailTransition;
+        }, RAIL_UNFOLD_SETTLE_MS);
+    };
+
     const syncRailPresentation = () => {
+        markRailTransition();
         syncAllGroupsDom({ animate: false });
     };
 
@@ -591,6 +619,11 @@ export const bindSidebarTree = ({
                 win.clearTimeout(timer);
             }
             panelTimers.clear();
+            if (railTransitionTimer !== null) {
+                win.clearTimeout(railTransitionTimer);
+                railTransitionTimer = null;
+            }
+            if (navEl.dataset) delete navEl.dataset.sidebarRailTransition;
             badgeObserver?.disconnect?.();
             flyoutController.destroy();
             navEl.removeEventListener('click', onNavClick);

@@ -44,6 +44,7 @@ class AuthAuditLogController extends Controller
             ->orderByDesc('created_at');
 
         return DataTables::eloquent($query)
+            ->whitelist(['created_at', 'event', 'user.name', 'email_attempted', 'ip_address', 'user_agent'])
             ->addColumn('user_display', fn (AuthAuditLog $log): string => $log->user?->name ?? __('admin.copy.unknown_deleted_user'))
             ->addColumn('event_display', fn (AuthAuditLog $log): string => __(in_array($log->event, AuthAuditLog::EVENTS, true)
                 ? 'security.audit_events.'.$log->event

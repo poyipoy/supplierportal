@@ -23,7 +23,7 @@ class Client extends \Laravel\Passport\Client
                     $uris = [];
                 }
 
-                if (! app()->isProduction() && $this->isPortalFirstPartyClient()) {
+                if (app()->environment(['local', 'testing']) && $this->isPortalFirstPartyClient()) {
                     $localUris = [
                         'http://localhost:8000/sso/callback',
                         'http://127.0.0.1:8000/sso/callback',

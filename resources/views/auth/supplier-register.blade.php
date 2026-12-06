@@ -673,6 +673,43 @@
                         </li>
                     @endforeach
                 </ul>
+
+                {{-- Rejected re-registration ownership proof (optional unless reusing a rejected email) --}}
+                <details class="tw:md:col-span-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:p-3.5" @if($errors->has('previous_password') || $errors->has('previous_access_key') || $errors->has('email')) open @endif>
+                    <summary class="tw:cursor-pointer tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                        {{ __('registration.reapply_proof_heading') }}
+                    </summary>
+                    <p class="tw:mt-1 tw:mb-3 tw:text-ui-xs tw:text-on-surface-variant">{{ __('registration.reapply_proof_help') }}</p>
+                    <div class="tw:grid tw:gap-3 tw:md:grid-cols-2">
+                        <div class="tw:grid tw:content-start tw:gap-1">
+                            <label for="previous_password" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                                {{ __('registration.previous_password') }}
+                            </label>
+                            <input
+                                id="previous_password"
+                                type="password"
+                                name="previous_password"
+                                autocomplete="current-password"
+                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:text-ui-sm tw:text-on-surface {{ $errors->has('previous_password') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                            >
+                            @error('previous_password')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="tw:grid tw:content-start tw:gap-1">
+                            <label for="previous_access_key" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">
+                                {{ __('registration.previous_access_key') }}
+                            </label>
+                            <input
+                                id="previous_access_key"
+                                type="text"
+                                name="previous_access_key"
+                                autocomplete="off"
+                                spellcheck="false"
+                                class="ui-motion tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:font-mono tw:text-ui-sm tw:text-on-surface {{ $errors->has('previous_access_key') ? 'tw:border-error' : 'tw:border-outline-variant' }}"
+                            >
+                            @error('previous_access_key')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                </details>
             </div>
         </div>
 

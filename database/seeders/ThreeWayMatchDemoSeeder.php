@@ -31,33 +31,37 @@ class ThreeWayMatchDemoSeeder extends Seeder
         config(['native_file_security.requests.max_files' => 200]);
 
         // 1. Ensure Finance User
-        $finance = User::firstOrCreate(
-            ['email' => 'finance@adasi.com'],
-            [
+        $finance = User::where('email', 'finance@adasi.com')->first();
+        if (! $finance) {
+            $finance = new User;
+            $finance->forceFill([
+                'email' => 'finance@adasi.com',
                 'name' => 'Finance & Accounting ADASI',
                 'password' => Hash::make('password'),
                 'role' => 'finance',
                 'is_active' => true,
                 'account_status' => 'ACTIVE',
-            ]
-        );
+            ])->save();
+        }
         if ($finance->account_status !== 'ACTIVE' || ! $finance->is_active) {
-            $finance->update(['account_status' => 'ACTIVE', 'is_active' => true]);
+            $finance->forceFill(['account_status' => 'ACTIVE', 'is_active' => true])->save();
         }
 
         // 2. Ensure Local Supplier User
-        $supplierUser = User::firstOrCreate(
-            ['email' => 'supplier.local@adasi.com'],
-            [
+        $supplierUser = User::where('email', 'supplier.local@adasi.com')->first();
+        if (! $supplierUser) {
+            $supplierUser = new User;
+            $supplierUser->forceFill([
+                'email' => 'supplier.local@adasi.com',
                 'name' => 'PT. Adasi Baja Perkasa',
                 'password' => Hash::make('password'),
                 'role' => 'supplier',
                 'is_active' => true,
                 'account_status' => 'ACTIVE',
-            ]
-        );
+            ])->save();
+        }
         if ($supplierUser->account_status !== 'ACTIVE' || ! $supplierUser->is_active) {
-            $supplierUser->update(['account_status' => 'ACTIVE', 'is_active' => true]);
+            $supplierUser->forceFill(['account_status' => 'ACTIVE', 'is_active' => true])->save();
         }
 
         SupplierScope::firstOrCreate([

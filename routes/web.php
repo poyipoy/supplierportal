@@ -23,6 +23,7 @@ use App\Http\Controllers\Auth\ProfileTwoFactorController;
 use App\Http\Controllers\Auth\RevokeKnownDeviceController;
 use App\Http\Controllers\Auth\RevokeSessionController;
 use App\Http\Controllers\Auth\SessionHeartbeatController;
+use App\Http\Controllers\Auth\SessionReauthController;
 use App\Http\Controllers\Auth\SessionReconnectController;
 use App\Http\Controllers\Auth\SessionStatusController;
 use App\Http\Controllers\Auth\SsoAuthorizeController;
@@ -669,8 +670,10 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // Manajemen User & Kurs
         Route::delete('/users/{user}/two-factor', [UserTwoFactorController::class, 'destroy'])
-            ->middleware(['password.confirm', 'throttle:auth.security-action'])->name('users.two-factor.destroy');
-        Route::resource('users', UserController::class)->middlewareFor(['create', 'edit', 'store', 'update'], 'password.confirm');
+            ->middleware(['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.security-action'])->name('users.two-factor.destroy');
+        Route::resource('users', UserController::class)
+            ->middlewareFor(['create', 'edit', 'store', 'update'], ['auth.session', 'password.confirm:password.confirm,900'])
+            ->middlewareFor(['destroy'], ['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.security-action']);
         Route::post('exchange-rates/annual', [ExchangeRateController::class, 'storeAnnual'])->name('exchange-rates.annual.store');
         Route::resource('exchange-rates', ExchangeRateController::class)->only(['index', 'store']);
 
@@ -1161,6 +1164,10 @@ Route::prefix(PortalPath::prefix())->group(function () {
         ->middleware(['no-store', 'throttle:30,1'])
         ->withoutMiddleware([ValidateCsrfToken::class])
         ->name('session.reconnect');
+
+    Route::post('session/reauth', SessionReauthController::class)
+        ->middleware(['no-store', 'throttle:30,1'])
+        ->name('session.reauth');
 });
 
 Route::middleware(['mfa.pending', 'no-store'])->group(function () {
@@ -1203,15 +1210,15 @@ Route::middleware('auth')->group(function () {
             ->name('profile.known-devices.revoke');
 
         Route::post('profile/two-factor/setup', [ProfileTwoFactorController::class, 'start'])
-            ->middleware(['auth.session', 'password.confirm', 'throttle:auth.security-action', 'no-store'])->name('profile.two-factor.start');
+            ->middleware(['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.security-action', 'no-store'])->name('profile.two-factor.start');
         Route::get('profile/two-factor/setup', [ProfileTwoFactorController::class, 'show'])
-            ->middleware('no-store')->name('profile.two-factor.setup');
+            ->middleware(['auth.session', 'password.confirm:password.confirm,900', 'no-store'])->name('profile.two-factor.setup');
         Route::post('profile/two-factor/confirm', [ProfileTwoFactorController::class, 'confirm'])
-            ->middleware(['throttle:auth.mfa-code', 'no-store'])->name('profile.two-factor.confirm');
+            ->middleware(['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.mfa-code', 'no-store'])->name('profile.two-factor.confirm');
         Route::post('profile/two-factor/recovery-codes', [ProfileTwoFactorController::class, 'recoveryCodes'])
-            ->middleware(['password.confirm', 'throttle:auth.security-action', 'no-store'])->name('profile.two-factor.recovery-codes');
+            ->middleware(['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.security-action', 'no-store'])->name('profile.two-factor.recovery-codes');
         Route::delete('profile/two-factor', [ProfileTwoFactorController::class, 'destroy'])
-            ->middleware(['password.confirm', 'throttle:auth.mfa-code', 'no-store'])->name('profile.two-factor.destroy');
+            ->middleware(['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.mfa-code', 'no-store'])->name('profile.two-factor.destroy');
     });
 });
 

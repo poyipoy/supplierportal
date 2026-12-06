@@ -454,8 +454,16 @@ class EmployeeController extends Controller
                     }
                 }
 
-                if ($locked->user_id !== null
-                    && in_array($accountMode, [EmployeeAccountService::MODE_UNLINK, EmployeeAccountService::MODE_NONE], true)) {
+                $replacingHeadAccount = $locked->user_id !== null && (
+                    in_array($accountMode, [
+                        EmployeeAccountService::MODE_UNLINK,
+                        EmployeeAccountService::MODE_NONE,
+                        EmployeeAccountService::MODE_CREATE_NEW,
+                    ], true)
+                    || ($accountMode === EmployeeAccountService::MODE_LINK_EXISTING
+                        && (int) ($validated['linked_user_id'] ?? 0) !== (int) $locked->user_id)
+                );
+                if ($replacingHeadAccount) {
                     $departmentService->assertNotHead($locked);
                 }
 

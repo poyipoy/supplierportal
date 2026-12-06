@@ -19,6 +19,7 @@ use App\Support\BusinessTime;
 use App\Support\FinanceConfigurationGuard;
 use App\Support\Ga\ClaimRules;
 use App\Support\Pdf\FormDocument;
+use App\Support\Pdf\UpdClaimPdf;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -96,7 +97,7 @@ class GaClaimService
                 $data['claim_date'] = ClaimRules::earliestUpdDate((array) $data['upd_items']) ?? BusinessTime::today()->toDateString();
             }
             if (! filled($data['description'] ?? null)) {
-                $periodLabel = \App\Support\Pdf\UpdClaimPdf::formatPeriod(isset($data['upd_period']) ? (string) $data['upd_period'] : null);
+                $periodLabel = UpdClaimPdf::formatPeriod(isset($data['upd_period']) ? (string) $data['upd_period'] : null);
                 $data['description'] = 'UPD '.$periodLabel.' ('.count((array) $data['upd_items']).' item)';
             }
         }
@@ -200,6 +201,7 @@ class GaClaimService
                 $claim = GaClaim::create([
                     'claim_number' => 'CLM-'.$suffix,
                     'employee_id' => $employee->id,
+                    'payee_user_id' => $employee->user_id,
                     'department_id' => $employee->department_id,
                     'employee_bank_account_id' => $bankAccount->id,
                     'claim_type' => $claimType,

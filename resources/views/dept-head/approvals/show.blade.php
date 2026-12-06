@@ -13,8 +13,6 @@
     $claimBank = $claim->resolvedBankDetails();
     $departmentName = $claim->resolvedDepartmentName() ?? '-';
     $headName = $claim->department?->head?->name ?? $claim->department?->head?->user?->name ?? '-';
-    $reopenRejectModal = $errors->deptHeadReject->any();
-    $reopenApproveModal = $errors->deptHeadApprove->any();
 @endphp
 
 <div class="tw:mx-auto tw:max-w-5xl tw:grid tw:gap-6 tw:pb-12">
@@ -219,26 +217,15 @@
             <x-ui.card :title="__('ga.dept_head.panel.title')">
                 @if($canDecide)
                     <div class="tw:grid tw:gap-3">
-                        @if($makerCheckerBlocked)
-                            <x-ui.alert tone="warning">
-                                <p class="tw:m-0">{{ __('ga.dept_head.banners.maker_checker_notice') }}</p>
-                                @if($canAdminOverride)
-                                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs">{{ __('ga.dept_head.banners.maker_checker_admin_override') }}</p>
-                                @endif
-                            </x-ui.alert>
-                        @endif
+                        <x-ui.button type="button" variant="primary" size="md" class="tw:w-full" data-ui-modal-open="#deptHeadApproveModal">
+                            <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
+                            {{ __('ga.dept_head.actions.approve') }}
+                        </x-ui.button>
 
-                        @if(! $makerCheckerBlocked || $canAdminOverride)
-                            <x-ui.button type="button" variant="primary" size="md" class="tw:w-full" data-ui-modal-open="#deptHeadApproveModal">
-                                <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
-                                {{ __('ga.dept_head.actions.approve') }}
-                            </x-ui.button>
-
-                            <x-ui.button type="button" variant="danger-outline" size="md" class="tw:w-full" data-ui-modal-open="#deptHeadRejectModal">
-                                <x-slot:leading><x-ui.icon name="x-circle" size="sm" /></x-slot:leading>
-                                {{ __('ga.dept_head.actions.reject') }}
-                            </x-ui.button>
-                        @endif
+                        <x-ui.button type="button" variant="danger-outline" size="md" class="tw:w-full" data-ui-modal-open="#deptHeadRejectModal">
+                            <x-slot:leading><x-ui.icon name="x-circle" size="sm" /></x-slot:leading>
+                            {{ __('ga.dept_head.actions.reject') }}
+                        </x-ui.button>
                     </div>
                 @elseif($decisionReason === 'self_approval')
                     <x-ui.alert tone="info">{{ __('ga.dept_head.banners.self_claim_notice') }}</x-ui.alert>
@@ -302,172 +289,10 @@
     </div>
 </div>
 
-@if($canDecide && (! $makerCheckerBlocked || $canAdminOverride))
-    {{-- Native Dialog: Approve Confirmation --}}
-    <dialog class="ui-native-dialog ui-density-modal" id="deptHeadApproveModal" aria-labelledby="deptHeadApproveTitle" closedby="any"@if($reopenApproveModal) data-reopen-on-load="true"@endif>
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form method="POST" action="{{ route('dept-head.approvals.approve', $claim) }}" data-async-submit>
-                @csrf
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h2 id="deptHeadApproveTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.dept_head.modals.approve_title') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                    </div>
-                    <div class="modal-body tw:space-y-4 tw:text-ui-xs">
-                        <p class="tw:m-0 tw:text-on-surface">
-                            {{ __('ga.dept_head.modals.approve_consequence', ['voucher' => $voucherNumber, 'claim' => $claim->claim_number]) }}
-                        </p>
-
-                        <dl class="tw:m-0 tw:grid tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3">
-                            <div class="tw:flex tw:justify-between tw:gap-2">
-                                <dt class="tw:text-on-surface-variant">{{ __('ga.labels.employee_payee') }}</dt>
-                                <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $claim->employee?->name }} ({{ $departmentName }})</dd>
-                            </div>
-                            <div class="tw:flex tw:justify-between tw:gap-2">
-                                <dt class="tw:text-on-surface-variant">{{ __('ga.advance.amount') }}</dt>
-                                <dd class="tw:m-0 ui-tabular-nums tw:font-bold tw:text-primary">Rp {{ $regionalFormatter->money($claim->amount, 2) }}</dd>
-                            </div>
-                            <div class="tw:flex tw:justify-between tw:gap-2">
-                                <dt class="tw:text-on-surface-variant">{{ __('ga.verification.bank_destination') }}</dt>
-                                <dd class="tw:m-0 ui-tabular-nums tw:text-on-surface">{{ $claimBank['bank_name'] }} · {{ $claimBank['account_number'] }}</dd>
-                            </div>
-                        </dl>
-
-                        <div>
-                            <label for="dh-approve-notes" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.dept_head.modals.approve_notes_label') }}</label>
-                            <textarea
-                                id="dh-approve-notes"
-                                name="notes"
-                                rows="2"
-                                maxlength="1000"
-                                class="ui-textarea"
-                                placeholder="{{ __('ga.dept_head.modals.approve_notes_placeholder') }}"
-                            >{{ $reopenApproveModal ? old('notes') : '' }}</textarea>
-                        </div>
-
-                        @if($canAdminOverride)
-                            <div>
-                                <label for="dh-approve-override" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                                    {{ __('ga.dept_head.modals.override_reason_label') }}
-                                    <span class="tw:text-error" aria-hidden="true">*</span>
-                                </label>
-                                <textarea
-                                    id="dh-approve-override"
-                                    name="override_reason"
-                                    rows="2"
-                                    maxlength="1000"
-                                    required
-                                    class="ui-textarea"
-                                    placeholder="{{ __('ga.dept_head.modals.override_reason_placeholder') }}"
-                                >{{ $reopenApproveModal ? old('override_reason') : '' }}</textarea>
-                            </div>
-                        @endif
-                    </div>
-                    <div class="modal-footer tw:gap-2">
-                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                            {{ __('ga.dept_head.actions.cancel') }}
-                        </x-ui.button>
-                        <x-ui.button type="submit" variant="primary" size="sm">
-                            <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
-                            {{ __('ga.dept_head.actions.confirm_approve') }}
-                        </x-ui.button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </dialog>
-
-    {{-- Native Dialog: Reject & Void Confirmation --}}
-    <dialog class="ui-native-dialog ui-density-modal" id="deptHeadRejectModal" aria-labelledby="deptHeadRejectTitle" closedby="any"@if($reopenRejectModal) data-reopen-on-load="true"@endif>
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form method="POST" action="{{ route('dept-head.approvals.reject', $claim) }}" data-async-submit>
-                @csrf
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h2 id="deptHeadRejectTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.dept_head.modals.reject_title') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                    </div>
-                    <div class="modal-body tw:space-y-4 tw:text-ui-xs">
-                        <x-ui.alert tone="error">
-                            {{ __('ga.dept_head.modals.reject_consequence', ['claim' => $claim->claim_number, 'voucher' => $voucherNumber]) }}
-                        </x-ui.alert>
-
-                        <div>
-                            <label for="dh-reject-reason" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                                {{ __('ga.dept_head.modals.reject_reason_label') }}
-                                <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
-                            </label>
-                            <textarea
-                                id="dh-reject-reason"
-                                name="reason"
-                                rows="3"
-                                maxlength="1000"
-                                required
-                                class="ui-textarea @error('reason', 'deptHeadReject') is-invalid @enderror"
-                                placeholder="{{ __('ga.dept_head.modals.reject_reason_placeholder') }}"
-                                aria-describedby="dh-reject-reason-help @error('reason', 'deptHeadReject') dh-reject-reason-error @enderror"
-                                @error('reason', 'deptHeadReject') aria-invalid="true" @enderror
-                            >{{ $reopenRejectModal ? old('reason') : '' }}</textarea>
-                            <p id="dh-reject-reason-help" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.dept_head.modals.reject_reason_help') }}</p>
-                            @error('reason', 'deptHeadReject')
-                                <p id="dh-reject-reason-error" class="ui-field-error" role="alert">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        @if($canAdminOverride)
-                            <div>
-                                <label for="dh-reject-override" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                                    {{ __('ga.dept_head.modals.override_reason_label') }}
-                                    <span class="tw:text-error" aria-hidden="true">*</span>
-                                </label>
-                                <textarea
-                                    id="dh-reject-override"
-                                    name="override_reason"
-                                    rows="2"
-                                    maxlength="1000"
-                                    required
-                                    class="ui-textarea"
-                                    placeholder="{{ __('ga.dept_head.modals.override_reason_placeholder') }}"
-                                >{{ $reopenRejectModal ? old('override_reason') : '' }}</textarea>
-                            </div>
-                        @endif
-                    </div>
-                    <div class="modal-footer tw:gap-2">
-                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                            {{ __('ga.dept_head.actions.cancel') }}
-                        </x-ui.button>
-                        <x-ui.button type="submit" variant="danger" size="sm">
-                            <x-slot:leading><x-ui.icon name="x-circle" size="sm" /></x-slot:leading>
-                            {{ __('ga.dept_head.actions.confirm_reject') }}
-                        </x-ui.button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </dialog>
-
-    @if($reopenApproveModal || $reopenRejectModal)
-        @push('scripts')
-            <script>
-                (function () {
-                    const selector = @json($reopenRejectModal ? '#deptHeadRejectModal' : '#deptHeadApproveModal');
-                    const openModal = function () {
-                        const dialog = document.querySelector(selector);
-                        if (!dialog) return;
-                        if (window.AdasiModal && typeof window.AdasiModal.getOrCreateInstance === 'function') {
-                            window.AdasiModal.getOrCreateInstance(dialog)?.show();
-                        } else if (typeof dialog.showModal === 'function' && !dialog.open) {
-                            dialog.showModal();
-                        }
-                    };
-                    if (document.readyState === 'loading') {
-                        document.addEventListener('DOMContentLoaded', openModal, { once: true });
-                    } else {
-                        openModal();
-                    }
-                })();
-            </script>
-        @endpush
-    @endif
+@if($canDecide)
+    @include('dept-head.approvals._decision-modals', [
+        'claim' => $claim,
+        'returnTo' => 'dept_head',
+    ])
 @endif
 @endsection

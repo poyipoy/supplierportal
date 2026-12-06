@@ -341,8 +341,9 @@ class SupplierRegistrationTest extends TestCase
         $this->assertNull($user->supplier->nib_fingerprint, 'Fingerprints must be released upon rejection');
         $this->assertNull($user->supplier->tax_identity_fingerprint);
 
-        // Same supplier applies again using identical email, NIB, and NPWP
+        // Same supplier applies again using identical email, NIB, and NPWP with ownership proof
         $reRegisterPayload = $this->validRegistrationPayload([
+            'previous_password' => 'Password123!',
             'password' => 'NewPassword123!',
             'password_confirmation' => 'NewPassword123!',
         ]);

@@ -18,6 +18,11 @@ Schedule::command('model:prune --model="App\\Models\\AuthRememberToken"')
     ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
 
+Schedule::command('model:prune --model="App\\Models\\AuthReconnectGrant"')
+    ->dailyAt('02:18')
+    ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();
+
 Schedule::command('exports:cleanup')
     ->dailyAt('02:20')
     ->timezone(config('app.business_timezone', 'Asia/Jakarta'))

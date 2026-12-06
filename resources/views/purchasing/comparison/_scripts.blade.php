@@ -1350,6 +1350,9 @@
     const comparisonSharedKeys = ['material_name', 'shape', 'currency'];
     // Gate 1 C6: Historical-local focus never travels; the active PR follows the current URL only.
     const comparisonLocalKeys = ['pr_item', 'chart'];
+    // Link projection encodes the whole query inside favoriteContext and its resolver ignores
+    // outer params, so edit the internal URL; the embed bridge re-projects it after the swap.
+    const comparisonInternalHref = (raw) => window.AdasiPortalLinks?.toInternal?.(raw) || raw;
     window.syncComparisonState = function(url) {
         const target = new URL(url, window.location.origin);
         window.history.replaceState(
@@ -1375,7 +1378,7 @@
         }
         const keepEmbed = document.documentElement?.dataset?.workspaceEmbed === 'true';
         document.querySelectorAll('#purchasingComparisonContainer nav [data-server-tab][data-tab-name]').forEach((tab) => {
-            const href = new URL(tab.getAttribute('href'), window.location.origin);
+            const href = new URL(comparisonInternalHref(tab.getAttribute('href')), window.location.origin);
             comparisonSharedKeys.forEach((key) => {
                 const value = derivedShared[key];
                 value === null || value === '' ? href.searchParams.delete(key) : href.searchParams.set(key, value);
@@ -1398,7 +1401,7 @@
         const returnTarget = new URL(target.toString());
         returnTarget.searchParams.delete('_embed');
         document.querySelectorAll('#purchasingComparisonContainer [data-return-url]').forEach((link) => {
-            const href = new URL(link.getAttribute('href'), window.location.origin);
+            const href = new URL(comparisonInternalHref(link.getAttribute('href')), window.location.origin);
             href.searchParams.set('return_url', returnTarget.pathname + returnTarget.search);
             link.setAttribute('href', href.pathname + href.search);
         });

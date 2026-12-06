@@ -35,8 +35,11 @@ use Illuminate\Support\Str;
 class MaterialProcurementDummySeeder extends Seeder
 {
     public const PR_PREFIX = 'REQ/MAT-DUMMY/';
+
     public const PO_PREFIX = 'PO/MAT-DUMMY/';
+
     public const SHP_PREFIX = 'SHP/MAT-DUMMY/';
+
     public const CLM_PREFIX = 'CLM/MAT-DUMMY/';
 
     private const STORAGE_DIR = 'attachments/dummy_material_procurement';
@@ -1092,16 +1095,17 @@ class MaterialProcurementDummySeeder extends Seeder
 
     private function ensureUser(string $email, string $name, string $role): User
     {
-        return User::updateOrCreate(
-            ['email' => $email],
-            [
-                'name' => $name,
-                'password' => Hash::make('password'),
-                'role' => $role,
-                'is_active' => true,
-                'account_status' => User::ACCOUNT_STATUS_ACTIVE,
-            ]
-        );
+        $user = User::where('email', $email)->first() ?? new User;
+        $user->forceFill([
+            'email' => $email,
+            'name' => $name,
+            'password' => Hash::make('password'),
+            'role' => $role,
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ])->save();
+
+        return $user;
     }
 
     private function ensureSupplier(string $email, string $companyName, string $category, string $npwp): User

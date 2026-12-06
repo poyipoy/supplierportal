@@ -65,9 +65,13 @@ class GaApprovalService
         return $actor->isAuthenticationEligible() && ($actor->isGa() || $actor->isAdmin());
     }
 
-    /** The claimant employee's own login account. */
+    /** The claimant employee's own login account (including immutable payee_user_id snapshot). */
     public function isPayee(User $actor, GaClaim $claim): bool
     {
+        if ($claim->payee_user_id !== null && (int) $claim->payee_user_id === (int) $actor->id) {
+            return true;
+        }
+
         $claimant = $claim->relationLoaded('employee') ? $claim->employee : $claim->employee()->first(['id', 'user_id']);
 
         return $claimant !== null && $claimant->user_id !== null && (int) $claimant->user_id === (int) $actor->id;
@@ -316,6 +320,10 @@ class GaApprovalService
             $pending->where('status', GaClaim::STATUS_PENDING_GA)
                 ->orWhere(fn (Builder $advance) => $advance->advanceRequests()
                     ->whereHas('advanceSettlement', fn (Builder $settlement) => $settlement->where('status', GaAdvanceSettlementStatus::PENDING_GA->value)));
+        });
+        $query->where(function (Builder $notPayee) use ($actor): void {
+            $notPayee->whereNull('payee_user_id')
+                ->orWhere('payee_user_id', '!=', $actor->id);
         });
         $query->whereDoesntHave('employee', fn (Builder $employee) => $employee->where('user_id', $actor->id));
 

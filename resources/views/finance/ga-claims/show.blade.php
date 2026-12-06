@@ -437,8 +437,16 @@
                                 : __('ga.dept_head.banners.pending_target', ['department' => $claim->resolvedDepartmentName() ?? '-', 'head' => $finHeadName]) }}
                         </p>
                         @can('decideAsDeptHead', $claim)
-                            <div class="tw:pt-1">
-                                <x-ui.button :href="route('dept-head.approvals.show', $claim)" variant="primary" size="sm" class="tw:w-full">
+                            <div class="tw:pt-1 tw:grid tw:gap-2">
+                                <x-ui.button type="button" variant="primary" size="sm" class="tw:w-full" data-ui-modal-open="#deptHeadApproveModal">
+                                    <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
+                                    {{ __('ga.dept_head.actions.approve') }}
+                                </x-ui.button>
+                                <x-ui.button type="button" variant="danger-outline" size="sm" class="tw:w-full" data-ui-modal-open="#deptHeadRejectModal">
+                                    <x-slot:leading><x-ui.icon name="x-circle" size="sm" /></x-slot:leading>
+                                    {{ __('ga.dept_head.actions.reject') }}
+                                </x-ui.button>
+                                <x-ui.button :href="route('dept-head.approvals.show', $claim)" variant="outline" size="sm" class="tw:w-full">
                                     <x-slot:leading><x-ui.icon name="user-check" size="sm" /></x-slot:leading>
                                     {{ __('ga.dept_head.actions.open_approval_page') }}
                                 </x-ui.button>
@@ -548,4 +556,11 @@
         </div>
     </div>
 </div>
+
+@if($claim->isPendingDeptHead() && auth()->user()?->can('decideAsDeptHead', $claim))
+    @include('dept-head.approvals._decision-modals', [
+        'claim' => $claim,
+        'returnTo' => 'finance_ga_claim',
+    ])
+@endif
 @endsection

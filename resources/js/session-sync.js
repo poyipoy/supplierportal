@@ -180,17 +180,6 @@ function currentPageUrl(win) {
     }
 }
 
-function reauthPageUrl(win) {
-    try {
-        const url = new URL(win.location.href);
-        url.hash = '';
-        url.searchParams.set('reauth', '1');
-        return url.toString();
-    } catch {
-        return win.AdasiLoginUrl;
-    }
-}
-
 function isSameOrigin(win, url) {
     return isSameOriginHttpUrl(url, win?.location?.href || win?.location?.origin);
 }
@@ -526,8 +515,44 @@ export function bootSessionSync(win, doc) {
     const copy = session?.copy ?? {};
     const failedText = () => copy.failed || win.AdasiI18n.t('js.toast.failed');
     const reconnectUrl = typeof session?.reconnectUrl === 'string' && session.reconnectUrl !== '' ? session.reconnectUrl : null;
+    const reauthUrl = typeof session?.reauthUrl === 'string' && session.reauthUrl !== '' ? session.reauthUrl : null;
     const hasStatusUrl = typeof session?.statusUrl === 'string' && session.statusUrl !== '';
     const resumable = authenticated && (Boolean(reconnectUrl) || hasStatusUrl) && typeof win.fetch === 'function';
+    const performReauth = async () => {
+        const fallbackTarget = win.AdasiLoginUrl || currentPageUrl(win);
+        if (!reauthUrl || typeof win.fetch !== 'function' || !isSameOrigin(win, reauthUrl)) {
+            leave(currentPageUrl(win) || fallbackTarget);
+            return;
+        }
+        try {
+            const csrf = currentCsrfToken();
+            const headers = {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            };
+            if (csrf) headers['X-CSRF-TOKEN'] = csrf;
+            const url = new URL(reauthUrl, win.location.href);
+            const response = await win.fetch(url.toString(), {
+                method: 'POST',
+                headers,
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ intended: currentPageUrl(win) }),
+            });
+            let body = null;
+            try { body = await response.json(); } catch { body = null; }
+            if (response.ok && typeof body?.redirect === 'string' && isSameOrigin(win, body.redirect)) {
+                leave(body.redirect);
+                return;
+            }
+            if (response.status === 419 || response.status === 401) {
+                leave(currentPageUrl(win) || fallbackTarget);
+                return;
+            }
+        } catch { /* Fall back to page reload which preserves intended URL via guest middleware. */ }
+        leave(currentPageUrl(win) || fallbackTarget);
+    };
     const notify = (type, text) => {
         if (!text) return;
         try { win.AdasiAlert?.toast?.({ type, text }); } catch { /* Feedback only. */ }
@@ -826,7 +851,6 @@ export function bootSessionSync(win, doc) {
                     dirtyTabs: dirtyCtx.tabs,
                     autoConfirm: options?.autoConfirm === true,
                     onReconnect: resumable ? checkSession : async () => ({ url: currentPageUrl(win) }),
-                    onLoginRedirect: () => reauthPageUrl(win),
                 });
             } else {
                 answer = await askToReconnectDialog(win, resumable ? checkSession : null, dirtyCtx.isDirty);
@@ -835,7 +859,7 @@ export function bootSessionSync(win, doc) {
         if (answer?.isConfirmed) {
             if (answer.value?.forceLogin === true) {
                 asking = false;
-                leave(reauthPageUrl(win));
+                await performReauth();
                 return;
             }
             let outcome = isReconnectOutcome(answer.value) ? answer.value : null;

@@ -2,13 +2,21 @@ const SESSION_CHANNEL = 'adasi-session';
 const SESSION_EVENT_KEY = 'adasi:session-event';
 const PENDING_EXPORT_STORAGE_KEY = 'adasi:pending-export-jobs:v1';
 
-function storageKeysToClear(keys) {
+export function storageKeysToClear(keys) {
     return keys.filter(
         (key) =>
             key === PENDING_EXPORT_STORAGE_KEY ||
+            key === 'adasi_supplier_reg_draft' ||
+            key === 'adasi_supplier_reg_draft_v2' ||
+            key === 'finance_invoice_verify_scroll' ||
+            key === 'adasi:local-import-toast' ||
+            key === 'adasi:local-procurement-import-toast' ||
+            /^adasi:export-download-claim:/.test(key) ||
+            /^adasi\.po-documents\./.test(key) ||
             /^quotation_draft_\d+(?:_[A-Za-z0-9]+)?$/.test(key) ||
             /^adasi_chat_draft_/.test(key) ||
-            /^adasi:workspace:/.test(key),
+            /^adasi:workspace:recently-closed:/.test(key) ||
+            /^adasi:workspace:[^:]+:guest(?::|$)/.test(key),
     );
 }
 

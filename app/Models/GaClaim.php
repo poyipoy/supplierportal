@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\GaClaimStatusCast;
 use App\Enums\GaAdvanceSettlementStatus;
 use App\Enums\GaClaimStatus;
+use App\Services\Ga\DeptHeadApprovalPolicyService;
 use App\Support\BusinessTime;
 use App\Support\Pdf\FormDocument;
 use App\Traits\HasHashids;
@@ -167,6 +168,7 @@ class GaClaim extends Model
     protected $fillable = [
         'claim_number',
         'employee_id',
+        'payee_user_id',
         'department_id',
         'dept_head_employee_id',
         'employee_bank_account_id',
@@ -211,6 +213,7 @@ class GaClaim extends Model
     {
         return [
             'department_id' => 'integer',
+            'payee_user_id' => 'integer',
             'dept_head_employee_id' => 'integer',
             'status' => GaClaimStatusCast::class,
             'claim_date' => 'date',
@@ -239,6 +242,11 @@ class GaClaim extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function payeeUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'payee_user_id');
     }
 
     public function department(): BelongsTo
@@ -483,7 +491,7 @@ class GaClaim extends Model
 
     public static function requiresDeptHeadApproval(string $claimType, ?int $advanceClaimId = null, ?Department $department = null): bool
     {
-        return app(\App\Services\Ga\DeptHeadApprovalPolicyService::class)->requiresFor(
+        return app(DeptHeadApprovalPolicyService::class)->requiresFor(
             claimType: $claimType,
             department: $department,
             advanceClaimId: $advanceClaimId,

@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { isDownloadOrBinaryUrl } from './workspace-shell-core.js';
 import { onDataTableEvent, offDataTableEvent } from './datatables-events.js';
+import { toInternalPortalUrl } from './portal-link-resolver.js';
 
 export const SHOW_DELAY = 2500;
 export const MIN_VISIBLE = 300;
@@ -564,7 +565,7 @@ export function isPdfDownloadLink(link, win = globalThis.window) {
 
     let url;
     try {
-        url = new URL(link.href, win?.location?.href || 'http://localhost');
+        url = new URL(toInternalPortalUrl(link.href, win), win?.location?.href || 'http://localhost');
     } catch {
         return false;
     }
@@ -588,7 +589,7 @@ export function isFullPageNavigation(link, win) {
 
     let url;
     try {
-        url = new URL(link.href, win?.location?.href || 'http://localhost');
+        url = new URL(toInternalPortalUrl(link.href, win), win?.location?.href || 'http://localhost');
     } catch (error) {
         return false;
     }
@@ -616,11 +617,11 @@ export async function downloadFileWithLoader(link, loader, win = globalThis.wind
     try {
         const fetchFn = win.fetch ? win.fetch.bind(win) : globalThis.fetch;
         if (!fetchFn) {
-            win.location.href = link.href;
+            win.location.href = toInternalPortalUrl(link.href, win);
             return;
         }
 
-        const response = await fetchFn(link.href, {
+        const response = await fetchFn(toInternalPortalUrl(link.href, win), {
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',
                 'Accept': 'application/pdf, application/octet-stream, */*',

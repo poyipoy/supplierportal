@@ -7,6 +7,7 @@ use App\Events\AuthSecurityEvent;
 use App\Models\User;
 use App\Services\Auth\LoginRateLimiter;
 use App\Services\Auth\TurnstileVerifier;
+use App\Support\Auth\PasswordHashVerifier;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
@@ -89,10 +90,13 @@ class LoginRequest extends FormRequest
         if ($limiter->requiresTurnstile($this, $email) && $turnstile->configured()) {
             $status = $turnstile->verify($this);
 
-            if ($status === TurnstileStatus::Invalid) {
+            if ($status !== TurnstileStatus::Passed) {
                 $limiter->hit($this, $email);
                 $this->session()->flash('auth_turnstile_required', true);
-                event(new AuthSecurityEvent('captcha_failed', email: $email));
+                event(new AuthSecurityEvent(
+                    $status === TurnstileStatus::ProviderError ? 'captcha_provider_error' : 'captcha_failed',
+                    email: $email,
+                ));
 
                 $this->applyTarpitDelay($limiter, $email);
 
@@ -100,24 +104,28 @@ class LoginRequest extends FormRequest
             }
         }
 
+        $limiter->reserveCredentialAttempt($this, $email);
+
         $user = User::query()->where('email', $email)->first();
 
         // Constant-time verification. The guard's own attempt() short-circuits
         // when no active account matches, returning in ~1ms instead of the
-        // ~200ms a bcrypt comparison costs — a gap wide enough to enumerate
+        // ~200ms a password comparison costs — a gap wide enough to enumerate
         // valid addresses remotely. Hashing against a precomputed dummy hash
         // on the miss path keeps both branches on the same CPU budget.
-        $isActiveAndEligible = $user instanceof User && $user->isAuthenticationEligible();
+        $emailMatches = $user instanceof User
+            && hash_equals(Str::lower(trim((string) $user->email)), $email);
+        $isActiveAndEligible = $emailMatches && $user->isAuthenticationEligible();
 
         $targetHash = $isActiveAndEligible
             ? (string) $user->password
-            : (string) config('auth_security.dummy_hash', '$2y$12$e80yq9M2XvH0WJ1aR8P1eeS4xLgXk2.mK6uV4C7W1A4rK5eS8V1ee');
+            : (string) config('auth_security.dummy_hash', '$argon2id$v=19$m=65536,t=4,p=1$djRZQldMZ3lPUllpZC8ydw$EGlwxcyCskJgVMdt7ZkY5nOqdz0EFcUbsiDDcCDEzK4');
 
         $plainPassword = $this->string('password')->toString();
-        $passwordMatches = Hash::check($plainPassword, $targetHash);
+        $passwordMatches = PasswordHashVerifier::check($plainPassword, $targetHash);
 
         if (! $isActiveAndEligible || ! $passwordMatches) {
-            $limiter->hit($this, $email);
+            $limiter->recordNetworkAndGlobalFailure($this, $email);
             $this->session()->flash('auth_turnstile_required', $limiter->requiresTurnstile($this, $email));
 
             // Manual verification bypasses the guard, so the Failed event that

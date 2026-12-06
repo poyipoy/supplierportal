@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { applyCsrfToken, bootSessionSync, SESSION_CHANNEL, SESSION_EVENT_KEY, sessionEndedByResponse, sessionExpiredByResponse, PENDING_EXPORT_STORAGE_KEY, storageKeysToClear, clearUserScopedStorage } from '../../resources/js/session-sync.js';
+import { storageKeysToClear as guestStorageKeysToClear } from '../../resources/js/auth-guest-session.js';
 
 const ORIGIN = 'https://portal.example.test';
 const PAGE_URL = `${ORIGIN}/supplier/purchase-orders/abc`;
@@ -219,6 +220,7 @@ const retained = [
 
 test('cleanup removes export key, legacy and account-scoped quotation drafts, and chat drafts in localStorage and sessionStorage', async () => {
     assert.deepEqual(storageKeysToClear([...removable, ...retained]), removable);
+    assert.deepEqual(guestStorageKeysToClear([...removable, ...retained]), removable);
     for (const trigger of ['submit', 'receive', 'poll', 'login']) {
         const f = fixture({
             session: trigger === 'login' ? null : { crossTab: true, cleanup: true, userId: 41 },
@@ -1018,18 +1020,17 @@ test('adasiSessionModal enforces hard-lock on clean pages and adaptive reminder 
         assert.equal(modal.open, false);
         assert.equal(modal.showReminderBar, true);
 
-        // Secondary "Sign In Again" button or non-reconnectable reason triggers login redirect.
+        // Secondary "Sign In Again" button or non-reconnectable reason triggers forceLogin.
         const loginPromise = modal.openModal({
             reason: 'absolute_timeout',
             reconnectable: false,
             isDirty: false,
-            onLoginRedirect: () => `${PAGE_URL}?reauth=1`,
         });
         assert.equal(modal.reconnectable, false);
         modal.triggerPrimaryAction();
         const loginResult = await loginPromise;
         assert.equal(loginResult.isConfirmed, true);
-        assert.deepEqual(loginResult.value, { url: `${PAGE_URL}?reauth=1` });
+        assert.deepEqual(loginResult.value, { forceLogin: true });
     } finally {
         globalThis.document = prevDocument;
         globalThis.window = prevWindow;
@@ -1078,21 +1079,41 @@ test('1-click server-side reconnect posts to reconnectUrl with X-Adasi-Reconnect
     assert.deepEqual(f.toasts, [{ type: 'success', text: 'restored copy' }]);
 });
 
-test('clicking secondary Sign In Again button in native modal navigates to reauth URL to open login page', async () => {
-    const dom = tokenDom('expired-csrf');
-    const f = fixture({ session: RESUMABLE, dom });
+test('clicking secondary Sign In Again button in native modal posts CSRF reauth and redirects to login page', async () => {
+    const REAUTH_URL = `${ORIGIN}/session/reauth`;
+    const reauthCalls = [];
+    const dom = tokenDom('active-csrf-token');
+    const session = { ...RESUMABLE, reauthUrl: REAUTH_URL };
+    const f = fixture({
+        session,
+        dom,
+        fetchImpl: async (input, init) => {
+            reauthCalls.push({ url: String(input), init });
+            return {
+                status: 200,
+                ok: true,
+                redirected: false,
+                json: async () => ({ ok: true, redirect: `${ORIGIN}/login` }),
+            };
+        },
+    });
     f.win.AdasiSessionModal = {
-        open: async (options) => ({
+        open: async () => ({
             isConfirmed: true,
             isDismissed: false,
-            value: { url: options.onLoginRedirect() },
+            value: { forceLogin: true },
         }),
     };
 
     f.api.handlePollResponse({ status: 401 });
     await flush();
 
-    assert.deepEqual(f.redirects, [`${PAGE_URL}?reauth=1`]);
+    assert.equal(reauthCalls.length, 1);
+    assert.equal(reauthCalls[0].url, REAUTH_URL);
+    assert.equal(reauthCalls[0].init.method, 'POST');
+    assert.equal(reauthCalls[0].init.headers['X-CSRF-TOKEN'], 'active-csrf-token');
+    assert.deepEqual(JSON.parse(reauthCalls[0].init.body), { intended: PAGE_URL });
+    assert.deepEqual(f.redirects, [`${ORIGIN}/login`]);
     assert.equal(f.disconnects(), 1);
 });
 

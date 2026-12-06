@@ -233,7 +233,7 @@ class LocalProcurementBackgroundImportTest extends TestCase
         $service = app(LocalProcurementImportService::class);
         [$import, $token] = $service->start($this->actor, $this->workbook('PO', 1), 'PO');
         $service->preview($import->id);
-        $this->supplier->update(['is_active' => false]);
+        $this->supplier->forceFill(['is_active' => false])->save();
         $service->confirm($this->actor, $token, 'PO');
         $service->commit($import->id);
         $this->assertSame('VALIDATION_FAILED', $import->fresh()->status);
@@ -477,7 +477,7 @@ class LocalProcurementBackgroundImportTest extends TestCase
     {
         $key = 'new_'.strtolower($kind);
         foreach (['finance', 'purchasing'] as $role) {
-            $this->actor->update(['role' => $role]);
+            $this->actor->forceFill(['role' => $role])->save();
             [$import, $token] = $this->readyImport($kind, 1);
             foreach ([[$key => 0], null, [], [$key => '1'], [$key => -1]] as $summary) {
                 $import->update(['summary' => $summary]);

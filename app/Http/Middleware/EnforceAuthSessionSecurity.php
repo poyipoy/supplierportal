@@ -25,7 +25,7 @@ class EnforceAuthSessionSecurity
 
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->routeIs('session.reconnect')) {
+        if ($request->routeIs('session.reconnect', 'session.reauth')) {
             return $next($request);
         }
 
@@ -37,17 +37,6 @@ class EnforceAuthSessionSecurity
 
         if (! $user->isAuthenticationEligible()) {
             return $this->terminateSession($request, $user, 'account_deactivated', reason: 'account_deactivated');
-        }
-
-        if ($request->boolean('reauth') && $request->isMethod('GET') && ! $request->expectsJson()) {
-            return $this->terminateSession(
-                $request,
-                $user,
-                'session_timeout',
-                ['reason' => 'idle_timeout'],
-                'session_ended',
-                preserveIntended: true,
-            );
         }
 
         $viaRemember = Auth::guard('web')->viaRemember();
@@ -137,7 +126,7 @@ class EnforceAuthSessionSecurity
                 // Issue/refresh the encrypted reconnect grant bound to the original
                 // absolute_started_at before ending the idle session so 1-click
                 // server-side Reconnect can restore the session within the 8h cap.
-                $this->reconnect->issueGrantCookie(
+                $this->reconnect->ensureGrantForIdleTermination(
                     $request,
                     $user,
                     (int) $startedAt,
@@ -161,7 +150,7 @@ class EnforceAuthSessionSecurity
         }
 
         if ($initializedGrant && ! $request->cookies->has(SessionReconnectService::COOKIE_NAME)) {
-            $this->reconnect->issueGrantCookie($request, $user, (int) $startedAt, $request->session()->getId());
+            $this->reconnect->ensureGrantForIdleTermination($request, $user, (int) $startedAt, $request->session()->getId());
         }
 
         return $next($request);
@@ -184,6 +173,7 @@ class EnforceAuthSessionSecurity
         if ($sessionId !== '') {
             $this->rememberTokens->revokeForSessions($user, [$sessionId]);
         }
+        $this->rememberTokens->revokeCurrentRecallerCookie($request, $user);
 
         if (! $keepReconnectGrant) {
             $this->reconnect->markSessionRevoked($sessionId);
@@ -210,8 +200,7 @@ class EnforceAuthSessionSecurity
         }
 
         if ($preserveIntended && $request->isMethod('GET')) {
-            $cleanUrl = $request->fullUrlWithoutQuery(['reauth']);
-            $request->session()->put('url.intended', TwoFactorService::safeIntendedUrl($request, $cleanUrl));
+            $request->session()->put('url.intended', TwoFactorService::safeIntendedUrl($request, $request->fullUrl()));
         }
 
         return redirect()->route('login')->with('status', __('auth.feedback.session_ended'));

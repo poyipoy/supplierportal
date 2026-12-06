@@ -146,7 +146,7 @@ return [
         'voided_by' => 'Dibatalkan oleh :name pada :date',
         'voided_banner' => 'Voucher bayar ini telah dibatalkan (Void) dan tidak berlaku sebagai instruksi pembayaran aktif.',
         'pending_approval_banner' => 'Voucher bayar ini sedang menunggu persetujuan Dept Head dan dikunci dari antrean DRP Claim hingga disetujui.',
-        'pending_approval_escalated_banner' => 'Voucher bayar ini dieskalasi ke persetujuan Finance / Admin karena penerima dana adalah Dept Head departemen terkait.',
+        'pending_approval_escalated_banner' => 'Voucher bayar ini dieskalasi ke persetujuan Finance / Admin karena penerima dana adalah Dept Head departemen terkait. Finance dapat langsung menyetujui atau menolak pengajuan ini tanpa eskalasi ke Finance lain.',
         'pending_ga_banner' => 'Voucher bayar ini sedang menunggu persetujuan GA dan dikunci dari antrean DRP Claim hingga disetujui.',
         'dept_head_approved_by' => 'Disetujui Dept Head oleh :name pada :date',
         'dept_head_escalated_approved_by' => 'Disetujui melalui eskalasi Finance / Admin oleh :name pada :date',
@@ -164,7 +164,7 @@ return [
         'created' => 'Voucher Bayar [:number] berhasil diterbitkan. Silakan generate PDF di halaman ini.',
         'employee_claim_direct_drp' => 'Klaim Karyawan [:claim] dan Voucher Bayar [:voucher] siap diproses pada batch DRP Claim.',
         'employee_advance_pending_dept_head' => 'Advance Payment [:claim] dan Voucher Bayar [:voucher] terbit dengan status Menunggu Persetujuan Dept Head.',
-        'employee_advance_pending_escalation' => 'Advance Payment [:claim] dan Voucher Bayar [:voucher] terbit dan dieskalasi ke Finance / Admin untuk persetujuan.',
+        'employee_advance_pending_escalation' => 'Advance Payment [:claim] dan Voucher Bayar [:voucher] terbit dan dialihkan ke Finance / Admin untuk persetujuan langsung.',
         'voided' => 'Voucher Bayar [:number] telah dibatalkan.',
     ],
     'validation' => [

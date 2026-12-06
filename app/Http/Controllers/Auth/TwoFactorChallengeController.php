@@ -35,7 +35,7 @@ class TwoFactorChallengeController extends Controller
         $pending = $twoFactor->pendingLogin($request);
         $user = User::query()->find($pending['user_id'] ?? null);
 
-        if (! $user?->isAuthenticationEligible() || ! $user->hasTwoFactorAuthentication()) {
+        if (! is_array($pending) || ! $twoFactor->isPendingLoginValidFor($pending, $user)) {
             $twoFactor->forgetPendingLogin($request);
 
             throw ValidationException::withMessages(['email' => trans('auth.failed')])

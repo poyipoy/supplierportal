@@ -48,7 +48,7 @@ class CompleteLoginService
         $now = now()->timestamp;
 
         Auth::guard('web')->login($user, $remember);
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
         $request->session()->put([
             'auth_session_version' => (int) $user->auth_session_version,
             SessionLifecycle::ABSOLUTE_STARTED_KEY => $now,

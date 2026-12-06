@@ -94,15 +94,16 @@ class ProductionDummySeeder extends Seeder
 
     private function user(string $name, string $email, string $role): User
     {
-        return User::updateOrCreate(
-            ['email' => $email],
-            [
-                'name' => $name,
-                'password' => Hash::make('password'),
-                'role' => $role,
-                'is_active' => true,
-            ]
-        );
+        $user = User::where('email', $email)->first() ?? new User;
+        $user->forceFill([
+            'email' => $email,
+            'name' => $name,
+            'password' => Hash::make('password'),
+            'role' => $role,
+            'is_active' => true,
+        ])->save();
+
+        return $user;
     }
 
     private function supplierProfile(User $user, string $companyName, string $category, string $npwp): Supplier

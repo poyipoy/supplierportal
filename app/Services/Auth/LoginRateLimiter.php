@@ -38,6 +38,46 @@ class LoginRateLimiter
         throw new HttpResponseException(RateLimitResponse::forLogin($request, $headers));
     }
 
+    /**
+     * Atomically verify rate-limit capacity and reserve one per-email / per-combination
+     * slot before expensive password hashing so concurrent burst requests cannot race
+     * past the configured lockout ceiling.
+     */
+    public function reserveCredentialAttempt(Request $request, string $email): void
+    {
+        $definitions = $this->definitions($request, $email);
+        $lockKey = $definitions['email']['key'].':reserve-lock';
+
+        $reserve = function () use ($request, $email, $definitions): void {
+            $this->ensureNotLimited($request, $email);
+            RateLimiter::hit($definitions['combination']['key'], $definitions['combination']['decay_seconds']);
+            RateLimiter::hit($definitions['email']['key'], $definitions['email']['decay_seconds']);
+        };
+
+        try {
+            Cache::lock($lockKey, 2)->block(1, $reserve);
+        } catch (HttpResponseException $exception) {
+            throw $exception;
+        } catch (Throwable) {
+            $reserve();
+        }
+    }
+
+    /**
+     * Record IP, subnet, distinct-email, and global failure telemetry after an already
+     * reserved credential attempt fails (avoiding double-counting combination/email).
+     */
+    public function recordNetworkAndGlobalFailure(Request $request, string $email): void
+    {
+        $definitions = $this->definitions($request, $email);
+
+        RateLimiter::hit($definitions['ip']['key'], $definitions['ip']['decay_seconds']);
+        RateLimiter::hit($definitions['subnet']['key'], $definitions['subnet']['decay_seconds']);
+
+        $this->recordDistinctFailedEmail($request, $email);
+        $this->recordGlobalFailure();
+    }
+
     public function hit(Request $request, string $email): void
     {
         foreach ($this->definitions($request, $email) as $definition) {
@@ -45,7 +85,11 @@ class LoginRateLimiter
         }
 
         $this->recordDistinctFailedEmail($request, $email);
+        $this->recordGlobalFailure();
+    }
 
+    private function recordGlobalFailure(): void
+    {
         $global = $this->globalDefinition();
         $count = RateLimiter::hit($global['key'], $global['decay_seconds']);
         $remainingWindow = max(1, RateLimiter::availableIn($global['key']));
@@ -111,7 +155,7 @@ class LoginRateLimiter
         $threshold = (int) config('auth_security.login.distinct_email.threshold', 5);
         $maxTracked = max(20, $threshold * 2);
         $key = $this->distinctEmailKey($request);
-        $emailHash = hash('sha256', $this->normalizedEmail($email));
+        $emailHash = hash('sha256', $this->bucketEmail($email));
 
         $update = function () use ($key, $emailHash, $window, $maxTracked): void {
             $emails = Cache::get($key, []);
@@ -188,6 +232,29 @@ class LoginRateLimiter
     }
 
     /**
+     * Collapse diacritic/combining-mark variants (e.g. "àdmin@…" vs "admin@…") onto
+     * one rate-limit bucket so MySQL collation-equivalent email variants cannot multiply
+     * login attempt budgets.
+     */
+    public function bucketEmail(string $email): string
+    {
+        $normalized = $this->normalizedEmail($email);
+
+        if (class_exists(Normalizer::class)) {
+            $decomposed = Normalizer::normalize($normalized, Normalizer::FORM_D);
+            if (is_string($decomposed) && $decomposed !== '') {
+                $stripped = preg_replace('/\p{Mn}+/u', '', $decomposed);
+                if (is_string($stripped) && $stripped !== '') {
+                    $recomposed = Normalizer::normalize($stripped, Normalizer::FORM_C);
+                    $normalized = is_string($recomposed) && $recomposed !== '' ? $recomposed : $stripped;
+                }
+            }
+        }
+
+        return Str::lower(trim($normalized));
+    }
+
+    /**
      * Collapse a client IP onto its network block: /24 for IPv4, /64 for IPv6.
      *
      * Loopback is left intact so local and test traffic is not bucketed with
@@ -220,12 +287,12 @@ class LoginRateLimiter
 
     private function definitions(Request $request, string $email): array
     {
-        $normalizedEmail = $this->normalizedEmail($email);
+        $bucketEmail = $this->bucketEmail($email);
         $ip = (string) ($request->ip() ?: 'unknown');
 
         return [
-            'combination' => $this->definition('combination', $normalizedEmail.'|'.$ip),
-            'email' => $this->definition('email', $normalizedEmail),
+            'combination' => $this->definition('combination', $bucketEmail.'|'.$ip),
+            'email' => $this->definition('email', $bucketEmail),
             'ip' => $this->definition('ip', $ip),
             'subnet' => $this->definition('subnet', $this->extractSubnet($ip)),
         ];

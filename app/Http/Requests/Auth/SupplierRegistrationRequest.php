@@ -12,6 +12,18 @@ use Illuminate\Validation\ValidationException;
 
 class SupplierRegistrationRequest extends FormRequest
 {
+    /**
+     * Sensitive fields excluded from session flash on validation errors.
+     *
+     * @var list<string>
+     */
+    protected $dontFlash = [
+        'password',
+        'password_confirmation',
+        'previous_password',
+        'previous_access_key',
+    ];
+
     public function authorize(): bool
     {
         return true;
@@ -69,6 +81,8 @@ class SupplierRegistrationRequest extends FormRequest
             // Account credentials
             'email' => ['required', 'string', 'email', 'max:255'],
             'password' => ['required', 'string', self::registrationPasswordRule(), 'confirmed'],
+            'previous_password' => ['nullable', 'string', 'max:255'],
+            'previous_access_key' => ['nullable', 'string', 'max:128'],
 
             // Mandatory Documents (Max 5MB = 5120 KB)
             'nib_file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
@@ -133,6 +147,8 @@ class SupplierRegistrationRequest extends FormRequest
             'account_holder_name',
             'email',
             'password',
+            'previous_password',
+            'previous_access_key',
             'questionnaire',
         ]);
     }

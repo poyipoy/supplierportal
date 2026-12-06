@@ -6,11 +6,12 @@ import vm from 'node:vm';
 const scriptsView = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
 
 // Run the real helper definitions (from the shared-keys line to the end of the guard).
-function loadHelpers({ tabs = [], forms = [], links = [], state = null, documentElement = null } = {}) {
+function loadHelpers({ tabs = [], forms = [], links = [], state = null, documentElement = null, resolveUrl = null } = {}) {
     const start = scriptsView.indexOf('const comparisonSharedKeys');
     const end = scriptsView.indexOf('if (!window._analysisCurrencyListener)');
     const replaced = [];
     const windowRef = {
+        ...(resolveUrl ? { AdasiPortalLinks: { toInternal: resolveUrl } } : {}),
         location: { origin: 'http://portal.test', href: 'http://portal.test/purchasing/comparison/historical' },
         history: {
             state,
@@ -105,6 +106,37 @@ test('Gate 1 C6: the active PR follows the current URL; Historical-local keys ne
         '/purchasing/comparison/historical?currency=USD',
         '/purchasing/comparison/vs-best?currency=USD',
     ], 'without an active PR, Historical and Vs Best never keep a remembered one; Inter-Supplier keeps its own');
+});
+
+test('projected tab links (favoriteContext) are resolved before the active PR is applied', () => {
+    // Link projection encodes the whole query inside favoriteContext and the resolver ignores
+    // outer params, so appending pr_id to the projected URL silently lost the PR on Historical.
+    const projected = {
+        'purcmpis00m000': '/purchasing/comparison/inter-supplier',
+        'purcmphs00m000': '/purchasing/comparison/historical',
+        'purcmpvb00m000': '/purchasing/comparison/vs-best',
+    };
+    const project = (action) => `/v1/ADSI_DEV/app-uuid?favoriteContext=${action}&LogicalId=lid%3A%2F%2Fadasi.portal.purchasing`;
+    const resolveUrl = (raw) => {
+        const action = new URL(raw, 'http://portal.test').searchParams.get('favoriteContext');
+        return projected[action] ? `http://portal.test${projected[action]}` : raw;
+    };
+    const tabs = [
+        namedTab('inter-supplier', project('purcmpis00m000')),
+        namedTab('historical', project('purcmphs00m000')),
+        namedTab('vs-best', project('purcmpvb00m000')),
+    ];
+    const link = fakeTab('/v1/ADSI_DEV/app-uuid?favoriteContext=unknown-resource');
+    const { windowRef } = loadHelpers({ tabs, links: [link], resolveUrl });
+
+    windowRef.syncComparisonState('http://portal.test/purchasing/comparison/inter-supplier?pr_id=PRB&currency=USD');
+
+    assert.deepEqual(tabs.map((tab) => tab.href), [
+        '/purchasing/comparison/inter-supplier?currency=USD&pr_id=PRB',
+        '/purchasing/comparison/historical?currency=USD&pr_id=PRB',
+        '/purchasing/comparison/vs-best?currency=USD&pr_id=PRB',
+    ], 'every tab carries the PR picked without a reload, as an internal URL the server-tabs click can load');
+    assert.match(link.href, /favoriteContext=unknown-resource/, 'an unresolvable projected link keeps its original target');
 });
 
 test('Gate 1 C6 (N7): detail links return to the URL shown now', () => {

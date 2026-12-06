@@ -151,7 +151,7 @@ class DepartmentHeadTest extends TestCase
         $this->assertFalse($this->deptA->fresh()->hasInvalidHead());
 
         // Simulates Admin -> Users deactivating the user directly (not blocked per default 2.2 #3).
-        $user->update(['is_active' => false]);
+        $user->forceFill(['is_active' => false])->save();
 
         $fresh = $this->deptA->fresh(['head.user']);
         $this->assertFalse($fresh->hasValidHead());

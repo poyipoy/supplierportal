@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Events\AuthSecurityEvent;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Models\AuthRememberToken;
 use App\Models\User;
 use App\Services\Auth\CompleteLoginService;
 use App\Services\Auth\SessionInventoryService;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -199,8 +201,9 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
 
     public function test_a15_admission_does_not_activate_supplier_assign_scope_or_change_immutable_email(): void
     {
-        $user = User::create(['name' => 'Pending supplier', 'email' => 'pending@m02a.invalid',
+        $user = (new User)->forceFill(['name' => 'Pending supplier', 'email' => 'pending@m02a.invalid',
             'password' => 'password', 'role' => 'supplier', 'is_active' => false, 'account_status' => 'PENDING']);
+        $user->save();
         $this->postJson('/login', ['email' => $user->email, 'password' => 'password'])->assertUnprocessable();
         $this->assertSame('PENDING', $user->fresh()->account_status);
         $this->assertFalse($user->fresh()->is_active);
@@ -395,13 +398,12 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
     public function test_a11_recalled_mfa_json_is_refused_without_staging_challenge_and_html_recall_is_preserved(): void
     {
         $user = $this->mfaUser();
-        $rememberToken = $user->remember_token;
         $this->withCredentials()->withCookie(...$this->recaller($user))->getJson('/two-factor-challenge')
             ->assertUnauthorized()
             ->assertJson(['authenticated' => false, 'reason' => 'idle_timeout'])
             ->assertSessionMissing(TwoFactorService::PENDING_LOGIN_KEY);
         $this->assertGuest();
-        $this->assertNotSame($rememberToken, $user->fresh()->remember_token);
+        $this->assertSame(0, AuthRememberToken::where('user_id', $user->id)->count());
         $plain = User::factory()->create(['role' => 'admin']);
         Auth::forgetGuards();
         $this->withCookie(...$this->recaller($plain))->get('/dashboard')->assertRedirect(route('admin.dashboard'));
@@ -507,7 +509,16 @@ class TargetedAuthenticationCorrectnessTest extends TestCase
     private function recaller(User $user): array
     {
         $guard = Auth::guard('web');
+        $plain = Str::random(60);
 
-        return [$guard->getRecallerName(), $user->id.'|'.$user->remember_token.'|'.$guard->hashPasswordForCookie($user->getAuthPassword())];
+        AuthRememberToken::query()->create([
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', $plain),
+            'session_id' => 'recalled-'.Str::random(12),
+            'last_used_at' => now(),
+            'expires_at' => now()->addDays(30),
+        ]);
+
+        return [$guard->getRecallerName(), $user->id.'|'.$plain.'|'.$guard->hashPasswordForCookie($user->getAuthPassword())];
     }
 }

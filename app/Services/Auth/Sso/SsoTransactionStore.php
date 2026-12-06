@@ -88,6 +88,9 @@ class SsoTransactionStore
         }
 
         $safe = TwoFactorService::safeIntendedUrl($request, $intended, $default);
+        if (! str_starts_with($safe, '/') || str_starts_with($safe, '//') || str_contains($safe, '\\')) {
+            return $default;
+        }
         $segments = [];
         foreach (explode('/', (string) parse_url($decoded, PHP_URL_PATH)) as $segment) {
             if ($segment === '..') {

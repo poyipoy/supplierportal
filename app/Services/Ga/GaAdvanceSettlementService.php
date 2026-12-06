@@ -485,6 +485,7 @@ class GaAdvanceSettlementService
         $claim = GaClaim::create([
             'claim_number' => 'CLM-'.$suffix,
             'employee_id' => $employee->id,
+            'payee_user_id' => $employee->user_id,
             'department_id' => $employee->department_id,
             'employee_bank_account_id' => $bankAccount->id,
             'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
@@ -545,6 +546,7 @@ class GaAdvanceSettlementService
         $claim = GaClaim::create([
             'claim_number' => 'CLM-'.$suffix,
             'employee_id' => $employee->id,
+            'payee_user_id' => $employee->user_id,
             'department_id' => $employee->department_id,
             'employee_bank_account_id' => $bankAccount->id,
             'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,

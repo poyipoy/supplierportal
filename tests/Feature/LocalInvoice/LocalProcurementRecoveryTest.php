@@ -146,8 +146,8 @@ class LocalProcurementRecoveryTest extends TestCase
     public function test_po_and_gr_recovery_reject_supplier_without_current_local_eligibility(string $condition): void
     {
         match ($condition) {
-            'inactive' => $this->supplier->update(['is_active' => false]),
-            'pending' => $this->supplier->update(['account_status' => User::ACCOUNT_STATUS_PENDING]),
+            'inactive' => $this->supplier->forceFill(['is_active' => false])->save(),
+            'pending' => $this->supplier->forceFill(['account_status' => User::ACCOUNT_STATUS_PENDING])->save(),
             'no_local_scope' => $this->supplier->supplierScopes()->where('scope', 'local')->delete(),
         };
         $this->actingAs($this->finance)->postJson(route('finance.local-procurement.restore', $this->po), $this->payload())
@@ -255,7 +255,7 @@ class LocalProcurementRecoveryTest extends TestCase
     public function test_service_rechecks_actor_after_permissions_change(): void
     {
         $stale = $this->finance->fresh();
-        $this->finance->update(['role' => 'supplier']);
+        $this->finance->forceFill(['role' => 'supplier'])->save();
         $this->expectException(AuthorizationException::class);
         app(LocalProcurementMasterService::class)->restorePurchaseOrder($stale, $this->po, $this->payload());
     }

@@ -181,7 +181,7 @@ class LocalGrDocumentTest extends TestCase
         $this->po($this->supplier, 'SUG-PO-CANC')->update(['status' => LocalPurchaseOrder::STATUS_CANCELLED]);
 
         $inactiveSupplier = $this->localSupplier();
-        $inactiveSupplier->update(['is_active' => false]);
+        $inactiveSupplier->forceFill(['is_active' => false])->save();
         $this->po($inactiveSupplier, 'SUG-PO-INACTIVE');
 
         $importOnlySupplier = User::factory()->create(['role' => 'supplier', 'is_active' => true]);
@@ -208,7 +208,7 @@ class LocalGrDocumentTest extends TestCase
         $inactive = $this->localSupplier();
         $inactivePo = $this->po($inactive, 'PO-INACT-1');
         $this->gr($inactivePo, 'GR-INACT-1');
-        $inactive->update(['is_active' => false]);
+        $inactive->forceFill(['is_active' => false])->save();
 
         $importOnly = User::factory()->create(['role' => 'supplier', 'is_active' => true]);
         $importPo = $this->po($importOnly, 'PO-IMP-1');

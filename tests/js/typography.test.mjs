@@ -83,8 +83,9 @@ test('monospace stays only where characters must remain distinguishable', () => 
     // Audit-log metadata is raw JSON. PDFs keep their own embedded fonts; welcome.blade.php is an unrouted scaffold.
     const allowed = new Map([
         ['resources/views/profile/two-factor-recovery-codes.blade.php', 1],
-        ['resources/views/profile/partials/two-factor-authentication-form.blade.php', 1],
+        ['resources/views/profile/partials/two-factor-authentication-form.blade.php', 2],
         ['resources/views/auth/two-factor-challenge.blade.php', 1],
+        ['resources/views/auth/supplier-register.blade.php', 1],
         ['resources/views/auth/supplier-register-success.blade.php', 2],
         ['resources/views/auth/supplier-registration-access.blade.php', 2],
         ['resources/views/admin/auth-audit-logs/index.blade.php', 1],

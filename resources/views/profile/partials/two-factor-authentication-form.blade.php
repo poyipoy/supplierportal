@@ -10,6 +10,16 @@
 
         <form method="POST" action="{{ route('profile.two-factor.recovery-codes') }}" class="tw:mb-5">
             @csrf
+            <div class="tw:grid tw:gap-1.5 tw:mb-3">
+                <label for="regenerate_recovery_codes_code" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('security.authentication_code') }}</label>
+                <p id="regenerate_recovery_codes_help" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('security.regenerate_codes_help') }}</p>
+                <input id="regenerate_recovery_codes_code" name="code" type="text" inputmode="numeric" pattern="[0-9]*"
+                    class="tw:h-10 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:px-3 tw:font-mono tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ $errors->has('code') ? 'tw:border-error' : 'tw:border-outline-strong' }}"
+                    autocomplete="one-time-code" maxlength="6"
+                    aria-describedby="regenerate_recovery_codes_help{{ $errors->has('code') ? ' regenerate_recovery_codes_code_error' : '' }}"
+                    aria-invalid="{{ $errors->has('code') ? 'true' : 'false' }}" required>
+                @error('code')<p id="regenerate_recovery_codes_code_error" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</p>@enderror
+            </div>
             <button type="submit" class="ui-focus-ring ui-motion tw:inline-flex tw:h-9 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
                 <x-ui.icon name="refresh-cw" />{{ __('security.regenerate_codes') }}
             </button>

@@ -28,36 +28,42 @@ class LocalInvoiceSampleSeeder extends Seeder
         $this->command?->info('Seeding Local Suppliers, Users, and Invoices...');
 
         // 1. Finance & GA Users
-        $finance = User::firstOrCreate(
-            ['email' => 'finance@adasi.com'],
-            [
+        $finance = User::where('email', 'finance@adasi.com')->first();
+        if (! $finance) {
+            $finance = new User;
+            $finance->forceFill([
+                'email' => 'finance@adasi.com',
                 'name' => 'Finance & Accounting ADASI',
                 'password' => Hash::make('password'),
                 'role' => 'finance',
                 'is_active' => true,
-            ]
-        );
+            ])->save();
+        }
 
-        $ga = User::firstOrCreate(
-            ['email' => 'ga@adasi.com'],
-            [
+        $ga = User::where('email', 'ga@adasi.com')->first();
+        if (! $ga) {
+            $ga = new User;
+            $ga->forceFill([
+                'email' => 'ga@adasi.com',
                 'name' => 'General Affairs ADASI',
                 'password' => Hash::make('password'),
                 'role' => 'ga',
                 'is_active' => true,
-            ]
-        );
+            ])->save();
+        }
 
         // 2. Local Suppliers
-        $supplier1 = User::firstOrCreate(
-            ['email' => 'supplier.local@adasi.com'],
-            [
+        $supplier1 = User::where('email', 'supplier.local@adasi.com')->first();
+        if (! $supplier1) {
+            $supplier1 = new User;
+            $supplier1->forceFill([
+                'email' => 'supplier.local@adasi.com',
                 'name' => 'PT. Adasi Baja Perkasa',
                 'password' => Hash::make('password'),
                 'role' => 'supplier',
                 'is_active' => true,
-            ]
-        );
+            ])->save();
+        }
         SupplierScope::firstOrCreate(['supplier_id' => $supplier1->id, 'scope' => 'local']);
         Supplier::updateOrCreate(
             ['user_id' => $supplier1->id],
@@ -84,15 +90,17 @@ class LocalInvoiceSampleSeeder extends Seeder
             ]
         );
 
-        $supplier2 = User::firstOrCreate(
-            ['email' => 'supplier.local2@adasi.com'],
-            [
+        $supplier2 = User::where('email', 'supplier.local2@adasi.com')->first();
+        if (! $supplier2) {
+            $supplier2 = new User;
+            $supplier2->forceFill([
+                'email' => 'supplier.local2@adasi.com',
                 'name' => 'PT. Sinar Metalindo Mandiri',
                 'password' => Hash::make('password'),
                 'role' => 'supplier',
                 'is_active' => true,
-            ]
-        );
+            ])->save();
+        }
         SupplierScope::firstOrCreate(['supplier_id' => $supplier2->id, 'scope' => 'local']);
         Supplier::updateOrCreate(
             ['user_id' => $supplier2->id],

@@ -110,7 +110,7 @@ return [
         'one' => ':count unread notification',
         'other' => ':count unread notifications',
     ],
-    'notification.failed' => 'Notifications could not be loaded. Reopen to retry.',
+    'notification.failed' => 'Notifications could not be loaded. Check your connection and try again.',
     'export.starting' => 'Starting export',
     'export.submitting' => 'Submitting the export request...',
     'export.starting_stage' => 'Starting',

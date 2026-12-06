@@ -54,6 +54,14 @@ class ProfileTwoFactorController extends Controller
     public function recoveryCodes(Request $request, TwoFactorService $twoFactor): View
     {
         abort_unless($request->user()->hasTwoFactorAuthentication(), 404);
+        $validated = $request->validate(['code' => ['required', 'digits:6']]);
+
+        if (! $twoFactor->verifyTotpCode($request->user(), $validated['code'])) {
+            event(new AuthSecurityEvent('mfa_challenge_failed', $request->user()));
+
+            throw ValidationException::withMessages(['code' => __('auth.feedback.invalid_code')]);
+        }
+
         $codes = $twoFactor->regenerateRecoveryCodes($request, $request->user());
         event(new AuthSecurityEvent('mfa_recovery_codes_regenerated', $request->user()));
 

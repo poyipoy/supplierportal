@@ -41,6 +41,12 @@ class SupplierRegistrationController extends Controller
         SupplierRegistrationRequest $request,
         TurnstileVerifier $turnstile,
     ) {
+        $ownershipContext = [
+            'session_user_id' => $request->session()->get('registration_user_id'),
+            'session_access_id' => $request->session()->get('registration_access_id'),
+            'session_reference' => $request->session()->get('registration_cycle_reference'),
+        ];
+
         $request->session()->forget(['registration_receipt', 'registration_received', 'registration_reference', 'registration_access_key', 'company_name', 'registration_submitted_at']);
         $request->validateTurnstile($turnstile);
 
@@ -52,7 +58,9 @@ class SupplierRegistrationController extends Controller
             files: $files,
             ip: $request->ip(),
             userAgent: $request->userAgent(),
+            ownershipContext: $ownershipContext,
         );
+        $request->session()->forget(['registration_access_id', 'registration_user_id', 'registration_cycle_reference']);
         $request->session()->flash('registration_receipt', [
             'reference' => $result['reference'],
             'access_key' => $result['access_key'],
@@ -110,14 +118,21 @@ class SupplierRegistrationController extends Controller
         $routeMeta = ['route' => 'supplier.registration.access.credentials'];
 
         if ($limiter->requiresTurnstile($request, $email) && $turnstile->configured()) {
-            if ($turnstile->verify($request) === TurnstileStatus::Invalid) {
+            $status = $turnstile->verify($request);
+            if ($status !== TurnstileStatus::Passed) {
                 $limiter->hit($request, $email);
-                event(new AuthSecurityEvent('captcha_failed', email: $email, metadata: $routeMeta));
+                event(new AuthSecurityEvent(
+                    $status === TurnstileStatus::ProviderError ? 'captcha_provider_error' : 'captcha_failed',
+                    email: $email,
+                    metadata: $routeMeta,
+                ));
                 $this->applyTarpit($limiter, $request, $email);
 
                 return $this->credentialFailure($email, true);
             }
         }
+
+        $limiter->reserveCredentialAttempt($request, $email);
 
         $access = $this->registrationService->authenticateWithCredentials(
             $email,
@@ -125,7 +140,7 @@ class SupplierRegistrationController extends Controller
         );
 
         if (! $access) {
-            $limiter->hit($request, $email);
+            $limiter->recordNetworkAndGlobalFailure($request, $email);
             event(new AuthSecurityEvent('login_failed', email: $email, metadata: $routeMeta));
             $this->applyTarpit($limiter, $request, $email);
 
@@ -135,7 +150,7 @@ class SupplierRegistrationController extends Controller
         $limiter->clearAfterSuccess($request, $email);
 
         // Isolated registration session only (never Auth::login)
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
         $request->session()->put('registration_access_id', $access->id);
         $request->session()->put('registration_user_id', $access->user_id);
         $request->session()->put('registration_cycle_reference', $access->registration_reference);
@@ -210,7 +225,7 @@ class SupplierRegistrationController extends Controller
         RateLimiter::clear($throttleKey);
 
         // Establish isolated registration session (never Auth::login)
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
         $request->session()->put('registration_access_id', $access->id);
         $request->session()->put('registration_user_id', $access->user_id);
         $request->session()->put('registration_cycle_reference', $access->registration_reference);

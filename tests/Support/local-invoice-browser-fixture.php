@@ -8,7 +8,8 @@ if (PHP_SAPI !== 'cli') {
 }
 $app = require __DIR__.'/local-invoice-browser-bootstrap.php';
 foreach (['local' => ['local'], 'both' => ['import', 'local'], 'import' => ['import'], 'accounting' => [], 'finance' => []] as $name => $scopes) {
-    $user = User::updateOrCreate(['email' => $name.'-browser@example.test'], ['name' => ucfirst($name).' Browser QA', 'password' => 'LocalBrowser!2026', 'role' => $scopes ? 'supplier' : $name, 'is_active' => true]);
+    $user = User::updateOrCreate(['email' => $name.'-browser@example.test'], ['name' => ucfirst($name).' Browser QA', 'password' => 'LocalBrowser!2026']);
+    $user->forceFill(['role' => $scopes ? 'supplier' : $name, 'is_active' => true])->save();
     if ($scopes) {
         Supplier::updateOrCreate(['user_id' => $user->id], ['company_name' => 'QA '.ucfirst($name).' Supplier', 'address' => 'QA Address', 'phone' => '123', 'npwp' => '123', 'category' => 'QA', 'payment_term_days' => 30]);
         foreach ($scopes as $scope) {

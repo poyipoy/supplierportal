@@ -244,3 +244,19 @@ test('direct export dispatch rejects a foreign origin even when its path matches
     }), false);
     assert.equal(app.calls.requests.length, 0);
 });
+
+test('projected export links (favoriteContext) are dispatched to their internal export URL, never the GET-only portal page', async () => {
+    const internal = '/purchasing/export/purchase-orders/HASHED';
+    const projected = '/v1/ADSI_DEV/app-uuid?favoriteContext=resource-payload&LogicalId=lid%3A%2F%2Fadasi.portal.purchasing';
+
+    // Unmarked links are detected through the projection; marked detail-export buttons POST to the resolved URL.
+    for (const marked of [false, true]) {
+        const app = boot('');
+        app.window.AdasiPortalLinks = { toInternal: (href) => (String(href).includes('favoriteContext=') ? origin + internal : href) };
+        const event = await app.dispatch('click', new app.Element(projected, marked));
+        assert.equal(event.prevented, true);
+        assert.equal(app.calls.requests.length, 1);
+        assert.equal(app.calls.requests[0].url, origin + internal);
+        assert.equal(app.calls.requests[0].init.method, 'POST');
+    }
+});

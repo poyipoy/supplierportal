@@ -12,14 +12,10 @@ use App\Models\SupplierRegistrationAttempt;
 use App\Models\SupplierRegistrationAudit;
 use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\SupplierRegistrationService;
-use App\Support\BusinessTime;
 use App\Support\ServerTabsResponse;
-use App\Support\StatusHelper;
-use App\Support\Ui\RowAction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Yajra\DataTables\Facades\DataTables;
 
 class SupplierRegistrationReviewController extends Controller
 {
@@ -34,64 +30,7 @@ class SupplierRegistrationReviewController extends Controller
     {
         $statusFilter = strtoupper((string) $request->input('status', 'ALL'));
 
-        // Legacy DataTables feed. Server-tabs fragment requests also carry X-Requested-With, so they must skip it.
-        if ($request->ajax() && ! ServerTabsResponse::wants($request)) {
-            $query = SupplierRegistrationAttempt::query()
-                ->with([
-                    'user:id,name',
-                    'user.supplier:id,user_id,company_name,nib,npwp,pic_name,pic_email,pic_phone',
-                    'user.registrationAccesses:id,user_id,registration_reference',
-                    'reviewer:id,name',
-                ])
-                ->orderByDesc('submitted_at');
-
-            if ($statusFilter !== 'ALL' && in_array($statusFilter, [
-                SupplierRegistrationAttempt::STATUS_PENDING,
-                SupplierRegistrationAttempt::STATUS_REVISION,
-                SupplierRegistrationAttempt::STATUS_APPROVED,
-                SupplierRegistrationAttempt::STATUS_REJECTED,
-            ], true)) {
-                $query->where('status', $statusFilter);
-            }
-
-            return DataTables::eloquent($query)
-                ->addIndexColumn()
-                ->addColumn('company_name', fn ($attempt) => e($attempt->user->supplier?->company_name ?? $attempt->user->name))
-                ->addColumn('reference', fn ($attempt) => e($attempt->user->registrationAccesses->first()?->registration_reference ?? '-'))
-                ->addColumn('nib', fn ($attempt) => e($attempt->user->supplier?->nib ?? '-'))
-                ->addColumn('npwp', fn ($attempt) => e($attempt->user->supplier?->npwp ?? '-'))
-                ->addColumn('pic', function ($attempt) {
-                    $supplier = $attempt->user->supplier;
-                    if (! $supplier) {
-                        return '-';
-                    }
-
-                    return e($supplier->pic_name).'<br><small class="tw:text-ui-xs tw:text-on-surface-variant">'.e($supplier->pic_email).' | '.e($supplier->pic_phone).'</small>';
-                })
-                ->addColumn('status_badge', function ($attempt) {
-                    $tone = StatusHelper::registrationTone($attempt->status);
-                    $label = StatusHelper::registrationLabel($attempt->status);
-
-                    return '<span class="ui-status-chip ui-status-chip--'.$tone.'">'.e($label).'</span>';
-                })
-                ->addColumn('submitted_date', fn ($attempt) => $attempt->submitted_at ? BusinessTime::format($attempt->submitted_at, 'd M Y H:i') : '-')
-                ->addColumn('reviewer_name', fn ($attempt) => e($attempt->reviewer?->name ?? '-'))
-                ->addColumn('action', function ($attempt) {
-                    $url = route('supplier-registrations.show', $attempt->hash);
-
-                    return RowAction::link(
-                        $url,
-                        __('local_procurement.registration.review'),
-                        'primary',
-                        $attempt->user->supplier?->company_name ?? $attempt->user->name
-                    );
-                })
-                ->rawColumns(['pic', 'status_badge', 'action'])
-                ->only(['DT_RowIndex', 'company_name', 'reference', 'nib', 'npwp', 'pic', 'status_badge', 'submitted_date', 'reviewer_name', 'action'])
-                ->make(true);
-        }
-
-        // Standard server-side pagination for non-AJAX requests
+        // Standard server-side pagination for requests (Server-tabs and initial load)
         $query = SupplierRegistrationAttempt::query()
             ->with(['user.supplier', 'reviewer', 'user.registrationAccesses'])
             ->orderByDesc('submitted_at');

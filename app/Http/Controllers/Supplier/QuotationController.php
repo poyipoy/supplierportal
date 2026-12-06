@@ -184,6 +184,7 @@ class QuotationController extends Controller
             );
 
             return DataTables::eloquent($query->orderByDesc('purchase_requisitions.updated_at'))
+                ->whitelist(['pr_number', 'updated_at', 'status'])
                 ->filter(fn ($query) => null)
                 ->addIndexColumn()
                 ->addColumn('pr_number_display', fn ($pr) => $pr->pr_number ?? '-')

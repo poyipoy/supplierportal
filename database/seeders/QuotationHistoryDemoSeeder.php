@@ -571,14 +571,15 @@ class QuotationHistoryDemoSeeder extends Seeder
 
         $materials = array_keys(self::CATALOG);
         foreach (self::SUPPLIERS as $key => [$company]) {
-            $user = User::create([
+            $user = new User;
+            $user->forceFill([
                 'name' => $company,
                 'email' => 'supplier.'.strtolower($key).self::EMAIL_DOMAIN,
                 'password' => Hash::make(Str::random(40)),
                 'role' => 'supplier',
                 'account_status' => User::ACCOUNT_STATUS_ACTIVE,
                 'is_active' => true,
-            ]);
+            ])->save();
             DB::table('suppliers')->insert(['user_id' => $user->id, 'company_name' => $company, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('supplier_scopes')->insert(['supplier_id' => $user->id, 'scope' => 'import', 'created_at' => now(), 'updated_at' => now()]);
             $this->users[$key] = $user->id;

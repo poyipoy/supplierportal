@@ -69,16 +69,52 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->replace(FrameworkTrustProxies::class, AppTrustProxies::class);
 
+        $middleware->trustHosts(at: static function (): array {
+            $rawHosts = [
+                parse_url((string) config('app.url'), PHP_URL_HOST) ?: '',
+                ...explode(',', (string) config('app.trusted_hosts', '')),
+            ];
+
+            $normalized = [];
+            foreach ($rawHosts as $entry) {
+                $candidate = trim((string) $entry);
+                if ($candidate === '') {
+                    continue;
+                }
+
+                if (str_contains($candidate, '://')) {
+                    $parsed = parse_url($candidate, PHP_URL_HOST);
+                    $candidate = is_string($parsed) ? $parsed : '';
+                } else {
+                    $candidate = explode('/', $candidate, 2)[0];
+                    $candidate = explode(':', $candidate, 2)[0];
+                }
+
+                $candidate = strtolower(rtrim(trim($candidate), '.'));
+                if ($candidate !== '' && preg_match('/\A[a-z0-9.-]+\z/', $candidate) === 1) {
+                    $normalized[] = $candidate;
+                }
+            }
+
+            return array_map(
+                static fn (string $host): string => '^'.preg_quote($host).'$',
+                array_values(array_unique($normalized)),
+            );
+        }, subdomains: false);
+
         $middleware->authenticateSessions();
 
-        $middleware->web(append: [
+        // Outermost in the web group so responses rendered from exceptions thrown by inner
+        // middleware (e.g. the 419 from ValidateCsrfToken) still get the security headers.
+        $middleware->web(prepend: [
+            AddSecurityHeaders::class,
+        ], append: [
             ApplyUserLocale::class,
             ShareAuthSplashState::class,
             DecodeHashids::class,
             EnforceAuthSessionSecurity::class,
             EnsureSsoSession::class,
             EnforcePasswordChange::class,
-            AddSecurityHeaders::class,
             EnforceSupplierDomain::class,
             EnforceMaintenance::class,
             LimitOperationalRequests::class,

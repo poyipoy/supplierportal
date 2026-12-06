@@ -429,7 +429,9 @@
                 if (!link || link.closest('.disabled')) return;
 
                 event.preventDefault();
-                submitFilters(new URL(link.href), false);
+                // Projected page links carry the query inside favoriteContext; fetch the internal list URL.
+                const href = window.AdasiPortalLinks?.toInternal?.(link.href) || link.href;
+                submitFilters(new URL(href, window.location.origin), false);
             });
         });
     </script>

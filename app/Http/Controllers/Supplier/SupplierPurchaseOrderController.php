@@ -86,6 +86,10 @@ class SupplierPurchaseOrderController extends Controller
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
+                ->whitelist(['po_number', 'period_name', 'pr_reference', 'remark_display', 'status', 'estimated_arrival'])
+                ->orderColumn('period_name', false)
+                ->orderColumn('pr_reference', false)
+                ->orderColumn('remark_display', false)
                 ->filter(fn ($query) => null)
                 ->addColumn('po_number_display', fn ($po) => $po->po_number)
                 ->addColumn('period_name', function ($po) {

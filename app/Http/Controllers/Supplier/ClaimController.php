@@ -36,6 +36,11 @@ class ClaimController extends Controller
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
+                ->whitelist(['id', 'claim_number', 'po_number', 'created_at', 'deadline', 'status'])
+                ->orderColumn('po_number', false)
+                ->filterColumn('po_number', function ($query, $keyword) {
+                    $query->whereHas('purchaseOrder', fn ($po) => $po->where('po_number', 'like', '%'.$keyword.'%'));
+                })
                 ->addColumn('claim_id', fn ($c) => $c->claim_number)
                 ->addColumn('po_number', fn ($c) => $c->purchaseOrder->po_number ?? '-')
                 ->addColumn('created_date', fn ($c) => BusinessTime::format($c->created_at, 'd M Y', false))

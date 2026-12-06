@@ -503,7 +503,7 @@ class MissionFiveImportTest extends TestCase
             ->post(route('supplier.quotations.import-preview', $this->pr), ['import_file' => $upload])
             ->assertForbidden();
 
-        $this->supplierA->update(['is_active' => false]);
+        $this->supplierA->forceFill(['is_active' => false])->save();
         $inactiveUpload = $this->spreadsheetUpload(
             ['pr_item_id', 'price_per_kg'],
             [[$ownItem->id, 5]]
@@ -511,7 +511,7 @@ class MissionFiveImportTest extends TestCase
         $this->actingAs($this->supplierA->fresh())
             ->post(route('supplier.quotations.import-preview', $this->pr), ['import_file' => $inactiveUpload])
             ->assertRedirect(route('login'));
-        $this->supplierA->update(['is_active' => true]);
+        $this->supplierA->forceFill(['is_active' => true])->save();
 
         Quotation::create([
             'pr_id' => $this->pr->id,

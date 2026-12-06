@@ -2,27 +2,13 @@ import { t } from './i18n.js';
 import { replaceWithSanitizedServerFragment } from './dom-sanitize.js';
 import { setTableBusy } from './adasi-loader.js';
 import { resolveContextUrl } from './portal-context-url.js';
-
-function getActiveContextLinks() {
-    if (typeof window === 'undefined') return null;
-    if (window.AdasiWorkspaceShellConfig?.contextLinks) {
-        return window.AdasiWorkspaceShellConfig.contextLinks;
-    }
-    try {
-        if (window.parent && window.parent !== window && window.parent.location?.origin === window.location?.origin) {
-            return window.parent.AdasiWorkspaceShellConfig?.contextLinks || null;
-        }
-    } catch {
-        // Cross-origin parent cannot be inspected.
-    }
-    return null;
-}
+import { activePortalContextLinks } from './portal-link-resolver.js';
 
 export function resolveInternalServerTabUrl(rawUrl) {
     if (typeof rawUrl !== 'string' || !rawUrl.includes('favoriteContext=')) {
         return rawUrl;
     }
-    const contextLinks = getActiveContextLinks();
+    const contextLinks = activePortalContextLinks();
     if (!contextLinks?.enabled) {
         return rawUrl;
     }
@@ -382,7 +368,8 @@ function configureManagedHistory(state, selector) {
 
 function navigate(selector, url, { pushHistory = true } = {}) {
     const state = instances.get(selector) || init(selector);
-    return state ? fetchAndSwap(state, url, pushHistory) : Promise.resolve(false);
+    // Callers often pass a link href; a projected one would fetch the shell page instead of the fragment.
+    return state ? fetchAndSwap(state, resolveInternalServerTabUrl(url), pushHistory) : Promise.resolve(false);
 }
 
 /**

@@ -2,9 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use App\Services\Auth\TwoFactorService;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsurePendingTwoFactorChallenge
@@ -20,11 +22,25 @@ class EnsurePendingTwoFactorChallenge
 
         if ($pending === null || ! isset($pending['user_id'], $pending['started_at'])
             || ((int) $pending['started_at'] + $lifetime) < now()->timestamp) {
-            $this->twoFactor->forgetPendingLogin($request);
+            return $this->rejectPendingChallenge($request);
+        }
 
-            return redirect()->route('login')->withErrors(['email' => trans('auth.failed')]);
+        $pendingUser = User::query()->find($pending['user_id']);
+        if (! $this->twoFactor->isPendingLoginValidFor($pending, $pendingUser)) {
+            return $this->rejectPendingChallenge($request);
         }
 
         return $next($request);
+    }
+
+    private function rejectPendingChallenge(Request $request): Response
+    {
+        $this->twoFactor->forgetPendingLogin($request);
+
+        if ($request->expectsJson()) {
+            throw ValidationException::withMessages(['email' => trans('auth.failed')]);
+        }
+
+        return redirect()->route('login')->withErrors(['email' => trans('auth.failed')]);
     }
 }

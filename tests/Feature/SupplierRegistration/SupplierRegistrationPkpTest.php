@@ -49,10 +49,10 @@ class SupplierRegistrationPkpTest extends TestCase
         return $files;
     }
 
-    private function revision(bool $isPkp, bool $withSppkp): array
+    private function revision(bool $isPkp, bool $withSppkp, array $overrides = []): array
     {
         $service = app(SupplierRegistrationService::class);
-        $result = $service->submitInitialRegistration($this->payload($isPkp), $this->files($withSppkp));
+        $result = $service->submitInitialRegistration(array_merge($this->payload($isPkp), $overrides), $this->files($withSppkp));
         $reviewer = User::factory()->create(['role' => 'purchasing']);
         $service->requestRevision($result['attempt'], $reviewer, 'Please review your tax documents.');
         $this->post(route('supplier.registration.access'), [
@@ -153,7 +153,7 @@ class SupplierRegistrationPkpTest extends TestCase
         $old = $service->submitInitialRegistration($this->payload(), $this->files(true));
         $reviewer = User::factory()->create(['role' => 'purchasing']);
         $service->rejectRegistration($old['attempt'], $reviewer, 'Register again.');
-        [$current] = $this->revision(false, false);
+        [$current] = $this->revision(false, false, ['previous_password' => 'Password123!']);
         $this->postJson(route('supplier.registration.resubmit'), $this->payload())
             ->assertUnprocessable()->assertJsonValidationErrors('sppkp_file');
         $this->assertSame(2, $current['attempt']->user->registrationAttempts()->count());

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\AuthAuditLog;
+use App\Models\AuthRememberToken;
 use App\Models\User;
 use App\Services\Auth\Sso\SsoTransactionStore;
 use App\Services\Auth\TwoFactorService;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Laravel\Passport\Bridge\AccessTokenRepository;
 use Laravel\Passport\Bridge\RefreshTokenRepository;
 use Laravel\Passport\Client;
@@ -111,6 +113,19 @@ class SsoAuthorizationFlowTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_authorize_page_login_form_keeps_a_real_origin_for_its_same_origin_post(): void
+    {
+        $transaction = $this->start();
+
+        // The login form is rendered on the authorize page and POSTs back to /login. A
+        // `no-referrer` policy there makes browsers send `Origin: null` on that POST. The
+        // policy must be `same-origin`: it keeps a real Origin and the full same-origin
+        // Referer (the validation redirect reads it), while cross-origin requests get none.
+        $this->get($transaction['authorize'])->assertOk()->assertViewIs('auth.login')
+            ->assertSee('action="'.route('login.store').'"', false)
+            ->assertHeader('Referrer-Policy', 'same-origin');
+    }
+
     public function test_login_page_and_sso_authorization_is_accessible_via_localhost_8000(): void
     {
         Http::preventStrayRequests();
@@ -197,7 +212,15 @@ class SsoAuthorizationFlowTest extends TestCase
         [$user, $secret] = $this->mfaUser();
         $transaction = $this->start('/profile');
         $guard = Auth::guard('web');
-        $recaller = $user->id.'|'.$user->remember_token.'|'.$guard->hashPasswordForCookie($user->getAuthPassword());
+        $plainToken = Str::random(60);
+        AuthRememberToken::query()->create([
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', $plainToken),
+            'session_id' => 'lost-sso-session-id',
+            'last_used_at' => now(),
+            'expires_at' => now()->addDays(30),
+        ]);
+        $recaller = $user->id.'|'.$plainToken.'|'.$guard->hashPasswordForCookie($user->getAuthPassword());
 
         $this->withCookie($guard->getRecallerName(), $recaller)->get($transaction['authorize'])
             ->assertRedirect(route('two-factor.challenge'))

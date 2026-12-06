@@ -146,7 +146,7 @@ return [
         'voided_by' => 'Voided by :name on :date',
         'voided_banner' => 'This voucher has been voided and cannot be treated as an active payment instruction.',
         'pending_approval_banner' => 'This voucher is awaiting Department Head approval and is locked from DRP Claim until approved.',
-        'pending_approval_escalated_banner' => 'This voucher is escalated to Finance / Admin approval because the payee is the Department Head of their department.',
+        'pending_approval_escalated_banner' => 'This voucher is routed to Finance / Admin approval because the payee is the Department Head of their department. Finance can approve or reject it directly without escalating to another Finance user.',
         'pending_ga_banner' => 'This voucher is awaiting GA approval and is locked from DRP Claim until approved.',
         'dept_head_approved_by' => 'Dept Head approved by :name on :date',
         'dept_head_escalated_approved_by' => 'Approved via Finance / Admin escalation by :name on :date',
@@ -164,7 +164,7 @@ return [
         'created' => 'Payment Voucher [:number] issued successfully. You can generate the PDF below.',
         'employee_claim_direct_drp' => 'Employee Claim [:claim] and Payment Voucher [:voucher] are ready to batch in DRP Claim.',
         'employee_advance_pending_dept_head' => 'Advance Payment [:claim] and pending Payment Voucher [:voucher] were issued and sent for Department Head approval.',
-        'employee_advance_pending_escalation' => 'Advance Payment [:claim] and pending Payment Voucher [:voucher] were issued and escalated to Finance / Admin for approval.',
+        'employee_advance_pending_escalation' => 'Advance Payment [:claim] and pending Payment Voucher [:voucher] were issued and routed to Finance / Admin for direct approval.',
         'voided' => 'Payment Voucher [:number] has been voided.',
     ],
     'validation' => [

@@ -18,7 +18,7 @@ return [
 
     'bcrypt' => [
         'rounds' => env('BCRYPT_ROUNDS', 12),
-        'verify' => env('HASH_VERIFY', false),
+        'verify' => true,
         'limit' => env('BCRYPT_LIMIT', null),
     ],
 
@@ -26,15 +26,16 @@ return [
     |--------------------------------------------------------------------------
     | Argon Options
     |--------------------------------------------------------------------------
-    | `verify` defaults to false so legacy bcrypt ($2y$) password hashes
-    | continue verifying smoothly during transparent Argon2id migration.
+    | `verify` is enforced as true to prevent hash-algorithm downgrade, while
+    | transparent legacy $2y$ migration is handled explicitly during login in
+    | LoginRequest.
     */
 
     'argon' => [
         'memory' => env('ARGON_MEMORY', 65536),
         'threads' => env('ARGON_THREADS', 1),
         'time' => env('ARGON_TIME', 4),
-        'verify' => env('HASH_VERIFY', true),
+        'verify' => true,
     ],
 
     /*

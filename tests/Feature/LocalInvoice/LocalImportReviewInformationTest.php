@@ -54,7 +54,7 @@ class LocalImportReviewInformationTest extends TestCase
         $this->assertSame(__('local_procurement.large_import.open_po'), $missing['action']['label']);
         $this->assertStringNotContainsString('imports/uploads', $status->getContent());
         $status->assertJsonMissingPath('owner_job_key')->assertJsonMissingPath('token_hash')->assertJsonMissingPath('attachments');
-        $this->actor->update(['role' => 'purchasing']);
+        $this->actor->forceFill(['role' => 'purchasing'])->save();
         $this->actingAs($this->actor->fresh());
         $purchasingErrors = $this->getJson(route('purchasing.local-procurement.imports.errors', $import))->assertOk()->json('data');
         $this->assertSame(route('purchasing.local-procurement.index', ['q' => 'MISSING-PO']), collect($purchasingErrors)->firstWhere('code', 'PO_NOT_FOUND')['action']['url']);

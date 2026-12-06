@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
+use App\Models\User;
 use App\Services\Ga\GaDeptHeadApprovalService;
 use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\HashidCodec;
@@ -153,6 +154,7 @@ class DeptHeadApprovalController extends Controller
         $data = $request->validateWithBag('deptHeadApprove', [
             'notes' => ['nullable', 'string', 'max:1000'],
             'override_reason' => ['nullable', 'string', 'max:1000'],
+            'return_to' => ['nullable', 'string', Rule::in(['dept_head', 'payment_voucher', 'finance_ga_claim'])],
         ]);
 
         $approved = $service->approve(
@@ -167,7 +169,7 @@ class DeptHeadApprovalController extends Controller
             'claim' => $approved->claim_number,
             'voucher' => $voucherNumber,
         ]);
-        $redirect = route('dept-head.approvals.show', $approved);
+        $redirect = $this->resolveDecisionRedirect($request->user(), $approved, $data['return_to'] ?? null);
 
         if ($request->expectsJson()) {
             $request->session()->flash('success', $message);
@@ -187,6 +189,7 @@ class DeptHeadApprovalController extends Controller
             [
                 'reason' => ['required', 'string', 'max:1000'],
                 'override_reason' => ['nullable', 'string', 'max:1000'],
+                'return_to' => ['nullable', 'string', Rule::in(['dept_head', 'payment_voucher', 'finance_ga_claim'])],
             ],
             [
                 'reason.required' => __('ga.dept_head.reject_reason_required'),
@@ -205,7 +208,7 @@ class DeptHeadApprovalController extends Controller
             'claim' => $rejected->claim_number,
             'voucher' => $voucherNumber,
         ]);
-        $redirect = route('dept-head.approvals.show', $rejected);
+        $redirect = $this->resolveDecisionRedirect($request->user(), $rejected, $data['return_to'] ?? null);
 
         if ($request->expectsJson()) {
             $request->session()->flash('success', $message);
@@ -214,6 +217,31 @@ class DeptHeadApprovalController extends Controller
         }
 
         return redirect($redirect)->with('success', $message);
+    }
+
+    /**
+     * Resolve an allowlisted post-decision redirect target matching the caller's screen.
+     */
+    private function resolveDecisionRedirect(User $user, GaClaim $claim, ?string $returnTo): string
+    {
+        if ($returnTo === 'payment_voucher' && $claim->paymentVoucher) {
+            $routePrefix = match (true) {
+                $user->isFinance() || $user->isAdmin() => 'finance',
+                $user->isPurchasing() => 'purchasing',
+                $user->isGa() => 'ga',
+                default => null,
+            };
+
+            if ($routePrefix !== null && $user->can('view', $claim->paymentVoucher)) {
+                return route($routePrefix.'.payment-vouchers.show', $claim->paymentVoucher);
+            }
+        }
+
+        if ($returnTo === 'finance_ga_claim' && ($user->isFinance() || $user->isAdmin())) {
+            return route('finance.ga-claims.show', $claim);
+        }
+
+        return route('dept-head.approvals.show', $claim);
     }
 
     public function printVoucher(Request $request, GaClaim $claim): Response

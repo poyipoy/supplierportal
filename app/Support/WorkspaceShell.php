@@ -54,6 +54,8 @@ class WorkspaceShell
         'portal.page',
         'purchasing.comparison.show',
         'session.status',
+        'session.reconnect',
+        'session.reauth',
         'profile.workspace-shortcuts.update',
         'context-panel.*',
         'conversations.drawer.*',
@@ -161,7 +163,7 @@ class WorkspaceShell
         $middlewares = $route->gatherMiddleware();
 
         if (
-            in_array('password.confirm', $middlewares, true)
+            self::hasPasswordConfirmMiddleware($middlewares)
             || in_array('guest', $middlewares, true)
             || in_array('mfa.pending', $middlewares, true)
             || self::matchesAnyPattern($name, self::TOP_LEVEL_SECURITY_PATTERNS)
@@ -178,6 +180,21 @@ class WorkspaceShell
         }
 
         return self::CLASS_SHELL_PAGE;
+    }
+
+    /**
+     * @param  array<int, mixed>  $middlewares
+     */
+    private static function hasPasswordConfirmMiddleware(array $middlewares): bool
+    {
+        foreach ($middlewares as $middleware) {
+            if (is_string($middleware)
+                && ($middleware === 'password.confirm' || str_starts_with($middleware, 'password.confirm:'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function isShellEligibleRoute(?Route $route): bool

@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Enums\SupplierBankAccountStatus;
 use App\Enums\SupplierRegistrationAttemptStatus;
 use App\Exceptions\DuplicateSupplierRegistration;
+use App\Models\LocalInvoice;
+use App\Models\PurchaseOrder;
+use App\Models\Quotation;
 use App\Models\Supplier;
 use App\Models\SupplierBankAccount;
 use App\Models\SupplierMasterDocument;
@@ -12,12 +15,14 @@ use App\Models\SupplierRegistrationAccess;
 use App\Models\SupplierRegistrationAttempt;
 use App\Models\SupplierRegistrationAudit;
 use App\Models\User;
+use App\Services\Auth\KnownDeviceService;
 use App\Services\Auth\PasswordHistoryService;
 use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\FileSecurity\FileInspectionService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Services\VendorMaster\SupplierRegistrationAttemptStateEngine;
 use App\Services\VendorMaster\VendorMasterService;
+use App\Support\Auth\PasswordHashVerifier;
 use App\Support\BusinessTime;
 use App\Support\NotificationCategory;
 use App\Support\NotificationDomain;
@@ -174,9 +179,10 @@ class SupplierRegistrationService
     /**
      * Submit an initial public supplier registration.
      *
+     * @param  array<string, mixed>  $ownershipContext
      * @return array{attempt: SupplierRegistrationAttempt, reference: string, access_key: string}
      */
-    public function submitInitialRegistration(array $data, array $files, ?string $ip = null, ?string $userAgent = null): array
+    public function submitInitialRegistration(array $data, array $files, ?string $ip = null, ?string $userAgent = null, array $ownershipContext = []): array
     {
         $this->assertPkpDocument($data, $files);
         // File errors must be identical whether or not an identity already exists.
@@ -190,7 +196,7 @@ class SupplierRegistrationService
 
         $written = [];
         try {
-            return DB::transaction(function () use ($data, $files, $ip, $userAgent, &$written) {
+            return DB::transaction(function () use ($data, $files, $ip, $userAgent, $ownershipContext, &$written) {
                 // A deadlock retry starts after rollback; remove files from the rolled-back attempt.
                 foreach ($written as $path) {
                     Storage::disk('private')->delete($path);
@@ -207,11 +213,23 @@ class SupplierRegistrationService
                     ->first();
 
                 if ($existingUser) {
-                    if ($existingUser->account_status !== User::ACCOUNT_STATUS_REJECTED) {
+                    if ($existingUser->account_status !== User::ACCOUNT_STATUS_REJECTED
+                        || $existingUser->role !== 'supplier'
+                        || ! $this->isRejectedSupplierEligibleForReapply($existingUser)) {
                         throw DuplicateSupplierRegistration::withMessages([
                             'email' => __('registration.duplicate.email'),
                         ]);
                     }
+
+                    if (! $this->hasRejectedReRegistrationOwnershipProof($existingUser, $data, $ownershipContext)) {
+                        $hasAttemptedProof = filled($data['previous_password'] ?? null) || filled($data['previous_access_key'] ?? null);
+                        throw DuplicateSupplierRegistration::withMessages(
+                            $hasAttemptedProof
+                                ? ['previous_password' => __('registration.duplicate.email_reapply_proof_invalid')]
+                                : ['email' => __('registration.duplicate.email_reapply_proof_required')]
+                        );
+                    }
+
                     $this->checkDuplicates($data['email'], $data['nib'], $data['npwp'], $existingUser->id);
                 } else {
                     $this->checkDuplicates($data['email'], $data['nib'], $data['npwp'], null);
@@ -219,21 +237,36 @@ class SupplierRegistrationService
 
                 if ($existingUser && $existingUser->account_status === User::ACCOUNT_STATUS_REJECTED) {
                     $user = $existingUser;
-                    $user->update([
+                    $user->forceFill([
                         'name' => $data['company_name'],
                         'password' => Hash::make($data['password']),
                         'account_status' => User::ACCOUNT_STATUS_PENDING,
                         'is_active' => false,
-                    ]);
+                        'must_change_password' => false,
+                        'two_factor_secret' => null,
+                        'two_factor_recovery_codes' => null,
+                        'two_factor_confirmed_at' => null,
+                        'two_factor_last_used_step' => null,
+                        'auth_session_version' => ((int) $user->auth_session_version) + 1,
+                        'remember_token' => Str::random(60),
+                    ])->save();
+
+                    app(KnownDeviceService::class)->revokeAllForUser($user);
+
+                    SupplierBankAccount::query()
+                        ->where('supplier_id', $user->id)
+                        ->where('status', SupplierBankAccount::STATUS_PENDING)
+                        ->delete();
                 } else {
-                    $user = User::create([
+                    $user = new User;
+                    $user->forceFill([
                         'name' => $data['company_name'],
                         'email' => $normalizedEmail,
                         'password' => Hash::make($data['password']),
                         'role' => 'supplier',
                         'is_active' => false,
                         'account_status' => User::ACCOUNT_STATUS_PENDING,
-                    ]);
+                    ])->save();
                 }
 
                 app(PasswordHistoryService::class)->record($user, (string) $user->password);
@@ -511,7 +544,7 @@ class SupplierRegistrationService
                 ]);
 
                 // Update user status to PENDING
-                $user->update(['account_status' => User::ACCOUNT_STATUS_PENDING]);
+                $user->forceFill(['account_status' => User::ACCOUNT_STATUS_PENDING])->save();
 
                 // Ensure registration access expiration is renewed for the resubmission
                 SupplierRegistrationAccess::query()
@@ -586,7 +619,7 @@ class SupplierRegistrationService
                 ],
             );
 
-            $user->update(['account_status' => User::ACCOUNT_STATUS_REVISION]);
+            $user->forceFill(['account_status' => User::ACCOUNT_STATUS_REVISION])->save();
 
             SupplierRegistrationAudit::record(
                 attemptId: $attempt->id,
@@ -621,6 +654,20 @@ class SupplierRegistrationService
             $attempt = SupplierRegistrationAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
             $user = User::query()->whereKey($attempt->user_id)->lockForUpdate()->firstOrFail();
 
+            if ($user->account_status === User::ACCOUNT_STATUS_ACTIVE) {
+                throw new \DomainException(__('local_procurement.registration.reject_active_account'));
+            }
+
+            $latestAttemptId = SupplierRegistrationAttempt::query()
+                ->where('user_id', $user->id)
+                ->orderByDesc('attempt_number')
+                ->lockForUpdate()
+                ->value('id');
+
+            if ((int) $latestAttemptId !== (int) $attempt->id) {
+                throw new \DomainException(__('local_procurement.registration.reject_stale_attempt'));
+            }
+
             if (! in_array($attempt->status, [SupplierRegistrationAttempt::STATUS_PENDING, SupplierRegistrationAttempt::STATUS_REVISION], true)) {
                 throw new \DomainException(__('local_procurement.registration.reject_status'));
             }
@@ -638,10 +685,14 @@ class SupplierRegistrationService
                 ],
             );
 
-            $user->update([
+            $user->forceFill([
                 'account_status' => User::ACCOUNT_STATUS_REJECTED,
                 'is_active' => false,
-            ]);
+                'auth_session_version' => ((int) $user->auth_session_version) + 1,
+                'remember_token' => Str::random(60),
+            ])->save();
+
+            app(KnownDeviceService::class)->revokeAllForUser($user);
 
             // Release active uniqueness fingerprints to allow future re-registration
             $user->supplier?->update([
@@ -727,10 +778,10 @@ class SupplierRegistrationService
             );
 
             // 2. Activate user
-            $user->update([
+            $user->forceFill([
                 'account_status' => User::ACCOUNT_STATUS_ACTIVE,
                 'is_active' => true,
-            ]);
+            ])->save();
 
             // 3. Assign scopes
             $user->supplierScopes()->whereNotIn('scope', $validScopes)->delete();
@@ -917,15 +968,24 @@ class SupplierRegistrationService
      */
     public function authenticateWithCredentials(string $email, string $password): ?SupplierRegistrationAccess
     {
+        $normalizedEmail = Str::lower(trim($email));
+
         $user = User::query()
-            ->where('email', $email)
+            ->where('email', $normalizedEmail)
             ->where('role', 'supplier')
             ->first();
 
-        $latestAttempt = $user?->registrationAttempts()->orderByDesc('attempt_number')->first();
+        $emailMatches = $user instanceof User
+            && hash_equals(Str::lower(trim((string) $user->email)), $normalizedEmail);
+        $latestAttempt = $emailMatches
+            ? $user->registrationAttempts()->orderByDesc('attempt_number')->first()
+            : null;
+        $approvedAccountActive = $latestAttempt?->status !== SupplierRegistrationAttempt::STATUS_APPROVED
+            || ($user instanceof User && $user->is_active && $user->account_status === User::ACCOUNT_STATUS_ACTIVE);
 
-        $eligible = $user instanceof User
+        $eligible = $emailMatches
             && $latestAttempt instanceof SupplierRegistrationAttempt
+            && $approvedAccountActive
             && in_array($latestAttempt->status, [
                 SupplierRegistrationAttempt::STATUS_PENDING,
                 SupplierRegistrationAttempt::STATUS_REVISION,
@@ -933,20 +993,23 @@ class SupplierRegistrationService
                 SupplierRegistrationAttempt::STATUS_REJECTED,
             ], true);
 
-        // Constant-time: always run one bcrypt comparison, even for unknown/ineligible accounts.
+        // Constant-time: always run one hash comparison, even for unknown/ineligible accounts.
         $targetHash = $eligible
             ? (string) $user->password
-            : (string) config('auth_security.dummy_hash', '$2y$12$e80yq9M2XvH0WJ1aR8P1eeS4xLgXk2.mK6uV4C7W1A4rK5eS8V1ee');
+            : (string) config('auth_security.dummy_hash', '$argon2id$v=19$m=65536,t=4,p=1$djRZQldMZ3lPUllpZC8ydw$EGlwxcyCskJgVMdt7ZkY5nOqdz0EFcUbsiDDcCDEzK4');
 
-        if (! Hash::check($password, $targetHash) || ! $eligible) {
+        if (! PasswordHashVerifier::check($password, $targetHash) || ! $eligible) {
             return null;
         }
 
         return DB::transaction(function () use ($user, $latestAttempt) {
             $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $currentAttempt = $lockedUser->registrationAttempts()->orderByDesc('attempt_number')->first();
+            $lockedApprovedActive = $currentAttempt?->status !== SupplierRegistrationAttempt::STATUS_APPROVED
+                || ($lockedUser->is_active && $lockedUser->account_status === User::ACCOUNT_STATUS_ACTIVE);
             if ($currentAttempt?->id !== $latestAttempt->id
                 || $currentAttempt->status !== $latestAttempt->status
+                || ! $lockedApprovedActive
                 || ! hash_equals($user->password, $lockedUser->password)) {
                 return null;
             }
@@ -1052,6 +1115,64 @@ class SupplierRegistrationService
         }
 
         return $metadata;
+    }
+
+    private function isRejectedSupplierEligibleForReapply(User $user): bool
+    {
+        if (SupplierRegistrationAttempt::query()
+            ->where('user_id', $user->id)
+            ->where('status', SupplierRegistrationAttempt::STATUS_APPROVED)
+            ->exists()) {
+            return false;
+        }
+
+        return ! LocalInvoice::query()->where('supplier_id', $user->id)->exists()
+            && ! PurchaseOrder::query()->where('supplier_id', $user->id)->exists()
+            && ! Quotation::query()->where('supplier_id', $user->id)->exists();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $ownershipContext
+     */
+    private function hasRejectedReRegistrationOwnershipProof(User $user, array $data, array $ownershipContext): bool
+    {
+        $sessionUserId = (int) ($ownershipContext['session_user_id'] ?? 0);
+        $sessionAccessId = (int) ($ownershipContext['session_access_id'] ?? 0);
+        $sessionReference = is_string($ownershipContext['session_reference'] ?? null)
+            ? trim($ownershipContext['session_reference'])
+            : '';
+
+        if ($sessionUserId === (int) $user->id && $sessionAccessId > 0 && $sessionReference !== '') {
+            $hasValidSessionAccess = SupplierRegistrationAccess::query()
+                ->whereKey($sessionAccessId)
+                ->where('user_id', $user->id)
+                ->where('registration_reference', $sessionReference)
+                ->where('expires_at', '>', now())
+                ->exists();
+
+            if ($hasValidSessionAccess) {
+                return true;
+            }
+        }
+
+        $previousPassword = $data['previous_password'] ?? null;
+        if (is_string($previousPassword) && $previousPassword !== '' && PasswordHashVerifier::check($previousPassword, (string) $user->password)) {
+            return true;
+        }
+
+        $previousAccessKey = $data['previous_access_key'] ?? null;
+        if (is_string($previousAccessKey) && trim($previousAccessKey) !== '') {
+            $tokenHash = hash('sha256', trim($previousAccessKey));
+
+            return SupplierRegistrationAccess::query()
+                ->where('user_id', $user->id)
+                ->where('token_hash', $tokenHash)
+                ->where('expires_at', '>', now())
+                ->exists();
+        }
+
+        return false;
     }
 
     /**

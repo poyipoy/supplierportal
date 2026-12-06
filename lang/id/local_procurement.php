@@ -338,6 +338,8 @@ return [
         'attempt_revision' => 'Pengajuan aktif tidak berstatus revisi.',
         'request_pending' => 'Revisi hanya dapat diminta untuk pendaftaran yang menunggu peninjauan.',
         'reject_status' => 'Pendaftaran tidak dapat ditolak pada status saat ini.',
+        'reject_active_account' => 'Pendaftaran tidak dapat ditolak karena akun supplier sudah aktif.',
+        'reject_stale_attempt' => 'Hanya pengajuan pendaftaran terbaru yang dapat ditolak.',
         'approve_pending' => 'Hanya pendaftaran yang menunggu peninjauan yang dapat disetujui.',
         'scope_required' => 'Minimal satu scope supplier valid (import atau local) wajib ditetapkan saat persetujuan.',
         'pending' => 'Menunggu Peninjauan',

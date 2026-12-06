@@ -60,10 +60,6 @@ class User extends Authenticatable implements OAuthenticatable
         'name',
         'email',
         'password',
-        'role',
-        'is_active',
-        'account_status',
-        'must_change_password',
     ];
 
     /**
@@ -112,6 +108,7 @@ class User extends Authenticatable implements OAuthenticatable
         // Proof consumption changes the step/recovery list, not this configuration.
         return $this->getAuthPassword() === $verified->getAuthPassword()
             && (int) $this->auth_session_version === (int) $verified->auth_session_version
+            && (string) $this->role === (string) $verified->role
             && $this->two_factor_secret === $verified->two_factor_secret
             && $this->two_factor_confirmed_at?->getTimestamp() === $verified->two_factor_confirmed_at?->getTimestamp();
     }

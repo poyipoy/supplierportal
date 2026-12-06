@@ -152,7 +152,8 @@ class VendorChangeRequestService
         $user = DB::transaction(function () use ($actor, $data) {
             $companyName = trim((string) $data['company_name']);
 
-            $user = User::create([
+            $user = new User;
+            $user->forceFill([
                 'name' => $companyName,
                 'email' => Str::lower(trim((string) $data['email'])),
                 'password' => $data['password'],
@@ -160,7 +161,7 @@ class VendorChangeRequestService
                 'is_active' => true,
                 'account_status' => User::ACCOUNT_STATUS_ACTIVE,
                 'must_change_password' => true,
-            ]);
+            ])->save();
 
             app(PasswordHistoryService::class)->record($user, (string) $user->password);
 

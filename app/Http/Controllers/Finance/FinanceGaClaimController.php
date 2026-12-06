@@ -33,6 +33,7 @@ class FinanceGaClaimController extends Controller
     public function show(GaClaim $claim)
     {
         $claim->load([
+            'employee.user',
             'employee.activeBankAccounts',
             'department.head.user',
             'bankAccount',

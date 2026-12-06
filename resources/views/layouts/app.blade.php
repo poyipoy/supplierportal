@@ -18,6 +18,7 @@
             'userId' => (int) auth()->id(),
             'statusUrl' => route('session.status'),
             'reconnectUrl' => route('session.reconnect'),
+            'reauthUrl' => route('session.reauth'),
             'heartbeatUrl' => route('session.heartbeat'),
             'timing' => \App\Support\Auth\SessionLifecycle::remainingTimings(request()),
             'copy' => [
@@ -800,6 +801,10 @@
                         if (typeof updateNotificationCategoryBadges === 'function') {
                             updateNotificationCategoryBadges(data.category_counts);
                         }
+
+                        if (typeof window.syncNotificationPollingState === 'function') {
+                            window.syncNotificationPollingState(data);
+                        }
                     })
                     .catch(() => {});
 
@@ -920,7 +925,9 @@
                         return;
                     }
 
-                    const href = link.getAttribute('href');
+                    // A projected link hides its path and query in favoriteContext; add return_url to the internal URL.
+                    const rawHref = link.getAttribute('href');
+                    const href = window.AdasiPortalLinks?.toInternal?.(rawHref) || rawHref;
 
                     if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:') || href.startsWith('tel:')) {
                         return;
@@ -1347,95 +1354,152 @@
                 const createNotificationItem = (
                     notification,
                     category,
-                    readUrl
+                    readUrl,
+                    showCategory = false
                 ) => {
-                    const item = document.createElement('button');
+                    // Mirrors the server markup in partials/notification-panel.blade.php.
+                    const item = document.createElement('li');
 
-                    item.type = 'button';
-                    item.className = 'notification-item ui-focus-ring tw:block tw:w-full tw:text-start tw:bg-surface-low';
+                    item.className = 'notification-item';
                     item.dataset.notificationItem = '';
                     item.dataset.notificationCategory = category;
                     item.dataset.notificationUnread = '1';
-                    item.dataset.notificationReadUrl = readUrl;
                     item.dataset.notificationId = String(notification.id);
 
-                    const row = document.createElement('div');
-                    row.className = 'tw:flex tw:gap-3';
+                    const main = document.createElement('button');
 
-                    const categoryIcon = document.querySelector(
-                        `[data-notification-category="${category}"] .ui-icon`
+                    main.type = 'button';
+                    main.className = 'notification-item__main ui-focus-ring';
+                    main.dataset.notificationReadUrl = readUrl;
+                    main.dataset.notificationId = String(notification.id);
+
+                    const categoryTab = document.querySelector(
+                        `[data-notification-category="${CSS.escape(category)}"]`
                     );
+                    const categoryIcon = categoryTab?.querySelector('.ui-icon');
                     const icon = categoryIcon?.cloneNode(true)
                         || document.querySelector('.notification-menu-heading .ui-icon')?.cloneNode(true);
 
                     if (icon) {
-                        icon.classList.add('tw:text-primary', 'tw:shrink-0', 'tw:mt-1');
+                        icon.classList.add('notification-item__icon');
                         icon.setAttribute('width', '20');
                         icon.setAttribute('height', '20');
                     }
 
-                    const content =
-                        document.createElement('div');
+                    const body = document.createElement('span');
+                    body.className = 'notification-item__body';
 
-                    content.className =
-                        'tw:min-w-0 tw:flex-1';
-
-                    const heading =
-                        document.createElement('div');
-
-                    heading.className =
-                        'tw:flex tw:justify-between tw:gap-2';
-
-                    const title =
-                        document.createElement('div');
-
-                    title.className =
-                        'tw:font-semibold tw:text-ui-xs tw:truncate';
-
-                    title.textContent =
-                        String(
-                            notification.title ||
-                            @js(__('common.notification.single'))
-                        );
-
-                    const newBadge =
-                        document.createElement('span');
-
-                    newBadge.className =
-                        'ui-status-chip ui-status-chip--error tw:shrink-0';
-                    newBadge.dataset.notificationNewBadge = '';
-                    newBadge.textContent = @js(__('common.states.new'));
-
-                    heading.append(title, newBadge);
-
-                    const message =
-                        document.createElement('div');
-
-                    message.className = 'tw:text-on-surface-variant tw:text-ui-xs';
-
-                    message.textContent =
-                        String(
-                            notification.message || '-'
-                        );
-
-                    const time =
-                        document.createElement('div');
-
-                    time.className =
-                        'tw:text-on-surface-variant tw:mt-2 tw:text-ui-xs';
-                    time.textContent = @js(__('navigation.just_now'));
-
-                    content.append(
-                        heading,
-                        message,
-                        time
+                    const titleText = String(
+                        notification.title ||
+                        @js(__('common.notification.single'))
                     );
 
-                    if (icon) row.append(icon);
-                    row.append(content);
-                    item.append(row);
+                    const title = document.createElement('span');
+                    title.className = 'notification-item__title';
+
+                    const dot = document.createElement('span');
+                    dot.className = 'notification-item__dot';
+                    dot.setAttribute('aria-hidden', 'true');
+                    dot.dataset.notificationNewBadge = '';
+
+                    const newLabel = document.createElement('span');
+                    newLabel.className = 'tw:sr-only';
+                    newLabel.dataset.notificationNewBadge = '';
+                    newLabel.textContent = @js(__('common.states.new').':');
+
+                    title.append(dot, newLabel, document.createTextNode(titleText));
+
+                    const message = document.createElement('span');
+                    message.className = 'notification-item__message';
+                    message.textContent = String(notification.message || '-');
+
+                    const meta = document.createElement('span');
+                    meta.className = 'notification-item__meta';
+
+                    if (showCategory) {
+                        const categoryLabel = (categoryTab?.dataset.notificationCategoryTitle || categoryTab?.querySelector('.notification-tab__label')?.textContent || '').trim();
+                        if (categoryLabel) {
+                            const catChip = document.createElement('span');
+                            catChip.className = 'tw:inline-flex tw:items-center tw:gap-1';
+                            const metaIcon = categoryIcon?.cloneNode(true);
+                            if (metaIcon) {
+                                catChip.append(metaIcon);
+                            }
+                            catChip.append(document.createTextNode(categoryLabel));
+                            const separator = document.createElement('span');
+                            separator.setAttribute('aria-hidden', 'true');
+                            separator.textContent = '\u00B7';
+                            meta.append(catChip, separator);
+                        }
+                    }
+
+                    const time = document.createElement('time');
+                    time.dateTime = new Date().toISOString();
+                    time.textContent = @js(__('navigation.just_now'));
+                    meta.append(time);
+
+                    body.append(title, message, meta);
+
+                    if (icon) main.append(icon);
+                    main.append(body);
+
+                    const markLabel = @js(__('common.notification.mark_one'));
+                    const mark = document.createElement('button');
+
+                    mark.type = 'button';
+                    mark.className = 'notification-item__mark ui-focus-ring';
+                    mark.dataset.notificationMarkOne = '';
+                    mark.dataset.notificationMarkUrl = readUrl;
+                    mark.setAttribute('aria-label', `${markLabel}: ${titleText}`);
+                    mark.dataset.uiTooltip = markLabel;
+                    mark.dataset.uiTooltipPlacement = 'left';
+                    mark.innerHTML = @json(\App\View\Components\Ui\Icon::html(new \Illuminate\View\ComponentAttributeBag(['name' => 'check'])));
+
+                    item.append(main, mark);
 
                     return item;
+                };
+
+                const ensureTodayList = (pane, paneCategory) => {
+                    const existing = pane.querySelector(
+                        '[data-notification-group="today"] .notification-group-list'
+                    );
+
+                    if (existing) {
+                        return existing;
+                    }
+
+                    const headingId = `notif-group-${paneCategory}-today`;
+                    const section = document.createElement('section');
+                    section.className = 'notification-group';
+                    section.dataset.notificationGroup = 'today';
+                    section.setAttribute('aria-labelledby', headingId);
+
+                    const heading = document.createElement('h3');
+                    heading.className = 'notification-group-heading';
+                    heading.id = headingId;
+                    heading.textContent = @js(__('common.notification.group_today'));
+
+                    const list = document.createElement('ul');
+                    list.className = 'notification-group-list';
+                    list.setAttribute('role', 'list');
+
+                    section.append(heading, list);
+                    pane.prepend(section);
+
+                    if (!pane.querySelector('[data-notification-unread-empty]')) {
+                        const unreadEmpty = document.createElement('div');
+                        unreadEmpty.className = 'notification-unread-empty';
+                        unreadEmpty.dataset.notificationUnreadEmpty = '';
+                        unreadEmpty.innerHTML = @json(\App\View\Components\Ui\Icon::html(new \Illuminate\View\ComponentAttributeBag(['name' => 'check-check', 'size' => 'lg', 'class' => 'notification-empty-state__icon'])));
+                        const unreadTitle = document.createElement('div');
+                        unreadTitle.className = 'notification-empty-state__title';
+                        unreadTitle.textContent = @js(__('common.notification.empty_unread'));
+                        unreadEmpty.append(unreadTitle);
+                        pane.append(unreadEmpty);
+                    }
+
+                    return list;
                 };
 
                 const insertNotification = (
@@ -1489,15 +1553,21 @@
                                 )
                                 ?.remove();
 
-                            pane.prepend(
+                            ensureTodayList(pane, paneCategory).prepend(
                                 createNotificationItem(
                                     notification,
                                     category,
-                                    readUrl
+                                    readUrl,
+                                    paneCategory === 'all'
                                 )
                             );
                         }
                     );
+
+                    const dropdown = document.querySelector('[data-notification-dropdown]');
+                    window.syncNotificationHeader?.(dropdown);
+                    window.syncNotificationMarkButton?.(dropdown);
+                    window.AdasiTooltip?.refresh?.(dropdown);
                 };
 
                 const isExportLifecycleNotification = (

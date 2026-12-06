@@ -62,9 +62,31 @@ class SessionReconnectController extends Controller
             return false;
         }
 
+        $expectedOrigin = rtrim($request->getSchemeAndHttpHost(), '/');
         $origin = trim((string) $request->header('Origin', ''));
-        if ($origin !== '' && strcasecmp(rtrim($origin, '/'), rtrim($request->getSchemeAndHttpHost(), '/')) !== 0) {
-            return false;
+        if ($origin !== '') {
+            if (strcasecmp(rtrim($origin, '/'), $expectedOrigin) !== 0) {
+                return false;
+            }
+        } else {
+            $referer = trim((string) $request->header('Referer', ''));
+            if ($referer !== '') {
+                $parts = parse_url($referer);
+                if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+                    return false;
+                }
+
+                $scheme = strtolower((string) $parts['scheme']);
+                $host = strtolower((string) $parts['host']);
+                $port = isset($parts['port']) ? (int) $parts['port'] : null;
+                $includePort = $port !== null
+                    && ! (($scheme === 'http' && $port === 80) || ($scheme === 'https' && $port === 443));
+                $refererOrigin = $scheme.'://'.$host.($includePort ? ':'.$port : '');
+
+                if (strcasecmp($refererOrigin, $expectedOrigin) !== 0) {
+                    return false;
+                }
+            }
         }
 
         return true;

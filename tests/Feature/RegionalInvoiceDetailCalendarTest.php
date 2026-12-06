@@ -248,7 +248,7 @@ class RegionalInvoiceDetailCalendarTest extends TestCase
             $this->actingAs($user)->get(route($route, $this->invoice->id))->assertNotFound();
         }
 
-        $this->supplier->update(['is_active' => false]);
+        $this->supplier->forceFill(['is_active' => false])->save();
         $this->actingAs($this->supplier)
             ->get(route('local-supplier.invoices.show', $this->invoice))
             ->assertRedirect(route('login'));

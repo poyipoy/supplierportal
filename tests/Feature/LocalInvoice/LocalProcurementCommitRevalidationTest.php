@@ -65,7 +65,7 @@ class LocalProcurementCommitRevalidationTest extends TestCase
         foreach ([
             fn () => SupplierScope::where('supplier_id', $this->supplier->id)->delete(),
             fn () => $this->supplier->forceFill(['account_status' => User::ACCOUNT_STATUS_PENDING])->save(),
-            fn () => $this->supplier->update(['is_active' => false]),
+            fn () => $this->supplier->forceFill(['is_active' => false])->save(),
         ] as $index => $mutation) {
             $this->supplier = $this->localSupplier('PT Revalidation '.$index);
             [$import, $token] = $this->readyPoImport(1, 'PT Revalidation '.$index, 'REVAL-PO-SCOPE-'.$index.'-');

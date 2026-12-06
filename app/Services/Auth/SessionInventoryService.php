@@ -58,6 +58,56 @@ class SessionInventoryService
             ->delete();
     }
 
+    public function bindDeviceHash(string $sessionId, int $userId, string $deviceHash): void
+    {
+        if (config('session.driver') !== 'database' || $sessionId === '' || $deviceHash === '') {
+            return;
+        }
+
+        $this->query()
+            ->where('id', $sessionId)
+            ->where('user_id', $userId)
+            ->update(['device_hash' => $deviceHash]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function revokeForDevice(User $user, string $deviceHash): array
+    {
+        if ($deviceHash === '') {
+            return [];
+        }
+
+        $sessionIds = $this->query()
+            ->where('user_id', $user->getKey())
+            ->where('device_hash', $deviceHash)
+            ->pluck('id')
+            ->filter(fn ($id): bool => is_string($id) && $id !== '')
+            ->values()
+            ->all();
+
+        if ($sessionIds !== []) {
+            $this->query()
+                ->where('user_id', $user->getKey())
+                ->whereIn('id', $sessionIds)
+                ->delete();
+        }
+
+        return $sessionIds;
+    }
+
+    public function revokeOtherSessions(User $user, ?string $keepSessionId = null): int
+    {
+        $query = $this->query()->where('user_id', $user->getKey());
+
+        if (is_string($keepSessionId) && $keepSessionId !== '') {
+            $query->where('id', '!=', $keepSessionId);
+        }
+
+        return $query->delete();
+    }
+
     public function enforceConcurrentLimit(User $user, ?string $currentSessionId = null): int
     {
         $evictedIds = $this->enforceConcurrentLimitWithEvictedIds($user, $currentSessionId);

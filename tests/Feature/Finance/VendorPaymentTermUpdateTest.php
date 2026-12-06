@@ -176,7 +176,7 @@ class VendorPaymentTermUpdateTest extends TestCase
         $this->confirmed($finance)->get(route('finance.vendor-master.payment-term.edit', $importOnly))->assertNotFound();
         $this->confirmed($finance)->put(route('finance.vendor-master.payment-term.update', $importOnly), $this->payload())->assertNotFound();
 
-        $this->vendor->update(['is_active' => false]);
+        $this->vendor->forceFill(['is_active' => false])->save();
         $this->confirmed($finance)->put(route('finance.vendor-master.payment-term.update', $this->vendor), $this->payload())->assertNotFound();
 
         $this->confirmed($finance)->put('/finance/vendor-master/'.$this->vendor->id.'/payment-term', $this->payload())->assertNotFound();

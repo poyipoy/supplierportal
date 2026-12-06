@@ -180,7 +180,7 @@ class LoginSecurityTest extends TestCase
         ]);
     }
 
-    public function test_turnstile_provider_server_error_fails_open_but_is_audited(): void
+    public function test_turnstile_provider_server_error_fails_closed_and_is_audited(): void
     {
         config()->set('auth_security.turnstile.site_key', 'site-key');
         config()->set('auth_security.turnstile.secret_key', 'secret-key');
@@ -195,16 +195,16 @@ class LoginSecurityTest extends TestCase
             'email' => $user->email,
             'password' => 'password',
             'cf-turnstile-response' => 'provider-timeout-token',
-        ])->assertRedirect(route('dashboard', absolute: false));
+        ])->assertSessionHasErrors('email');
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
         $this->assertDatabaseHas('auth_audit_logs', [
             'email_attempted' => $user->email,
             'event' => 'captcha_provider_error',
         ]);
     }
 
-    public function test_turnstile_connection_error_fails_open_but_is_audited(): void
+    public function test_turnstile_connection_error_fails_closed_and_is_audited(): void
     {
         config()->set('auth_security.turnstile.site_key', 'site-key');
         config()->set('auth_security.turnstile.secret_key', 'secret-key');
@@ -219,9 +219,9 @@ class LoginSecurityTest extends TestCase
             'email' => $user->email,
             'password' => 'password',
             'cf-turnstile-response' => 'provider-timeout-token',
-        ])->assertRedirect(route('dashboard', absolute: false));
+        ])->assertSessionHasErrors('email');
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
         $this->assertDatabaseHas('auth_audit_logs', [
             'email_attempted' => $user->email,
             'event' => 'captcha_provider_error',

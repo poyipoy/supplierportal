@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Http\Middleware\ValidateCsrfToken;
 use App\Models\User;
 use App\Support\Security\CspNonce;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,6 +12,49 @@ use Tests\TestCase;
 class SecurityHeadersTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_csrf_token_mismatch_response_still_has_security_headers(): void
+    {
+        // Laravel skips CSRF verification under PHPUnit; re-enable it to get a real 419.
+        $this->app->instance(
+            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+            new class($this->app, $this->app['encrypter']) extends ValidateCsrfToken
+            {
+                protected function runningUnitTests()
+                {
+                    return false;
+                }
+            },
+        );
+
+        $response = $this->post('/login', ['_token' => 'stale-token', 'email' => '', 'password' => '']);
+
+        $response->assertStatus(419)
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+            ->assertHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString("default-src 'self'", (string) $response->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_coop_is_only_sent_where_browsers_honour_it(): void
+    {
+        // HTTPS: potentially trustworthy, COOP applies.
+        $this->get('https://adasi_portal_supplier.test/login')->assertOk()
+            ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+
+        // Plain HTTP on a non-loopback host: browsers ignore COOP and log an error, so omit it.
+        $this->get('http://adasi_portal_supplier.test/login')->assertOk()
+            ->assertHeaderMissing('Cross-Origin-Opener-Policy')
+            ->assertHeader('X-Frame-Options', 'DENY');
+
+        // Plain HTTP on loopback is still a secure context.
+        $this->get('http://localhost/login')->assertOk()
+            ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        $this->get('http://127.0.0.1/login')->assertOk()
+            ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    }
 
     public function test_html_auth_response_has_security_headers_and_no_store(): void
     {
@@ -22,7 +66,6 @@ class SecurityHeadersTest extends TestCase
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
-            ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
             ->assertHeader('Cross-Origin-Resource-Policy', 'same-origin')
             ->assertHeaderMissing('Reporting-Endpoints');
         $response->assertHeaderMissing('Content-Security-Policy-Report-Only');

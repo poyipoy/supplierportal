@@ -140,6 +140,7 @@ class SurfaceHierarchyTest extends TestCase
         $appCss = file_get_contents(resource_path('css/app.css'));
         $this->assertStringNotContainsString('border-inline-start-width: 3px;', $appCss);
         $this->assertStringNotContainsString('border-inline-start: 3px solid', $appCss);
+        $this->assertStringNotContainsString('box-shadow: inset 3px 0 0', $appCss);
 
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(resource_path('views')));
 

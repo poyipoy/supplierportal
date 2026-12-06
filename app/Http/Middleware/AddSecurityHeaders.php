@@ -56,10 +56,13 @@ class AddSecurityHeaders
         $allowSameOriginFrame = WorkspaceShell::isAllowedEmbedRequest($request);
         $reportUri = $this->validCspReportUri();
 
-        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        // Browsers ignore COOP on untrustworthy origins (plain HTTP other than loopback) and log a
+        // console error for it, so only send it where it actually takes effect.
+        if ($this->isPotentiallyTrustworthyOrigin($request)) {
+            $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        }
         $response->headers->set('X-Frame-Options', $allowSameOriginFrame ? 'SAMEORIGIN' : 'DENY');
-        $response->headers->set('Referrer-Policy', $request->routeIs('passport.*', 'sso.*')
-            ? 'no-referrer' : 'strict-origin-when-cross-origin');
+        $response->headers->set('Referrer-Policy', $this->documentReferrerPolicy($request));
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
 
@@ -74,6 +77,44 @@ class AddSecurityHeaders
         $response->headers->set($cspHeader, $this->contentSecurityPolicy($nonce, $allowSameOriginFrame, $reportUri));
 
         return $response;
+    }
+
+    /**
+     * The SSO authorize page renders the login form, which POSTs back to this origin.
+     * `no-referrer` makes browsers send `Origin: null` on that same-origin POST, and some
+     * browsers may treat that opaque initiator as cross-site for the SameSite session
+     * cookie. `same-origin` keeps a real Origin on same-origin POSTs and keeps the full
+     * Referer there, which Laravel's validation redirect (`url()->previous()`) reads,
+     * while cross-origin requests get no Referer, so the OAuth query is not leaked.
+     * Other SSO/Passport documents keep `no-referrer`.
+     */
+    private function documentReferrerPolicy(Request $request): string
+    {
+        if ($request->routeIs('passport.authorizations.authorize')) {
+            return 'same-origin';
+        }
+
+        return $request->routeIs('passport.*', 'sso.*')
+            ? 'no-referrer'
+            : 'strict-origin-when-cross-origin';
+    }
+
+    /**
+     * "Potentially trustworthy" origin per the Secure Contexts spec: HTTPS (also behind a
+     * trusted proxy, via isSecure()) or a loopback host.
+     */
+    private function isPotentiallyTrustworthyOrigin(Request $request): bool
+    {
+        if ($request->isSecure()) {
+            return true;
+        }
+
+        $host = strtolower(trim($request->getHost(), '[]'));
+
+        return $host === 'localhost'
+            || str_ends_with($host, '.localhost')
+            || str_starts_with($host, '127.')
+            || $host === '::1';
     }
 
     private function validCspReportUri(): ?string

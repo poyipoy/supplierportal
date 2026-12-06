@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\AuthRememberToken;
 use App\Models\User;
 use App\Services\Auth\SessionInventoryService;
 use DOMDocument;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SessionSecurityTest extends TestCase
@@ -319,23 +321,58 @@ class SessionSecurityTest extends TestCase
     public function test_revoking_another_session_keeps_the_current_devices_remember_cookie_valid(): void
     {
         config()->set('session.driver', 'database');
-        $user = User::factory()->create(['remember_token' => 'shared-remember-token']);
-        [$recallerName, $currentRecaller] = $this->recallerCookie($user, 'shared-remember-token');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('profile.security'))->assertOk();
+        $currentSessionId = session()->getId();
+
         $this->insertSession($user, 'other-device-session');
 
-        $response = $this->actingAs($user)->from('/profile/security')
-            ->withCookie($recallerName, $currentRecaller)
+        $currentPlain = Str::random(60);
+        $otherPlain = Str::random(60);
+
+        AuthRememberToken::query()->create([
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', $currentPlain),
+            'session_id' => $currentSessionId,
+            'last_used_at' => now(),
+            'expires_at' => now()->addDays(30),
+        ]);
+
+        AuthRememberToken::query()->create([
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', $otherPlain),
+            'session_id' => 'other-device-session',
+            'last_used_at' => now(),
+            'expires_at' => now()->addDays(30),
+        ]);
+
+        [$recallerName, $currentRecaller] = $this->recallerCookie($user, $currentPlain);
+        [, $otherRecaller] = $this->recallerCookie($user, $otherPlain);
+
+        $this->withCookie($recallerName, $currentRecaller)
+            ->from('/profile/security')
             ->delete(route('profile.sessions.revoke'), ['session_token' => Crypt::encryptString('other-device-session')])
             ->assertSessionHas('status', 'session-revoked');
 
-        $rotatedToken = $user->fresh()->remember_token;
-        [, $expectedRecaller] = $this->recallerCookie($user, $rotatedToken);
-
-        $this->assertNotSame('shared-remember-token', $rotatedToken);
-        $response->assertCookie($recallerName, $expectedRecaller);
+        $this->assertDatabaseMissing('auth_remember_tokens', [
+            'user_id' => $user->id,
+            'session_id' => 'other-device-session',
+        ]);
+        $this->assertDatabaseHas('auth_remember_tokens', [
+            'user_id' => $user->id,
+            'session_id' => $currentSessionId,
+        ]);
 
         $this->asFreshDevice()
-            ->withCookie($recallerName, $expectedRecaller)
+            ->withCookie($recallerName, $otherRecaller)
+            ->get(route('profile.edit'))
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
+
+        $this->asFreshDevice()
+            ->withCookie($recallerName, $currentRecaller)
             ->get(route('profile.edit'))
             ->assertOk();
 

@@ -57,7 +57,10 @@ class RegistrationDocumentScopeTest extends TestCase
         $oldDocuments = $old['attempt']->user->supplierMasterDocuments()->get();
         $reviewer = User::factory()->create(['role' => 'admin']);
         $service->rejectRegistration($old['attempt'], $reviewer, 'New application required.');
-        $current = $service->submitInitialRegistration($this->payload(), $this->files('current'));
+        $current = $service->submitInitialRegistration(
+            $this->payload() + ['previous_password' => 'Password123!'],
+            $this->files('current'),
+        );
         $this->post(route('supplier.registration.access'), [
             'reference' => $current['reference'], 'access_key' => $current['access_key'],
         ])->assertRedirect(route('supplier.registration.status'));

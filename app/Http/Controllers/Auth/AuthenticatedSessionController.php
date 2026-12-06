@@ -104,15 +104,18 @@ class AuthenticatedSessionController extends Controller
         $sessionId = $request->session()->getId();
 
         if ($user !== null && config('portal_session.logout_all_devices', false) && $request->boolean('logout_all')) {
-            $revocation->revokeOtherSessions($user, $request);
+            $revocation->revokeOtherSessions($user);
             event(new AuthSecurityEvent('other_device_logout', $user, metadata: [
                 'guard' => 'web',
                 'reason' => 'logout_checkbox',
             ]));
         }
 
-        if ($user !== null && $sessionId !== '') {
-            $rememberTokens->revokeForSessions($user, [$sessionId]);
+        if ($user !== null) {
+            if ($sessionId !== '') {
+                $rememberTokens->revokeForSessions($user, [$sessionId]);
+            }
+            $rememberTokens->revokeCurrentRecallerCookie($request, $user);
         }
 
         $reconnect->markSessionRevoked($sessionId);

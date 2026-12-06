@@ -109,7 +109,9 @@ class ProfileTest extends TestCase
     public function test_administrator_cannot_delete_their_own_account_through_user_management(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->from(route('admin.users.index'))
+        $this->actingAs($admin)
+            ->withSession(['auth.password_confirmed_at' => now()->timestamp])
+            ->from(route('admin.users.index'))
             ->delete(route('admin.users.destroy', $admin))
             ->assertRedirect(route('admin.users.index'))
             ->assertSessionHas('error', 'You cannot delete your own account.');
