@@ -1,0 +1,296 @@
+/**
+ * Server transport controller for ADASI AG Grid Community.
+ *
+ * Handles paginated (`ClientSideRowModel` per page + `pinnedBottomRowData`) and
+ * infinite (`InfiniteRowModel`) server fetches, `AbortController` cancellation of stale
+ * requests, 300ms QBE/search debounce, and 401/419 handoff to `session-sync.js`.
+ *
+ * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
+ */
+
+import { formatTemplate, isSafeGridUrl } from './adasi-ag-dom.js';
+import { serializeGridQueryParams } from './adasi-ag-qbe.js';
+import { buildPinnedTotalsRow } from './adasi-ag-columns.js';
+
+const QBE_DEBOUNCE_MS = 300;
+
+export function createGridTransport({
+    container,
+    dataUrl,
+    mode,
+    state,
+    i18n,
+    pager,
+    win,
+    fetchFn,
+    getGridApi,
+    setLoadingState,
+    showErrorState,
+    clearErrorState,
+    syncEmptyState,
+    syncBulkBar,
+    announce,
+}) {
+    const buildRequestUrl = ({ startRow = 0, endRow = state.perPage } = {}) => {
+        const params = serializeGridQueryParams({
+            mode,
+            page: state.page,
+            perPage: state.perPage,
+            startRow,
+            endRow,
+            sort: state.sort,
+            filters: state.filters,
+            search: state.search,
+            extraParams: state.extraParams,
+        });
+        const sep = dataUrl.includes('?') ? '&' : '?';
+        return `${dataUrl}${sep}${params.toString()}`;
+    };
+
+    const fetchJson = async (url, signal) => {
+        if (!dataUrl || !isSafeGridUrl(dataUrl) || typeof fetchFn !== 'function') {
+            return { aborted: false, sessionExpired: false, ok: false, error: 'Invalid data URL' };
+        }
+
+        const response = await fetchFn(url, {
+            method: 'GET',
+            credentials: 'same-origin',
+            signal,
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+
+        if (response.status === 401 || response.status === 419) {
+            win?.AdasiSessionSync?.handleActionResponse?.(response);
+            return { aborted: false, sessionExpired: true, ok: false, status: response.status };
+        }
+
+        if (!response.ok) {
+            return { aborted: false, sessionExpired: false, ok: false, status: response.status };
+        }
+
+        const payload = await response.json();
+        return { aborted: false, sessionExpired: false, ok: true, payload };
+    };
+
+    const applyPaginatedPayload = (payload, { announcePage = false } = {}) => {
+        const rows = Array.isArray(payload?.data) ? payload.data : [];
+        const p = payload?.pagination || {};
+        state.page = Math.max(1, Number(p.page) || state.page);
+        state.perPage = Math.min(100, Math.max(10, Number(p.per_page) || state.perPage));
+        state.total = Math.max(0, Number(p.total) ?? rows.length);
+        state.lastPage = Math.max(1, Number(p.last_page) || 1);
+        state.from = Math.max(0, Number(p.from) || (rows.length > 0 ? ((state.page - 1) * state.perPage) + 1 : 0));
+        state.to = Math.max(0, Number(p.to) || (rows.length > 0 ? state.from + rows.length - 1 : 0));
+
+        clearErrorState();
+        syncEmptyState(state.total === 0 && rows.length === 0);
+
+        const gridApi = getGridApi();
+        if (gridApi) {
+            gridApi.setGridOption('rowData', rows);
+            gridApi.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(payload?.totals));
+        }
+
+        pager.render({
+            mode: 'paginated',
+            page: state.page,
+            perPage: state.perPage,
+            total: state.total,
+            lastPage: state.lastPage,
+            from: state.from,
+            to: state.to,
+            loading: false,
+        });
+
+        syncBulkBar();
+        win?.AdasiTooltip?.refresh?.(container);
+
+        if (announcePage && state.total > 0) {
+            announce(formatTemplate(i18n?.a11y?.page_loaded || 'Showing :first to :last of :total results', {
+                first: state.from,
+                last: state.to,
+                total: state.total,
+            }));
+        }
+    };
+
+    const fetchPaginatedPage = async ({ announcePage = false } = {}) => {
+        if (state.destroyed || !dataUrl) return;
+
+        if (state.activeAbortController) {
+            state.activeAbortController.abort();
+        }
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        state.activeAbortController = controller;
+
+        clearErrorState();
+        setLoadingState(true);
+
+        try {
+            const url = buildRequestUrl();
+            const result = await fetchJson(url, controller?.signal);
+
+            if (state.destroyed || (controller && controller.signal.aborted)) {
+                return;
+            }
+
+            if (result.sessionExpired) {
+                return;
+            }
+
+            if (!result.ok) {
+                showErrorState(i18n?.states?.error_message);
+                return;
+            }
+
+            applyPaginatedPayload(result.payload, { announcePage });
+        } catch (err) {
+            if (err?.name === 'AbortError' || state.destroyed) {
+                return;
+            }
+            showErrorState(i18n?.states?.error_message);
+        } finally {
+            if (state.activeAbortController === controller) {
+                state.activeAbortController = null;
+                setLoadingState(false);
+            }
+        }
+    };
+
+    const abortInfiniteGeneration = () => {
+        state.infiniteGeneration = (state.infiniteGeneration || 0) + 1;
+        if (state.infiniteAbortControllers) {
+            for (const ctrl of state.infiniteAbortControllers) {
+                ctrl.abort();
+            }
+            state.infiniteAbortControllers.clear();
+        }
+        state.infinitePendingCount = 0;
+        state.infiniteLoadedCount = 0;
+        setLoadingState(false);
+    };
+
+    const createInfiniteDatasource = () => ({
+        rowCount: undefined,
+        getRows: async (params) => {
+            if (state.destroyed || !dataUrl) {
+                params.failCallback();
+                return;
+            }
+
+            if (!state.infiniteAbortControllers) {
+                state.infiniteAbortControllers = new Set();
+            }
+            const generation = state.infiniteGeneration || 0;
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            if (controller) {
+                state.infiniteAbortControllers.add(controller);
+            }
+
+            state.infinitePendingCount = (state.infinitePendingCount || 0) + 1;
+            clearErrorState();
+            setLoadingState(true);
+
+            try {
+                const startRow = Math.max(0, Number(params.startRow) || 0);
+                const endRow = Math.min(startRow + 100, Math.max(startRow + 1, Number(params.endRow) || (startRow + state.perPage)));
+                const url = buildRequestUrl({ startRow, endRow });
+                const result = await fetchJson(url, controller?.signal);
+
+                if (state.destroyed || generation !== (state.infiniteGeneration || 0) || (controller && controller.signal.aborted)) {
+                    return;
+                }
+
+                if (result.sessionExpired) {
+                    params.failCallback();
+                    return;
+                }
+
+                if (!result.ok) {
+                    showErrorState(i18n?.states?.error_message);
+                    params.failCallback();
+                    return;
+                }
+
+                const payload = result.payload || {};
+                const rows = Array.isArray(payload.data) ? payload.data : [];
+                const inf = payload.infinite || {};
+                const lastRow = typeof inf.last_row === 'number'
+                    ? inf.last_row
+                    : (rows.length < (endRow - startRow) ? startRow + rows.length : -1);
+
+                state.total = Number(payload.pagination?.total) || (lastRow >= 0 ? lastRow : 0);
+                state.infiniteLoadedCount = Math.max(state.infiniteLoadedCount, startRow + rows.length);
+
+                syncEmptyState(startRow === 0 && rows.length === 0);
+                params.successCallback(rows, lastRow);
+
+                if (startRow === 0) {
+                    getGridApi()?.setGridOption?.('pinnedBottomRowData', buildPinnedTotalsRow(payload.totals));
+                }
+
+                pager.render({
+                    mode: 'infinite',
+                    total: state.total,
+                    loadedCount: state.infiniteLoadedCount,
+                });
+                win?.AdasiTooltip?.refresh?.(container);
+            } catch (err) {
+                if (err?.name === 'AbortError' || state.destroyed || generation !== (state.infiniteGeneration || 0)) {
+                    return;
+                }
+                showErrorState(i18n?.states?.error_message);
+                params.failCallback();
+            } finally {
+                if (controller && state.infiniteAbortControllers) {
+                    state.infiniteAbortControllers.delete(controller);
+                }
+                if (generation === (state.infiniteGeneration || 0)) {
+                    state.infinitePendingCount = Math.max(0, (state.infinitePendingCount || 1) - 1);
+                    if (state.infinitePendingCount === 0) {
+                        setLoadingState(false);
+                    }
+                }
+            }
+        },
+    });
+
+    const reload = async ({ resetPage = false } = {}) => {
+        if (state.destroyed) return;
+        state.lastMmtUrl = null;
+        if (resetPage) {
+            state.page = 1;
+            state.infiniteLoadedCount = 0;
+        }
+        if (mode === 'infinite') {
+            abortInfiniteGeneration();
+            syncEmptyState(false);
+            getGridApi()?.purgeInfiniteCache?.();
+            return;
+        }
+        await fetchPaginatedPage({ announcePage: false });
+    };
+
+    const scheduleDebouncedReload = () => {
+        if (state.qbeTimer) {
+            clearTimeout(state.qbeTimer);
+        }
+        state.qbeTimer = setTimeout(() => {
+            state.qbeTimer = null;
+            void reload({ resetPage: true });
+        }, QBE_DEBOUNCE_MS);
+    };
+
+    return {
+        buildRequestUrl,
+        applyPaginatedPayload,
+        fetchPaginatedPage,
+        createInfiniteDatasource,
+        abortInfiniteGeneration,
+        reload,
+        scheduleDebouncedReload,
+    };
+}

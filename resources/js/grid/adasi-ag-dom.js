@@ -1,0 +1,195 @@
+/**
+ * Shared pure DOM, URL security, focus, and template helpers for ADASI AG Grid.
+ *
+ * Leaf module (zero internal grid imports) to keep the module graph strictly acyclic.
+ * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
+ */
+
+const VALID_ICON_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const UNSAFE_URL_CHARS_RE = /[\u0000-\u001F\u007F]|\p{Cc}|\p{Cf}|\s/u;
+
+const FOCUSABLE_SELECTOR = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+/**
+ * Interpolate `:placeholder` tokens safely into a plain-text string.
+ */
+export function formatTemplate(template, replacements = {}) {
+    let output = String(template || '');
+    for (const [key, value] of Object.entries(replacements)) {
+        output = output.replace(new RegExp(`:${key}\\b`, 'g'), String(value ?? ''));
+    }
+    return output;
+}
+
+/**
+ * Safely parse JSON content from a `<script type="application/json">` element.
+ */
+export function parseJsonScript(el) {
+    if (!el || typeof el.textContent !== 'string') return null;
+    const raw = el.textContent.trim();
+    if (!raw) return null;
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Toggle visibility consistently across HTML `hidden` attribute and Tailwind `tw:hidden`.
+ */
+export function setElHidden(el, hidden) {
+    if (!el) return;
+    el.hidden = Boolean(hidden);
+    el.classList?.toggle?.('tw:hidden', Boolean(hidden));
+}
+
+/**
+ * Client-side defense-in-depth URL validator mirroring `App\Support\Grid\GridUrl::isSafe()`.
+ *
+ * Allows only:
+ * - safe root-relative paths starting with a single `/` (never `//`, never `\`, never control/whitespace)
+ * - explicit `http://` or `https://` URLs with a valid hostname and no embedded credentials.
+ *
+ * Strictly rejects `javascript:`, `data:`, `vbscript:`, protocol-relative `//evil.com`,
+ * control-character obfuscation, and embedded userinfo.
+ */
+export function isSafeGridUrl(url) {
+    if (typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (!trimmed) return false;
+
+    if (UNSAFE_URL_CHARS_RE.test(trimmed) || trimmed.includes('\\')) {
+        return false;
+    }
+
+    if (trimmed.startsWith('/')) {
+        return !trimmed.startsWith('//');
+    }
+
+    if (!/^https?:\/\//i.test(trimmed)) {
+        return false;
+    }
+
+    let parsed;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        return false;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return false;
+    }
+
+    if (!parsed.hostname) {
+        return false;
+    }
+
+    if (parsed.username !== '' || parsed.password !== '') {
+        return false;
+    }
+
+    if (parsed.port) {
+        const portNum = Number(parsed.port);
+        if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Safely clone a server-rendered Lucide icon `<template data-adasi-grid-icon="...">` without innerHTML.
+ */
+export function cloneGridIcon(hostEl, iconName, doc = typeof document !== 'undefined' ? document : null) {
+    const safeName = typeof iconName === 'string' ? iconName.trim().toLowerCase() : '';
+    if (!safeName || !VALID_ICON_NAME_RE.test(safeName)) {
+        return null;
+    }
+
+    const selector = `template[data-adasi-grid-icon="${safeName}"]`;
+    const tpl = hostEl?.querySelector?.(selector) || doc?.querySelector?.(selector);
+    const svg = tpl?.content?.firstElementChild;
+    if (svg && typeof svg.cloneNode === 'function') {
+        const clone = svg.cloneNode(true);
+        clone.setAttribute?.('aria-hidden', 'true');
+        return clone;
+    }
+
+    return null;
+}
+
+function isElementVisibleForFocus(el) {
+    if (!el || typeof el.focus !== 'function') return false;
+    if (el.hidden || el.disabled) return false;
+    if (el.closest?.('[hidden], [inert], dialog:not([open])')) return false;
+    const popoverAncestor = el.closest?.('[popover]');
+    if (popoverAncestor) {
+        try {
+            if (!popoverAncestor.matches(':popover-open')) return false;
+        } catch {
+            return false;
+        }
+    }
+    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Find visible focusable controls inside a single AG Grid cell (excluding closed popovers).
+ */
+export function getFocusableControlsInCell(cellEl) {
+    if (!cellEl || typeof cellEl.querySelectorAll !== 'function') return [];
+    return [...cellEl.querySelectorAll(FOCUSABLE_SELECTOR)].filter((el) => isElementVisibleForFocus(el));
+}
+
+/**
+ * Locate the nearest visible focusable element immediately before or after the grid viewport
+ * so `Tab` / `Shift+Tab` exits the grid cleanly in one keypress without trapping across rows.
+ */
+export function findFocusableOutsideViewport(viewportEl, direction = 'after', doc = viewportEl?.ownerDocument) {
+    if (!viewportEl || !doc || typeof doc.querySelectorAll !== 'function') return null;
+
+    const NodeConst = doc.defaultView?.Node || (typeof Node !== 'undefined' ? Node : null);
+    const FOLLOWING = NodeConst?.DOCUMENT_POSITION_FOLLOWING ?? 4;
+    const PRECEDING = NodeConst?.DOCUMENT_POSITION_PRECEDING ?? 2;
+
+    const candidates = [...doc.querySelectorAll(FOCUSABLE_SELECTOR)].filter((el) => {
+        if (viewportEl.contains?.(el)) return false;
+        return isElementVisibleForFocus(el);
+    });
+
+    if (direction === 'before') {
+        const before = candidates.filter((el) => (viewportEl.compareDocumentPosition(el) & PRECEDING) !== 0);
+        return before.length > 0 ? before[before.length - 1] : null;
+    }
+
+    const after = candidates.filter((el) => (viewportEl.compareDocumentPosition(el) & FOLLOWING) !== 0);
+    return after.length > 0 ? after[0] : null;
+}
+
+const DEFAULT_GRID_HEIGHT = 'clamp(22rem, 62dvh, 46rem)';
+const SAFE_CSS_LENGTH_RE = /^[0-9a-zA-Z.%(),+\-/*\s]+$/;
+
+/**
+ * Apply a custom grid height via CSSOM (strict-CSP safe; avoids inline `style="..."` attributes in Blade).
+ */
+export function applyViewportHeight(viewportEl, height) {
+    if (!viewportEl?.style?.setProperty || typeof height !== 'string') return;
+    const trimmed = height.trim();
+    if (!trimmed || trimmed === 'auto' || trimmed === DEFAULT_GRID_HEIGHT || !SAFE_CSS_LENGTH_RE.test(trimmed)) {
+        return;
+    }
+    viewportEl.style.setProperty('--ui-ag-grid-height', trimmed);
+}

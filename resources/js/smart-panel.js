@@ -727,6 +727,13 @@ function initSmartPanel() {
         e.preventDefault();
         openPanel(url, trigger);
     });
+
+    if (typeof window !== 'undefined') {
+        window.AdasiSmartPanel = Object.freeze({
+            open: (url, triggerEl = null) => openPanel(url, triggerEl),
+            close: (options = {}) => closePanel(options),
+        });
+    }
 }
 
 if (typeof document !== 'undefined') {

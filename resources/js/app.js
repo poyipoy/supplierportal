@@ -120,6 +120,28 @@ window.AdasiAdvancedExport = Object.freeze({
     },
 });
 
+const AG_GRID_SELECTOR = '[data-adasi-ag-grid]';
+let agGridModule = null;
+const loadAgGrid = () => (agGridModule ??= import('./grid/adasi-ag-grid'));
+window.AdasiAgGrid = Object.freeze({
+    create: (container, options = {}) => loadAgGrid().then((module) => module.createAdasiAgGrid(container, options)),
+    boot: (root = document) => {
+        if (root?.matches?.(AG_GRID_SELECTOR) || root?.querySelector?.(AG_GRID_SELECTOR)) {
+            return loadAgGrid().then((module) => module.bootAdasiAgGrids(root));
+        }
+        return Promise.resolve([]);
+    },
+    initialize: (root = document) => {
+        if (root?.matches?.(AG_GRID_SELECTOR) || root?.querySelector?.(AG_GRID_SELECTOR)) {
+            return loadAgGrid().then((module) => module.bootAdasiAgGrids(root));
+        }
+        return Promise.resolve([]);
+    },
+    get: () => null,
+    destroy: () => {},
+    getAll: () => [],
+});
+
 const embedReadiness = bootEmbedReadiness(window);
 
 // A failed chunk only leaves its own component unregistered; the shell and toasts still start.
@@ -651,6 +673,10 @@ const bootImports = () => {
     if (hasMarker('[data-po-document-upload]')) import('./po-document-upload').then(module => module.bootPoDocumentUploads());
     if (hasMarker('[data-adasi-time-picker]')) import('./time-picker').then(module => module.bootTimePickers(document));
     if (hasMarker(FILTER_BAR_SELECTOR)) loadFilterBar();
+    if (hasMarker(AG_GRID_SELECTOR)) {
+        const agGridImport = loadAgGrid().then((module) => module.bootAdasiAgGrids(document));
+        embedReadiness?.trackPromise?.(agGridImport);
+    }
     if (hasMarker('form[data-login-splash-form]')) import('./auth-login-splash').then(module => module.bootAuthLoginSplashForms());
 };
 

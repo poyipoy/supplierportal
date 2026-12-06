@@ -6,10 +6,11 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 const app = read('resources/js/app.js');
 
 test('page-specific modules are not part of the entry bundle', () => {
-    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard']) {
+    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid']) {
         assert.doesNotMatch(app, new RegExp(`^import[^\\n]*'\\./${module}(\\.js)?'`, 'm'), `${module} must stay a dynamic import`);
         assert.match(app, new RegExp(`import\\('\\./${module}'\\)`), `${module} must still be loaded where its markup is present`);
     }
+    assert.doesNotMatch(app, /^import[^\n]*'ag-grid-community'/m, 'ag-grid-community must never be statically imported in app.js');
 });
 
 test('gated Alpine components are registered before Alpine starts', () => {
@@ -34,6 +35,7 @@ test('each marker selector matches the markup that needs the module', () => {
         ['[data-exchange-rates-workspace]', 'resources/views/admin/exchange-rates/index.blade.php', 'data-exchange-rates-workspace'],
         ["'[data-adasi-date-picker], [data-adasi-date-range]'", 'resources/views/components/ui/date-picker.blade.php', 'data-adasi-date-picker'],
         ["'[data-adasi-filter-bar]'", 'resources/views/components/ui/filter-bar.blade.php', 'data-adasi-filter-bar'],
+        ["'[data-adasi-ag-grid]'", 'resources/views/components/ui/ag-grid.blade.php', 'data-adasi-ag-grid'],
     ];
     for (const [selector, view, markup] of markers) {
         assert.ok(app.includes(selector), `app.js gates on ${selector}`);
@@ -62,4 +64,9 @@ test('the calendar stand-in keeps the AdasiCalendar contract until calendar.js r
 test('the filter-bar stand-in keeps the AdasiFilterBar contract until filter-bar.js replaces it', () => {
     assert.match(app, /window\.AdasiFilterBar = Object\.freeze\(\{[\s\S]*bindLive:[\s\S]*sync:[\s\S]*reset:/);
     assert.match(read('resources/js/filter-bar.js'), /window\.AdasiFilterBar = Object\.freeze\(\{\s*bindLive,\s*sync,\s*reset,\s*\}\);/);
+});
+
+test('the AG Grid stand-in keeps the AdasiAgGrid contract until grid/adasi-ag-grid.js replaces it', () => {
+    assert.match(app, /window\.AdasiAgGrid = Object\.freeze\(\{[\s\S]*create:[\s\S]*boot:[\s\S]*initialize:[\s\S]*get:[\s\S]*destroy:[\s\S]*getAll:/);
+    assert.match(read('resources/js/grid/adasi-ag-grid.js'), /window\.AdasiAgGrid = AdasiAgGrid;/);
 });

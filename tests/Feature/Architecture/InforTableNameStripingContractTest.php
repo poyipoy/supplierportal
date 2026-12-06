@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Architecture;
 
+use Illuminate\Support\Facades\Blade;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Tests\TestCase;
@@ -177,5 +178,37 @@ class InforTableNameStripingContractTest extends TestCase
         }
 
         $this->assertSame([], $offenders);
+    }
+
+    public function test_ag_grid_shell_and_css_enforce_hybrid_striping_variant_contract(): void
+    {
+        $css = file_get_contents(resource_path('css/app.css'));
+        $this->assertNotFalse($css);
+
+        $utilitiesPos = strpos($css, '@import "tailwindcss/utilities.css"');
+        $agGridPos = strpos($css, '.ui-ag-grid[data-grid-variant="index"]');
+        $this->assertNotFalse($utilitiesPos);
+        $this->assertNotFalse($agGridPos);
+        $this->assertLessThan($utilitiesPos, $agGridPos, '.ui-ag-grid striping rules must precede Tailwind utilities');
+
+        $this->assertStringContainsString('.ui-ag-grid[data-grid-variant="index"]', $css);
+        $this->assertStringContainsString('--ag-odd-row-background-color: var(--ui-table-row-stripe-bg);', $css);
+        $this->assertStringContainsString('.ui-ag-grid[data-grid-variant="detail"]', $css);
+        $this->assertStringContainsString('.ui-ag-grid[data-grid-variant="detail"] .ag-row:not(.ag-row-hover):not(.ag-row-selected):not(.ui-ag-row--mmt-active):not(.ui-ag-row--totals) .ag-cell.ui-col-data-name', $css);
+        $this->assertStringContainsString('background-color: var(--ui-table-col-name-bg);', $css);
+
+        $themeJs = file_get_contents(resource_path('js/grid/adasi-ag-theme.js'));
+        $this->assertNotFalse($themeJs);
+        $this->assertStringContainsString("oddRowBackgroundColor: resolvedVariant === 'index'", $themeJs);
+        $this->assertStringContainsString('var(--ui-table-row-stripe-bg)', $themeJs);
+        $this->assertStringContainsString('var(--md-surface)', $themeJs);
+
+        $indexHtml = Blade::render('<x-ui.ag-grid id="poIndexGrid" variant="index" data-url="/grid/po" :columns="[]" />');
+        $this->assertStringContainsString('data-adasi-ag-grid', $indexHtml);
+        $this->assertStringContainsString('data-grid-variant="index"', $indexHtml);
+
+        $detailHtml = Blade::render('<x-ui.ag-grid id="poDetailGrid" variant="detail" data-url="/grid/po-items" :columns="[]" />');
+        $this->assertStringContainsString('data-adasi-ag-grid', $detailHtml);
+        $this->assertStringContainsString('data-grid-variant="detail"', $detailHtml);
     }
 }
