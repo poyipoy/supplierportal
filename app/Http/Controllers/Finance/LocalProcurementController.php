@@ -27,7 +27,10 @@ use App\Services\LocalInvoice\LocalProcurementMasterService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\LocalPurchaseOrderGridBuilder;
 use App\Support\Grid\TableViewRegistry;
+use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
@@ -42,50 +45,33 @@ class LocalProcurementController extends Controller
 
     private const PO_SUGGESTION_LIMIT = 20;
 
-    public function index(Request $request)
+    public function index(Request $request, LocalPurchaseOrderGridBuilder $gridBuilder)
     {
-        $supplier = $this->resolveSupplierFilter($request->query('supplier_id'));
-        $query = LocalPurchaseOrder::with(['supplier.supplier', 'latestPoAttachment'])->withCount(['goodsReceipts as active_gr_count' => fn ($q) => $q->where('status', '!=', LocalGoodsReceipt::STATUS_CANCELLED)]);
-        if ($request->filled('q')) {
-            $search = '%'.addcslashes((string) $request->string('q'), '%_').'%';
-            $query->where(function ($q) use ($search) {
-                $q->where('po_number', 'like', $search)
-                    ->orWhere('pr_number', 'like', $search);
-            });
-        }
-        if ($supplier) {
-            $query->where('supplier_id', $supplier->id);
-        }
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status'));
-        }
-        if ($request->filled('date_from')) {
-            $query->whereDate('po_date', '>=', $request->string('date_from'));
-        }
-        if ($request->filled('date_to')) {
-            $query->whereDate('po_date', '<=', $request->string('date_to'));
-        }
-
-        $metrics = [
-            'total_pos' => LocalPurchaseOrder::count(),
-            'total_po_amount' => (float) LocalPurchaseOrder::sum('total_amount'),
-            'open_pos_count' => LocalPurchaseOrder::where('status', LocalPurchaseOrder::STATUS_OPEN)->count(),
-            'active_gr_count' => LocalGoodsReceipt::where('status', '!=', LocalGoodsReceipt::STATUS_CANCELLED)->count(),
-        ];
-
-        $purchaseOrders = $query->latest('po_date')->paginate(25)->withQueryString();
-        PurchasingNavigation::rememberRecordWindow(
-            $this->prefix().'.index',
-            $purchaseOrders->getCollection()->map->getRouteKey()->all(),
+        $prefix = $this->prefix();
+        $gridData = $gridBuilder->ssrData(
+            request: $request,
+            profile: LocalPurchaseOrderGridBuilder::PROFILE_INTERNAL,
+            routePrefix: $prefix,
+            dataUrl: PortalPath::routePath($prefix.'.grid-data', [], $request),
+            gridId: 'localPoGrid',
+            rememberWindow: true,
         );
 
-        return view('finance.local-procurement.index', [
-            'purchaseOrders' => $purchaseOrders,
+        return view('finance.local-procurement.index', $gridData + [
             'suppliers' => $this->suppliers(),
             'grPoOptions' => $this->grUploadPoOptions(),
-            'routePrefix' => $this->prefix(),
-            'metrics' => $metrics,
+            'routePrefix' => $prefix,
         ]);
+    }
+
+    public function gridData(Request $request, LocalPurchaseOrderGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalPurchaseOrderGridBuilder::PROFILE_INTERNAL,
+            routePrefix: $this->prefix(),
+            rememberWindow: true,
+        );
     }
 
     public function create()
@@ -118,8 +104,12 @@ class LocalProcurementController extends Controller
         return redirect()->route($this->prefix().'.show', $po)->with('success', __('local_procurement.feedback.po_created'));
     }
 
-    public function show(Request $request, LocalPurchaseOrder $purchaseOrder, UserPreferenceService $preferences)
-    {
+    public function show(
+        Request $request,
+        LocalPurchaseOrder $purchaseOrder,
+        UserPreferenceService $preferences,
+        RegionalDisplayFormatter $formatter,
+    ) {
         $this->authorize('view', $purchaseOrder);
         $purchaseOrder->load('supplier.supplier');
         $purchaseOrder->loadSum(['invoices as active_invoice_amount' => fn ($q) => $q->whereNotIn('status', [LocalInvoice::STATUS_REJECTED, LocalInvoice::STATUS_CANCELLED])], 'invoice_amount');
@@ -136,6 +126,14 @@ class LocalProcurementController extends Controller
         $grPageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $grTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'local_procurement.goods_receipts', $request);
         $grGridColumns = LocalGoodsReceiptTableController::gridColumnDefinitions(readOnly: false);
+        $grInitial = LocalGoodsReceiptTableController::ssrInitialGrid(
+            request: $request,
+            purchaseOrder: $purchaseOrder,
+            readOnly: false,
+            routePrefix: $this->prefix(),
+            perPage: $grPageSize,
+            formatter: $formatter,
+        );
 
         return view('finance.local-procurement.show', [
             'purchaseOrder' => $purchaseOrder,
@@ -144,6 +142,8 @@ class LocalProcurementController extends Controller
             'grPageSize' => $grPageSize,
             'grTableViewPayload' => $grTableViewPayload,
             'grGridColumns' => $grGridColumns,
+            'grInitialRows' => $grInitial['rows'],
+            'grInitialPagination' => $grInitial['pagination'],
         ]);
     }
 
@@ -462,18 +462,6 @@ class LocalProcurementController extends Controller
         return $request->expectsJson()
             ? response()->json(['status' => 'COMPLETED', 'redirect' => $redirect])
             : redirect($redirect);
-    }
-
-    private function resolveSupplierFilter(mixed $value): ?User
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-        abort_unless(is_string($value) && ! ctype_digit($value), 404);
-        $supplier = (new User)->resolveRouteBinding($value);
-        abort_unless($supplier instanceof User && $supplier->isLocalEligible(), 404);
-
-        return $supplier;
     }
 
     private function prOptions(): array

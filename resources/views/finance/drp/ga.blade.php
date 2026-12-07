@@ -33,7 +33,8 @@
         {{ __('common.final_copy.ga_workflow', ['amount' => 'Rp 0']) }}
     </x-ui.alert>
 
-    <x-ui.card :title="__('finance.candidates.create_ga')" :description="__('finance.candidates.ga_help')">
+    {{-- Section 1: Eligible GA Claims Candidates --}}
+    <div class="tw:grid tw:gap-3">
         @php
             $gaCandidateResetUrl = route('finance.drp.ga');
             $gaCandidateRemoveUrl = static function (array $dropKeys) use ($gaCandidateResetUrl): string {
@@ -99,382 +100,112 @@
             </x-slot:filters>
 
             <x-slot:chips>
-                <x-ui.filter-chips :items="$gaCandidateChips" :clear-url="$gaCandidateResetUrl" />
+                <x-ui.filter-chips id="drpGaCandidateChips" :items="$gaCandidateChips" :clear-url="$gaCandidateResetUrl" />
             </x-slot:chips>
         </x-ui.filter-bar>
 
-        <form method="POST" action="{{ route('finance.drp.ga.create') }}">
-            @csrf
-            <div class="ui-table-responsive">
-                <table class="ui-table ui-table--hover tw:align-middle tw:text-ui-sm tw:w-full">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="tw:w-10">
-                                <input
-                                    type="checkbox"
-                                    class="ui-check"
-                                    id="selectAllClaimCandidates"
-                                    aria-label="{{ __('common.actions.choose') }}"
-                                >
-                            </th>
-                            <th scope="col">{{ __('finance.drp.payee_account') }}</th>
-                            <th scope="col">{{ __('ga.review.claim_number') }}</th>
-                            <th scope="col">{{ __('ga.labels.claim_type') }}</th>
-                            <th scope="col">{{ __('finance.candidates.verification_date') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('finance.drp.total_amount_rp') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($eligibleClaims as $claim)
-                            @php $claimBank = $claim->resolvedBankDetails(); @endphp
-                            <tr>
-                                <td>
-                                    <input
-                                        type="checkbox"
-                                        class="ui-check claim-candidate-checkbox"
-                                        name="claim_ids[]"
-                                        value="{{ $claim->id }}"
-                                        aria-label="{{ __('finance.candidates.select_claim', ['number' => $claim->claim_number]) }}"
-                                    >
-                                </td>
-                                <td>
-                                    <strong class="tw:text-on-surface">{{ $claim->employee->name }}</strong>
-                                    @if($claim->employee->department)
-                                        <span class="tw:text-ui-xs tw:text-on-surface-variant"> · {{ $claim->employee->department }}</span>
-                                    @endif
-                                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">
-                                        {{ __('finance.drp_ui.bank_details', ['bank' => $claimBank['bank_name'], 'account' => $claimBank['account_number'], 'holder' => $claimBank['account_holder_name']]) }}
-                                        @if(! empty($claimBank['label']))
-                                            <span class="tw:ms-1 tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:bg-surface-container tw:border tw:border-outline-variant tw:text-on-surface">{{ $claimBank['label'] }}</span>
-                                        @endif
-                                    </span>
-                                </td>
-                                <td>
-                                    <strong class="ui-tabular-nums tw:text-on-surface">{{ $claim->claim_number }}</strong>
-                                    @if($claim->paymentVoucher)
-                                        <span class="tw:block tw:text-ui-xs ui-tabular-nums tw:text-primary tw:font-semibold">
-                                            {{ $claim->paymentVoucher->voucher_number }}
-                                        </span>
-                                    @endif
-                                </td>
-                                <td>{{ $claim->typeDisplay() }}</td>
-                                <td>@bizdt($claim->ready_to_pay_at)</td>
-                                <td class="tw:text-end ui-tabular-nums tw:font-semibold">Rp {{ $regionalFormatter->number(number_format($claim->amount, 0, ',', '.'), 'indonesian') }}</td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="tw:text-center tw:py-8 tw:text-on-surface-variant">{{ __('finance.candidates.empty_ga') }}</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            {{ $eligibleClaims->links('pagination::tailwind', ['label' => __('pagination.labels.candidates')]) }}
-            @if($eligibleClaims->isNotEmpty())
-                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:mt-3">
-                    <input type="text" name="notes" class="ui-input ui-input--sm" maxlength="1000" aria-label="{{ __('common.final_review.batch_notes') }}" placeholder="{{ __('common.final_review.batch_notes') }}">
-                    <x-ui.button type="submit" size="sm">{{ __('finance.candidates.create_ga') }}</x-ui.button>
-                </div>
-            @endif
-        </form>
-    </x-ui.card>
+        <x-ui.ag-grid
+            id="drpGaCandidateGrid"
+            :title="__('finance.candidates.create_ga')"
+            :description="__('finance.candidates.ga_help')"
+            variant="index"
+            mode="paginated"
+            :selectable="true"
+            table-key="finance.drp.ga_candidates"
+            :data-url="route('finance.drp.ga.candidates.grid-data')"
+            filter-bar-selector="#drpGaCandidateFilterForm"
+            filter-chips-selector="#drpGaCandidateChips"
+            data-bulk-form-selector="#drpGaCreateForm"
+            data-bulk-input-name="claim_ids[]"
+            :columns="$candidateGridColumns"
+            :initial-rows="$candidateGridInitialRows"
+            :initial-pagination="$candidateGridInitialPagination"
+            :initial-totals="$candidateGridInitialTotals"
+            :page-size="$candidateGridPageSize"
+            :views-endpoint="$candidateTableViewPayload['views_endpoint']"
+            :initial-view="$candidateTableViewPayload['initial_view']"
+            :saved-views="$candidateTableViewPayload['saved_views']"
+            :can-share-team-views="$candidateTableViewPayload['can_share_team_views']"
+            :empty-description="__('finance.candidates.empty_ga')"
+        >
+            <x-slot:bulkActions>
+                <form id="drpGaCreateForm" method="POST" action="{{ route('finance.drp.ga.create') }}" class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    @csrf
+                    <input
+                        type="text"
+                        name="notes"
+                        maxlength="1000"
+                        class="ui-input ui-input--sm tw:w-56"
+                        aria-label="{{ __('common.final_review.batch_notes') }}"
+                        placeholder="{{ __('common.final_review.batch_notes') }}"
+                    >
+                    <x-ui.button type="submit" variant="primary" size="sm" data-adasi-bulk-submit disabled>
+                        <x-ui.icon name="plus" size="sm" />
+                        <span>{{ __('finance.candidates.create_ga') }}</span>
+                    </x-ui.button>
+                </form>
+            </x-slot:bulkActions>
+        </x-ui.ag-grid>
+    </div>
 
-    <x-ui.data-table
+    {{-- Section 2: GA DRP Batches --}}
+    <x-ui.ag-grid
+        id="drpGaBatchGrid"
         :title="__('finance.drp.ga_list')"
         :description="__('finance.drp.ga_submissions')"
+        variant="index"
+        mode="paginated"
+        :selectable="true"
+        table-key="finance.drp.ga_batches"
+        :data-url="route('finance.drp.ga.batches.grid-data')"
+        :columns="$batchGridColumns"
+        :initial-rows="$batchGridInitialRows"
+        :initial-pagination="$batchGridInitialPagination"
+        :initial-totals="$batchGridInitialTotals"
+        :page-size="$batchGridPageSize"
+        :views-endpoint="$batchTableViewPayload['views_endpoint']"
+        :initial-view="$batchTableViewPayload['initial_view']"
+        :saved-views="$batchTableViewPayload['saved_views']"
+        :can-share-team-views="$batchTableViewPayload['can_share_team_views']"
+        :empty-description="__('finance.drp.empty_ga_submitted')"
     >
-        <x-slot:toolbar>
+        <x-slot:bulkActions>
             <x-ui.button
                 type="button"
                 variant="primary"
                 size="sm"
                 id="btnExportTransferClaim"
                 disabled
+                data-adasi-bulk-transfer-btn
+                data-transfer-url="{{ route('finance.drp.export-transfer') }}"
                 :title="__('finance.drp_surface.choose_claim_batch')"
             >
                 <x-ui.icon name="download" size="sm" />
                 <span>{{ __('exports.actions.transfer') }}</span>
-                <span id="exportTransferCountClaim" class="tw:hidden tw:ms-1.5 tw:inline-flex tw:items-center tw:justify-center tw:rounded-full tw:bg-primary-foreground/15 tw:text-primary-foreground tw:text-ui-xs tw:font-bold tw:px-1.5 tw:py-0.5 ui-tabular-nums"></span>
             </x-ui.button>
-        </x-slot:toolbar>
-
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-            <thead>
-                <tr>
-                    <th scope="col" class="tw:w-10">
-                        <input
-                            type="checkbox"
-                            class="ui-check"
-                            id="selectAllClaimBatches"
-                            title="{{ __('finance.drp_surface.all_claim_batches') }}"
-                            aria-label="{{ __('finance.drp_surface.all_claim_batches') }}"
-                        >
-                    </th>
-                    <th scope="col">{{ __('finance.drp_surface.batch_number') }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.date') }}</th>
-                    <th scope="col">{{ __('ga.labels.active_employees') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('finance.drp.total_amount_rp') }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.status') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($batches as $batch)
-                    @php
-                        $canExportTransfer = in_array($batch->status, \App\Services\Payment\PaymentTransferGuard::ELIGIBLE_STATUSES, true);
-                    @endphp
-                    <tr>
-                        <td>
-                            @if($canExportTransfer)
-                                <input
-                                    type="checkbox"
-                                    class="ui-check claim-batch-checkbox"
-                                    value="{{ $batch->hash }}"
-                                    data-batch-number="{{ $batch->batch_number }}"
-                                    aria-label="{{ __('finance.drp_surface.select_batch_export', ['number' => $batch->batch_number]) }}"
-                                >
-                            @else
-                                <input
-                                    type="checkbox"
-                                    class="ui-check tw:opacity-40 tw:cursor-not-allowed"
-                                    disabled
-                                    title="{{ __('finance.paid_ui.finalize_required') }}"
-                                    aria-label="{{ __('finance.drp_surface.finalize_before_export', ['number' => $batch->batch_number]) }}"
-                                >
-                            @endif
-                        </td>
-                        <td>
-                            <a href="{{ route('finance.drp.show', $batch) }}" class="ui-tabular-nums tw:font-bold tw:text-primary tw:no-underline tw:hover:underline">
-                                {{ $batch->batch_number }}
-                            </a>
-                            @if($batch->transfer_exported_at)
-                                <span class="tw:block tw:text-ui-xs tw:text-success">{{ __('finance.drp_surface.transfer_exported_badge') }}</span>
-                            @endif
-                        </td>
-                        <td>{{ $regionalFormatter->date($batch->created_at, 'human') }}</td>
-                        <td>{{ trans_choice('common.final_copy.employee_count', $batch->groups_count) }}</td>
-                        <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-primary">
-                            Rp {{ $regionalFormatter->money($batch->total_subtotal, 0) }}
-                        </td>
-                        <td>
-                            <x-ui.status-chip :tone="\App\Support\StatusHelper::paymentBatchTone($batch->status)">
-                                {{ \App\Support\StatusHelper::localFinanceLabel($batch->status) }}
-                            </x-ui.status-chip>
-                        </td>
-                        <td class="tw:text-end">
-                            <x-ui.row-action
-                                :href="route('finance.drp.show', $batch)"
-                                :label="__('finance.drp.review_pay')"
-                                :context="$batch->batch_number"
-                            />
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="7" class="tw:text-center tw:py-8 tw:text-on-surface-variant tw:text-ui-sm">
-                            {{ __('finance.drp.empty_ga_submitted') }}
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-
-        @if($batches->hasPages())
-            <x-slot:pagination>
-                {{ $batches->links('pagination::tailwind', ['label' => __('pagination.labels.batches')]) }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+        </x-slot:bulkActions>
+    </x-ui.ag-grid>
 </div>
 @endsection
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const selectAllCandidates = document.getElementById('selectAllClaimCandidates');
-    const candidateBoxes = () => document.querySelectorAll('.claim-candidate-checkbox');
-
-    function syncCandidateSelectAll() {
-        if (!selectAllCandidates) return;
-        const boxes = candidateBoxes();
-        const checked = document.querySelectorAll('.claim-candidate-checkbox:checked');
-        selectAllCandidates.checked = boxes.length > 0 && checked.length === boxes.length;
-        selectAllCandidates.indeterminate = checked.length > 0 && checked.length < boxes.length;
-    }
-
-    if (selectAllCandidates) {
-        selectAllCandidates.addEventListener('change', function () {
-            candidateBoxes().forEach(cb => { cb.checked = selectAllCandidates.checked; });
-            syncCandidateSelectAll();
+(() => {
+    const bootDrpGa = () => {
+        window.AdasiFilterBar?.bindLive?.('#drpGaCandidateFilterForm', {
+            debounceMs: 250,
+            fields: [
+                { key: 'q', label: @json(__('local_invoice.actions.search')), selector: '#ga-candidate-search', type: 'search' },
+                { key: 'claim_type', label: @json(__('ga.labels.claim_type')), selector: '#ga-candidate-type', type: 'select' },
+            ],
         });
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootDrpGa, { once: true });
+    } else {
+        bootDrpGa();
     }
-
-    document.addEventListener('change', function (e) {
-        if (e.target.classList.contains('claim-candidate-checkbox')) {
-            syncCandidateSelectAll();
-        }
-    });
-
-    const selectAllBatches = document.getElementById('selectAllClaimBatches');
-    const batchBoxes = () => document.querySelectorAll('.claim-batch-checkbox');
-    const btnExport = document.getElementById('btnExportTransferClaim');
-    const countBadge = document.getElementById('exportTransferCountClaim');
-
-    function updateExportButton() {
-        if (!btnExport) return;
-        const checked = document.querySelectorAll('.claim-batch-checkbox:checked');
-        const allBoxes = batchBoxes();
-        const count = checked.length;
-
-        btnExport.disabled = count === 0;
-        if (countBadge) {
-            if (count > 0) {
-                countBadge.textContent = String(count);
-                countBadge.classList.remove('tw:hidden');
-            } else {
-                countBadge.classList.add('tw:hidden');
-            }
-        }
-        if (selectAllBatches) {
-            selectAllBatches.disabled = allBoxes.length === 0;
-            selectAllBatches.checked = allBoxes.length > 0 && count === allBoxes.length;
-            selectAllBatches.indeterminate = count > 0 && count < allBoxes.length;
-        }
-    }
-
-    if (selectAllBatches) {
-        selectAllBatches.addEventListener('change', function () {
-            batchBoxes().forEach(cb => { cb.checked = selectAllBatches.checked; });
-            updateExportButton();
-        });
-    }
-
-    document.addEventListener('change', function (e) {
-        if (e.target.classList.contains('claim-batch-checkbox')) {
-            updateExportButton();
-        }
-    });
-
-    updateExportButton();
-
-    if (btnExport) {
-        btnExport.addEventListener('click', function () {
-            const selected = document.querySelectorAll('.claim-batch-checkbox:checked');
-            if (selected.length === 0) return;
-
-            const batchIds = Array.from(selected).map(cb => cb.value);
-            const confirmMsg = @js(__('finance.async_copy.export_confirm')).replace(':count', String(batchIds.length));
-
-            if (window.AdasiAlert && typeof window.AdasiAlert.confirm === 'function') {
-                window.AdasiAlert.confirm({
-                    title: @js(__('finance.async_copy.export_title')),
-                    text: confirmMsg,
-                    message: confirmMsg,
-                    confirmText: @js(__('finance.async_copy.export_yes')),
-                    cancelText: @js(__('finance.async_copy.cancel')),
-                }).then(result => {
-                    if (result === true || Boolean(result?.isConfirmed)) {
-                        dispatchExport(batchIds);
-                    }
-                });
-            } else if (confirm(confirmMsg)) {
-                dispatchExport(batchIds);
-            }
-        });
-    }
-
-    function dispatchExport(batchIds) {
-        if (btnExport) btnExport.disabled = true;
-
-        fetch("{{ route('finance.drp.export-transfer') }}", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '{{ csrf_token() }}',
-            },
-            body: JSON.stringify({ batch_ids: batchIds }),
-        })
-        .then(response => {
-            if (!response.ok) {
-                return response.json().then(data => { throw data; });
-            }
-            return response.json();
-        })
-        .then(data => {
-            if (window.AdasiToast && typeof window.AdasiToast.success === 'function') {
-                window.AdasiToast.success(data.message || @js(__('finance.async_copy.dispatched_transfer')));
-            }
-
-            try {
-                const existing = JSON.parse(localStorage.getItem('adasi:pending-export-jobs:v1') || '[]');
-                existing.push({
-                    exportJobId: String(data.export_job_id),
-                    statusUrl: data.status_url,
-                    startedAt: Date.now(),
-                    exportsUrl: data.exports_url || null,
-                    cancelUrl: data.cancel_url || null,
-                    status: 'queued',
-                    stage: 'queued',
-                    progress: 0,
-                    processedRows: 0,
-                    totalRows: 0,
-                });
-                localStorage.setItem('adasi:pending-export-jobs:v1', JSON.stringify(existing.slice(-25)));
-            } catch (e) {}
-
-            if (data.status_url) {
-                pollExportStatus(data.status_url);
-            }
-
-            batchBoxes().forEach(cb => { cb.checked = false; });
-            updateExportButton();
-        })
-        .catch(err => {
-            const msg = err?.message || err?.error || @js(__('finance.async_copy.export_error'));
-            if (window.AdasiToast && typeof window.AdasiToast.error === 'function') {
-                window.AdasiToast.error(msg);
-            } else {
-                alert(msg);
-            }
-            updateExportButton();
-        });
-    }
-
-    function pollExportStatus(statusUrl) {
-        let attempts = 0;
-        const maxAttempts = 120;
-
-        const check = () => {
-            attempts++;
-            if (attempts > maxAttempts) return;
-
-            fetch(statusUrl, { headers: { 'Accept': 'application/json' } })
-                .then(res => res.json())
-                .then(job => {
-                    if (job.status === 'completed' && job.download_url) {
-                        if (window.AdasiToast && typeof window.AdasiToast.success === 'function') {
-                            window.AdasiToast.success(@js(__('finance.drp_ui.export_finished')));
-                        }
-                        const a = document.createElement('a');
-                        a.href = job.download_url;
-                        a.download = job.file_name || 'DRP_TRANSFER.xlsx';
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                    } else if (job.status === 'failed') {
-                        if (window.AdasiToast && typeof window.AdasiToast.error === 'function') {
-                            window.AdasiToast.error(job.message || @js(__('finance.drp_ui.export_failed')));
-                        }
-                    } else if (job.status === 'queued' || job.status === 'processing') {
-                        setTimeout(check, 1500);
-                    }
-                })
-                .catch(() => {});
-        };
-
-        setTimeout(check, 1500);
-    }
-});
+})();
 </script>
 @endpush

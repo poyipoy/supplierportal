@@ -6,6 +6,7 @@ use App\Models\Supplier;
 use App\Models\SupplierScope;
 use App\Models\User;
 use App\Services\LocalInvoice\LocalProcurementMasterService;
+use App\Services\UserPreferenceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -37,6 +38,7 @@ class PriceGroupingLocalSurfacesTest extends TestCase
             $this->assertStringContainsString('Rp 648.193.716,98', $this->html($this->get(route($route))->assertOk()->getContent()));
 
             $user->preference()->update(['number_format' => 'international']);
+            UserPreferenceService::forgetForUser($user->id);
             $this->app->forgetScopedInstances();
             $international = $this->html($this->get(route($route))->assertOk()->getContent());
             $this->assertStringContainsString('Rp 648,193,716.98', $international, $route.' follows the international preference');

@@ -80,7 +80,7 @@
         'emptyDescription' => $emptyDescription,
     ];
 
-    $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
+    $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
 @endphp
 
 <section
@@ -93,7 +93,7 @@
     @if($tableKey) data-grid-table-key="{{ $tableKey }}" @endif
     aria-busy="false"
     @if($titleId) aria-labelledby="{{ $titleId }}" @else aria-label="{{ $ariaLabel ?? __('table.a11y.grid_region') }}" @endif
-    {{ $attributes->except('id')->class(['ui-ag-grid ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface']) }}
+    {{ $attributes->except('id')->class(['ui-ag-grid ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-clip tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface']) }}
 >
     <header class="ui-data-table__header ui-ag-grid__header tw:grid tw:border-b tw:border-outline-variant">
         <div class="tw:flex tw:flex-col tw:gap-2.5 tw:shell:flex-row tw:shell:items-center tw:shell:justify-between">
@@ -188,8 +188,13 @@
             data-adasi-grid-bulk-bar
             hidden
         >
-            <div class="tw:flex tw:items-center tw:gap-2.5">
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
                 <span class="tw:text-ui-xs tw:font-bold tw:text-primary-container-foreground ui-tabular-nums" data-adasi-grid-bulk-count></span>
+                <span
+                    class="ui-ag-grid__bulk-total tw:hidden tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-primary/30 tw:bg-surface tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-bold tw:text-primary ui-tabular-nums"
+                    data-adasi-grid-bulk-total
+                    hidden
+                ></span>
                 <button
                     type="button"
                     class="ui-button ui-motion ui-focus-ring tw:inline-flex tw:min-h-[28px] tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-primary/40 tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
@@ -387,5 +392,6 @@
         <template data-adasi-grid-icon="rotate-cw"><x-ui.icon name="rotate-cw" size="xs" /></template>
         <template data-adasi-grid-icon="chart-no-axes-combined"><x-ui.icon name="chart-no-axes-combined" size="xs" /></template>
         <template data-adasi-grid-icon="trending-up"><x-ui.icon name="trending-up" size="xs" /></template>
+        <template data-adasi-grid-icon="badge-check"><x-ui.icon name="badge-check" size="xs" /></template>
     @endonce
 </section>

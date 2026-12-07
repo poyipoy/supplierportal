@@ -1410,3 +1410,68 @@ test('AdasiServerTabs resolves projected Infor Context URLs back to internal URL
         else globalThis.window.AdasiWorkspaceShellConfig = prevConfig;
     }
 });
+
+test('server-tabs destroys existing AG Grid instances before swapping content and boots newly injected AG Grids after swap', async () => {
+    const calls = stubNetwork();
+    const prevAgGrid = globalThis.window.AdasiAgGrid;
+    const events = [];
+    const oldGridA = makeElement({ id: 'oldGridA' });
+    const oldGridB = makeElement({ id: 'oldGridB' });
+    const newGrid = makeElement({ id: 'newGrid' });
+
+    globalThis.window.AdasiAgGrid = {
+        destroy: (el) => events.push({ type: 'destroy', el }),
+        boot: (root) => events.push({ type: 'boot', root }),
+    };
+
+    try {
+        const page = setup({ cacheTtlMs: 0 });
+        let swapped = false;
+        const origQueryAll = page.content.querySelectorAll;
+        const origQuery = page.content.querySelector;
+
+        page.content.querySelectorAll = (sel) => {
+            if (sel === '[data-adasi-ag-grid]') {
+                return swapped ? [newGrid] : [oldGridA, oldGridB];
+            }
+            return origQueryAll(sel);
+        };
+        page.content.querySelector = (sel) => {
+            if (sel === '[data-adasi-ag-grid]') {
+                return swapped ? newGrid : oldGridA;
+            }
+            return origQuery(sel);
+        };
+        Object.defineProperty(page.content, 'innerHTML', {
+            configurable: true,
+            get() { return this._html ?? ''; },
+            set(val) {
+                events.push({ type: 'swap', val });
+                swapped = true;
+                this._html = val;
+            },
+        });
+
+        const nav = window.AdasiServerTabs.navigate(page.selector, '/finance/master-invoices?payment_status=PAID', { pushHistory: false });
+        await settle();
+        calls[0].respond({
+            html: '<section data-adasi-ag-grid id="newGrid"></section>',
+            tab: 'PAID',
+            url: '/finance/master-invoices?payment_status=PAID',
+        });
+        await nav;
+
+        assert.deepEqual(
+            events.map((e) => e.type),
+            ['destroy', 'destroy', 'swap', 'boot'],
+            'must destroy all previous AG Grid instances before innerHTML swap and boot newly swapped grid after'
+        );
+        assert.equal(events[0].el, oldGridA);
+        assert.equal(events[1].el, oldGridB);
+        assert.equal(events[3].root, page.content);
+    } finally {
+        if (prevAgGrid === undefined) delete globalThis.window.AdasiAgGrid;
+        else globalThis.window.AdasiAgGrid = prevAgGrid;
+        restoreNetwork();
+    }
+});

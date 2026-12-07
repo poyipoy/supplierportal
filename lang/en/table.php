@@ -63,6 +63,11 @@ return [
         'selected_count' => ':count selected',
         'clear_selection' => 'Clear selection',
         'bulk_actions' => 'Bulk actions',
+        'mixed_currencies' => 'Mixed currencies',
+        'selected_total' => 'Total: :amount',
+        'selected_weight' => ':weight kg',
+        'shift_select' => 'Hold Shift + Click or Shift + Space to select a range',
+        'select_at_least_one' => 'Select at least one row to continue.',
     ],
     'a11y' => [
         'grid_region' => 'Data grid',
@@ -234,6 +239,17 @@ return [
         'label' => 'Total',
         'filtered_total' => 'Total (filtered)',
         'partial_rate_hint' => ':count POs excluded because snapshot exchange rate is unavailable',
+        'mixed_currencies' => 'Mixed currencies',
+    ],
+    'bulk_export' => [
+        'confirm_title' => 'Export Transfer',
+        'confirm_message' => 'Export transfer data for :count selected batch(es)?',
+        'confirm_button' => 'Yes, Export',
+        'cancel_button' => 'Cancel',
+        'dispatched' => 'Transfer export queued. You will be notified when ready.',
+        'completed' => 'Transfer export completed. Downloading file...',
+        'failed' => 'Transfer export failed.',
+        'error' => 'Unable to start transfer export. Please try again.',
     ],
     'pr_preview' => [
         'trigger_label' => 'Preview Items',
@@ -260,5 +276,6 @@ return [
     'columns' => [
         'gr_search_placeholder' => 'Search GR number or goods description...',
         'gr_search_label' => 'Search goods receipts',
+        'price_per_kg' => 'Price / kg',
     ],
 ];

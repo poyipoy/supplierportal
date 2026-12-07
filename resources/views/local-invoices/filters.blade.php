@@ -1,4 +1,6 @@
 @php
+    $gridMode = (bool) ($gridMode ?? false);
+    $statusLocked = (bool) ($statusLocked ?? false);
     $serverTabs = (bool) ($serverTabs ?? false);
     $activePaymentStatus = strtoupper((string) ($paymentStatus ?? request('payment_status', 'ALL')));
     if (! in_array($activePaymentStatus, ['ALL', 'UNPAID', 'PAID'], true)) {
@@ -131,8 +133,10 @@
 
 <x-ui.filter-bar
     id="invoiceFilterForm"
+    :mode="$gridMode ? 'live' : 'submit'"
+    :sticky="$gridMode"
     :action="url()->current()"
-    :server-tabs="$serverTabs"
+    :server-tabs="! $gridMode && $serverTabs"
     :aria-label="__('local_invoice.filters.controls')"
     advanced-id="invoiceMoreFilters"
     :advanced-count="$advancedFilterCount"
@@ -150,6 +154,7 @@
             <input
                 type="hidden"
                 id="invoice-payment-status"
+                data-filter-bar-preserve="true"
                 @if($activePaymentStatus !== 'ALL') name="payment_status" @endif
                 value="{{ $activePaymentStatus !== 'ALL' ? $activePaymentStatus : '' }}"
             >
@@ -173,10 +178,15 @@
 
     <x-slot:filters>
         <label for="invoice-status" class="tw:sr-only">{{ __('local_invoice.labels.status') }}</label>
-        <select id="invoice-status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-auto tw:sm:min-w-[160px]" name="status">
+        <select
+            id="invoice-status"
+            class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-auto tw:sm:min-w-[160px]"
+            name="status"
+            @if($statusLocked) disabled data-filter-bar-preserve="true" @endif
+        >
             <option value="">{{ __('local_invoice.labels.all_statuses') }}</option>
             @foreach(\App\Models\LocalInvoice::STATUSES as $status)
-                <option value="{{ $status }}" @selected(request('status') === $status)>
+                <option value="{{ $status }}" @selected(($statusLocked ? \App\Models\LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT : request('status')) === $status)>
                     {{ \App\Support\StatusHelper::localInvoiceLabel($status) }}
                 </option>
             @endforeach
@@ -214,7 +224,7 @@
 
         <div>
             <label for="invoice-overpayment-status" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('finance.refund.status') }}</label>
-            <select name="overpayment_status" id="invoice-overpayment-status" class="ui-select ui-select--sm tw:w-full">
+            <select name="overpayment_status" id="invoice-overpayment-status" data-default-value="all" class="ui-select ui-select--sm tw:w-full">
                 <option value="all" @selected(request('overpayment_status') === 'all' || !request()->filled('overpayment_status'))>{{ __('finance.refund.all_statuses') }}</option>
                 <option value="open" @selected(request('overpayment_status') === 'open')>{{ __('local_invoice.filters.refund_open') }}</option>
                 <option value="settled" @selected(request('overpayment_status') === 'settled')>{{ __('finance.refund.completed_status') }}</option>
@@ -277,7 +287,11 @@
     @endif
 
     <x-slot:chips>
-        <x-ui.filter-chips :items="$activeChips" :clear-url="$resetUrl" :server-tabs="$serverTabs" />
+        @if($gridMode)
+            <x-ui.filter-chips id="invoiceFilterChips" />
+        @else
+            <x-ui.filter-chips :items="$activeChips" :clear-url="$resetUrl" :server-tabs="$serverTabs" />
+        @endif
     </x-slot:chips>
 </x-ui.filter-bar>
 

@@ -7,6 +7,9 @@ use App\Http\Requests\LocalInvoice\InvoiceFilterRequest;
 use App\Models\LocalInvoice;
 use App\Models\User;
 use App\Services\LocalInvoice\InvoiceQuery;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\LocalInvoiceGridBuilder;
+use App\Support\PortalPath;
 use Illuminate\Support\Facades\Gate;
 
 class InvoiceController extends Controller
@@ -16,22 +19,67 @@ class InvoiceController extends Controller
         return view('accounting.dashboard', $query->dashboard());
     }
 
-    public function index(InvoiceFilterRequest $request, InvoiceQuery $query)
+    public function index(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder)
     {
         $filters = $request->validated();
         $physical = $request->routeIs('accounting.physical-verification');
         $payments = $request->routeIs('accounting.payment-schedule');
-        if ($physical) {
-            $filters['status'] = 'WAITING_PHYSICAL_DOCUMENT';
-        }
+        $lockedStatus = $physical ? LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT : null;
         $title = $physical ? __('accounting.titles.physical') : ($payments ? __('accounting.titles.payments') : __('accounting.titles.register'));
 
-        return view('accounting.invoices.index', [
-            'invoices' => $query->filtered($filters, payments: $payments)->latest('id')->paginate(25)->withQueryString(),
+        $dataUrl = match (true) {
+            $physical => PortalPath::routePath('accounting.physical-verification.grid-data', [], $request),
+            $payments => PortalPath::routePath('accounting.payment-schedule.grid-data', [], $request),
+            default => PortalPath::routePath('accounting.invoices.grid-data', [], $request),
+        };
+
+        $gridData = $gridBuilder->ssrData(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_ACCOUNTING,
+            filters: $filters,
+            dataUrl: $dataUrl,
+            gridId: 'accountingInvoicesGrid',
+            payments: $payments,
+            includePaymentDate: $payments,
+            lockedStatus: $lockedStatus,
+        );
+
+        return view('accounting.invoices.index', $gridData + [
             'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(),
             'title' => $title,
             'payments' => $payments,
+            'statusLocked' => $physical,
         ]);
+    }
+
+    public function gridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_ACCOUNTING,
+            filters: $request->validated(),
+        );
+    }
+
+    public function physicalVerificationGridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_ACCOUNTING,
+            filters: $request->validated(),
+            lockedStatus: LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT,
+        );
+    }
+
+    public function paymentScheduleGridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_ACCOUNTING,
+            filters: $request->validated(),
+            payments: true,
+            includePaymentDate: true,
+        );
     }
 
     public function show(LocalInvoice $invoice)

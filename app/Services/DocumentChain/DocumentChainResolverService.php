@@ -470,9 +470,11 @@ class DocumentChainResolverService
                 'date' => $invoice->invoice_date?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
                     ? PortalPath::routePath('local-supplier.invoices.show', $invoice)
-                    : ($actor->role === 'purchasing'
-                        ? PortalPath::routePath('purchasing.local-invoices.show', $invoice)
-                        : PortalPath::routePath('finance.invoices.show', $invoice)),
+                    : match ($actor->role) {
+                        'purchasing' => PortalPath::routePath('purchasing.local-invoices.show', $invoice),
+                        'accounting' => PortalPath::routePath('accounting.invoices.show', $invoice),
+                        default => PortalPath::routePath('finance.invoices.show', $invoice),
+                    },
                 'current' => false,
             ];
         }
@@ -583,9 +585,11 @@ class DocumentChainResolverService
             'date' => $invoice->invoice_date?->format('Y-m-d'),
             'url' => $actor->isSupplier()
                 ? PortalPath::routePath('local-supplier.invoices.show', $invoice)
-                : ($actor->role === 'purchasing'
-                    ? PortalPath::routePath('purchasing.local-invoices.show', $invoice)
-                    : PortalPath::routePath('finance.invoices.show', $invoice)),
+                : match ($actor->role) {
+                    'purchasing' => PortalPath::routePath('purchasing.local-invoices.show', $invoice),
+                    'accounting' => PortalPath::routePath('accounting.invoices.show', $invoice),
+                    default => PortalPath::routePath('finance.invoices.show', $invoice),
+                },
             'current' => true,
         ];
 

@@ -5,50 +5,49 @@ namespace App\Http\Controllers\LocalSupplier;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\LocalGoodsReceiptTableController;
 use App\Models\LocalGoodsReceipt;
-use App\Models\LocalInvoice;
 use App\Models\LocalPurchaseOrder;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\LocalPurchaseOrderGridBuilder;
 use App\Support\Grid\TableViewRegistry;
+use App\Support\PortalPath;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 
 class PurchaseOrderController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, LocalPurchaseOrderGridBuilder $gridBuilder)
     {
-        $query = LocalPurchaseOrder::where('supplier_id', $request->user()->id)
-            ->with('latestPoAttachment')
-            ->withCount(['goodsReceipts as active_gr_count' => fn ($q) => $q->where('status', '!=', LocalGoodsReceipt::STATUS_CANCELLED)])
-            ->withSum(['invoices as invoiced_amount' => fn ($q) => $q->whereNotIn('status', [LocalInvoice::STATUS_REJECTED, LocalInvoice::STATUS_CANCELLED])], 'invoice_amount');
+        $gridData = $gridBuilder->ssrData(
+            request: $request,
+            profile: LocalPurchaseOrderGridBuilder::PROFILE_LOCAL_SUPPLIER,
+            routePrefix: 'local-supplier.purchase-orders',
+            dataUrl: PortalPath::routePath('local-supplier.purchase-orders.grid-data', [], $request),
+            gridId: 'supplierLocalPoGrid',
+            owner: (int) $request->user()->id,
+        );
 
-        if ($request->filled('q')) {
-            $search = '%'.addcslashes((string) $request->string('q'), '%_').'%';
-            $query->where(function ($q) use ($search) {
-                $q->where('po_number', 'like', $search)
-                    ->orWhere('pr_number', 'like', $search);
-            });
-        }
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status'));
-        }
-        if ($request->filled('date_from')) {
-            $query->whereDate('po_date', '>=', $request->string('date_from'));
-        }
-        if ($request->filled('date_to')) {
-            $query->whereDate('po_date', '<=', $request->string('date_to'));
-        }
-
-        $purchaseOrders = $query->latest('po_date')->paginate(15)->withQueryString();
-
-        return view('local-supplier.purchase-orders.index', [
-            'purchaseOrders' => $purchaseOrders,
-        ]);
+        return view('local-supplier.purchase-orders.index', $gridData);
     }
 
-    public function show(Request $request, LocalPurchaseOrder $purchaseOrder, UserPreferenceService $preferences)
+    public function gridData(Request $request, LocalPurchaseOrderGridBuilder $gridBuilder): GridResponse
     {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalPurchaseOrderGridBuilder::PROFILE_LOCAL_SUPPLIER,
+            routePrefix: 'local-supplier.purchase-orders',
+            owner: (int) $request->user()->id,
+        );
+    }
+
+    public function show(
+        Request $request,
+        LocalPurchaseOrder $purchaseOrder,
+        UserPreferenceService $preferences,
+        RegionalDisplayFormatter $formatter,
+    ) {
         abort_unless((int) $purchaseOrder->supplier_id === (int) auth()->id(), 403);
         $this->authorize('view', $purchaseOrder);
 
@@ -64,12 +63,22 @@ class PurchaseOrderController extends Controller
         $grPageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $grTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'local_supplier.goods_receipts', $request);
         $grGridColumns = LocalGoodsReceiptTableController::gridColumnDefinitions(readOnly: true);
+        $grInitial = LocalGoodsReceiptTableController::ssrInitialGrid(
+            request: $request,
+            purchaseOrder: $purchaseOrder,
+            readOnly: true,
+            routePrefix: 'local-supplier.purchase-orders',
+            perPage: $grPageSize,
+            formatter: $formatter,
+        );
 
         return view('local-supplier.purchase-orders.show', [
             'purchaseOrder' => $purchaseOrder,
             'grPageSize' => $grPageSize,
             'grTableViewPayload' => $grTableViewPayload,
             'grGridColumns' => $grGridColumns,
+            'grInitialRows' => $grInitial['rows'],
+            'grInitialPagination' => $grInitial['pagination'],
         ]);
     }
 

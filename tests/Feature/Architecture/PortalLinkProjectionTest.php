@@ -108,7 +108,7 @@ class PortalLinkProjectionTest extends TestCase
 
         $appUuid = (string) config('portal_urls.context_urls.app_uuid');
 
-        // 1. Embedded Local PO & GR page: Create New PO, PO show, and PDF attachment links are all projected
+        // 1. Embedded Local PO & GR page + MMT satellite fragment: Create New PO, PO show, and PDF attachment links are projected without corrupting JSON scripts
         $poResp = $this->actingAs($finance)->get(route('finance.local-procurement.index', ['_embed' => 1]));
         $poResp->assertOk();
         $poHtml = $poResp->getContent();
@@ -122,12 +122,27 @@ class PortalLinkProjectionTest extends TestCase
         $this->assertNotNull($expectedPdfCtx);
 
         $this->assertStringContainsString(htmlspecialchars($expectedCreateCtx, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $poHtml);
-        $this->assertStringContainsString(htmlspecialchars($expectedShowCtx, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $poHtml);
-        $this->assertStringContainsString(htmlspecialchars($expectedPdfCtx, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $poHtml);
         $this->assertStringNotContainsString('href="'.route('finance.local-procurement.create').'"', $poHtml);
+        $this->assertSame(
+            1,
+            preg_match('/<script\s+type="application\/json"\s+data-adasi-grid-config>(.*?)<\/script>/s', $poHtml, $gridConfigMatch),
+            'Rewriter must keep embedded AG Grid JSON config script intact.'
+        );
+        $decodedGridConfig = json_decode($gridConfigMatch[1], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('local_procurement.purchase_orders', $decodedGridConfig['tableKey'] ?? null);
+
+        $poSatelliteResp = $this->actingAs($finance)
+            ->withHeader(ServerTabsResponse::HEADER, '1')
+            ->get(route('finance.local-procurement.satellite', ['purchaseOrder' => $po, 'tab' => 'documents']));
+        $poSatelliteResp->assertOk();
+        $poSatellitePayload = $poSatelliteResp->json();
+        $this->assertStringContainsString(htmlspecialchars($expectedShowCtx, ENT_QUOTES | ENT_HTML5, 'UTF-8'), (string) ($poSatellitePayload['nav'] ?? ''));
+        $this->assertStringNotContainsString('href="'.route('finance.local-procurement.show', $po).'"', (string) ($poSatellitePayload['nav'] ?? ''));
+        $this->assertStringContainsString(htmlspecialchars($expectedPdfCtx, ENT_QUOTES | ENT_HTML5, 'UTF-8'), (string) ($poSatellitePayload['html'] ?? ''));
+        $this->assertStringNotContainsString('href="'.route('attachments.show', $attachment).'"', (string) ($poSatellitePayload['html'] ?? ''));
 
         // 2. Embedded Advance Monitoring page & ServerTabs JSON fragment: queue tab + q filter are projected cleanly
-        $advResp = $this->actingAs($finance)->get(route('finance.ga-claims.advances.index', ['_embed' => 1, 'q' => 'MEDI']));
+        $advResp = $this->flushHeaders()->actingAs($finance)->get(route('finance.ga-claims.advances.index', ['_embed' => 1, 'q' => 'MEDI']));
         $advResp->assertOk();
         $advHtml = $advResp->getContent();
 

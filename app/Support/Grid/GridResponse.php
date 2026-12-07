@@ -293,7 +293,7 @@ final readonly class GridResponse implements JsonSerializable, Responsable
                 }
             }
 
-            foreach (['method', 'tone', 'confirm_title', 'confirm_message', 'icon', 'target'] as $optionalStringField) {
+            foreach (['method', 'tone', 'confirm_title', 'confirm_message', 'icon', 'target', 'tooltip'] as $optionalStringField) {
                 if (array_key_exists($optionalStringField, $action) && $action[$optionalStringField] !== null && ! is_string($action[$optionalStringField])) {
                     throw new InvalidArgumentException("Grid action at index [{$index}] field [{$optionalStringField}] must be a string or null.");
                 }
@@ -311,6 +311,7 @@ final readonly class GridResponse implements JsonSerializable, Responsable
             $icon = $action['icon'] ?? null;
             $disabled = (bool) ($action['disabled'] ?? false);
             $target = $action['target'] ?? null;
+            $tooltip = $action['tooltip'] ?? null;
 
             $normalized[] = GridAction::make(
                 key: $key,
@@ -325,6 +326,7 @@ final readonly class GridResponse implements JsonSerializable, Responsable
                 disabled: $disabled,
                 target: $target,
                 confirmTitle: $confirmTitle,
+                tooltip: $tooltip,
             )->toArray();
         }
 

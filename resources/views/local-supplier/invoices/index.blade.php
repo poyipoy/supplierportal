@@ -23,19 +23,16 @@
 
     @include('local-supplier.supplier-audits._invoice-block-banner')
 
-    @include('local-invoices.filters')
+    @include('local-invoices.filters', ['gridMode' => true])
 
-    <x-ui.data-table
-        :title="__('local_invoice.list.mine')"
-        :description="trans_choice('local_invoice.list.summary', $invoices->total())"
-    >
-        @include('local-invoices.table', ['portal'=>'local-supplier'])
-
-        @if($invoices->hasPages())
-            <x-slot:pagination>
-                {{ $invoices->links() }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+    @include('local-invoices.table', [
+        'portal' => 'local-supplier',
+        'gridTitle' => __('local_invoice.list.mine'),
+        'gridDescription' => trans_choice('local_invoice.list.summary', $invoices->total()),
+    ])
 </div>
 @endsection
+
+@push('scripts')
+    @include('local-invoices._grid_filter_script')
+@endpush

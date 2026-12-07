@@ -17,19 +17,16 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    @include('local-invoices.filters')
+    @include('local-invoices.filters', ['gridMode' => true, 'statusLocked' => $statusLocked ?? false])
 
-    <x-ui.data-table
-        :title="$title"
-        :description="trans_choice('local_invoice.list.summary', $invoices->total())"
-    >
-        @include('local-invoices.table', ['portal'=>'accounting'])
-
-        @if($invoices->hasPages())
-            <x-slot:pagination>
-                {{ $invoices->links() }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+    @include('local-invoices.table', [
+        'portal' => 'accounting',
+        'gridTitle' => $title,
+        'gridDescription' => trans_choice('local_invoice.list.summary', $invoices->total()),
+    ])
 </div>
 @endsection
+
+@push('scripts')
+    @include('local-invoices._grid_filter_script')
+@endpush

@@ -52,6 +52,10 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/purchasing/import-suppliers/_queue_content.blade.php',
             'resources/views/purchasing/supplier-audits/_queue_content.blade.php',
             'resources/views/local-invoices/table.blade.php',
+            'resources/views/accounting/invoices/index.blade.php',
+            'resources/views/finance/invoices/index.blade.php',
+            'resources/views/finance/master-invoices/_content.blade.php',
+            'resources/views/local-supplier/invoices/index.blade.php',
             'resources/views/payment-vouchers/index.blade.php',
             'resources/views/finance/local-procurement/index.blade.php',
             'resources/views/finance/vendors/index.blade.php',
@@ -59,6 +63,8 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/finance/ga-claims/index.blade.php',
             'resources/views/finance/drp/ga.blade.php',
             'resources/views/finance/drp/supplier.blade.php',
+            'resources/views/finance/drp/_paid_table_content.blade.php',
+            'resources/views/purchasing/po/consolidate-awards.blade.php',
             'resources/views/finance/dashboard.blade.php',
             'resources/views/employee/claims/index.blade.php',
             'resources/views/ga/dashboard.blade.php',
@@ -219,5 +225,19 @@ class InforTableNameStripingContractTest extends TestCase
         $grColumns = LocalGoodsReceiptTableController::gridColumnDefinitions(readOnly: false);
         $descCol = collect($grColumns)->firstWhere('field', 'description');
         $this->assertTrue((bool) ($descCol['nameColumn'] ?? false), 'Local GR description column must enable nameColumn for detail Hybrid Striping');
+
+        foreach ([
+            'resources/views/local-invoices/table.blade.php',
+            'resources/views/finance/local-procurement/index.blade.php',
+            'resources/views/local-supplier/purchase-orders/index.blade.php',
+            'resources/views/finance/drp/supplier.blade.php',
+            'resources/views/finance/drp/ga.blade.php',
+            'resources/views/finance/drp/_paid_table_content.blade.php',
+            'resources/views/purchasing/po/consolidate-awards.blade.php',
+        ] as $pr09IndexGridView) {
+            $blade = file_get_contents(base_path($pr09IndexGridView)) ?: '';
+            $this->assertStringContainsString('<x-ui.ag-grid', $blade, "Expected <x-ui.ag-grid> in [$pr09IndexGridView]");
+            $this->assertStringContainsString('variant="index"', $blade, "Index grid [$pr09IndexGridView] must enforce variant=\"index\"");
+        }
     }
 }

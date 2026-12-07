@@ -30,13 +30,15 @@
 @endsection
 
 @push('scripts')
+@include('local-invoices._grid_filter_script')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     if (window.AdasiServerTabs) {
         window.AdasiServerTabs.init('#masterInvoicesContainer', {
             cacheTtlMs: 30000,
-            onLoaded: function (_data, context) {
-                window.AdasiCalendar?.initialize(context?.content || document);
+            onUpdated: function () {
+                const root = document.getElementById('masterInvoicesContent') || document;
+                window.bootLocalInvoiceFilterBar?.(root);
             },
         });
     }

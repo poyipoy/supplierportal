@@ -3,7 +3,7 @@
 @section('page-title', __('local_procurement.register.title'))
 
 @section('content')
-<div class="tw:grid tw:gap-6">
+<div class="tw:grid tw:gap-4">
     <x-ui.page-header
         :title="__('local_procurement.register.title')"
         :description="__('local_procurement.register.help')"
@@ -33,112 +33,24 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    {{-- KPI Metric Cards Grid --}}
-    <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:lg:grid-cols-4 tw:gap-4">
-        <x-ui.metric-card
-            :label="__('local_procurement.labels.master_total')"
-            :value="number_format($metrics['total_pos'] ?? 0)"
-            icon="layers"
-            tone="neutral"
-            :meta="__('local_procurement.register.all_active')"
-        />
-
-        <x-ui.metric-card
-            :label="__('local_procurement.labels.po_total')"
-            :value="'Rp ' . $regionalFormatter->money($metrics['total_po_amount'] ?? 0, 0)"
-            icon="banknote"
-            tone="primary"
-            :meta="__('local_procurement.register.commitment')"
-        />
-
-        <x-ui.metric-card
-            :label="__('local_procurement.register.open_pos')"
-            :value="number_format($metrics['open_pos_count'] ?? 0)"
-            icon="clock"
-            tone="warning"
-            :meta="__('local_procurement.register.can_gr')"
-            :href="route($routePrefix.'.index', ['status' => 'OPEN'])"
-        />
-
-        <x-ui.metric-card
-            :label="__('local_procurement.labels.gr_total')"
-            :value="number_format($metrics['active_gr_count'] ?? 0)"
-            icon="package-check"
-            tone="success"
-            :meta="__('local_procurement.register.active_grs', ['count' => number_format($metrics['active_gr_count'] ?? 0)])"
-        />
-    </div>
-
-    {{-- Filter Toolbar --}}
     @php
-        $localPoResetUrl = route($routePrefix.'.index');
-        $localPoRemoveUrl = static function (array $dropKeys) use ($localPoResetUrl): string {
-            $query = request()->query();
-            foreach ($dropKeys as $key) {
-                unset($query[$key]);
-            }
-
-            return $query === [] ? $localPoResetUrl : $localPoResetUrl.'?'.http_build_query($query);
-        };
-
         $localPoAdvancedCount = collect([
             request()->filled('supplier_id'),
             request()->filled('date_from') || request()->filled('date_to'),
         ])->filter()->count();
-
-        $localPoActiveChips = [];
-        if (request()->filled('q')) {
-            $localPoActiveChips[] = [
-                'key' => 'q',
-                'label' => __('local_invoice.actions.search'),
-                'value' => (string) request('q'),
-                'removeUrl' => $localPoRemoveUrl(['q']),
-            ];
-        }
-        if (request()->filled('status')) {
-            $localPoActiveChips[] = [
-                'key' => 'status',
-                'label' => __('local_procurement.labels.po_status'),
-                'value' => \App\Support\StatusHelper::localFinanceLabel((string) request('status')),
-                'removeUrl' => $localPoRemoveUrl(['status']),
-            ];
-        }
-        if (request()->filled('supplier_id')) {
-            $selectedLocalPoSupplier = $suppliers->firstWhere('hash', request('supplier_id'));
-            $localPoSupplierName = $selectedLocalPoSupplier
-                ? ($selectedLocalPoSupplier->supplier?->company_name ?: $selectedLocalPoSupplier->name)
-                : (string) request('supplier_id');
-            $localPoActiveChips[] = [
-                'key' => 'supplier_id',
-                'label' => __('local_invoice.labels.supplier'),
-                'value' => $localPoSupplierName,
-                'removeUrl' => $localPoRemoveUrl(['supplier_id']),
-            ];
-        }
-        if (request()->filled('date_from') || request()->filled('date_to')) {
-            $localPoDateVal = request()->filled('date_from') && request()->filled('date_to')
-                ? request('date_from').' - '.request('date_to')
-                : (string) (request('date_from') ?: request('date_to'));
-            $localPoActiveChips[] = [
-                'key' => 'date_range',
-                'label' => __('local_invoice.labels.date'),
-                'value' => $localPoDateVal,
-                'removeUrl' => $localPoRemoveUrl(['date_from', 'date_to']),
-            ];
-        }
+        $localPoHasFilters = request()->filled('q') || request()->filled('status') || $localPoAdvancedCount > 0;
     @endphp
 
     <x-ui.filter-bar
         id="localPoFilterForm"
-        :action="$localPoResetUrl"
+        mode="live"
+        :sticky="true"
         :aria-label="__('local_procurement.register.filters')"
         advanced-id="localPoMoreFilters"
         :advanced-count="$localPoAdvancedCount"
         :advanced-open="$localPoAdvancedCount > 0"
-        :has-active-filters="count($localPoActiveChips) > 0"
-        :reset-url="$localPoResetUrl"
+        :has-active-filters="$localPoHasFilters"
         :reset-label="__('common.actions.reset')"
-        :submit-label="__('common.labels_review.filter')"
     >
         <x-slot:search>
             <label for="local-po-search" class="tw:sr-only">{{ __('local_invoice.actions.search') }}</label>
@@ -194,11 +106,11 @@
         </x-slot:advanced>
 
         <x-slot:chips>
-            <x-ui.filter-chips :items="$localPoActiveChips" :clear-url="$localPoResetUrl" />
+            <x-ui.filter-chips id="localPoFilterChips" />
         </x-slot:chips>
     </x-ui.filter-bar>
 
-    {{-- Multi Main Table Workspace (Master + Satellite Preview) --}}
+    {{-- Resizable Multi Main Table Workspace (AG Grid Master + Satellite Preview) --}}
     <x-ui.mmt-workspace
         id="localPoMmtWorkspace"
         satellite-id="local-po-mmt-satellite"
@@ -207,108 +119,34 @@
         :satellite-empty-title="__('local_procurement.mmt.satellite_empty_title')"
         :satellite-empty="__('local_procurement.mmt.satellite_empty')"
         :master-frameless="true"
+        :resizable="true"
+        :initial-split-ratio="(int) ($tableViewPayload['initial_view']['state']['mmt_split_ratio'] ?? 55)"
+        :initial-orientation="(string) ($tableViewPayload['initial_view']['state']['mmt_orientation'] ?? 'vertical')"
     >
-        <x-ui.data-table
+        <x-ui.ag-grid
+            :id="$gridId ?? 'localPoGrid'"
+            variant="index"
+            mode="paginated"
             :title="__('local_procurement.list.local')"
             :description="__('local_procurement.register.po_count', ['count' => $purchaseOrders->total()])"
-        >
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('local_invoice.receipt.po_number') }}</th>
-                        <th scope="col">{{ __('local_procurement.pr.label') }}</th>
-                        <th scope="col">{{ __('local_invoice.labels.supplier') }}</th>
-                        <th scope="col">{{ __('local_procurement.labels.po_date') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('local_procurement.register.po_value') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('local_procurement.register.gr_actual') }}</th>
-                        <th scope="col" class="tw:text-center">{{ __('local_invoice.labels.status') }}</th>
-                        <th scope="col" class="tw:text-center">{{ __('local_invoice.labels.source') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($purchaseOrders as $po)
-                        <tr
-                            data-mmt-row-url="{{ \App\Support\PortalPath::routePath($routePrefix.'.satellite', $po) }}"
-                            data-mmt-row-ref="{{ $po->po_number }}"
-                            tabindex="0"
-                            aria-selected="false"
-                        >
-                            <td>
-                                <div class="tw:flex tw:items-center tw:gap-1.5">
-                                    <a href="{{ route($routePrefix.'.show', $po) }}" class="ui-tabular-nums tw:font-semibold tw:text-primary tw:hover:text-primary tw:no-underline tw:hover:underline">
-                                        {{ $po->po_number }}
-                                    </a>
-                                    @if($po->latestPoDocument())
-                                        <a href="{{ route('attachments.show', $po->latestPoDocument()) }}" target="_blank" class="ui-status-chip ui-status-chip--info tw:border tw:border-outline-variant tw:no-underline tw:hover:bg-primary tw:hover:text-on-primary tw:transition-colors" title="{{ __('local_procurement.actions.view_po') }}">
-                                            <x-ui.icon name="file-text" size="xs" />
-                                            <span>PDF</span>
-                                        </a>
-                                    @endif
-                                </div>
-                            </td>
-                            <td>
-                                <div class="ui-tabular-nums tw:text-on-surface" style="max-width: 16rem; overflow-wrap: anywhere;">
-                                    {{ filled($po->pr_number) ? $po->pr_number : __('local_procurement.pr.empty') }}
-                                </div>
-                            </td>
-                            <td>
-                                <div class="tw:font-semibold tw:text-on-surface">
-                                    {{ $po->supplier->supplier?->company_name ?: $po->supplier->name }}
-                                </div>
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant">
-                                    {{ \App\Support\StatusHelper::vendorCategoryLabel($po->supplier->supplier?->vendor_category ?: $po->supplier->supplier?->category ?: __('local_invoice.labels.supplier')) }}
-                                </div>
-                            </td>
-                            <td>
-                                <span class="tw:text-ui-xs tw:text-on-surface-variant">
-                                    {{ $regionalFormatter->date($po->po_date, 'human') ?? '—' }}
-                                </span>
-                            </td>
-                            <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-on-surface">
-                                Rp {{ $regionalFormatter->money($po->total_amount, 2) }}
-                            </td>
-                            <td class="tw:text-end">
-                                <div class="ui-tabular-nums tw:font-semibold tw:text-on-surface">
-                                    {{ $po->active_gr_count }} GR
-                                </div>
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant">
-                                    {{ __('local_procurement.register.gr_files', ['count' => $po->active_gr_count]) }}
-                                </div>
-                            </td>
-                            <td class="tw:text-center">
-                                <x-ui.status-chip :tone="\App\Support\StatusHelper::localFinanceTone($po->status)">
-                                    {{ \App\Support\StatusHelper::localFinanceLabel($po->status) }}
-                                </x-ui.status-chip>
-                            </td>
-                            <td class="tw:text-center">
-                                <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold {{ $po->source === 'IMPORT' ? 'tw:bg-secondary/10 tw:text-secondary' : 'tw:bg-surface-high tw:text-on-surface' }}">
-                                    {{ __('local_procurement.sources.'.strtolower($po->source ?: 'MANUAL')) }}
-                                </span>
-                            </td>
-                            <td class="tw:text-end">
-                                <x-ui.row-action
-                                    :href="route($routePrefix.'.show', $po)"
-                                    :context="$po->po_number"
-                                />
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="tw:py-8 tw:text-center tw:text-on-surface-variant tw:text-ui-sm">
-                                {{ __('local_procurement.empty.po_filtered') }}
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-
-        @if($purchaseOrders->hasPages())
-            <x-slot:pagination>
-                {{ $purchaseOrders->links() }}
-            </x-slot:pagination>
-        @endif
-        </x-ui.data-table>
+            :aria-label="__('local_procurement.list.local')"
+            :table-key="$gridTableKey"
+            :data-url="$gridDataUrl"
+            :views-endpoint="$tableViewPayload['views_endpoint'] ?? null"
+            :initial-view="$tableViewPayload['initial_view'] ?? null"
+            :saved-views="$tableViewPayload['saved_views'] ?? []"
+            :can-share-team-views="$tableViewPayload['can_share_team_views'] ?? false"
+            :columns="$gridColumns"
+            :initial-rows="$gridInitialRows"
+            :initial-pagination="$gridInitialPagination"
+            :initial-totals="$gridInitialTotals"
+            :page-size="$gridPageSize"
+            :empty-title="__('local_procurement.list.local')"
+            :empty-description="__('local_procurement.empty.po_filtered')"
+            filter-bar-selector="#localPoFilterForm"
+            filter-chips-selector="#localPoFilterChips"
+            mmt-workspace-selector="#localPoMmtWorkspace"
+        />
     </x-ui.mmt-workspace>
 </div>
 
@@ -317,3 +155,35 @@
 @include('finance.local-procurement._upload_po_modal')
 @include('finance.local-procurement._upload_gr_modal')
 @endsection
+
+@push('scripts')
+<script>
+(() => {
+    const bootLocalPoFilterBar = () => {
+        if (typeof window.AdasiFilterBar?.bindLive !== 'function') return;
+
+        window.AdasiFilterBar.bindLive('#localPoFilterForm', {
+            fields: [
+                { key: 'q', label: @json(__('local_invoice.actions.search')), selector: '#local-po-search', type: 'search' },
+                { key: 'status', label: @json(__('local_procurement.labels.po_status')), selector: '#po-status', type: 'select' },
+                { key: 'supplier_id', label: @json(__('local_invoice.labels.supplier')), selector: '#po-supplier', type: 'select' },
+                {
+                    key: 'date_range',
+                    label: @json(__('local_invoice.labels.date')),
+                    type: 'date-range',
+                    picker: '#local-po-date-range',
+                    start: '#date_from',
+                    end: '#date_to',
+                },
+            ],
+        });
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootLocalPoFilterBar, { once: true });
+    } else {
+        bootLocalPoFilterBar();
+    }
+})();
+</script>
+@endpush

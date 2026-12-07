@@ -95,15 +95,34 @@ class LocalInvoiceViewTimezoneTest extends TestCase
             'scheduled_physical_delivery_date' => '2026-10-14',
         ]);
 
-        // 1. Test via HTTP route local-supplier.invoices.index
+        // 1. Test via HTTP route local-supplier.invoices.index (AG Grid SSR initialRows) and grid-data JSON
         $response = $this->actingAs($supplier)->get(route('local-supplier.invoices.index'));
         $response->assertOk();
-        $timestampCell = "//tr[td//span[normalize-space(.)='INV-TIMEZONE-T6']]/td[3]";
         $expectedDate = $timezone === 'Asia/Jakarta' ? '14 Oct 2026 WIB' : '14 Oct 2026';
-        $this->assertSame($expectedDate, $this->nodeText($response->getContent(), $timestampCell.'/span[1]'));
-        $this->assertSame($expectedTime, $this->nodeText($response->getContent(), $timestampCell.'/span[2]'));
 
-        // 2. Test direct view rendering of local-invoices.table
+        $this->assertSame(
+            1,
+            preg_match('/<script\s+type="application\/json"\s+data-adasi-grid-config>(.*?)<\/script>/s', $response->getContent(), $configMatch),
+            'Expected SSR AG Grid config payload on local-supplier.invoices.index.'
+        );
+        $gridConfig = json_decode($configMatch[1], true, 512, JSON_THROW_ON_ERROR);
+        $ssrRow = collect($gridConfig['initialRows'] ?? [])->firstWhere('id', $invoice->getRouteKey());
+        $this->assertNotNull($ssrRow);
+        $this->assertSame($expectedDate, $ssrRow['cells']['submitted_at']['formatted'] ?? null);
+        $this->assertSame($expectedTime, $ssrRow['cells']['submitted_at']['subtitle'] ?? null);
+        $this->assertSame('', $ssrRow['cells']['submitted_at']['tz'] ?? null);
+
+        $gridResponse = $this->actingAs($supplier)
+            ->getJson(route('local-supplier.invoices.grid-data'))
+            ->assertOk();
+        $jsonRow = collect($gridResponse->json('data'))->firstWhere('id', $invoice->getRouteKey());
+        $this->assertNotNull($jsonRow);
+        $this->assertSame($expectedDate, $jsonRow['cells']['submitted_at']['formatted'] ?? null);
+        $this->assertSame($expectedTime, $jsonRow['cells']['submitted_at']['subtitle'] ?? null);
+        $this->assertSame('', $jsonRow['cells']['submitted_at']['tz'] ?? null);
+
+        // 2. Test direct view rendering of local-invoices.table (dashboard/preview SSR fallback)
+        $timestampCell = "//tr[td//span[normalize-space(.)='INV-TIMEZONE-T6']]/td[3]";
         $tableHtml = view('local-invoices.table', [
             'invoices' => LocalInvoice::where('id', $invoice->id)->paginate(10),
             'portal' => 'local-supplier',

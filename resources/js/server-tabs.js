@@ -806,6 +806,9 @@ function applyData(state, container, tableTarget, data, url, pushHistory, option
             }
         });
         window.AdasiOverlayModality?.releaseWithin?.(tableTarget);
+        tableTarget.querySelectorAll?.('[data-adasi-ag-grid]')?.forEach?.((gridEl) => {
+            window.AdasiAgGrid?.destroy?.(gridEl);
+        });
         tableTarget.classList.remove('ui-page-fade');
         applyServerFragment(tableTarget, data.html);
         void tableTarget.offsetWidth;
@@ -870,6 +873,9 @@ function applyData(state, container, tableTarget, data, url, pushHistory, option
     }
     if (window.AdasiAdvancedExport?.initialize) {
         window.AdasiAdvancedExport.initialize(tableTarget);
+    }
+    if (tableTarget.querySelector?.('[data-adasi-ag-grid]') && window.AdasiAgGrid?.boot) {
+        window.AdasiAgGrid.boot(tableTarget);
     }
 
     // 8. Dispatch custom event for page-specific re-binding
@@ -1118,6 +1124,9 @@ function clearMmtSelection(workspaceSelector) {
 
     const state = satellitePane.id ? instances.get(`#${satellitePane.id}`) : null;
     if (content && state && typeof state.initialContentHtml === 'string') {
+        content.querySelectorAll?.('[data-adasi-ag-grid]')?.forEach?.((gridEl) => {
+            window.AdasiAgGrid?.destroy?.(gridEl);
+        });
         applyServerFragment(content, state.initialContentHtml);
     }
 }

@@ -555,3 +555,68 @@ test('actions cell supports confirm_title, cancelable adasi:ag-grid:action guard
     menuItem.click();
     assert.deepEqual(eventsOrder, ['popover-hide', 'adasi:ag-grid:action']);
 });
+
+test('renderTypedCellElement renders optional subtitle, subtitle_tone, and extra badges on typed cells via pure DOM', () => {
+    const { doc } = createFakeDom();
+
+    // Link cell with subtitle + inline PDF/receipt badge
+    const linkEl = renderTypedCellElement({
+        type: 'link',
+        cell: {
+            type: 'link',
+            raw: 'INV-001',
+            formatted: 'INV-001',
+            href: '/finance/invoices/hash1',
+            subtitle: 'PO: PO-001 · SUB-001',
+            badges: [{ label: 'REC-001', tone: 'info', icon: 'info' }],
+        },
+        doc,
+    }).el;
+    assert.equal(linkEl.findAll((n) => n.tagName === 'A')[0].textContent, 'INV-001');
+    assert.equal(linkEl.findAll((n) => n.classList.contains('ui-ag-cell__subtitle'))[0].textContent, 'PO: PO-001 · SUB-001');
+    assert.equal(linkEl.findAll((n) => n.classList.contains('ui-status-chip--info')).length, 1);
+
+    // Money cell with PPN subtitle
+    const moneyEl = renderTypedCellElement({
+        type: 'money',
+        cell: { type: 'money', raw: '1000000.00', formatted: 'Rp 1.000.000', subtitle: 'PPN: Rp 110.000' },
+        doc,
+    }).el;
+    assert.ok(moneyEl.classList.contains('ui-ag-cell--stacked'));
+    assert.equal(moneyEl.findAll((n) => n.classList.contains('ui-ag-cell__subtitle'))[0].textContent, 'PPN: Rp 110.000');
+
+    // Date cell with error-toned overdue subtitle
+    const dateEl = renderTypedCellElement({
+        type: 'date',
+        cell: { type: 'date', raw: '2026-10-01', formatted: '01 Oct 2026', subtitle: 'Overdue 5 days', subtitle_tone: 'error' },
+        doc,
+    }).el;
+    const overdueSub = dateEl.findAll((n) => n.classList.contains('ui-ag-cell__subtitle'))[0];
+    assert.equal(overdueSub.textContent, 'Overdue 5 days');
+    assert.ok(overdueSub.classList.contains('ui-ag-cell__subtitle--error'));
+
+    // DateTime cell with empty tz (viewer system UTC) + time subtitle
+    const dtUtcEl = renderTypedCellElement({
+        type: 'datetime',
+        cell: { type: 'datetime', raw: '2026-10-14T02:00:00Z', formatted: '14 Oct 2026', tz: '', subtitle: '02:00' },
+        doc,
+    }).el;
+    const dtSpans = dtUtcEl.findAll((n) => n.tagName === 'SPAN');
+    assert.equal(dtSpans[0].textContent, '14 Oct 2026');
+    assert.equal(dtSpans[1].textContent, '02:00');
+
+    // Status cell with overpayment refund extra badge
+    const statusEl = renderTypedCellElement({
+        type: 'status',
+        cell: {
+            type: 'status',
+            raw: 'PAID',
+            label: 'Paid',
+            tone: 'success',
+            badges: [{ label: 'Refund Open', tone: 'warning', icon: 'triangle-alert' }],
+        },
+        doc,
+    }).el;
+    assert.equal(statusEl.findAll((n) => n.classList.contains('ui-status-chip')).length, 2);
+    assert.equal(statusEl.findAll((n) => n.classList.contains('ui-status-chip--warning')).length, 1);
+});

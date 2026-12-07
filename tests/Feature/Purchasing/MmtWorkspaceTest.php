@@ -296,12 +296,44 @@ class MmtWorkspaceTest extends TestCase
         $financeIndex->assertOk()
             ->assertSee('id="localPoMmtWorkspace"', false)
             ->assertSee('id="local-po-mmt-satellite"', false)
-            ->assertSee('data-mmt-row-url="'.route('finance.local-procurement.satellite', $localPo, false).'"', false)
-            ->assertSee('data-mmt-row-ref="LPO/MMT/001"', false);
+            ->assertSee('data-mmt-resizable="true"', false)
+            ->assertSee('data-mmt-splitter', false)
+            ->assertSee('data-mmt-orientation-toggle', false)
+            ->assertSee('id="localPoGrid"', false)
+            ->assertSee('data-grid-table-key="local_procurement.purchase_orders"', false)
+            ->assertSee('LPO/MMT/001')
+            ->assertDontSee('ui-metric-card', false);
+
+        $financeGrid = $this->actingAs($this->finance)
+            ->getJson(route('finance.local-procurement.grid-data'))
+            ->assertOk();
+        $financeRow = collect($financeGrid->json('data'))->firstWhere('id', $localPo->getRouteKey());
+        $this->assertNotNull($financeRow);
+        $this->assertSame(route('finance.local-procurement.satellite', $localPo, false), $financeRow['meta']['mmt_url'] ?? null);
+        $this->assertSame('LPO/MMT/001', $financeRow['meta']['mmt_ref'] ?? null);
+        $this->assertSame(
+            route('context-panel.show', ['entityType' => 'local-po', 'hash' => $localPo->getRouteKey()], false),
+            $financeRow['meta']['smart_panel_url'] ?? null,
+        );
 
         $purchasingIndex = $this->actingAs($this->purchasing)->get(route('purchasing.local-procurement.index'));
         $purchasingIndex->assertOk()
-            ->assertSee('data-mmt-row-url="'.route('purchasing.local-procurement.satellite', $localPo, false).'"', false);
+            ->assertSee('data-mmt-resizable="true"', false)
+            ->assertSee('data-mmt-splitter', false)
+            ->assertSee('data-mmt-orientation-toggle', false)
+            ->assertSee('id="localPoGrid"', false);
+
+        $purchasingGrid = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.local-procurement.grid-data'))
+            ->assertOk();
+        $purchasingRow = collect($purchasingGrid->json('data'))->firstWhere('id', $localPo->getRouteKey());
+        $this->assertNotNull($purchasingRow);
+        $this->assertSame(route('purchasing.local-procurement.satellite', $localPo, false), $purchasingRow['meta']['mmt_url'] ?? null);
+        $this->assertSame('LPO/MMT/001', $purchasingRow['meta']['mmt_ref'] ?? null);
+        $this->assertSame(
+            route('context-panel.show', ['entityType' => 'local-po', 'hash' => $localPo->getRouteKey()], false),
+            $purchasingRow['meta']['smart_panel_url'] ?? null,
+        );
 
         $headers = [ServerTabsResponse::HEADER => '1', 'Accept' => 'application/json'];
 
@@ -429,14 +461,30 @@ class MmtWorkspaceTest extends TestCase
             ->assertSee('id="supplierLocalPoMmtWorkspace"', false)
             ->assertSee('id="supplier-local-po-mmt-satellite"', false)
             ->assertSee('id="supplier-local-po-mmt-hint"', false)
-            ->assertSee('data-mmt-row-url="'.route('local-supplier.purchase-orders.satellite', $ownPo, false).'"', false)
-            ->assertSee('data-mmt-row-ref="LPO/SUP/001"', false)
-            ->assertSee('aria-controls="supplier-local-po-mmt-satellite"', false)
-            ->assertSee('aria-describedby="supplier-local-po-mmt-hint"', false)
-            ->assertSee('tabindex="0"', false)
-            ->assertSee('PDF<span class="tw:sr-only"> '.__('local_procurement.actions.view_po').' — LPO/SUP/001</span>', false)
+            ->assertSee('data-mmt-resizable="true"', false)
+            ->assertSee('data-mmt-splitter', false)
+            ->assertSee('data-mmt-orientation-toggle', false)
+            ->assertSee('id="supplierLocalPoGrid"', false)
+            ->assertSee('data-grid-table-key="local_supplier.purchase_orders"', false)
+            ->assertSee('LPO/SUP/001')
             ->assertDontSee('LPO/OTHER/001', false)
             ->assertDontSee('ui-col-data-name', false);
+
+        $supplierGrid = $this->actingAs($this->localSupplier)
+            ->getJson(route('local-supplier.purchase-orders.grid-data'))
+            ->assertOk();
+        $supplierRow = collect($supplierGrid->json('data'))->firstWhere('id', $ownPo->getRouteKey());
+        $this->assertNotNull($supplierRow);
+        $this->assertNull(collect($supplierGrid->json('data'))->firstWhere('id', $otherPo->getRouteKey()));
+        $this->assertSame(route('local-supplier.purchase-orders.satellite', $ownPo, false), $supplierRow['meta']['mmt_url'] ?? null);
+        $this->assertSame('LPO/SUP/001', $supplierRow['meta']['mmt_ref'] ?? null);
+        $this->assertSame(
+            route('context-panel.show', ['entityType' => 'local-po', 'hash' => $ownPo->getRouteKey()], false),
+            $supplierRow['meta']['smart_panel_url'] ?? null,
+        );
+        $this->assertSame('PDF', $supplierRow['cells']['po_document']['formatted'] ?? null);
+        $this->assertSame(route('attachments.show', $attachment, false), $supplierRow['cells']['po_document']['href'] ?? null);
+        $this->assertSame('_blank', $supplierRow['cells']['po_document']['target'] ?? null);
 
         $headers = [ServerTabsResponse::HEADER => '1', 'Accept' => 'application/json'];
 

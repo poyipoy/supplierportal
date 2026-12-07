@@ -260,6 +260,14 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, g
     el.setAttribute('aria-label', ariaLabel);
     el.setAttribute('data-ag-action-key', String(action.key || ''));
 
+    const explicitTooltip = typeof action.tooltip === 'string' ? action.tooltip.trim() : '';
+    if (explicitTooltip) {
+        el.setAttribute('data-ui-tooltip', explicitTooltip);
+        if (isDisabled) {
+            el.setAttribute('title', explicitTooltip);
+        }
+    }
+
     if (action.icon) {
         const svg = cloneGridIcon(hostEl, action.icon, doc);
         if (svg) {

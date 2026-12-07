@@ -15,9 +15,10 @@ use App\Services\Payment\PaymentBatchService;
 use App\Services\Payment\PaymentTransferGuard;
 use App\Services\Payment\PaymentVoucherService;
 use App\Support\BankTransferMapping;
-use App\Support\BusinessTime;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
+use App\Support\Grid\FinanceDrpGridBuilder;
+use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
 use App\Support\PortalPath;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -27,7 +28,7 @@ use Illuminate\Validation\Rule;
 
 class FinanceDrpController extends Controller
 {
-    public function indexSupplier(Request $request)
+    public function indexSupplier(Request $request, FinanceDrpGridBuilder $gridBuilder)
     {
         $filters = $request->validate([
             'due_date_from' => ['nullable', 'date_format:Y-m-d'],
@@ -40,36 +41,33 @@ class FinanceDrpController extends Controller
         $sort = $validSort ? $request->query('sort') : 'due_date';
         $direction = $validSort && in_array($request->query('direction'), ['asc', 'desc'], true)
             ? $request->query('direction') : 'asc';
-        $batches = PaymentBatch::where('batch_type', PaymentBatch::TYPE_SUPPLIER)
-            ->withCount('groups')
-            ->latest('id')
-            ->paginate(15)->withQueryString();
 
-        // Candidate Ready to Pay invoices not yet in active DRP
-        $supplier = $this->resolveSupplierFilter($request->query('supplier_id'));
-        $eligibleInvoices = LocalInvoice::eligibleForPaymentBatch()
-            ->when($supplier, fn ($q) => $q->where('supplier_id', $supplier->id))
-            ->when($filters['due_date_from'] ?? null, fn ($q, $date) => $q->where('due_date', '>=', $date))
-            ->when($filters['due_date_to'] ?? null, fn ($q, $date) => $q->where('due_date', '<=', $date))
-            ->when($filters['verification_date_from'] ?? null, fn ($q, $date) => $q->where('ready_to_pay_at', '>=', BusinessTime::toStorage(BusinessTime::parseDate($date))))
-            ->when($filters['verification_date_to'] ?? null, fn ($q, $date) => $q->where('ready_to_pay_at', '<', BusinessTime::toStorage(BusinessTime::parseDate($date)->addDay())))
-            ->whereDoesntHave('paymentItem', function ($q) {
-                $q->where('status', PaymentItem::STATUS_ACTIVE)
-                    ->whereHas('group', fn ($g) => $g->where('status', PaymentGroup::STATUS_UNPAID)
-                        ->whereHas('batch', fn ($b) => $b->whereIn('status', PaymentBatch::ACTIVE_STATUSES))
-                    );
-            })
-            ->with(['supplier.supplier', 'supplier.activeSupplierBankAccount', 'currentVerification'])
-            ->orderBy($sortColumns[$sort], $direction)
-            ->orderBy('id')
-            ->paginate(25, ['*'], 'candidate_page')
-            ->withQueryString();
+        $supplier = $gridBuilder->resolveSupplierFilter($request->query('supplier_id'));
+        $candidateGrid = $gridBuilder->supplierCandidatesSsr($request, $filters, $supplier, $sort, $direction);
+        $batchGrid = $gridBuilder->supplierBatchesSsr($request);
 
-        return view('finance.drp.supplier', ['batches' => $batches, 'eligibleInvoices' => $eligibleInvoices, 'supplierFilter' => $supplier, 'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(), 'candidateSort' => $sort, 'candidateDirection' => $direction]);
+        return view('finance.drp.supplier', array_merge($candidateGrid, $batchGrid, [
+            'supplierFilter' => $supplier,
+            'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(),
+            'candidateSort' => $sort,
+            'candidateDirection' => $direction,
+        ]));
+    }
+
+    public function supplierCandidatesGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->supplierCandidatesGridResponse($request);
+    }
+
+    public function supplierBatchesGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->supplierBatchesGridResponse($request);
     }
 
     public function createSupplierBatch(Request $request, PaymentBatchService $service)
     {
+        $this->decodeHashedIdArray($request, 'invoice_ids');
+
         $request->validate([
             'invoice_ids' => 'required|array|min:1',
             'invoice_ids.*' => 'required|integer|exists:local_invoices,id',
@@ -81,34 +79,33 @@ class FinanceDrpController extends Controller
         return redirect()->route('finance.drp.show', $batch)->with('success', __('finance.feedback.batch_created', ['number' => $batch->batch_number]));
     }
 
-    public function indexGa(Request $request)
+    public function indexGa(Request $request, FinanceDrpGridBuilder $gridBuilder)
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
-        $batches = PaymentBatch::where('batch_type', PaymentBatch::TYPE_GA)
-            ->withCount('groups')
-            ->latest('id')
-            ->paginate(15)->withQueryString();
 
-        $eligibleClaims = GaClaim::eligibleForPaymentBatch()
-            ->when($filters['claim_type'] ?? null, fn ($q, $type) => $q->where('claim_type', $type))
-            ->when(isset($filters['q']) && $filters['q'] !== '', function ($query) use ($filters) {
-                $search = '%'.addcslashes($filters['q'], '\\%_').'%';
-                $query->where(fn ($q) => $q->where('claim_number', 'like', $search)
-                    ->orWhereHas('employee', fn ($employee) => $employee->where('name', 'like', $search)->orWhere('department', 'like', $search))
-                    ->orWhereHas('paymentVoucher', fn ($voucher) => $voucher->where('voucher_number', 'like', $search)));
-            })
-            ->with(['employee', 'bankAccount', 'paymentVoucher'])
-            ->orderBy('ready_to_pay_at')->orderBy('id')
-            ->paginate(25, ['*'], 'candidate_page')->withQueryString();
+        $candidateGrid = $gridBuilder->gaCandidatesSsr($request, $filters);
+        $batchGrid = $gridBuilder->gaBatchesSsr($request);
 
-        return view('finance.drp.ga', compact('batches', 'eligibleClaims'));
+        return view('finance.drp.ga', array_merge($candidateGrid, $batchGrid));
+    }
+
+    public function gaCandidatesGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gaCandidatesGridResponse($request);
+    }
+
+    public function gaBatchesGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gaBatchesGridResponse($request);
     }
 
     public function createGaBatch(Request $request, PaymentBatchService $service)
     {
+        $this->decodeHashedIdArray($request, 'claim_ids');
+
         $validated = $request->validate([
             'claim_ids' => ['required', 'array', 'min:1'],
             'claim_ids.*' => ['required', 'integer', 'distinct', 'exists:ga_claims,id'],
@@ -393,15 +390,19 @@ class FinanceDrpController extends Controller
         return back()->with('info', $message);
     }
 
-    private function resolveSupplierFilter(mixed $value): ?User
+    private function decodeHashedIdArray(Request $request, string $field): void
     {
-        if ($value === null || $value === '') {
-            return null;
+        $raw = $request->input($field);
+        if (! is_array($raw)) {
+            return;
         }
-        abort_unless(is_string($value) && ! ctype_digit($value), 404);
-        $supplier = (new User)->resolveRouteBinding($value);
-        abort_unless($supplier instanceof User && $supplier->isLocalEligible(), 404);
+        $decoded = array_map(static function (mixed $value): mixed {
+            if (is_string($value) && $value !== '' && ! ctype_digit($value)) {
+                return HashidCodec::decode($value) ?? $value;
+            }
 
-        return $supplier;
+            return $value;
+        }, $raw);
+        $request->merge([$field => $decoded]);
     }
 }

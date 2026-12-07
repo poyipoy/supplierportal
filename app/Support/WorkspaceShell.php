@@ -88,6 +88,7 @@ class WorkspaceShell
         '*.data-*',
         '*.grid-data',
         '*.items-preview',
+        '*.mark-paid-modal',
         'table-views.*',
         '*.materials',
         '*.search',

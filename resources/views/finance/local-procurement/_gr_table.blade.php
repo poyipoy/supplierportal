@@ -57,10 +57,34 @@
         :saved-views="$grTableViewPayload['saved_views']"
         :can-share-team-views="$grTableViewPayload['can_share_team_views']"
         :columns="$grGridColumns"
+        :initial-rows="$grInitialRows ?? null"
+        :initial-pagination="$grInitialPagination ?? null"
         :page-size="$grPageSize"
         filter-bar-selector="#poGrFilterBar"
         filter-chips-selector="#poGrFilterChips"
     />
+    @if($purchaseOrder->relationLoaded('goodsReceipts') && $purchaseOrder->goodsReceipts->isNotEmpty())
+        @php
+            $grInvoiceRoute = $readOnly
+                ? 'local-supplier.invoices.show'
+                : ($routePrefix === 'purchasing.local-procurement' ? 'purchasing.local-invoices.show' : 'finance.invoices.show');
+        @endphp
+        <noscript>
+            <ul class="tw:list-none tw:p-0 tw:m-0 tw:grid tw:gap-1 tw:text-ui-xs">
+                @foreach($purchaseOrder->goodsReceipts as $grFallback)
+                    <li>
+                        <span>{{ $grFallback->gr_number }}</span>
+                        @if($grFallback->description)
+                            <span>— {{ $grFallback->description }}</span>
+                        @endif
+                        @if($grFallback->currentInvoice)
+                            <a href="{{ route($grInvoiceRoute, $grFallback->currentInvoice) }}">{{ $grFallback->currentInvoice->invoice_number }}</a>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </noscript>
+    @endif
 </div>
 @unless($readOnly)
     @include('finance.local-procurement._gr_modals')

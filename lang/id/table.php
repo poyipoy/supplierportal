@@ -63,6 +63,11 @@ return [
         'selected_count' => ':count dipilih',
         'clear_selection' => 'Batalkan pilihan',
         'bulk_actions' => 'Aksi massal',
+        'mixed_currencies' => 'Mata uang campuran',
+        'selected_total' => 'Total: :amount',
+        'selected_weight' => ':weight kg',
+        'shift_select' => 'Tahan Shift + Klik atau Shift + Spasi untuk memilih rentang',
+        'select_at_least_one' => 'Pilih minimal satu baris untuk melanjutkan.',
     ],
     'a11y' => [
         'grid_region' => 'Tabel data',
@@ -234,6 +239,17 @@ return [
         'label' => 'Total',
         'filtered_total' => 'Total (terfilter)',
         'partial_rate_hint' => ':count PO tidak dihitung karena kurs snapshot tidak tersedia',
+        'mixed_currencies' => 'Mata uang campuran',
+    ],
+    'bulk_export' => [
+        'confirm_title' => 'Ekspor Transfer',
+        'confirm_message' => 'Ekspor data transfer untuk :count batch terpilih?',
+        'confirm_button' => 'Ya, Ekspor',
+        'cancel_button' => 'Batal',
+        'dispatched' => 'Ekspor transfer masuk antrean. Anda akan diberi tahu saat selesai.',
+        'completed' => 'Ekspor transfer selesai. Mengunduh berkas...',
+        'failed' => 'Ekspor transfer gagal.',
+        'error' => 'Gagal memulai ekspor transfer. Silakan coba lagi.',
     ],
     'pr_preview' => [
         'trigger_label' => 'Pratinjau Item',
@@ -260,5 +276,6 @@ return [
     'columns' => [
         'gr_search_placeholder' => 'Cari nomor GR atau deskripsi barang...',
         'gr_search_label' => 'Cari goods receipt',
+        'price_per_kg' => 'Harga / kg',
     ],
 ];

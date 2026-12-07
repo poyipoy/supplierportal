@@ -79,11 +79,19 @@ export function createInitialLoadScheduler({
         }
 
         if (Array.isArray(config.initialRows) && config.initialPagination) {
-            transport.applyPaginatedPayload({
-                data: config.initialRows,
-                pagination: config.initialPagination,
-                totals: config.initialTotals || {},
-            });
+            const initialSortSlice = Array.isArray(config.initialSort) ? config.initialSort.slice(0, 3) : [];
+            const hasSavedQueryOverride = Object.keys(state.filters || {}).length > 0
+                || JSON.stringify(state.sort || []) !== JSON.stringify(initialSortSlice)
+                || (Number(config.initialPagination?.per_page) > 0 && Number(state.perPage) !== Number(config.initialPagination.per_page));
+            if (hasSavedQueryOverride && dataUrl && config.autoLoad !== false) {
+                void transport.fetchPaginatedPage({ announcePage: false });
+            } else {
+                transport.applyPaginatedPayload({
+                    data: config.initialRows,
+                    pagination: config.initialPagination,
+                    totals: config.initialTotals || {},
+                });
+            }
         } else if (dataUrl && config.autoLoad !== false) {
             void transport.fetchPaginatedPage({ announcePage: false });
         } else {
@@ -317,13 +325,20 @@ export function resetExternalFilterBarFields(filterBarEl, win) {
     win?.AdasiFilterBar?.reset?.(filterBarEl);
     filterBarEl.querySelectorAll('input, select, textarea').forEach((el) => {
         const type = String(el.getAttribute?.('type') || '').toLowerCase();
-        if (type === 'button' || type === 'submit' || type === 'reset' || type === 'file' || el.getAttribute?.('name') === '_token') {
+        if (
+            type === 'button'
+            || type === 'submit'
+            || type === 'reset'
+            || type === 'file'
+            || el.getAttribute?.('name') === '_token'
+            || el.getAttribute?.('data-filter-bar-preserve') === 'true'
+        ) {
             return;
         }
         if (type === 'checkbox' || type === 'radio') {
             el.checked = false;
         } else {
-            el.value = '';
+            el.value = el.getAttribute?.('data-default-value') ?? '';
         }
         if (String(el.tagName || '').toUpperCase() === 'SELECT') {
             win?.AdasiSelect?.sync?.(el);

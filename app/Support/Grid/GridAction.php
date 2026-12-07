@@ -39,6 +39,7 @@ final readonly class GridAction implements JsonSerializable
         public bool $disabled = false,
         public ?string $target = null,
         public ?string $confirmTitle = null,
+        public ?string $tooltip = null,
     ) {
         if (preg_match('/\A[A-Za-z0-9_.-]{1,64}\z/', $key) !== 1) {
             throw new InvalidArgumentException("Invalid grid action key [{$key}].");
@@ -82,6 +83,7 @@ final readonly class GridAction implements JsonSerializable
         bool $disabled = false,
         ?string $target = null,
         ?string $confirmTitle = null,
+        ?string $tooltip = null,
     ): self {
         return new self(
             key: $key,
@@ -96,6 +98,7 @@ final readonly class GridAction implements JsonSerializable
             disabled: $disabled,
             target: $target,
             confirmTitle: $confirmTitle,
+            tooltip: $tooltip,
         );
     }
 
@@ -129,6 +132,10 @@ final readonly class GridAction implements JsonSerializable
 
         if ($this->target !== null) {
             $payload['target'] = $this->target;
+        }
+
+        if ($this->tooltip !== null && trim($this->tooltip) !== '') {
+            $payload['tooltip'] = $this->tooltip;
         }
 
         return $payload;

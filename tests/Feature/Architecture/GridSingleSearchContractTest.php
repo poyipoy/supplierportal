@@ -82,6 +82,20 @@ BLADE);
         }
 
         $this->assertSame([], $violations, 'Views using both <x-ui.filter-bar> and <x-ui.ag-grid> must keep a single global search input');
+
+        foreach ([
+            'resources/views/local-invoices/table.blade.php' => '#invoiceFilterForm',
+            'resources/views/finance/local-procurement/index.blade.php' => '#localPoFilterForm',
+            'resources/views/local-supplier/purchase-orders/index.blade.php' => '#supplierPoFilterForm',
+            'resources/views/finance/drp/supplier.blade.php' => '#drpSupplierCandidateFilterForm',
+            'resources/views/finance/drp/ga.blade.php' => '#drpGaCandidateFilterForm',
+            'resources/views/finance/drp/_paid_table_content.blade.php' => '#drpPaidFilterForm',
+            'resources/views/purchasing/po/consolidate-awards.blade.php' => '#consolidateAwardsFilterForm',
+        ] as $viewPath => $expectedFilterBar) {
+            $source = file_get_contents(base_path($viewPath)) ?: '';
+            $this->assertStringContainsString('filter-bar-selector="'.$expectedFilterBar.'"', $source, "Expected [$viewPath] to bind to external filter bar [$expectedFilterBar]");
+            $this->assertDoesNotMatchRegularExpression('/\bquickFilterText\b|\bsetQuickFilter\b|data-adasi-grid-quick-search/', $source);
+        }
     }
 
     public function test_grid_js_modules_contain_zero_dangerous_dom_sinks_or_raw_hex_colors(): void

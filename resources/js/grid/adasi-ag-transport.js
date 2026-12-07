@@ -32,6 +32,7 @@ export function createGridTransport({
     syncBulkBar,
     announce,
     onDataLoaded = null,
+    onDataReset = null,
 }) {
     const dispatchLoadedEvent = ({ payload, rows, startRow = 0 }) => {
         const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
@@ -113,6 +114,12 @@ export function createGridTransport({
             gridApi.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(payload?.totals));
         }
 
+        if (typeof onDataReset === 'function') {
+            onDataReset();
+        } else {
+            syncBulkBar();
+        }
+
         pager.render({
             mode: 'paginated',
             page: state.page,
@@ -124,7 +131,6 @@ export function createGridTransport({
             loading: false,
         });
 
-        syncBulkBar();
         win?.AdasiTooltip?.refresh?.(container);
         onDataLoaded?.(rows);
         dispatchLoadedEvent({ payload, rows, startRow: state.from > 0 ? state.from - 1 : 0 });

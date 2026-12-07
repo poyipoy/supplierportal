@@ -30,6 +30,7 @@ final class GridCells
         ?string $formatted = null,
         ?string $tooltip = null,
         ?string $subtitle = null,
+        ?string $subtitleTone = null,
     ): array {
         $cell = [
             'type' => 'text',
@@ -41,14 +42,13 @@ final class GridCells
             $cell['tooltip'] = $tooltip;
         }
 
-        if ($subtitle !== null) {
-            $cell['subtitle'] = $subtitle;
-        }
+        self::applySubtitle($cell, $subtitle, $subtitleTone);
 
         return $cell;
     }
 
     /**
+     * @param  list<string|array{label: string, tone?: string, icon?: string|null, tooltip?: string|null}>  $badges
      * @return array<string, mixed>
      */
     public static function link(
@@ -57,6 +57,9 @@ final class GridCells
         ?string $formatted = null,
         ?string $tooltip = null,
         ?string $target = null,
+        ?string $subtitle = null,
+        ?string $subtitleTone = null,
+        array $badges = [],
     ): array {
         $safeHref = GridUrl::assertNullableSafe($href, 'href');
 
@@ -79,10 +82,20 @@ final class GridCells
             $cell['target'] = $target;
         }
 
+        self::applySubtitle($cell, $subtitle, $subtitleTone);
+
+        if ($badges !== []) {
+            $normalizedBadges = self::normalizeBadges($badges)['items'];
+            if ($normalizedBadges !== []) {
+                $cell['badges'] = $normalizedBadges;
+            }
+        }
+
         return $cell;
     }
 
     /**
+     * @param  list<string|array{label: string, tone?: string, icon?: string|null, tooltip?: string|null}>  $badges
      * @return array<string, mixed>
      */
     public static function status(
@@ -91,6 +104,9 @@ final class GridCells
         string $tone = 'neutral',
         ?string $icon = null,
         ?string $tooltip = null,
+        array $badges = [],
+        ?string $subtitle = null,
+        ?string $subtitleTone = null,
     ): array {
         self::assertValidTone($tone);
         self::assertValidIcon($icon);
@@ -108,6 +124,15 @@ final class GridCells
             $cell['tooltip'] = $tooltip;
         }
 
+        if ($badges !== []) {
+            $normalizedBadges = self::normalizeBadges($badges)['items'];
+            if ($normalizedBadges !== []) {
+                $cell['badges'] = $normalizedBadges;
+            }
+        }
+
+        self::applySubtitle($cell, $subtitle, $subtitleTone);
+
         return $cell;
     }
 
@@ -123,19 +148,24 @@ final class GridCells
         int $scale = Money::SCALE,
         bool $unavailable = false,
         ?string $unavailableLabel = null,
+        ?string $subtitle = null,
+        ?string $subtitleTone = null,
     ): array {
         if ($scale < 0 || $scale > 8) {
             throw new InvalidArgumentException("Invalid monetary scale [{$scale}].");
         }
 
         if ($unavailable || $raw === null || $raw === '') {
-            return [
+            $cell = [
                 'type' => 'money',
                 'raw' => null,
                 'formatted' => $formatted ?? $unavailableLabel ?? '—',
                 'currency' => $currency,
                 'unavailable' => $unavailable,
             ];
+            self::applySubtitle($cell, $subtitle, $subtitleTone);
+
+            return $cell;
         }
 
         $normalized = Money::normalize($raw, $scale);
@@ -144,13 +174,16 @@ final class GridCells
         }
         $display = $formatted ?? self::formatGroupedDecimalString($normalized, $currency);
 
-        return [
+        $cell = [
             'type' => 'money',
             'raw' => $normalized,
             'formatted' => $display,
             'currency' => $currency,
             'unavailable' => false,
         ];
+        self::applySubtitle($cell, $subtitle, $subtitleTone);
+
+        return $cell;
     }
 
     /**
@@ -163,6 +196,8 @@ final class GridCells
         ?string $formatted = null,
         int $maxDecimals = 2,
         ?string $unit = null,
+        ?string $subtitle = null,
+        ?string $subtitleTone = null,
     ): array {
         if ($maxDecimals < 0 || $maxDecimals > 12) {
             throw new InvalidArgumentException("Invalid numeric maxDecimals [{$maxDecimals}].");
@@ -189,6 +224,8 @@ final class GridCells
             $cell['unit'] = $unit;
         }
 
+        self::applySubtitle($cell, $subtitle, $subtitleTone);
+
         return $cell;
     }
 
@@ -201,6 +238,8 @@ final class GridCells
         DateTimeInterface|string|null $raw,
         ?string $formatted = null,
         ?string $tooltip = null,
+        ?string $subtitle = null,
+        ?string $subtitleTone = null,
     ): array {
         $isoDate = self::normalizeCalendarDate($raw);
 
@@ -213,6 +252,8 @@ final class GridCells
         if ($tooltip !== null) {
             $cell['tooltip'] = $tooltip;
         }
+
+        self::applySubtitle($cell, $subtitle, $subtitleTone);
 
         return $cell;
     }
@@ -227,6 +268,8 @@ final class GridCells
         ?string $formatted = null,
         ?string $tz = null,
         ?string $tooltip = null,
+        ?string $subtitle = null,
+        ?string $subtitleTone = null,
     ): array {
         if ($raw === null || $raw === '') {
             $cell = [
@@ -251,6 +294,8 @@ final class GridCells
             $cell['tooltip'] = $tooltip;
         }
 
+        self::applySubtitle($cell, $subtitle, $subtitleTone);
+
         return $cell;
     }
 
@@ -262,70 +307,13 @@ final class GridCells
      */
     public static function badgeList(array $items, string $emptyLabel = '—'): array
     {
-        $normalized = [];
-        $labels = [];
-
-        foreach ($items as $item) {
-            if (is_string($item)) {
-                $label = trim($item);
-                if ($label === '') {
-                    continue;
-                }
-                $normalized[] = [
-                    'label' => $label,
-                    'tone' => 'neutral',
-                    'icon' => null,
-                ];
-                $labels[] = $label;
-
-                continue;
-            }
-
-            if (! is_array($item) || ! isset($item['label']) || ! is_string($item['label'])) {
-                throw new InvalidArgumentException('Each badgeList item must be a string or an array with a string [label].');
-            }
-
-            $label = trim($item['label']);
-            if ($label === '') {
-                continue;
-            }
-
-            if (array_key_exists('tone', $item) && $item['tone'] !== null && ! is_string($item['tone'])) {
-                throw new InvalidArgumentException('BadgeList item [tone] must be a string or null.');
-            }
-            if (array_key_exists('icon', $item) && $item['icon'] !== null && ! is_string($item['icon'])) {
-                throw new InvalidArgumentException('BadgeList item [icon] must be a string or null.');
-            }
-            if (array_key_exists('tooltip', $item) && $item['tooltip'] !== null && ! is_string($item['tooltip'])) {
-                throw new InvalidArgumentException('BadgeList item [tooltip] must be a string or null.');
-            }
-
-            $tone = isset($item['tone']) ? $item['tone'] : 'neutral';
-            $icon = $item['icon'] ?? null;
-            $tooltip = $item['tooltip'] ?? null;
-
-            self::assertValidTone($tone);
-            self::assertValidIcon($icon);
-
-            $entry = [
-                'label' => $label,
-                'tone' => $tone,
-                'icon' => $icon,
-            ];
-
-            if ($tooltip !== null) {
-                $entry['tooltip'] = $tooltip;
-            }
-
-            $normalized[] = $entry;
-            $labels[] = $label;
-        }
+        $parsed = self::normalizeBadges($items);
 
         return [
             'type' => 'badge_list',
-            'raw' => $labels,
-            'formatted' => $labels === [] ? $emptyLabel : implode(', ', $labels),
-            'items' => $normalized,
+            'raw' => $parsed['labels'],
+            'formatted' => $parsed['labels'] === [] ? $emptyLabel : implode(', ', $parsed['labels']),
+            'items' => $parsed['items'],
         ];
     }
 
@@ -409,6 +397,91 @@ final class GridCells
         }
 
         return $trimmed;
+    }
+
+    /**
+     * @param  array<string, mixed>  $cell
+     */
+    private static function applySubtitle(array &$cell, ?string $subtitle, ?string $subtitleTone): void
+    {
+        if ($subtitle !== null && $subtitle !== '') {
+            $cell['subtitle'] = $subtitle;
+            if ($subtitleTone !== null) {
+                self::assertValidTone($subtitleTone);
+                $cell['subtitle_tone'] = $subtitleTone;
+            }
+        }
+    }
+
+    /**
+     * @param  list<string|array{label: string, tone?: string, icon?: string|null, tooltip?: string|null}>  $items
+     * @return array{items: list<array<string, mixed>>, labels: list<string>}
+     */
+    private static function normalizeBadges(array $items): array
+    {
+        $normalized = [];
+        $labels = [];
+
+        foreach ($items as $item) {
+            if (is_string($item)) {
+                $label = trim($item);
+                if ($label === '') {
+                    continue;
+                }
+                $normalized[] = [
+                    'label' => $label,
+                    'tone' => 'neutral',
+                    'icon' => null,
+                ];
+                $labels[] = $label;
+
+                continue;
+            }
+
+            if (! is_array($item) || ! isset($item['label']) || ! is_string($item['label'])) {
+                throw new InvalidArgumentException('Each badgeList item must be a string or an array with a string [label].');
+            }
+
+            $label = trim($item['label']);
+            if ($label === '') {
+                continue;
+            }
+
+            if (array_key_exists('tone', $item) && $item['tone'] !== null && ! is_string($item['tone'])) {
+                throw new InvalidArgumentException('BadgeList item [tone] must be a string or null.');
+            }
+            if (array_key_exists('icon', $item) && $item['icon'] !== null && ! is_string($item['icon'])) {
+                throw new InvalidArgumentException('BadgeList item [icon] must be a string or null.');
+            }
+            if (array_key_exists('tooltip', $item) && $item['tooltip'] !== null && ! is_string($item['tooltip'])) {
+                throw new InvalidArgumentException('BadgeList item [tooltip] must be a string or null.');
+            }
+
+            $tone = isset($item['tone']) ? $item['tone'] : 'neutral';
+            $icon = $item['icon'] ?? null;
+            $tooltip = $item['tooltip'] ?? null;
+
+            self::assertValidTone($tone);
+            self::assertValidIcon($icon);
+
+            $entry = [
+                'label' => $label,
+                'tone' => $tone,
+                'icon' => $icon,
+            ];
+
+            if ($tooltip !== null) {
+                $entry['tooltip'] = $tooltip;
+            }
+
+            $normalized[] = $entry;
+            $labels[] = $label;
+        }
+
+        return [
+            'items' => $normalized,
+            'labels' => $labels,
+        ];
     }
 
     private static function assertValidTone(string $tone): void

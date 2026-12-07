@@ -155,6 +155,10 @@ export function suppressGridTabTrap(params) {
         ) {
             return true;
         }
+
+        if (event.key !== 'Tab' && target.closest('[data-order-qty-control]')) {
+            return true;
+        }
     }
 
     if (event.key !== 'Tab') return false;
@@ -317,6 +321,7 @@ export function buildColumnDefs(columns = [], {
         const type = String(col.type || 'text').toLowerCase();
         const isNumeric = type === 'money' || type === 'number' || col.align === 'right' || col.align === 'end';
         const isActions = type === 'actions' || field === 'actions';
+        const isOrderQty = type === 'order_qty';
 
         const cellClasses = [];
         if (resolvedVariant === 'detail' && col.nameColumn === true) {
@@ -337,14 +342,14 @@ export function buildColumnDefs(columns = [], {
             headerClasses.push(col.headerClass.trim());
         }
 
-        const filterConfig = isActions ? { filter: false, floatingFilter: false } : buildFilterDefForColumn(col, { i18n, doc, mode });
-        const initSort = !isActions ? (sortByCol.get(colId) || sortByCol.get(field) || null) : null;
+        const filterConfig = (isActions || isOrderQty) ? { filter: false, floatingFilter: false } : buildFilterDefForColumn(col, { i18n, doc, mode });
+        const initSort = (!isActions && !isOrderQty) ? (sortByCol.get(colId) || sortByCol.get(field) || null) : null;
 
         return {
             colId,
             field: field || undefined,
             headerName: String(col.headerName || field),
-            sortable: isActions ? false : Boolean(col.sortable !== false),
+            sortable: (isActions || isOrderQty) ? false : Boolean(col.sortable !== false),
             ...(initSort ? { sort: initSort.sort, sortIndex: initSort.sortIndex } : {}),
             // Server-side sort is authoritative; neutral comparator prevents CSRM re-sorting page rows.
             comparator: () => 0,
@@ -354,8 +359,9 @@ export function buildColumnDefs(columns = [], {
             lockPosition: col.lockPosition || (isActions ? 'right' : undefined),
             pinned: col.pinned || (isActions ? 'right' : undefined),
             hide: Boolean(col.hide),
+            ...(col.autoHeight === true || isOrderQty ? { autoHeight: true } : {}),
             width: Number.isFinite(Number(col.width)) ? Number(col.width) : undefined,
-            minWidth: Number.isFinite(Number(col.minWidth)) ? Number(col.minWidth) : (isActions ? 132 : 96),
+            minWidth: Number.isFinite(Number(col.minWidth)) ? Number(col.minWidth) : (isActions ? 132 : (isOrderQty ? 176 : 96)),
             maxWidth: Number.isFinite(Number(col.maxWidth)) ? Number(col.maxWidth) : undefined,
             flex: Number.isFinite(Number(col.flex)) ? Number(col.flex) : undefined,
             cellClass: cellClasses.length ? cellClasses.join(' ') : undefined,
@@ -379,7 +385,7 @@ export function buildColumnDefs(columns = [], {
                 fetchImpl,
             }),
             ...filterConfig,
-            floatingFilter: Boolean(qbeVisible && !isActions && col.filter),
+            floatingFilter: Boolean(qbeVisible && !isActions && !isOrderQty && col.filter),
         };
     });
 }

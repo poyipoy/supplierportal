@@ -13,6 +13,9 @@ use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\LocalInvoice\InvoiceSubmissionService;
 use App\Services\LocalInvoice\LocalPoReferenceService;
 use App\Services\SupplierAudit\SupplierAuditInvoiceGate;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\LocalInvoiceGridBuilder;
+use App\Support\PortalPath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -25,9 +28,28 @@ class InvoiceController extends Controller
         return view('local-supplier.dashboard', $query->dashboard(auth()->id()));
     }
 
-    public function index(InvoiceFilterRequest $request, InvoiceQuery $query)
+    public function index(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder)
     {
-        return view('local-supplier.invoices.index', ['invoices' => $query->filtered($request->validated(), $request->user()->id)->latest('id')->paginate(25)->withQueryString()]);
+        $gridData = $gridBuilder->ssrData(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_LOCAL_SUPPLIER,
+            filters: $request->validated(),
+            dataUrl: PortalPath::routePath('local-supplier.invoices.grid-data', [], $request),
+            gridId: 'localSupplierInvoicesGrid',
+            owner: (int) $request->user()->id,
+        );
+
+        return view('local-supplier.invoices.index', $gridData);
+    }
+
+    public function gridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_LOCAL_SUPPLIER,
+            filters: $request->validated(),
+            owner: (int) $request->user()->id,
+        );
     }
 
     public function searchPurchaseOrders(Request $request, LocalPoReferenceService $poReferenceService, SupplierAuditInvoiceGate $auditGate): JsonResponse

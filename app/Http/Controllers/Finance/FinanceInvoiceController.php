@@ -15,6 +15,8 @@ use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\LocalInvoice\InvoiceVerificationService;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\LocalInvoiceGridBuilder;
 use App\Support\PortalPath;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
@@ -22,17 +24,31 @@ use Illuminate\Support\Facades\Gate;
 
 class FinanceInvoiceController extends Controller
 {
-    public function index(InvoiceFilterRequest $request, InvoiceQuery $query)
+    public function index(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder)
     {
         $filters = $request->validated();
-        $invoices = $query->filtered($filters)->latest('id')->paginate(25)->withQueryString();
+        $gridData = $gridBuilder->ssrData(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_FINANCE,
+            filters: $filters,
+            dataUrl: PortalPath::routePath('finance.invoices.grid-data', [], $request),
+            gridId: 'financeInvoicesGrid',
+        );
 
-        return view('finance.invoices.index', [
-            'invoices' => $invoices,
+        return view('finance.invoices.index', $gridData + [
             'filters' => $filters,
             'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(),
             'title' => __('local_invoice.list.title'),
         ]);
+    }
+
+    public function gridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_FINANCE,
+            filters: $request->validated(),
+        );
     }
 
     public function show(LocalInvoice $invoice)
@@ -183,7 +199,7 @@ class FinanceInvoiceController extends Controller
         return back()->with('success', __('local_invoice.feedback.rejected'));
     }
 
-    public function masterInvoice(InvoiceFilterRequest $request, InvoiceQuery $query)
+    public function masterInvoice(InvoiceFilterRequest $request, InvoiceQuery $query, LocalInvoiceGridBuilder $gridBuilder)
     {
         $filters = $request->validated();
         $rawTab = strtoupper((string) ($filters['payment_status'] ?? 'ALL'));
@@ -191,17 +207,25 @@ class FinanceInvoiceController extends Controller
 
         $baseFilters = collect($filters)->except('payment_status')->all();
         $baseQuery = $query->filtered($baseFilters);
-        $paidCount = (clone $baseQuery)->whereIn('status', [LocalInvoice::STATUS_PAID, 'COMPLETED'])->count();
-        $unpaidCount = (clone $baseQuery)->whereNotIn('status', [LocalInvoice::STATUS_PAID, 'COMPLETED'])->count();
+        $paidCount = (clone $baseQuery)->whereIn('local_invoices.status', [LocalInvoice::STATUS_PAID, 'COMPLETED'])->count();
+        $unpaidCount = (clone $baseQuery)->whereNotIn('local_invoices.status', [LocalInvoice::STATUS_PAID, 'COMPLETED'])->count();
         $counts = [
             'ALL' => $paidCount + $unpaidCount,
             'UNPAID' => $unpaidCount,
             'PAID' => $paidCount,
         ];
 
-        $invoices = $query->filtered($filters)->latest('id')->paginate(25)->withQueryString();
-        $viewData = [
-            'invoices' => $invoices,
+        $gridData = $gridBuilder->ssrData(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_FINANCE_MASTER,
+            filters: $filters,
+            dataUrl: PortalPath::routePath('finance.master-invoices.grid-data', [], $request),
+            gridId: 'financeMasterInvoicesGrid',
+            payments: false,
+            includePaymentDate: true,
+        );
+
+        $viewData = $gridData + [
             'filters' => $filters,
             'paymentStatus' => $paymentStatus,
             'counts' => $counts,
@@ -221,6 +245,17 @@ class FinanceInvoiceController extends Controller
         }
 
         return view('finance.master-invoices.index', $viewData);
+    }
+
+    public function masterGridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse(
+            request: $request,
+            profile: LocalInvoiceGridBuilder::PROFILE_FINANCE_MASTER,
+            filters: $request->validated(),
+            payments: false,
+            includePaymentDate: true,
+        );
     }
 
     public function exportMasterInvoice(AdvancedExportRequest $request)

@@ -40,17 +40,30 @@ class LocalPoLatestDocumentListTest extends TestCase
 
         $html = $this->countingAttachmentQueries(fn () => $this->actingAs($finance)->get(route('finance.local-procurement.index'))->assertOk()->getContent(), 1);
         foreach ($latest as $number => $attachment) {
-            $this->assertStringContainsString(route('attachments.show', $attachment), $html, $number);
-            $this->assertStringNotContainsString(route('attachments.show', $older[$number]), $html, $number);
+            $this->assertStringContainsString(route('attachments.show', $attachment, false), $html, $number);
+            $this->assertStringNotContainsString(route('attachments.show', $older[$number], false), $html, $number);
         }
         $this->assertStringContainsString($withoutDocument->po_number, $html);
 
+        $financeGridJson = $this->countingAttachmentQueries(fn () => json_encode($this->actingAs($finance)->getJson(route('finance.local-procurement.grid-data'))->assertOk()->json(), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), 1);
+        foreach ($latest as $number => $attachment) {
+            $this->assertStringContainsString(route('attachments.show', $attachment, false), $financeGridJson, $number);
+            $this->assertStringNotContainsString(route('attachments.show', $older[$number], false), $financeGridJson, $number);
+        }
+
         $html = $this->countingAttachmentQueries(fn () => $this->actingAs($supplierA)->get(route('local-supplier.purchase-orders.index'))->assertOk()->getContent(), 1);
         foreach (['PO-A-1', 'PO-A-2', 'PO-A-3'] as $number) {
-            $this->assertStringContainsString(route('attachments.show', $latest[$number]), $html, $number);
+            $this->assertStringContainsString(route('attachments.show', $latest[$number], false), $html, $number);
         }
-        $this->assertStringNotContainsString(route('attachments.show', $latest['PO-B-1']), $html, 'Another supplier\'s document must never be linked.');
+        $this->assertStringNotContainsString(route('attachments.show', $latest['PO-B-1'], false), $html, 'Another supplier\'s document must never be linked.');
         $this->assertStringNotContainsString('PO-B-1', $html);
+
+        $supplierGridJson = $this->countingAttachmentQueries(fn () => json_encode($this->actingAs($supplierA)->getJson(route('local-supplier.purchase-orders.grid-data'))->assertOk()->json(), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), 1);
+        foreach (['PO-A-1', 'PO-A-2', 'PO-A-3'] as $number) {
+            $this->assertStringContainsString(route('attachments.show', $latest[$number], false), $supplierGridJson, $number);
+        }
+        $this->assertStringNotContainsString(route('attachments.show', $latest['PO-B-1'], false), $supplierGridJson, 'Another supplier\'s document must never be linked.');
+        $this->assertStringNotContainsString('PO-B-1', $supplierGridJson);
     }
 
     public function test_latest_document_is_read_once_per_instance_and_null_without_attachments(): void

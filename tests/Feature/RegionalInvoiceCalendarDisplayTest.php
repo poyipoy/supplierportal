@@ -67,18 +67,23 @@ class RegionalInvoiceCalendarDisplayTest extends TestCase
     public function test_finance_due_and_scheduled_calendar_dates_follow_preference_while_amounts_and_submitted_time_stay_fixed(): void
     {
         $baseline = $this->actingAs($this->systemFinance)->get(route('finance.invoices.index'))->assertOk()->getContent();
-        $legacySubmittedCell = $this->cell($baseline, $this->invoice->submission_number, 3);
-        $this->assertNotSame('', $legacySubmittedCell);
+        $baselineRow = $this->gridRow($baseline, $this->invoice->getRouteKey());
+        $this->assertNotNull($baselineRow);
+        $legacySubmittedRaw = (string) ($baselineRow['cells']['submitted_at']['raw'] ?? '');
+        $this->assertNotSame('', $legacySubmittedRaw);
+        $legacyAmountCell = $baselineRow['cells']['invoice_amount'] ?? null;
+        $this->assertSame('Rp 100.000', $legacyAmountCell['formatted'] ?? null);
+        $this->assertSame('PPN: Rp 11.000', $legacyAmountCell['subtitle'] ?? null);
 
         $this->preference($this->finance, 'indonesian', 'dmy');
         app()->forgetScopedInstances(); // Simulate the next request boundary after changing accounts.
         $lookups = $this->watchPreferences();
         $after = $this->actingAs($this->finance)->get(route('finance.invoices.index'))->assertOk()->getContent();
-        $financeDueCell = $this->cell($after, $this->invoice->submission_number, 4);
-        $this->assertTrue(str_contains($financeDueCell, '05/10/2026'), 'Finance due date should use DMY display.');
-        $this->assertTrue(str_contains($after, 'Rp 100.000'), 'Invoice amount remains fixed.');
-        $this->assertTrue(str_contains($after, 'PPN: Rp 11.000'), 'PPN remains fixed.');
-        $this->assertSame($legacySubmittedCell, $this->cell($after, $this->invoice->submission_number, 3), 'Submitted timestamp cell remains byte-identical across Regional settings.');
+        $afterRow = $this->gridRow($after, $this->invoice->getRouteKey());
+        $this->assertNotNull($afterRow);
+        $this->assertSame('05/10/2026', $afterRow['cells']['due_date']['formatted'] ?? null, 'Finance due date should use DMY display.');
+        $this->assertSame($legacyAmountCell, $afterRow['cells']['invoice_amount'] ?? null, 'Invoice amount and PPN remain fixed across Regional settings.');
+        $this->assertSame($legacySubmittedRaw, $afterRow['cells']['submitted_at']['raw'] ?? null, 'Submitted UTC instant remains byte-identical across Regional settings.');
         $this->assertSame(1, $lookups->count);
         $this->assertSame('2026-10-05', $this->invoice->fresh()->due_date->toDateString());
         $this->assertSame('2026-10-08', $this->invoice->fresh()->scheduled_payment_date->toDateString());
@@ -91,14 +96,19 @@ class RegionalInvoiceCalendarDisplayTest extends TestCase
         $accountingQueries = $this->watchPreferences();
         $accounting = $this->actingAs($this->accounting)->get(route('accounting.payment-schedule'))->assertOk()->getContent();
         $this->assertSame(1, $accountingQueries->count);
-        $this->assertTrue(str_contains($accounting, '2026-10-05'), 'Accounting due date should use ISO display.');
-        $this->assertTrue(str_contains($accounting, '2026-10-08'), 'Scheduled date should use ISO display.');
-        $this->assertTrue(str_contains($accounting, 'Rp 100.000'), 'Accounting amount remains fixed.');
+        $accountingRow = $this->gridRow($accounting, $this->invoice->getRouteKey());
+        $this->assertNotNull($accountingRow);
+        $this->assertSame('2026-10-05', $accountingRow['cells']['due_date']['formatted'] ?? null, 'Accounting due date should use ISO display.');
+        $this->assertSame('2026-10-08', $accountingRow['cells']['scheduled_payment_date']['formatted'] ?? null, 'Scheduled date should use ISO display.');
+        $this->assertSame('Rp 100.000', $accountingRow['cells']['invoice_amount']['formatted'] ?? null, 'Accounting amount remains fixed.');
         $supplierQueries = $this->watchPreferences();
         $supplier = $this->actingAs($this->supplier)->get(route('local-supplier.invoices.index'))->assertOk()->getContent();
         $this->assertSame(1, $supplierQueries->count);
+        $supplierRow = $this->gridRow($supplier, $this->invoice->getRouteKey());
+        $this->assertNotNull($supplierRow);
+        $this->assertArrayNotHasKey('due_date', $supplierRow['cells']);
         $this->assertStringNotContainsString('05/10/2026', $supplier);
-        $this->assertTrue(str_contains($supplier, 'Rp 100.000'), 'Supplier amount remains fixed.');
+        $this->assertSame('Rp 100.000', $supplierRow['cells']['invoice_amount']['formatted'] ?? null, 'Supplier amount remains fixed.');
         $this->assertStringContainsString($this->invoice->hash, $supplier);
     }
 
@@ -121,13 +131,16 @@ class RegionalInvoiceCalendarDisplayTest extends TestCase
         return $counter;
     }
 
-    private function cell(string $html, string $key, int $index): string
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function gridRow(string $html, string $rowId): ?array
     {
-        if (! preg_match('/<tr[^>]*>.*?'.preg_quote($key, '/').'.*?<\/tr>/s', $html, $row)) {
-            return '';
+        if (! preg_match('/<script\s+type="application\/json"\s+data-adasi-grid-config>(.*?)<\/script>/s', $html, $match)) {
+            return null;
         }
-        preg_match_all('/<td[^>]*>(.*?)<\/td>/s', $row[0], $cells);
+        $config = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
 
-        return $cells[1][$index] ?? '';
+        return collect($config['initialRows'] ?? [])->firstWhere('id', $rowId);
     }
 }

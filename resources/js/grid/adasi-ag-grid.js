@@ -59,6 +59,13 @@ import {
     suppressGridTabTrap,
 } from './adasi-ag-columns.js';
 import { createGridTransport } from './adasi-ag-transport.js';
+import { buildBulkRowSelectionConfig, createGridBulkController } from './adasi-ag-bulk.js';
+import {
+    autoBindDeclarativeBulkActions,
+    bindBulkFormSubmission,
+    bindDrpTransferExport,
+    openDynamicMarkPaidModal,
+} from './adasi-ag-bulk-actions.js';
 import {
     bindExternalFilterBar,
     bindGlobalGridShortcuts,
@@ -95,31 +102,13 @@ const instancesById = new Map();
 export function registerAdasiAgGridModules() {
     if (modulesRegistered) return;
     modulesRegistered = true;
-
     const modules = [
-        ClientSideRowModelModule,
-        ClientSideRowModelApiModule,
-        InfiniteRowModelModule,
-        ColumnApiModule,
-        ColumnAutoSizeModule,
-        TextFilterModule,
-        NumberFilterModule,
-        DateFilterModule,
-        CustomFilterModule,
-        RowSelectionModule,
-        PinnedRowModule,
-        CellStyleModule,
-        RowStyleModule,
-        LocaleModule,
-        ScrollApiModule,
-        RenderApiModule,
-        RowApiModule,
+        ClientSideRowModelModule, ClientSideRowModelApiModule, InfiniteRowModelModule,
+        ColumnApiModule, ColumnAutoSizeModule, TextFilterModule, NumberFilterModule,
+        DateFilterModule, CustomFilterModule, RowSelectionModule, PinnedRowModule,
+        CellStyleModule, RowStyleModule, LocaleModule, ScrollApiModule, RenderApiModule, RowApiModule,
     ];
-
-    if (import.meta.env && import.meta.env.DEV) {
-        modules.push(ValidationModule);
-    }
-
+    if (import.meta.env && import.meta.env.DEV) modules.push(ValidationModule);
     ModuleRegistry.registerModules(modules);
 }
 
@@ -178,6 +167,7 @@ export function createAdasiAgGrid(container, options = {}) {
     const shortcutsDialogEl = container.querySelector('[data-adasi-grid-shortcuts-dialog]');
     const bulkBarEl = container.querySelector('[data-adasi-grid-bulk-bar]');
     const bulkCountEl = container.querySelector('[data-adasi-grid-bulk-count]');
+    const bulkTotalEl = container.querySelector('[data-adasi-grid-bulk-total]');
     const bulkClearBtnEl = container.querySelector('[data-adasi-grid-bulk-clear]');
     const localQbeChipsEl = container.querySelector('[data-adasi-grid-qbe-chips]');
 
@@ -229,33 +219,17 @@ export function createAdasiAgGrid(container, options = {}) {
 
     applyViewportHeight(viewportEl, config.height);
 
-    const {
-        announce,
-        setLoadingState,
-        showErrorState,
-        clearErrorState,
-        syncEmptyState,
-        syncBulkBar,
-    } = createGridUiController({
-        container,
-        viewportEl,
-        liveRegionEl,
-        progressEl,
-        errorEl,
-        errorMsgEl,
-        emptyEl,
-        emptyTitleEl,
-        emptyDescEl,
-        clearFiltersBtnEl,
-        refreshBtnEl,
-        bulkBarEl,
-        bulkCountEl,
-        config,
-        state,
-        i18n,
-        win,
-        getGridApi: () => gridApi,
+    const { announce, setLoadingState, showErrorState, clearErrorState, syncEmptyState } = createGridUiController({
+        container, viewportEl, liveRegionEl, progressEl, errorEl, errorMsgEl,
+        emptyEl, emptyTitleEl, emptyDescEl, clearFiltersBtnEl, refreshBtnEl,
+        config, state, i18n, win, getGridApi: () => gridApi,
     });
+
+    const bulk = createGridBulkController({
+        container, viewportEl, gridId, bulkBarEl, bulkCountEl, bulkTotalEl,
+        getGridApi: () => gridApi, i18n, win,
+    });
+    const syncBulkBar = (opts) => bulk.sync(opts);
 
     const openSmartPanel = (url, triggerEl = null) => openSmartPanelForGrid(url, { container, doc, win, triggerEl });
 
@@ -312,6 +286,7 @@ export function createAdasiAgGrid(container, options = {}) {
         clearErrorState,
         syncEmptyState,
         syncBulkBar,
+        onDataReset: () => bulk.resetOnDataReload(),
         announce,
         onDataLoaded: (rows) => {
             if (!mmtWorkspaceEl || !state.activeMmtRowId) return;
@@ -361,8 +336,9 @@ export function createAdasiAgGrid(container, options = {}) {
             } finally {
                 state.resettingExternal = false;
             }
-            state.search = '';
-            state.extraParams = {};
+            const preservedState = readExternalFilterBarState(filterBarEl);
+            state.search = preservedState.search;
+            state.extraParams = preservedState.extraParams;
         }
 
         const hadAgFilters = Boolean(gridApi && Object.keys(gridApi.getFilterModel?.() || {}).length > 0);
@@ -486,17 +462,7 @@ export function createAdasiAgGrid(container, options = {}) {
             if (state.activeMmtRowId && params?.data?.id === state.activeMmtRowId) return 'ui-ag-row--mmt-active';
             return undefined;
         },
-        ...(selectable
-            ? {
-                rowSelection: {
-                    mode: 'multiRow',
-                    checkboxes: true,
-                    headerCheckbox: true,
-                    enableClickSelection: false,
-                    isRowSelectable: (node) => node?.data?.meta?.selectable !== false,
-                },
-            }
-            : {}),
+        ...(selectable ? { rowSelection: buildBulkRowSelectionConfig() } : {}),
         ...(mode === 'infinite'
             ? {
                 cacheBlockSize: state.perPage,
@@ -572,11 +538,13 @@ export function createAdasiAgGrid(container, options = {}) {
             }
             transport.scheduleDebouncedReload();
         },
+        onRowSelected: (event) => {
+            if (selectable) bulk.handleRowSelected(event);
+        },
         onSelectionChanged: () => {
-            syncBulkBar();
-            const count = gridApi?.getSelectedRows?.()?.length || 0;
-            announce(count > 0
-                ? formatTemplate(i18n?.a11y?.rows_selected || ':count rows selected', { count })
+            const summary = bulk.sync({ emitEvent: true });
+            announce(summary.count > 0
+                ? formatTemplate(i18n?.a11y?.rows_selected || ':count rows selected', { count: summary.count })
                 : (i18n?.a11y?.selection_cleared || 'Row selection cleared'));
         },
         onColumnMoved: (event) => { if (event?.finished) persistViewLayout(); },
@@ -613,6 +581,7 @@ export function createAdasiAgGrid(container, options = {}) {
 
     const cleanups = [
         disconnectThemeObserver,
+        () => bulk.destroy(),
         () => mmtSplitter?.destroy?.(),
         () => personalization?.destroy?.(),
         observeExternalFilterChips({
@@ -636,8 +605,7 @@ export function createAdasiAgGrid(container, options = {}) {
     listen(clearFiltersBtnEl, 'click', () => clearAllFilters());
     listen(shortcutsBtnEl, 'click', () => shortcutsDialog.open());
     listen(bulkClearBtnEl, 'click', () => {
-        gridApi?.deselectAll?.();
-        syncBulkBar();
+        bulk.resetOnDataReload();
     });
 
     const initialLoader = createInitialLoadScheduler({
@@ -711,10 +679,11 @@ export function createAdasiAgGrid(container, options = {}) {
         applyColumnState: (params) => gridApi?.applyColumnState?.(params) ?? false,
         resetColumnState: () => gridApi?.resetColumnState?.(),
         getSelectedRows: () => gridApi?.getSelectedRows?.() || [],
-        clearSelection: () => {
-            gridApi?.deselectAll?.();
-            syncBulkBar();
-        },
+        getSelectionSummary: () => bulk.getSelectionSummary(),
+        setBulkBusy: (busy, extraControls) => bulk.setBulkBusy(busy, extraControls),
+        isBulkBusy: () => bulk.isBulkBusy(),
+        registerBulkBusyControl: (el) => bulk.registerBusyControl(el),
+        clearSelection: () => bulk.resetOnDataReload(),
         getQueryState: () => ({
             mode,
             page: state.page,
@@ -744,8 +713,15 @@ export function createAdasiAgGrid(container, options = {}) {
         },
     });
 
+    cleanups.push(autoBindDeclarativeBulkActions({ container, controller, i18n, doc, win, fetchImpl: fetchFn }));
+
     instancesByElement.set(container, controller);
     instancesById.set(gridId, controller);
+
+    const ReadyEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+    if (ReadyEvt && typeof container.dispatchEvent === 'function') {
+        container.dispatchEvent(new ReadyEvt('adasi:ag-grid:ready', { bubbles: true, detail: { gridId, controller } }));
+    }
 
     return controller;
 }
@@ -775,6 +751,12 @@ export function destroyAdasiAgGrid(idOrEl) {
     getAdasiAgGrid(idOrEl)?.destroy?.();
 }
 
+export const AdasiAgBulk = Object.freeze({
+    bindDrpTransferExport,
+    bindBulkFormSubmission,
+    openDynamicMarkPaidModal,
+});
+
 export const AdasiAgGrid = Object.freeze({
     create: createAdasiAgGrid,
     boot: bootAdasiAgGrids,
@@ -782,8 +764,10 @@ export const AdasiAgGrid = Object.freeze({
     get: getAdasiAgGrid,
     destroy: destroyAdasiAgGrid,
     getAll: () => [...instancesById.values()],
+    bulk: AdasiAgBulk,
 });
 
 if (typeof window !== 'undefined') {
     window.AdasiAgGrid = AdasiAgGrid;
+    window.AdasiAgBulk = AdasiAgBulk;
 }

@@ -145,6 +145,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
     Route::middleware(['auth', 'role:supplier', 'supplier.scope:local'])->prefix('local-supplier')->name('local-supplier.')->group(function () {
         Route::get('/dashboard', [LocalSupplierInvoiceController::class, 'dashboard'])->name('dashboard');
         Route::get('/purchase-orders', [LocalSupplierPurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+        Route::get('/purchase-orders/grid-data', [LocalSupplierPurchaseOrderController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('purchase-orders.grid-data');
         Route::get('/purchase-orders/search', [LocalSupplierInvoiceController::class, 'searchPurchaseOrders'])->name('purchase-orders.search');
         Route::get('/purchase-orders/{purchaseOrder}/goods-receipts/data', LocalGoodsReceiptTableController::class)->name('purchase-orders.goods-receipts.data');
         Route::get('/purchase-orders/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
@@ -153,6 +156,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/purchase-orders/{purchaseOrder}/satellite', [LocalSupplierPurchaseOrderController::class, 'satellite'])->name('purchase-orders.satellite');
         Route::get('/purchase-orders/{purchase_order}', [LocalSupplierPurchaseOrderController::class, 'show'])->name('purchase-orders.show');
         Route::get('/invoices', [LocalSupplierInvoiceController::class, 'index'])->name('invoices.index');
+        Route::get('/invoices/grid-data', [LocalSupplierInvoiceController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('invoices.grid-data');
         Route::get('/invoices/create', [LocalSupplierInvoiceController::class, 'create'])->name('invoices.create');
         Route::post('/invoices', [LocalSupplierInvoiceController::class, 'store'])->middleware('throttle:30,1')->name('invoices.store');
         Route::get('/invoices/{invoice}', [LocalSupplierInvoiceController::class, 'show'])->name('invoices.show');
@@ -206,8 +212,17 @@ Route::prefix(PortalPath::prefix())->group(function () {
     Route::middleware(['auth', 'role:accounting,finance,admin'])->prefix('accounting')->name('accounting.')->group(function () {
         Route::get('/dashboard', [AccountingInvoiceController::class, 'dashboard'])->name('dashboard');
         Route::get('/invoices', [AccountingInvoiceController::class, 'index'])->name('invoices.index');
+        Route::get('/invoices/grid-data', [AccountingInvoiceController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('invoices.grid-data');
         Route::get('/physical-verification', [AccountingInvoiceController::class, 'index'])->name('physical-verification');
+        Route::get('/physical-verification/grid-data', [AccountingInvoiceController::class, 'physicalVerificationGridData'])
+            ->middleware('no-store')
+            ->name('physical-verification.grid-data');
         Route::get('/payment-schedule', [AccountingInvoiceController::class, 'index'])->name('payment-schedule');
+        Route::get('/payment-schedule/grid-data', [AccountingInvoiceController::class, 'paymentScheduleGridData'])
+            ->middleware('no-store')
+            ->name('payment-schedule.grid-data');
         Route::get('/invoices/{invoice}', [AccountingInvoiceController::class, 'show'])->name('invoices.show');
         Route::get('/invoices/{invoice}/receipt', [LocalInvoiceReceiptController::class, 'show'])->name('invoices.receipt');
         Route::get('/invoices/{invoice}/receipt/print', [LocalInvoiceReceiptController::class, 'pdf'])->name('invoices.receipt.print');
@@ -232,6 +247,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // Invoice Register & Verification
         Route::get('/invoices', [FinanceInvoiceController::class, 'index'])->name('invoices.index');
+        Route::get('/invoices/grid-data', [FinanceInvoiceController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('invoices.grid-data');
         Route::get('/invoices/{invoice}', [FinanceInvoiceController::class, 'show'])->name('invoices.show');
 
         // Cashier Physical Receipt
@@ -246,14 +264,20 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // DRP Supplier
         Route::get('/drp-supplier', [FinanceDrpController::class, 'indexSupplier'])->name('drp.supplier');
+        Route::get('/drp-supplier/candidates/grid-data', [FinanceDrpController::class, 'supplierCandidatesGridData'])->middleware('no-store')->name('drp.supplier.candidates.grid-data');
+        Route::get('/drp-supplier/batches/grid-data', [FinanceDrpController::class, 'supplierBatchesGridData'])->middleware('no-store')->name('drp.supplier.batches.grid-data');
         Route::post('/drp-supplier', [FinanceDrpController::class, 'createSupplierBatch'])->name('drp.supplier.create');
 
         // DRP Claim
         Route::get('/drp-ga', [FinanceDrpController::class, 'indexGa'])->name('drp.ga');
+        Route::get('/drp-ga/candidates/grid-data', [FinanceDrpController::class, 'gaCandidatesGridData'])->middleware('no-store')->name('drp.ga.candidates.grid-data');
+        Route::get('/drp-ga/batches/grid-data', [FinanceDrpController::class, 'gaBatchesGridData'])->middleware('no-store')->name('drp.ga.batches.grid-data');
         Route::post('/drp-ga', [FinanceDrpController::class, 'createGaBatch'])->name('drp.ga.create');
 
         // DRP Paid
         Route::get('/drp-paid', [FinanceDrpPaidController::class, 'index'])->name('drp.paid.index');
+        Route::get('/drp-paid/grid-data', [FinanceDrpPaidController::class, 'gridData'])->middleware('no-store')->name('drp.paid.grid-data');
+        Route::get('/drp-paid/{batch}/mark-paid-modal', [FinanceDrpPaidController::class, 'markPaidModal'])->middleware('no-store')->name('drp.paid.mark-paid-modal');
         Route::post('/drp-paid/{batch}/mark-paid', [FinanceDrpPaidController::class, 'markBatchPaid'])->name('drp.paid.mark-paid');
 
         // GA Claims Register & Verification
@@ -326,6 +350,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Authoritative Local PO / whole-GR master (no delete routes)
         Route::prefix('local-procurement')->name('local-procurement.')->group(function () {
             Route::get('/', [LocalProcurementController::class, 'index'])->name('index');
+            Route::get('/grid-data', [LocalProcurementController::class, 'gridData'])
+                ->middleware('no-store')
+                ->name('grid-data');
             Route::get('/create', [LocalProcurementController::class, 'create'])->name('create');
             Route::get('/pr-suggestions', [LocalProcurementController::class, 'prSuggestions'])->middleware('throttle:120,1')->name('pr-suggestions');
             Route::get('/po-suggestions', [LocalProcurementController::class, 'poSuggestions'])->middleware('throttle:120,1')->name('po-suggestions');
@@ -392,6 +419,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // Master Invoice (Reporting / Query Repository)
         Route::get('/master-invoices', [FinanceInvoiceController::class, 'masterInvoice'])->name('master-invoices');
+        Route::get('/master-invoices/grid-data', [FinanceInvoiceController::class, 'masterGridData'])
+            ->middleware('no-store')
+            ->name('master-invoices.grid-data');
         Route::match(['get', 'post'], '/master-invoices/export', [FinanceInvoiceController::class, 'exportMasterInvoice'])->name('master-invoices.export');
 
         // Vendor Master & Change Approvals
@@ -848,6 +878,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('no-store')
             ->name('purchase-orders.grid-data');
         Route::get('/purchase-orders/consolidate-awards', [AwardConsolidationController::class, 'create'])->name('purchase-orders.consolidate-awards');
+        Route::get('/purchase-orders/consolidate-awards/grid-data', [AwardConsolidationController::class, 'gridData'])->middleware('no-store')->name('purchase-orders.consolidate-awards.grid-data');
         Route::post('/purchase-orders/consolidate-awards', [AwardConsolidationController::class, 'store'])->name('purchase-orders.consolidate-awards.store');
         Route::get('/purchase-orders/{id}/satellite', [PurchaseOrderController::class, 'satellite'])->name('purchase-orders.satellite');
         Route::get('/purchase-orders/{id}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
@@ -954,6 +985,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::post('/imports/{procurementImport}/cancel', [LocalProcurementImportController::class, 'cancel'])->middleware('throttle:15,1')->name('imports.cancel');
             Route::post('/imports/{procurementImport}/revalidate', [LocalProcurementImportController::class, 'revalidate'])->middleware('throttle:15,1')->name('imports.revalidate');
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')
+                ->middleware('no-store')
+                ->name('grid-data');
             Route::get('/create', 'create')->name('create');
             Route::get('/pr-suggestions', 'prSuggestions')->middleware('throttle:120,1')->name('pr-suggestions');
             Route::get('/po-suggestions', 'poSuggestions')->middleware('throttle:120,1')->name('po-suggestions');

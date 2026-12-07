@@ -163,140 +163,216 @@ class LocalGoodsReceiptTableController extends Controller
 
         return GridResponse::fromPage(
             page: $page,
-            rowMapper: function (LocalGoodsReceipt $gr) use ($request, $formatter, $supplier, $prefix, $invoiceRoute, $canRestoreGr): array {
-                $document = $gr->latestGrDocument();
-                $cells = [
-                    'gr_number' => GridCells::text($gr->gr_number, $gr->gr_number),
-                    'gr_date' => GridCells::date(
-                        $gr->gr_date?->toDateString(),
-                        $formatter->date($gr->gr_date, 'human') ?? '—',
-                    ),
-                    'description' => GridCells::text(
-                        $gr->description,
-                        $gr->description ?: '—',
-                        $gr->description ?: null,
-                    ),
-                    'qty' => GridCells::number(
-                        $gr->qty !== null ? Money::normalize((string) $gr->qty, 4) : null,
-                        LocalGoodsReceipt::formatQuantity($gr->qty),
-                        4,
-                    ),
-                    'uom' => GridCells::text($gr->uom, $gr->uom ?: '—'),
-                    'status' => GridCells::status(
-                        (string) $gr->status,
-                        StatusHelper::localFinanceLabel($gr->status),
-                        StatusHelper::localFinanceTone($gr->status),
-                    ),
-                    'invoice' => $gr->currentInvoice
-                        ? GridCells::link(
-                            $gr->currentInvoice->invoice_number,
-                            PortalPath::routePath($invoiceRoute, $gr->currentInvoice, $request),
-                            $gr->currentInvoice->invoice_number,
-                            __('local_procurement.gr_table.view_invoice'),
-                        )
-                        : GridCells::text(null, __('local_procurement.labels.not_invoiced')),
-                    'document' => $document
-                        ? GridCells::link(
-                            $document->file_name,
-                            PortalPath::routePath('attachments.show', $document, $request),
-                            __('local_procurement.gr_documents.view', ['number' => $gr->gr_number]),
-                            $document->file_name,
-                            '_blank',
-                        )
-                        : GridCells::text(null, __('local_procurement.gr_documents.empty')),
-                ];
+            rowMapper: static fn (LocalGoodsReceipt $gr): array => self::mapGrRow(
+                $gr,
+                $request,
+                $formatter,
+                $supplier,
+                $prefix,
+                $invoiceRoute,
+                $canRestoreGr,
+            ),
+        );
+    }
 
-                $actions = [];
-                $extraMeta = [];
+    /**
+     * Build SSR initial rows and pagination payload for the PO detail `_gr_table` AG Grid
+     * without duplicating query or formatting logic.
+     *
+     * @return array{rows: list<array<string, mixed>>, pagination: array<string, mixed>}
+     */
+    public static function ssrInitialGrid(
+        Request $request,
+        LocalPurchaseOrder $purchaseOrder,
+        bool $readOnly,
+        string $routePrefix,
+        int $perPage,
+        RegionalDisplayFormatter $formatter,
+    ): array {
+        $resolvedPerPage = in_array($perPage, GridRequest::ALLOWED_PAGE_SIZES, true)
+            ? $perPage
+            : GridRequest::DEFAULT_PAGE_SIZE;
 
-                if (! $supplier) {
-                    $sourceCode = strtoupper((string) ($gr->source ?: 'MANUAL'));
-                    $cells['source'] = GridCells::text(
-                        $sourceCode,
-                        __('local_procurement.sources.'.strtolower($sourceCode)),
+        $total = (int) ($readOnly
+            ? ($purchaseOrder->active_gr_count ?? $purchaseOrder->goodsReceipts()->where('status', '!=', LocalGoodsReceipt::STATUS_CANCELLED)->count())
+            : ($purchaseOrder->goods_receipts_count ?? $purchaseOrder->goodsReceipts()->count()));
+
+        $items = $purchaseOrder->goodsReceipts()
+            ->with(['currentInvoice', 'latestGrAttachment'])
+            ->when($readOnly, static fn (Builder $q) => $q->where('local_goods_receipts.status', '!=', LocalGoodsReceipt::STATUS_CANCELLED))
+            ->orderByDesc('local_goods_receipts.gr_date')
+            ->orderByDesc('local_goods_receipts.id')
+            ->limit($resolvedPerPage)
+            ->get();
+
+        $invoiceRoute = $readOnly
+            ? 'local-supplier.invoices.show'
+            : ($routePrefix === 'purchasing.local-procurement' ? 'purchasing.local-invoices.show' : 'finance.invoices.show');
+        $canRestoreGr = ! $readOnly && $purchaseOrder->status === 'OPEN' && Gate::allows('restoreGoodsReceipt', $purchaseOrder);
+
+        $rows = [];
+        foreach ($items as $gr) {
+            $rows[] = self::mapGrRow($gr, $request, $formatter, $readOnly, $routePrefix, $invoiceRoute, $canRestoreGr);
+        }
+
+        $count = count($rows);
+
+        return [
+            'rows' => $rows,
+            'pagination' => [
+                'page' => 1,
+                'per_page' => $resolvedPerPage,
+                'total' => $total,
+                'last_page' => max(1, (int) ceil($total / $resolvedPerPage)),
+                'from' => $count > 0 ? 1 : 0,
+                'to' => $count,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function mapGrRow(
+        LocalGoodsReceipt $gr,
+        Request $request,
+        RegionalDisplayFormatter $formatter,
+        bool $supplier,
+        string $prefix,
+        string $invoiceRoute,
+        bool $canRestoreGr,
+    ): array {
+        $document = $gr->latestGrDocument();
+        $cells = [
+            'gr_number' => GridCells::text($gr->gr_number, $gr->gr_number),
+            'gr_date' => GridCells::date(
+                $gr->gr_date?->toDateString(),
+                $formatter->date($gr->gr_date, 'human') ?? '—',
+            ),
+            'description' => GridCells::text(
+                $gr->description,
+                $gr->description ?: '—',
+                $gr->description ?: null,
+            ),
+            'qty' => GridCells::number(
+                $gr->qty !== null ? Money::normalize((string) $gr->qty, 4) : null,
+                LocalGoodsReceipt::formatQuantity($gr->qty),
+                4,
+            ),
+            'uom' => GridCells::text($gr->uom, $gr->uom ?: '—'),
+            'status' => GridCells::status(
+                (string) $gr->status,
+                StatusHelper::localFinanceLabel($gr->status),
+                StatusHelper::localFinanceTone($gr->status),
+            ),
+            'invoice' => $gr->currentInvoice
+                ? GridCells::link(
+                    $gr->currentInvoice->invoice_number,
+                    PortalPath::routePath($invoiceRoute, $gr->currentInvoice, $request),
+                    $gr->currentInvoice->invoice_number,
+                    __('local_procurement.gr_table.view_invoice'),
+                )
+                : GridCells::text(null, __('local_procurement.labels.not_invoiced')),
+            'document' => $document
+                ? GridCells::link(
+                    $document->file_name,
+                    PortalPath::routePath('attachments.show', $document, $request),
+                    __('local_procurement.gr_documents.view', ['number' => $gr->gr_number]),
+                    $document->file_name,
+                    '_blank',
+                )
+                : GridCells::text(null, __('local_procurement.gr_documents.empty')),
+        ];
+
+        $actions = [];
+        $extraMeta = [];
+
+        if (! $supplier) {
+            $sourceCode = strtoupper((string) ($gr->source ?: 'MANUAL'));
+            $cells['source'] = GridCells::text(
+                $sourceCode,
+                __('local_procurement.sources.'.strtolower($sourceCode)),
+            );
+
+            $documentUrl = PortalPath::routePath($prefix.'.goods-receipts.document', $gr, $request);
+            $updateUrl = PortalPath::routePath($prefix.'.goods-receipts.update', $gr, $request);
+            $cancelUrl = PortalPath::routePath($prefix.'.goods-receipts.cancel', $gr, $request);
+            $restoreUrl = PortalPath::routePath($prefix.'.goods-receipts.restore', $gr, $request);
+
+            if ($gr->status !== LocalGoodsReceipt::STATUS_CANCELLED) {
+                if ($gr->status === LocalGoodsReceipt::STATUS_AVAILABLE) {
+                    $actions[] = GridAction::make(
+                        key: 'edit_gr',
+                        label: __('common.final_copy.edit'),
+                        url: $updateUrl,
+                        method: 'PUT',
+                        primary: true,
+                        tone: 'primary',
+                        icon: 'pencil',
                     );
-
-                    $documentUrl = PortalPath::routePath($prefix.'.goods-receipts.document', $gr, $request);
-                    $updateUrl = PortalPath::routePath($prefix.'.goods-receipts.update', $gr, $request);
-                    $cancelUrl = PortalPath::routePath($prefix.'.goods-receipts.cancel', $gr, $request);
-                    $restoreUrl = PortalPath::routePath($prefix.'.goods-receipts.restore', $gr, $request);
-
-                    if ($gr->status !== LocalGoodsReceipt::STATUS_CANCELLED) {
-                        if ($gr->status === LocalGoodsReceipt::STATUS_AVAILABLE) {
-                            $actions[] = GridAction::make(
-                                key: 'edit_gr',
-                                label: __('common.final_copy.edit'),
-                                url: $updateUrl,
-                                method: 'PUT',
-                                primary: true,
-                                tone: 'primary',
-                                icon: 'pencil',
-                            );
-                            $actions[] = GridAction::make(
-                                key: 'upload_document',
-                                label: __('local_procurement.gr_documents.row_action'),
-                                url: $documentUrl,
-                                method: 'POST',
-                                icon: 'file-up',
-                            );
-                            $actions[] = GridAction::make(
-                                key: 'cancel_gr',
-                                label: __('local_invoice.actions.cancel'),
-                                url: $cancelUrl,
-                                method: 'POST',
-                                tone: 'danger',
-                                icon: 'x',
-                            );
-                        } else {
-                            $actions[] = GridAction::make(
-                                key: 'upload_document',
-                                label: __('local_procurement.gr_documents.row_action'),
-                                url: $documentUrl,
-                                method: 'POST',
-                                primary: true,
-                                tone: 'primary',
-                                icon: 'file-up',
-                            );
-                        }
-                    } elseif ($canRestoreGr) {
-                        $actions[] = GridAction::make(
-                            key: 'restore_gr',
-                            label: __('local_procurement.recovery.restore_gr'),
-                            url: $restoreUrl,
-                            method: 'POST',
-                            primary: true,
-                            tone: 'primary',
-                            icon: 'rotate-ccw',
-                        );
-                    }
-
-                    $extraMeta = [
-                        'gr_number' => $gr->gr_number,
-                        'gr_hash' => (string) $gr->getRouteKey(),
-                        'document_url' => $gr->status !== LocalGoodsReceipt::STATUS_CANCELLED ? $documentUrl : null,
-                        'restore_url' => ($gr->status === LocalGoodsReceipt::STATUS_CANCELLED && $canRestoreGr) ? $restoreUrl : null,
-                        'edit_data' => $gr->status === LocalGoodsReceipt::STATUS_AVAILABLE
-                            ? [
-                                'update_url' => $updateUrl,
-                                'cancel_url' => $cancelUrl,
-                                'gr_number' => $gr->gr_number,
-                                'gr_date' => $gr->gr_date?->format('Y-m-d'),
-                                'qty' => rtrim(rtrim((string) $gr->qty, '0'), '.') ?: '0',
-                                'uom' => $gr->uom,
-                                'description' => $gr->description,
-                                'notes' => $gr->notes,
-                            ]
-                            : null,
-                    ];
+                    $actions[] = GridAction::make(
+                        key: 'upload_document',
+                        label: __('local_procurement.gr_documents.row_action'),
+                        url: $documentUrl,
+                        method: 'POST',
+                        icon: 'file-up',
+                    );
+                    $actions[] = GridAction::make(
+                        key: 'cancel_gr',
+                        label: __('local_invoice.actions.cancel'),
+                        url: $cancelUrl,
+                        method: 'POST',
+                        tone: 'danger',
+                        icon: 'x',
+                    );
+                } else {
+                    $actions[] = GridAction::make(
+                        key: 'upload_document',
+                        label: __('local_procurement.gr_documents.row_action'),
+                        url: $documentUrl,
+                        method: 'POST',
+                        primary: true,
+                        tone: 'primary',
+                        icon: 'file-up',
+                    );
                 }
-
-                return GridResponse::row(
-                    id: (string) $gr->getRouteKey(),
-                    cells: $cells,
-                    actions: $actions,
-                    extraMeta: $extraMeta,
+            } elseif ($canRestoreGr) {
+                $actions[] = GridAction::make(
+                    key: 'restore_gr',
+                    label: __('local_procurement.recovery.restore_gr'),
+                    url: $restoreUrl,
+                    method: 'POST',
+                    primary: true,
+                    tone: 'primary',
+                    icon: 'rotate-ccw',
                 );
-            },
+            }
+
+            $extraMeta = [
+                'gr_number' => $gr->gr_number,
+                'gr_hash' => (string) $gr->getRouteKey(),
+                'document_url' => $gr->status !== LocalGoodsReceipt::STATUS_CANCELLED ? $documentUrl : null,
+                'restore_url' => ($gr->status === LocalGoodsReceipt::STATUS_CANCELLED && $canRestoreGr) ? $restoreUrl : null,
+                'edit_data' => $gr->status === LocalGoodsReceipt::STATUS_AVAILABLE
+                    ? [
+                        'update_url' => $updateUrl,
+                        'cancel_url' => $cancelUrl,
+                        'gr_number' => $gr->gr_number,
+                        'gr_date' => $gr->gr_date?->format('Y-m-d'),
+                        'qty' => rtrim(rtrim((string) $gr->qty, '0'), '.') ?: '0',
+                        'uom' => $gr->uom,
+                        'description' => $gr->description,
+                        'notes' => $gr->notes,
+                    ]
+                    : null,
+            ];
+        }
+
+        return GridResponse::row(
+            id: (string) $gr->getRouteKey(),
+            cells: $cells,
+            actions: $actions,
+            extraMeta: $extraMeta,
         );
     }
 

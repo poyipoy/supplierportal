@@ -1,3 +1,29 @@
+@if(! empty($gridDataUrl ?? null) && ! empty($gridTableKey ?? null))
+    <x-ui.ag-grid
+        :id="$gridId ?? 'localInvoicesGrid'"
+        variant="index"
+        mode="paginated"
+        :title="$gridTitle ?? null"
+        :description="$gridDescription ?? null"
+        :aria-label="$gridAriaLabel ?? ($gridTitle ?? __('local_invoice.list.title'))"
+        :table-key="$gridTableKey"
+        :data-url="$gridDataUrl"
+        :views-endpoint="$tableViewPayload['views_endpoint'] ?? null"
+        :initial-view="$tableViewPayload['initial_view'] ?? null"
+        :saved-views="$tableViewPayload['saved_views'] ?? []"
+        :can-share-team-views="$tableViewPayload['can_share_team_views'] ?? false"
+        :columns="$gridColumns ?? []"
+        :initial-rows="$gridInitialRows ?? null"
+        :initial-pagination="$gridInitialPagination ?? null"
+        :initial-totals="$gridInitialTotals ?? null"
+        :initial-extra-params="$gridInitialExtraParams ?? []"
+        :page-size="$gridPageSize ?? 25"
+        :empty-title="__('local_invoice.empty.invoice')"
+        :empty-description="__('local_invoice.empty.search_hint')"
+        filter-bar-selector="#invoiceFilterForm"
+        filter-chips-selector="#invoiceFilterChips"
+    />
+@else
 <div class="tw:hidden tw:md:block">
     <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
         <thead>
@@ -308,3 +334,4 @@
         />
     @endforelse
 </div>
+@endif

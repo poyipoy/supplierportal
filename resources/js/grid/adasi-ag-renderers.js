@@ -16,6 +16,7 @@ import {
     createActionsCellElement,
     executeMutatingGridAction,
 } from './adasi-ag-actions.js';
+import { createOrderQtyCellElement } from './adasi-ag-bulk.js';
 
 export {
     buildContextualActionLabel,
@@ -82,6 +83,37 @@ export function resolveCellPayload(params, field) {
     return null;
 }
 
+function appendCellSubtitle(wrap, cell, doc) {
+    if (typeof cell?.subtitle !== 'string' || cell.subtitle.trim() === '') {
+        return;
+    }
+    wrap.classList.add('ui-ag-cell--stacked');
+    const subEl = doc.createElement('span');
+    const rawTone = typeof cell?.subtitle_tone === 'string' ? cell.subtitle_tone.trim() : '';
+    const tone = rawTone ? normalizeStatusTone(rawTone) : null;
+    subEl.className = tone && tone !== 'neutral'
+        ? `ui-ag-cell__ellipsis ui-ag-cell__subtitle ui-ag-cell__subtitle--${tone}`
+        : 'ui-ag-cell__ellipsis ui-ag-cell__subtitle';
+    subEl.textContent = cell.subtitle;
+    attachOverflowTooltip(subEl, cell.subtitle);
+    wrap.appendChild(subEl);
+}
+
+function appendExtraBadges(container, badges, hostEl, doc) {
+    if (!Array.isArray(badges) || badges.length === 0) {
+        return;
+    }
+    for (const item of badges) {
+        if (!item || typeof item !== 'object') continue;
+        const chip = buildStatusChipElement(
+            { label: item.label, tone: item.tone, icon: item.icon, tooltip: item.tooltip },
+            hostEl,
+            doc
+        );
+        container.appendChild(chip);
+    }
+}
+
 function createTextCell(cell, doc) {
     const wrap = doc.createElement('div');
     wrap.className = 'ui-ag-cell ui-ag-cell--text';
@@ -93,57 +125,63 @@ function createTextCell(cell, doc) {
     attachOverflowTooltip(primaryEl, primaryText, cell?.tooltip);
     wrap.appendChild(primaryEl);
 
-    if (typeof cell?.subtitle === 'string' && cell.subtitle.trim() !== '') {
-        wrap.classList.add('ui-ag-cell--stacked');
-        const subEl = doc.createElement('span');
-        subEl.className = 'ui-ag-cell__ellipsis ui-ag-cell__subtitle';
-        subEl.textContent = cell.subtitle;
-        attachOverflowTooltip(subEl, cell.subtitle);
-        wrap.appendChild(subEl);
-    }
+    appendCellSubtitle(wrap, cell, doc);
 
     return wrap;
 }
 
-function createLinkCell(cell, doc, win) {
+function createLinkCell(cell, hostEl, doc, win) {
     const wrap = doc.createElement('div');
     wrap.className = 'ui-ag-cell ui-ag-cell--link';
 
     const label = String(cell?.formatted ?? (cell?.raw !== null && cell?.raw !== undefined && cell?.raw !== '' ? cell.raw : '—'));
     const href = typeof cell?.href === 'string' ? cell.href.trim() : '';
+    const badges = Array.isArray(cell?.badges) ? cell.badges : [];
+    const hasSubtitle = typeof cell?.subtitle === 'string' && cell.subtitle.trim() !== '';
 
+    let primaryEl;
     if (!href || !isSafeGridUrl(href)) {
-        const span = doc.createElement('span');
-        span.className = 'ui-ag-cell__ellipsis';
-        span.textContent = label;
-        attachOverflowTooltip(span, label, cell?.tooltip);
-        wrap.appendChild(span);
-        return wrap;
+        primaryEl = doc.createElement('span');
+        primaryEl.className = 'ui-ag-cell__ellipsis';
+        primaryEl.textContent = label;
+        attachOverflowTooltip(primaryEl, label, cell?.tooltip);
+    } else {
+        primaryEl = doc.createElement('a');
+        primaryEl.className = 'ui-ag-cell-link ui-ag-cell__ellipsis ui-focus-ring';
+        primaryEl.setAttribute('href', href);
+        primaryEl.textContent = label;
+
+        const target = cell?.target === '_blank' ? '_blank' : null;
+        if (target) {
+            primaryEl.setAttribute('target', '_blank');
+            primaryEl.setAttribute('rel', 'noopener noreferrer');
+        } else if (typeof win?.AdasiNavigateUrl === 'function') {
+            primaryEl.addEventListener('click', (event) => {
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                }
+                if (href.startsWith('/')) {
+                    event.preventDefault();
+                    win.AdasiNavigateUrl(href);
+                }
+            });
+        }
+
+        attachOverflowTooltip(primaryEl, label, cell?.tooltip);
     }
 
-    const link = doc.createElement('a');
-    link.className = 'ui-ag-cell-link ui-ag-cell__ellipsis ui-focus-ring';
-    link.setAttribute('href', href);
-    link.textContent = label;
-
-    const target = cell?.target === '_blank' ? '_blank' : null;
-    if (target) {
-        link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener noreferrer');
-    } else if (typeof win?.AdasiNavigateUrl === 'function') {
-        link.addEventListener('click', (event) => {
-            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-                return;
-            }
-            if (href.startsWith('/')) {
-                event.preventDefault();
-                win.AdasiNavigateUrl(href);
-            }
-        });
+    if (badges.length > 0 && hasSubtitle) {
+        const primaryRow = doc.createElement('div');
+        primaryRow.className = 'ui-ag-cell__link-row';
+        primaryRow.appendChild(primaryEl);
+        appendExtraBadges(primaryRow, badges, hostEl, doc);
+        wrap.appendChild(primaryRow);
+    } else {
+        wrap.appendChild(primaryEl);
+        appendExtraBadges(wrap, badges, hostEl, doc);
     }
 
-    attachOverflowTooltip(link, label, cell?.tooltip);
-    wrap.appendChild(link);
+    appendCellSubtitle(wrap, cell, doc);
     return wrap;
 }
 
@@ -179,6 +217,8 @@ function createStatusCell(cell, hostEl, doc) {
         doc
     );
     wrap.appendChild(chip);
+    appendExtraBadges(wrap, cell?.badges, hostEl, doc);
+    appendCellSubtitle(wrap, cell, doc);
     return wrap;
 }
 
@@ -198,6 +238,7 @@ function createMoneyCell(cell, i18n, doc) {
     attachOverflowTooltip(span, text, tipText);
 
     wrap.appendChild(span);
+    appendCellSubtitle(wrap, cell, doc);
     return wrap;
 }
 
@@ -212,6 +253,7 @@ function createNumberCell(cell, doc) {
     attachOverflowTooltip(span, text, cell?.tooltip);
 
     wrap.appendChild(span);
+    appendCellSubtitle(wrap, cell, doc);
     return wrap;
 }
 
@@ -226,6 +268,7 @@ function createDateCell(cell, doc) {
     attachOverflowTooltip(span, text, cell?.tooltip);
 
     wrap.appendChild(span);
+    appendCellSubtitle(wrap, cell, doc);
     return wrap;
 }
 
@@ -245,6 +288,7 @@ function createDateTimeCell(cell, doc) {
     attachOverflowTooltip(span, displayText, cell?.tooltip);
 
     wrap.appendChild(span);
+    appendCellSubtitle(wrap, cell, doc);
     return wrap;
 }
 
@@ -340,10 +384,19 @@ export function renderTypedCellElement({
     }
 
     const resolvedType = String(cell?.type || type || 'text').toLowerCase();
+    if (resolvedType === 'order_qty') {
+        if (isPinnedTotals) {
+            const emptyTotals = doc.createElement('div');
+            emptyTotals.className = 'ui-ag-cell ui-ag-cell--numeric';
+            return { el: emptyTotals, cleanup: () => {} };
+        }
+        return createOrderQtyCellElement({ cell, rowData, hostEl, gridId, doc, win });
+    }
+
     let el;
     switch (resolvedType) {
         case 'link':
-            el = createLinkCell(cell, doc, win);
+            el = createLinkCell(cell, hostEl, doc, win);
             break;
         case 'status':
             el = createStatusCell(cell, hostEl, doc);

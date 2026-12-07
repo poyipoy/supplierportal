@@ -6,21 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\PaymentBatch;
 use App\Models\SupplierOverpaymentRefund;
 use App\Services\Payment\PaymentExecutionService;
+use App\Services\RegionalDisplayFormatter;
+use App\Support\Grid\FinanceDrpGridBuilder;
+use App\Support\Grid\GridResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 
 class FinanceDrpPaidController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, FinanceDrpGridBuilder $gridBuilder)
     {
-        $tab = $request->query('tab', 'unpaid');
-        $type = $request->query('type');
-        $q = trim((string) $request->query('q', ''));
-        $dateFrom = $request->query('date_from');
-        $dateTo = $request->query('date_to');
-        $overpaymentStatus = $request->query('overpayment_status');
-
-        // Metrics calculations
         $unpaidStatuses = [
             PaymentBatch::STATUS_DRAFT,
             PaymentBatch::STATUS_FINALIZED,
@@ -47,82 +43,21 @@ class FinanceDrpPaidController extends Controller
         ];
 
         $openOverpaymentsCount = (int) SupplierOverpaymentRefund::where('status', SupplierOverpaymentRefund::STATUS_OPEN)->count();
+        $gridData = $gridBuilder->paidSsr($request);
+        $filters = $gridData['paidFilters'];
+        $tab = $filters['tab'];
+        $type = $filters['type'];
+        $q = $filters['q'];
+        $dateFrom = $filters['date_from'];
+        $dateTo = $filters['date_to'];
+        $overpaymentStatus = $filters['overpayment_status'];
 
-        $query = PaymentBatch::with(['creator', 'finalizer', 'groups.items.localInvoiceVoucher', 'groups.items.localInvoicePayment.overpayment', 'groups.items.payable'])
-            ->withCount('groups')
-            ->where('status', '!=', PaymentBatch::STATUS_CANCELLED);
+        $tableViewVars = array_merge($gridData, compact('tab', 'type', 'q', 'dateFrom', 'dateTo', 'overpaymentStatus'));
 
-        // Status tab filtering
-        if ($tab === 'paid') {
-            $query->where('status', PaymentBatch::STATUS_PAID);
-        } elseif ($tab === 'unpaid') {
-            $query->whereIn('status', $unpaidStatuses)
-                ->where('total_net_amount', '>', 0);
-        } else {
-            // tab === 'all'
-            $query->where(function ($sub) use ($unpaidStatuses) {
-                $sub->where('status', PaymentBatch::STATUS_PAID)
-                    ->orWhere(function ($active) use ($unpaidStatuses) {
-                        $active->whereIn('status', $unpaidStatuses)
-                            ->where('total_net_amount', '>', 0);
-                    });
-            });
-        }
-
-        // Search by batch number, payee, or reference
-        if ($q !== '') {
-            $query->where(function ($sub) use ($q) {
-                $sub->where('batch_number', 'like', "%{$q}%")
-                    ->orWhereHas('groups', function ($g) use ($q) {
-                        $g->where('payee_name', 'like', "%{$q}%")
-                            ->orWhere('transfer_reference', 'like', "%{$q}%");
-                    });
-            });
-        }
-
-        // Filter by batch type
-        if (! empty($type)) {
-            $query->where('batch_type', strtoupper($type));
-        }
-
-        // Filter by overpayment status
-        if (! empty($overpaymentStatus) && $overpaymentStatus !== 'all') {
-            $os = strtolower(trim((string) $overpaymentStatus));
-            if ($os === 'has_overpayment') {
-                $query->whereHas('groups.items.localInvoicePayment.overpayment');
-            } elseif ($os === 'open') {
-                $query->whereHas('groups.items.localInvoicePayment.overpayment', function ($op) {
-                    $op->where('status', SupplierOverpaymentRefund::STATUS_OPEN);
-                });
-            } elseif ($os === 'settled') {
-                $query->whereHas('groups.items.localInvoicePayment.overpayment', function ($op) {
-                    $op->where('status', SupplierOverpaymentRefund::STATUS_SETTLED);
-                })->whereDoesntHave('groups.items.localInvoicePayment.overpayment', function ($op) {
-                    $op->where('status', SupplierOverpaymentRefund::STATUS_OPEN);
-                });
-            }
-        }
-
-        // Date range filters
-        if (! empty($dateFrom)) {
-            $query->whereDate('created_at', '>=', $dateFrom);
-        }
-        if (! empty($dateTo)) {
-            $query->whereDate('created_at', '<=', $dateTo);
-        }
-
-        // Whitelist tab input
-        if (! in_array($tab, ['unpaid', 'paid', 'all'], true)) {
-            $tab = 'unpaid';
-        }
-
-        $batches = $query->latest('id')->paginate(15)->withQueryString();
-
-        // AJAX: return JSON with rendered HTML fragment + metrics
         if ($request->ajax()) {
             return response()->json([
                 'success' => true,
-                'html' => view('finance.drp._paid_table_content', compact('batches'))->render(),
+                'html' => view('finance.drp._paid_table_content', $tableViewVars)->render(),
                 'metrics' => $metrics,
                 'tab' => $tab,
                 'openOverpaymentsCount' => $openOverpaymentsCount,
@@ -130,7 +65,37 @@ class FinanceDrpPaidController extends Controller
             ]);
         }
 
-        return view('finance.drp.paid', compact('batches', 'tab', 'type', 'q', 'dateFrom', 'dateTo', 'metrics', 'overpaymentStatus', 'openOverpaymentsCount'));
+        return view('finance.drp.paid', array_merge($tableViewVars, compact('metrics', 'openOverpaymentsCount')));
+    }
+
+    public function gridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->paidGridResponse($request);
+    }
+
+    public function markPaidModal(PaymentBatch $batch, RegionalDisplayFormatter $regionalFormatter): Response
+    {
+        $batch->load([
+            'creator',
+            'finalizer',
+            'groups.items.localInvoiceVoucher',
+            'groups.items.localInvoicePayment.overpayment',
+            'groups.items.payable',
+        ])->loadCount('groups');
+
+        if (
+            ! in_array($batch->status, [PaymentBatch::STATUS_FINALIZED, PaymentBatch::STATUS_PARTIALLY_PAID], true)
+            || $batch->hasUnvoucheredSupplierItems()
+        ) {
+            abort(422, __('finance.paid_feedback.draft'));
+        }
+
+        return response()
+            ->view('finance.drp._mark_paid_modal', [
+                'batch' => $batch,
+                'regionalFormatter' => $regionalFormatter,
+            ])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function markBatchPaid(PaymentBatch $batch, Request $request, PaymentExecutionService $service)

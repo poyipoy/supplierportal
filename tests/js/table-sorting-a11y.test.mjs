@@ -35,14 +35,13 @@ test('DataTables global accessibility hook handles Space key activation, aria-so
     assert.match(layout, /on\('init\.dt'/);
 });
 
-test('Finance DRP Supplier table sorting uses accessible .ui-table-sort-btn, neutral affordance, Label in Name, and polite live status', () => {
+test('Finance DRP Supplier table uses AG Grid multi-sort contract, polite ARIA live status, and no aria-sort="none"', () => {
     const blade = readRepo('resources/views/finance/drp/supplier.blade.php');
 
     assert.equal(blade.includes('aria-sort="none"') || blade.includes(": 'none'"), false);
     assert.match(blade, /id="drpCandidatesSortStatus"[^>]*role="status"[^>]*aria-live="polite"/);
-    assert.match(blade, /class="ui-table-sort-btn"/);
-    assert.match(blade, /ui-table-sort-icon--neutral/);
-    assert.match(blade, /name="arrow-up-down"/);
-    assert.match(blade, /common\.table\.sort_action/);
-    assert.match(blade, /adasi:drp-supplier-sort-focus/);
+    assert.match(blade, /id="drpSupplierCandidateGrid"/);
+    assert.match(blade, /table-key="finance\.drp\.supplier_candidates"/);
+    assert.match(blade, /:initial-sort="\$candidateGridInitialSort"/);
+    assert.match(blade, /id="drpSupplierBatchGrid"/);
 });
