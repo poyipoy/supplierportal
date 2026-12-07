@@ -499,27 +499,26 @@
 
             {{-- Riwayat Pembayaran & Mutasi Transfer Bank --}}
             @if($payment && $payment->transfers->isNotEmpty())
-                <x-ui.card
+                <x-ui.data-table
                     :title="__('local_invoice.labels.payment_history')"
                     :description="__('local_invoice.labels.bank_transfers_help')"
                 >
-                    <div class="ui-table-responsive">
-                        <table class="ui-table ui-table--sm tw:align-middle tw:m-0 tw:text-ui-xs">
+                        <table class="ui-table ui-table--sm tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
                             <thead>
                                 <tr>
-                                    <th>#</th>
-                                    <th>{{ __('finance.payment.transfer_date') }}</th>
-                                    <th>{{ __('local_invoice.labels.transfer_type') }}</th>
-                                    <th>{{ __('local_invoice.detail.bank_reference') }}</th>
-                                    <th class="tw:text-end">{{ __('local_invoice.detail.received_amount') }}</th>
-                                    <th>{{ __('local_invoice.detail.remarks') }}</th>
+                                    <th scope="col">#</th>
+                                    <th scope="col">{{ __('finance.payment.transfer_date') }}</th>
+                                    <th scope="col">{{ __('local_invoice.labels.transfer_type') }}</th>
+                                    <th scope="col">{{ __('local_invoice.detail.bank_reference') }}</th>
+                                    <th scope="col" class="tw:text-end">{{ __('local_invoice.detail.received_amount') }}</th>
+                                    <th scope="col">{{ __('local_invoice.detail.remarks') }}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($payment->transfers->sortBy('sequence_no') as $transfer)
                                     <tr>
-                                        <td>{{ $transfer->sequence_no }}</td>
-                                        <td class="tw:font-semibold">{{ $transfer->transfer_date ? $regionalFormatter->date($transfer->transfer_date, 'human') : '—' }}</td>
+                                        <td class="ui-tabular-nums">{{ $transfer->sequence_no }}</td>
+                                        <td class="tw:font-semibold ui-tabular-nums">{{ $transfer->transfer_date ? $regionalFormatter->date($transfer->transfer_date, 'human') : '—' }}</td>
                                         <td>
                                             @if($transfer->transfer_type === 'primary')
                                                 <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
@@ -551,7 +550,7 @@
                                         @if($payment->status === 'FINALIZED')
                                             <span class="tw:text-success tw:font-semibold">{{ __('terms.paid') }}</span>
                                         @elseif($payment->status === 'CORRECTION_REQUIRED')
-                                            <span class="tw:text-warning-container-foreground tw:font-semibold">
+                                            <span class="tw:text-warning-container-foreground tw:font-semibold ui-tabular-nums">
                                                 {{ __('local_invoice.detail.remaining_amount', ['amount' => $regionalFormatter->number(number_format(max(0.0, (float) $payment->expected_amount - (float) $payment->actual_paid_total), 0, ',', '.'), 'indonesian')]) }}
                                             </span>
                                         @endif
@@ -559,8 +558,7 @@
                                 </tr>
                             </tfoot>
                         </table>
-                    </div>
-                </x-ui.card>
+                </x-ui.data-table>
             @endif
 
             {{-- Document Attachments (Current Revision) --}}

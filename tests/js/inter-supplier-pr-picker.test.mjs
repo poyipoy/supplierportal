@@ -3,22 +3,22 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-// Inter-supplier PR picker (_scripts.blade.php + _inter_supplier_content.blade.php).
+// Inter-supplier PR picker (resources/js/inter-supplier-comparison.js + _inter_supplier_content.blade.php).
 // - PR item material names come from Material Master codes that Purchasing and Admin type freely,
 //   so the suggestion list must show them as text and never parse them as HTML (audit F-01).
 // - The picker is a WAI-ARIA combobox with list autocomplete: focus stays in the search box,
 //   the arrow keys move aria-activedescendant, Enter selects, Escape and Tab close the list.
-const view = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
+const view = await readFile(new URL('../../resources/js/inter-supplier-comparison.js', import.meta.url), 'utf8');
 const markup = await readFile(new URL('../../resources/views/purchasing/comparison/_inter_supplier_content.blade.php', import.meta.url), 'utf8');
 const start = view.indexOf('const normalizeComparisonKeyword');
 const end = view.indexOf("comparisonFilterForm.addEventListener('submit'");
 assert.ok(start > 0 && end > start, 'PR picker block present');
 
-// The empty-state copy is the block's only Blade directive; give it a plain string.
-const EMPTY_COPY_DIRECTIVE = "@json(__('purchasing.copy.no_matching_pr_was_found'))";
+// The empty-state copy comes from the server config (`#interSupplierConfig` → i18n.noMatchingPr).
 const EMPTY_COPY = 'No matching PR';
-const block = view.slice(start, end).replaceAll(EMPTY_COPY_DIRECTIVE, JSON.stringify(EMPTY_COPY));
-assert.ok(!block.includes('@json(') && !block.includes('{{'), 'no unrendered Blade left in the PR picker block');
+const block = view.slice(start, end);
+assert.ok(!block.includes('@json(') && !block.includes('{{'), 'no Blade left in the PR picker block');
+assert.ok(block.includes('comparisonCopy.noMatchingPr'), 'the empty-state copy is server-provided');
 
 const PAYLOAD = '<img src=x onerror=alert(document.domain)>';
 const ICON = '<svg class="ui-icon" aria-hidden="true" focusable="false"></svg>';
@@ -156,6 +156,7 @@ function loadPicker(options, { open = true } = {}) {
         },
         eligiblePrOptions: options,
         comparisonIcons: { package: ICON },
+        comparisonCopy: { noMatchingPr: EMPTY_COPY },
         comparisonPrSuggestions: suggestions,
         comparisonPrSearch: search,
         comparisonPrStatus: status,

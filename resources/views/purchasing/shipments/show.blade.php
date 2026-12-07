@@ -343,12 +343,11 @@
     </x-ui.card>
 
     {{-- 5. Consignment Line Items Table --}}
-    <x-ui.card
+    <x-ui.data-table
         :title="__('shipments.copy.consignment_line_items')"
         :description="__('shipments.copy.material_batches_delivered_in_this_physical_consignment')"
     >
-        <div class="ui-table-responsive">
-            <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs">
+            <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs tw:w-full">
                 <thead>
                     <tr>
                         <th scope="col">{{ __('shipments.copy.po_number') }}</th>
@@ -403,8 +402,7 @@
                     @endforeach
                 </tbody>
             </table>
-        </div>
-    </x-ui.card>
+    </x-ui.data-table>
 
     {{-- 6. Quality Control (QC) Status --}}
     @if($isArrived)

@@ -94,6 +94,10 @@ return [
         'po_items' => 'Item Purchase Order',
         'comparison_matrix' => 'Matriks perbandingan penawaran Supplier',
     ],
+    'po_groups' => [
+        'subtotal' => 'Subtotal',
+        'item_count' => '{1} :count item|[2,*] :count item',
+    ],
     'po_generation' => [
         'disabled' => 'Pembuatan Pesanan Pembelian sementara dinonaktifkan untuk pemeliharaan. Tidak ada Pesanan Pembelian yang dibuat dan tidak ada perubahan yang disimpan. Silakan coba lagi nanti.',
         'disabled_notice' => 'Pembuatan Pesanan Pembelian sementara dinonaktifkan untuk pemeliharaan. Anda tetap dapat meninjau penawaran dan menyimpan pilihan item.',

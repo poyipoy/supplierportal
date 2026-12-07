@@ -414,6 +414,7 @@ return [
         'pending_items' => '{1} :count item pending delivery|[0,*] :count items pending delivery',
         'not_ready_hidden' => '{1} :count item is hidden because its Supplier Progress is not "Ready to Ship" yet.|[2,*] :count items are hidden because their Supplier Progress is not "Ready to Ship" yet.',
         'not_ready_chip' => 'Not Ready to Ship',
+        'po_selected_count' => ':selected of :total selected',
         'not_ready_link' => 'View purchase orders',
         'not_ready_empty' => 'No item can be shipped yet. Set an item\'s Supplier Progress to "Ready to Ship" on its Purchase Order page, then come back here.',
     ],

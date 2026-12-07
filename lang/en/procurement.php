@@ -94,6 +94,10 @@ return [
         'po_items' => 'Purchase Order items',
         'comparison_matrix' => 'Supplier offer comparison matrix',
     ],
+    'po_groups' => [
+        'subtotal' => 'Subtotal',
+        'item_count' => '{1} :count item|[2,*] :count items',
+    ],
     'po_generation' => [
         'disabled' => 'Purchase Order generation is temporarily disabled for maintenance. No Purchase Order was created and no changes were saved. Please try again later.',
         'disabled_notice' => 'Purchase Order generation is temporarily disabled for maintenance. You can still review offers and save item selections.',

@@ -150,10 +150,15 @@ class PriceComparisonItemAwardTest extends TestCase
             ->get(route('purchasing.comparison.inter-supplier', ['pr_id' => $pr]));
 
         $response->assertOk()->assertSee($payload)->assertDontSee($payload, false);
-        $html = $response->getContent();
-        $start = strpos($html, 'const updateAwardPreviews =');
-        $end = strpos($html, "document.querySelectorAll('.award-radio').forEach", $start);
-        $preview = substr($html, $start, $end - $start);
+        // The award previews live in the lazy Inter Supplier module; names reach it as data only.
+        $this->assertStringContainsString('id="interSupplierConfig"', $response->getContent());
+        $module = file_get_contents(resource_path('js/inter-supplier-comparison.js'));
+        $this->assertNotFalse($module);
+        $start = strpos($module, 'const updateAwardPreviews =');
+        $end = strpos($module, "document.querySelectorAll('.award-radio').forEach", $start);
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+        $preview = substr($module, $start, $end - $start);
         $this->assertStringNotContainsString('innerHTML', $preview);
         $this->assertStringNotContainsString('insertAdjacentHTML', $preview);
         $this->assertStringContainsString('element.textContent = text', $preview);

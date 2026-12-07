@@ -54,7 +54,7 @@
                             <tr>
                                 <td class="ui-tabular-nums tw:font-semibold tw:text-primary">{{ $currency }}</td>
                                 <td class="ui-tabular-nums tw:text-end tw:font-semibold">{{ $rate ? 'Rp ' . $regionalFormatter->number(number_format($rate->rate_to_idr, 2, ',', '.'), 'indonesian') : '-' }}</td>
-                                <td>{{ $rate?->valid_from ? $regionalFormatter->date($rate->valid_from, 'human') : '-' }}</td>
+                                <td class="ui-tabular-nums">{{ $rate?->valid_from ? $regionalFormatter->date($rate->valid_from, 'human') : '-' }}</td>
                                 <td><x-ui.status-chip :tone="$rate ? 'success' : 'warning'">{{ $rate ? __('admin.dashboard.available') : __('admin.copy.rate_required') }}</x-ui.status-chip></td>
                             </tr>
                         @endforeach

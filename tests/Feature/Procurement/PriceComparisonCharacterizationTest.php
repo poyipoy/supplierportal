@@ -121,7 +121,9 @@ class PriceComparisonCharacterizationTest extends TestCase
 
     private const AWARD_FORM_INPUTS = ['_token', 'action', 'awards[{id}]', 'confirm_port_of_discharge', 'estimated_arrival', 'notes', 'port_of_discharge', 'pr_id'];
 
-    private const AWARD_RADIO_DATA_ATTRIBUTES = ['data-pr-item-id', 'data-pr-item-name', 'data-price', 'data-price-display', 'data-supplier-estimated-ready', 'data-supplier-id', 'data-supplier-name'];
+    // data-matrix-cell (PR-14) only opts the radio into AdasiMatrixGrid arrow-key navigation;
+    // it is not submitted and the award preview does not read it.
+    private const AWARD_RADIO_DATA_ATTRIBUTES = ['data-matrix-cell', 'data-pr-item-id', 'data-pr-item-name', 'data-price', 'data-price-display', 'data-supplier-estimated-ready', 'data-supplier-id', 'data-supplier-name'];
 
     private function historyPo(float $price, int $kg): void
     {
