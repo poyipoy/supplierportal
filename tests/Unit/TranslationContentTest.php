@@ -57,6 +57,7 @@ class TranslationContentTest extends TestCase
             $this->assertSame($label, __('ga.types.'.$key, [], 'id'));
         }
     }
+
     public function test_indonesian_finance_admin_registration_and_accessibility_labels_are_localized(): void
     {
         $this->assertSame('Dashboard Keuangan dan Utang Usaha - ADASI', __('finance.dashboard.title', [], 'id'));
@@ -146,10 +147,12 @@ class TranslationContentTest extends TestCase
         }
 
         $quotationView = file_get_contents(resource_path('views/supplier/quotations/create.blade.php'));
+        $quotationScript = file_get_contents(resource_path('js/quotation-entry-form.js'));
         $conversationView = file_get_contents(resource_path('views/conversations/show.blade.php'));
         $requisitionImportView = file_get_contents(resource_path('views/purchasing/pr/_import.blade.php'));
 
-        $this->assertStringContainsString("choice('supplier.js.import_result'", $quotationView);
+        $this->assertStringContainsString("choice('supplier.js.import_result'", $quotationScript);
+        $this->assertStringNotContainsString('field(s) across', $quotationScript);
         $this->assertStringNotContainsString('field(s) across', $quotationView);
         $this->assertStringContainsString("@json(__('common.chat.sending'))", $conversationView);
         $this->assertStringContainsString("ambiguous: @json(__('purchasing.copy.ambiguous'))", $requisitionImportView);

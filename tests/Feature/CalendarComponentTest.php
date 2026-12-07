@@ -167,21 +167,28 @@ BLADE);
         $this->assertStringContainsString('padding-inline-start: 1.75rem;', $styles);
         $this->assertStringContainsString('.dt-orderable-none', $styles);
         $this->assertMatchesRegularExpression('/\.dt-orderable-none\)\s*\{\s*min-width:\s*max-content;\s*position:\s*relative;\s*\}/', $styles);
-        $this->assertStringContainsString('--q-col-weight: 145px;', $supplierQuotation);
-        $this->assertStringContainsString('--q-col-total-weight: 130px;', $supplierQuotation);
-        $this->assertStringContainsString('.quotation-col-weight { width: var(--q-col-weight); }', $supplierQuotation);
-        $this->assertStringContainsString('.quotation-col-total-weight { width: var(--q-col-total-weight); }', $supplierQuotation);
+        // Quotation paired-row table styles live in app.css (no inline <style> in the view).
+        $this->assertStringContainsString('--q-col-weight: 145px;', $styles);
+        $this->assertStringContainsString('--q-col-total-weight: 130px;', $styles);
+        $this->assertStringContainsString('.quotation-col-weight { width: var(--q-col-weight); }', $styles);
+        $this->assertStringContainsString('.quotation-col-total-weight { width: var(--q-col-total-weight); }', $styles);
         $this->assertStringContainsString('<th scope="col">{{ __(\'supplier.copy.kg_per_unit\') }}</th>', $supplierQuotation);
         $this->assertStringContainsString('<th scope="col">{{ __(\'supplier.copy.total_kg\') }}</th>', $supplierQuotation);
         $this->assertSame('KG / Unit', __('supplier.copy.kg_per_unit', [], 'en'));
         $this->assertSame('Total KG', __('supplier.copy.total_kg', [], 'en'));
-        $this->assertStringContainsString('.quotation-sticky-row-type', $supplierQuotation);
-        // The table is exactly the column sum and sticky offsets reuse the same widths, so they cannot overlap.
-        $this->assertStringContainsString('width: var(--q-table-width) !important;', $supplierQuotation);
-        $this->assertStringContainsString('left: var(--q-col-number);', $supplierQuotation);
-        $this->assertStringContainsString('left: calc(var(--q-col-number) + var(--q-col-material));', $supplierQuotation);
+        $this->assertStringContainsString('.quotation-sticky-row-type', $styles);
+        $this->assertStringContainsString('quotation-sticky-row-type', $supplierQuotation);
+        // The table is exactly the column sum. Sticky offsets are measured by AdasiMatrixGrid
+        // (--ui-sticky-col-left) and fall back to the same column widths, so they cannot overlap.
+        $this->assertStringContainsString('width: var(--q-table-width) !important;', $styles);
+        $this->assertStringContainsString('left: var(--ui-sticky-col-left, var(--q-col-number));', $styles);
+        $this->assertStringContainsString('left: var(--ui-sticky-col-left, calc(var(--q-col-number) + var(--q-col-material)));', $styles);
+        $this->assertStringContainsString('data-matrix-sticky="start" data-matrix-col="material"', $supplierQuotation);
         $this->assertStringNotContainsString('2180px', $supplierQuotation);
-        $this->assertStringContainsString('.availability-toggle', $supplierQuotation);
+        $this->assertStringNotContainsString('2180px', $styles);
+        $this->assertStringNotContainsString('<style', $supplierQuotation);
+        $this->assertStringContainsString('.availability-toggle', $styles);
+        $this->assertStringContainsString('availability-toggle', $supplierQuotation);
         $this->assertStringContainsString('quotation-material-section', $supplierQuotation);
     }
 }

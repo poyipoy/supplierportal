@@ -3,10 +3,6 @@
 @section('title', __('purchasing.copy.create_purchase_requisition_adasi_portal'))
 @section('page-title', __('purchasing.copy.create_purchase_requisition'))
 
-@push('styles')
-    @include('purchasing.pr._form_table_styles')
-@endpush
-
 @section('content')
 <div class="tw:grid tw:gap-4">
     {{-- Breadcrumb & Compact Page Header --}}
@@ -93,7 +89,7 @@
                 @include('purchasing.pr._mobile_item_editor')
 
                 <div id="prTableContainer" class="ui-table-responsive pr-form-table-scroll ui-table-sticky tw:border tw:border-outline-variant tw:rounded-ui-sm tw:hidden tw:md:block" role="region" tabindex="0" aria-label="{{ __('procurement.tables.pr_items') }}">
-                    <table class="ui-table ui-table--bordered ui-table--hover ui-table--sm tw:align-middle pr-items-table tw:mb-0 tw:text-ui-xs" id="itemsTable">
+                    <table class="ui-table ui-table--bordered ui-table--hover ui-table--sm tw:align-middle pr-items-table tw:mb-0 tw:text-ui-xs" id="itemsTable" data-adasi-matrix>
                         <caption class="tw:sr-only">{{ __('purchasing.copy.required_material_entry_table_with_shape_aware_dimension_columns') }}</caption>
                         <colgroup>
                             <col style="width: 48px; min-width: 48px;">
@@ -110,12 +106,12 @@
                             <col style="width: 160px; min-width: 160px;">
                             <col style="width: 130px; min-width: 130px;">
                             <col style="width: 180px; min-width: 180px;">
-                            <col style="width: 64px; min-width: 64px;">
+                            <col style="width: 88px; min-width: 88px;">
                         </colgroup>
                         <thead class="tw:text-center">
                             <tr class="pr-group-header">
-                                <th scope="col" class="pr-sticky-number">{{ __('purchasing.copy.no') }}</th>
-                                <th scope="col" class="pr-sticky-material">{{ __('purchasing.copy.material') }} <span class="tw:text-error">*</span></th>
+                                <th scope="col" class="pr-sticky-number" data-matrix-sticky="start" data-matrix-col="number">{{ __('purchasing.copy.no') }}</th>
+                                <th scope="col" class="pr-sticky-material" data-matrix-sticky="start" data-matrix-col="material">{{ __('purchasing.copy.material') }} <span class="tw:text-error">*</span></th>
                                 <th scope="col">HS Code</th>
                                 <th scope="col">{{ __('purchasing.copy.grade') }}</th>
                                 <th scope="col">{{ __('purchasing.copy.shape') }}</th>
@@ -126,7 +122,7 @@
                                 <th scope="col">{{ __('purchasing.copy.weight_unit_kg_e8ab70') }}</th>
                                 <th scope="col">{{ __('procurement.totals.total_kg') }}</th>
                                 <th scope="col">{{ __('purchasing.copy.remark') }}</th>
-                                <th scope="col" class="pr-sticky-action">{{ __('purchasing.copy.action') }}</th>
+                                <th scope="col" class="pr-sticky-action" data-matrix-sticky="end" data-matrix-col="action">{{ __('purchasing.copy.action') }}</th>
                             </tr>
                         </thead>
                         <tbody id="itemsBody">
@@ -185,23 +181,29 @@
 
     @include('purchasing.pr._material_shape_script')
 
-    function addRow() {
+    function addRow(options = {}) {
         const templateEl = document.getElementById('rowTemplate');
         const itemsBody = document.getElementById('itemsBody');
-        if (!templateEl || !itemsBody) return;
+        if (!templateEl || !itemsBody) return null;
 
         const html = templateEl.innerHTML.replace(/{INDEX}/g, String(itemIndex));
         const tempTemplate = document.createElement('template');
         tempTemplate.innerHTML = html.trim();
         const newRow = tempTemplate.content.firstElementChild;
-        if (!newRow) return;
+        if (!newRow) return null;
 
-        itemsBody.appendChild(newRow);
+        const after = options?.after instanceof Element && options.after.parentElement === itemsBody ? options.after : null;
+        if (after) {
+            after.after(newRow);
+        } else {
+            itemsBody.appendChild(newRow);
+        }
         applyMaterialShapeRules(newRow, true);
         resetMaterialPreview(newRow);
         itemIndex++;
         renumberPrRows();
         checkRowCount();
+        return newRow;
     }
 
     function removeRow(btn) {
@@ -313,7 +315,7 @@
 
     (function() {
         function bootPrCreate() {
-            document.getElementById('btnAddRow')?.addEventListener('click', addRow);
+            document.getElementById('btnAddRow')?.addEventListener('click', () => addRow());
 
             // Add one empty row initially if old input doesn't exist and on desktop
             if (!document.querySelector('#itemsBody tr')) {

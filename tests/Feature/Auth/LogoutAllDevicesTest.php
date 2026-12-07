@@ -135,10 +135,13 @@ class LogoutAllDevicesTest extends TestCase
 
         foreach ([$supplier, $other] as $user) {
             $this->actingAs($user)->get(route('supplier.quotations.create', $pr))->assertOk()
-                ->assertSee('const draftUserId = '.$user->id.';', false)
-                ->assertSee("const prId = '{$pr->hash}';", false)
-                ->assertSee("const draftKey = 'quotation_draft_' + draftUserId + '_' + prId;", false);
+                ->assertSee('"draftUserId":'.$user->id.',', false)
+                ->assertSee('"prHash":"'.$pr->hash.'"', false)
+                ->assertSee('data-draft-key="quotation_draft_'.$user->id.'_'.$pr->hash.'"', false);
         }
+
+        $module = file_get_contents(resource_path('js/quotation-entry-form.js'));
+        $this->assertStringContainsString("const draftKey = 'quotation_draft_' + draftUserId + '_' + prId;", $module);
     }
 
     public function test_logout_all_devices_is_enabled_by_default_and_js_cleanup_clears_user_scoped_and_chat_drafts(): void

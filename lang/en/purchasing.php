@@ -159,6 +159,7 @@ return [
         'defective_ng_items' => 'Defective (NG) Items',
         'define_the_procurement_context_invitation_scope_and_requisition_remarks' => 'Define the procurement context, invitation scope, and requisition remarks.',
         'delete_material_row' => 'Delete material row',
+        'duplicate_material_row' => 'Duplicate material row',
         'delivery_status_action' => 'Delivery Status Action',
         'description_workflow_impact' => 'Description & Workflow Impact',
         'difference_idr_kg' => 'Difference IDR/kg',

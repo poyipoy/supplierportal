@@ -198,10 +198,15 @@ test('adasi:form-conflict 409 event prevents default redirect and locks form cle
 
 test('create.blade.php does not delete sessionStorage draft before server confirmation and wires availability guard', () => {
     const blade = read('resources/views/supplier/quotations/create.blade.php');
+    const entryScript = read('resources/js/quotation-entry-form.js');
     assert.match(blade, /data-quotation-availability-guard/);
     assert.match(blade, /data-quotation-cancelled-banner/);
     assert.match(blade, /role="alert"/);
-    assert.match(blade, /sessionStorage\.setItem\(draftKey/);
-    assert.doesNotMatch(blade, /if\s*\(result\.isConfirmed\)\s*\{\s*try\s*\{\s*(?:localStorage|sessionStorage)\.removeItem\(draftKey\)/);
+    assert.match(blade, /data-quotation-entry-config/);
+    assert.match(entryScript, /sessionStorage\.setItem\(draftKey/);
+    assert.match(entryScript, /addEventListener\('adasi:quotation-cancelled'/);
+    for (const source of [blade, entryScript]) {
+        assert.doesNotMatch(source, /if\s*\(result\.isConfirmed\)\s*\{\s*try\s*\{\s*(?:localStorage|sessionStorage)\.removeItem\(draftKey\)/);
+    }
 });
 

@@ -159,6 +159,7 @@ return [
         'defective_ng_items' => 'Item Cacat (NG)',
         'define_the_procurement_context_invitation_scope_and_requisition_remarks' => 'Tentukan konteks pengadaan, cakupan undangan, dan keterangan permintaan pembelian.',
         'delete_material_row' => 'Hapus baris material',
+        'duplicate_material_row' => 'Duplikat baris material',
         'delivery_status_action' => 'Tindakan Status Pengiriman',
         'description_workflow_impact' => 'Deskripsi & Dampak Alur Kerja',
         'difference_idr_kg' => 'Selisih IDR/kg',

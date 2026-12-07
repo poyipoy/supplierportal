@@ -672,6 +672,8 @@ const bootImports = () => {
     if (hasMarker('#prFormTotals')) import('./pr-totals-sync');
     if (hasMarker('[data-po-document-upload]')) import('./po-document-upload').then(module => module.bootPoDocumentUploads());
     if (hasMarker('[data-adasi-time-picker]')) import('./time-picker').then(module => module.bootTimePickers(document));
+    if (hasMarker('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(document));
+    if (hasMarker('[data-quotation-entry-config]')) import('./quotation-entry-form').then(module => module.bootQuotationEntryForm());
     if (hasMarker(FILTER_BAR_SELECTOR)) loadFilterBar();
     if (hasMarker(AG_GRID_SELECTOR)) {
         const agGridImport = loadAgGrid().then((module) => module.bootAdasiAgGrids(document));
@@ -687,6 +689,13 @@ if (document.readyState === 'loading') {
 } else {
     bootImports();
 }
+
+// Server-tab fragments (e.g. the annual exchange-rate matrix) replace their
+// tables after the first boot; attach the matrix grid to the new markup.
+document.addEventListener('adasi:server-tabs:updated', (event) => {
+    const root = event.target instanceof Element ? event.target : null;
+    if (root?.querySelector('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(root));
+});
 
 // Registered last so the synchronous DOM-ready work above completes first.
 // Optional imports and network requests do not gate core readiness.

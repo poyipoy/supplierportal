@@ -337,11 +337,11 @@ test('unified table header token, best-price tokens, and zero hardcoded accent r
     assert.doesNotMatch(css, /:root\[data-theme="dark"\]\s+\.ui-filter-bar__surface\s*\{/);
     assert.match(css, /thead\s+\.ui-table-sticky-col\s*\{[^}]*z-index:\s*4;\s*background-color:\s*var\(--ui-table-header-bg\);/s);
 
-    const prTableStyles = readFileSync(path.join(root, 'resources/views/purchasing/pr/_form_table_styles.blade.php'), 'utf8');
-    assert.match(prTableStyles, /#itemsTable\.pr-items-table\s+thead\s+th\s*\{[^}]*background-color:\s*var\(--ui-table-header-bg\)\s*!important;/s);
-    assert.doesNotMatch(prTableStyles, /#itemsTable\.pr-items-table\s+thead\s+th\s*\{[^}]*background-color:\s*var\(--md-surface-container-low\)/s);
-
+    // PR and quotation matrix styles live in app.css (AdasiMatrixGrid block), not inline partials.
+    assert.match(css, /#itemsTable\.pr-items-table\s+thead\s+th\s*\{[^}]*background-color:\s*var\(--ui-table-header-bg\)\s*!important;/s);
+    assert.doesNotMatch(css, /#itemsTable\.pr-items-table\s+thead\s+th\s*\{[^}]*background-color:\s*var\(--md-surface-container-low\)/s);
+    assert.match(css, /\.quotation-items-table\s+\.quotation-field-header\s+th\s*\{[^}]*background:\s*var\(--ui-table-header-bg\)\s*!important;/s);
+    assert.doesNotMatch(css, /\.quotation-items-table\s+\.quotation-field-header\s+th\s*\{[^}]*background:\s*var\(--md-surface-container-low\)/s);
     const quotationCreate = readFileSync(path.join(root, 'resources/views/supplier/quotations/create.blade.php'), 'utf8');
-    assert.match(quotationCreate, /\.quotation-items-table\s+\.quotation-field-header\s+th\s*\{[^}]*background:\s*var\(--ui-table-header-bg\)\s*!important;/s);
-    assert.doesNotMatch(quotationCreate, /\.quotation-items-table\s+\.quotation-field-header\s+th\s*\{[^}]*background:\s*var\(--md-surface-container-low\)/s);
+    assert.doesNotMatch(quotationCreate, /<style/, 'quotation entry styles must stay in app.css');
 });

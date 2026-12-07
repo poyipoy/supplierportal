@@ -223,11 +223,10 @@ class QuotationAvailabilityTest extends TestCase
             ->assertSee('quotation-sticky-number', false)
             ->assertSee('quotation-sticky-material', false)
             ->assertSee('quotation-sticky-row-type', false)
-            ->assertSee('border-right: 1px solid var(--md-outline) !important', false)
-            ->assertSee('border-collapse: separate !important', false)
-            ->assertSee('min-width: var(--q-table-width) !important', false)
+            ->assertSee('data-adasi-matrix', false)
+            ->assertSee('data-matrix-sticky="start" data-matrix-col="row-type"', false)
+            ->assertSee('data-quotation-entry-config', false)
             ->assertSee('quotation-sticky-total', false)
-            ->assertSee('height: 3.75rem;', false)
             ->assertSee('quotation-calculated', false)
             ->assertSee('mtc-file-input', false)
             ->assertSee('available_length_input', false)
@@ -240,6 +239,16 @@ class QuotationAvailabilityTest extends TestCase
             ->assertSee('availability-toggle', false)
             ->assertSee('quotation-material-section', false)
             ->assertSee('Submit quotation with all requested items marked Not Available?', false);
+
+        // The paired-row table styles moved from an inline <style> block into app.css tokens.
+        $view = file_get_contents(resource_path('views/supplier/quotations/create.blade.php'));
+        $this->assertStringNotContainsString('<style', $view);
+        $this->assertStringNotContainsString('<script>', $view);
+        $css = file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('border-right: 1px solid var(--md-outline) !important', $css);
+        $this->assertStringContainsString('border-collapse: separate !important', $css);
+        $this->assertStringContainsString('min-width: var(--q-table-width) !important', $css);
+        $this->assertStringContainsString('height: 3.75rem;', $css);
 
         $this->actingAs($this->supplier)
             ->get(route('supplier.quotations.show', $quotation))
@@ -1187,8 +1196,10 @@ class QuotationAvailabilityTest extends TestCase
         $response->assertSee('allUnavailableTermsNotice', false);
         $response->assertSee('Delivery timeline, validity period, and payment terms are disabled', false);
         $response->assertSee('name="general_notes"', false);
-        $response->assertSee('window.updateCommercialTermsState = updateCommercialTermsState', false);
-        $response->assertSee('window.isAllItemsUnavailable = isAllItemsUnavailable', false);
+        $response->assertSee('data-quotation-entry-config', false);
+        $module = file_get_contents(resource_path('js/quotation-entry-form.js'));
+        $this->assertStringContainsString('window.updateCommercialTermsState = api.updateCommercialTermsState', $module);
+        $this->assertStringContainsString('window.isAllItemsUnavailable = api.isAllItemsUnavailable', $module);
 
         $payload = [
             'action' => 'submitted',

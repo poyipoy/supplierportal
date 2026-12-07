@@ -103,8 +103,10 @@ test('supplier registration and quotation drafts use sessionStorage and exclude 
         path.join(rootDir, 'resources/views/supplier/quotations/create.blade.php'),
         'utf8',
     );
+    const quotationEntryScript = fs.readFileSync(path.join(rootDir, 'resources/js/quotation-entry-form.js'), 'utf8');
     assert.equal(quotationCreateBlade.includes('localStorage.setItem'), false, 'quotation draft must not write to localStorage');
-    assert.equal(quotationCreateBlade.includes('sessionStorage.setItem(draftKey'), true);
+    assert.equal(quotationEntryScript.includes('localStorage.setItem'), false, 'quotation draft must not write to localStorage');
+    assert.equal(quotationEntryScript.includes('sessionStorage.setItem(draftKey'), true);
 });
 
 test('raw console.* calls are restricted strictly to resources/js/debug-logger.js behind import.meta.env.DEV', () => {
