@@ -16,7 +16,8 @@ export function storageKeysToClear(keys) {
             /^quotation_draft_\d+(?:_[A-Za-z0-9]+)?$/.test(key) ||
             /^adasi_chat_draft_/.test(key) ||
             /^adasi:workspace:recently-closed:/.test(key) ||
-            /^adasi:workspace:[^:]+:guest(?::|$)/.test(key),
+            /^adasi:workspace:[^:]+:guest(?::|$)/.test(key) ||
+            /^adasi:grid-view:/.test(key),
     );
 }
 

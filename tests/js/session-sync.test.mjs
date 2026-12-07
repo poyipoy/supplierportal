@@ -204,6 +204,7 @@ const removable = [
     'adasi_chat_draft_41_1',
     'adasi:workspace:recently-closed:41:import',
     'adasi:workspace:usage:guest:import',
+    'adasi:grid-view:41:import:purchasing.purchase_orders',
 ];
 const retained = [
     'quotation_draft_hash',

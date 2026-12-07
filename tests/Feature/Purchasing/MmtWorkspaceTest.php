@@ -75,6 +75,9 @@ class MmtWorkspaceTest extends TestCase
             ->assertSee('id="poMmtWorkspace"', false)
             ->assertSee('id="po-mmt-satellite"', false)
             ->assertSee('data-mmt-satellite', false)
+            ->assertSee('data-mmt-resizable="true"', false)
+            ->assertSee('data-mmt-splitter', false)
+            ->assertSee('data-mmt-orientation-toggle', false)
             ->assertDontSee('Ordered Items', false);
 
         $ajaxResponse = $this->actingAs($this->purchasing)
@@ -88,6 +91,19 @@ class MmtWorkspaceTest extends TestCase
         $this->assertSame('PO/MMT/001', $row['DT_RowAttr']['data-mmt-row-ref'] ?? null);
         $this->assertSame('0', $row['DT_RowAttr']['tabindex'] ?? null);
         $this->assertSame('false', $row['DT_RowAttr']['aria-selected'] ?? null);
+
+        $gridResponse = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.purchase-orders.grid-data'))
+            ->assertOk();
+
+        $gridRow = collect($gridResponse->json('data'))->firstWhere('id', $po->getRouteKey());
+        $this->assertNotNull($gridRow);
+        $this->assertSame(route('purchasing.purchase-orders.satellite', $po, false), $gridRow['meta']['mmt_url'] ?? null);
+        $this->assertSame('PO/MMT/001', $gridRow['meta']['mmt_ref'] ?? null);
+        $this->assertSame(
+            route('context-panel.show', ['entityType' => 'import-po', 'hash' => $po->getRouteKey()], false),
+            $gridRow['meta']['smart_panel_url'] ?? null,
+        );
     }
 
     public function test_purchasing_po_satellite_renders_all_tabs_enforces_hashids_and_authorizes_actor(): void

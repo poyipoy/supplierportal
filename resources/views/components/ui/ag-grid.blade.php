@@ -21,6 +21,10 @@
     'mmtWorkspaceSelector' => null,
     'height' => 'clamp(22rem, 62dvh, 46rem)',
     'tableKey' => null,
+    'viewsEndpoint' => null,
+    'initialView' => null,
+    'savedViews' => [],
+    'canShareTeamViews' => false,
     'emptyTitle' => null,
     'emptyDescription' => null,
     'ariaLabel' => null,
@@ -46,6 +50,10 @@
         'id' => $resolvedId,
         'title' => $resolvedLabel,
         'tableKey' => $tableKey,
+        'viewsEndpoint' => is_string($viewsEndpoint) && trim($viewsEndpoint) !== '' ? trim($viewsEndpoint) : null,
+        'initialView' => is_array($initialView) ? $initialView : null,
+        'savedViews' => is_array($savedViews) ? array_values($savedViews) : [],
+        'canShareTeamViews' => (bool) $canShareTeamViews,
         'variant' => $resolvedVariant,
         'mode' => $resolvedMode,
         'dataUrl' => $dataUrl,
@@ -100,6 +108,27 @@
                 @elseif(isset($actions))
                     {{ $actions }}
                 @endisset
+
+                @if($tableKey)
+                    <button
+                        type="button"
+                        class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
+                        data-adasi-grid-views-trigger
+                        aria-expanded="false"
+                    >
+                        <x-ui.icon name="bookmark" size="xs" aria-hidden="true" />
+                        <span data-adasi-grid-views-label>{{ __('table.toolbar.views') }}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
+                        data-adasi-grid-columns-trigger
+                    >
+                        <x-ui.icon name="sliders-horizontal" size="xs" aria-hidden="true" />
+                        <span>{{ __('table.toolbar.columns') }}</span>
+                    </button>
+                @endif
 
                 @if($qbe)
                     <button
@@ -332,5 +361,15 @@
         <template data-adasi-grid-icon="truck"><x-ui.icon name="truck" size="xs" /></template>
         <template data-adasi-grid-icon="clock"><x-ui.icon name="clock" size="xs" /></template>
         <template data-adasi-grid-icon="ban"><x-ui.icon name="ban" size="xs" /></template>
+        <template data-adasi-grid-icon="x"><x-ui.icon name="x" size="xs" /></template>
+        <template data-adasi-grid-icon="rotate-ccw"><x-ui.icon name="rotate-ccw" size="xs" /></template>
+        <template data-adasi-grid-icon="pin"><x-ui.icon name="pin" size="xs" /></template>
+        <template data-adasi-grid-icon="pin-off"><x-ui.icon name="pin-off" size="xs" /></template>
+        <template data-adasi-grid-icon="arrow-up"><x-ui.icon name="arrow-up" size="xs" /></template>
+        <template data-adasi-grid-icon="arrow-down"><x-ui.icon name="arrow-down" size="xs" /></template>
+        <template data-adasi-grid-icon="star"><x-ui.icon name="star" size="xs" /></template>
+        <template data-adasi-grid-icon="grip-vertical"><x-ui.icon name="grip-vertical" size="xs" /></template>
+        <template data-adasi-grid-icon="printer"><x-ui.icon name="printer" size="xs" /></template>
+        <template data-adasi-grid-icon="shield-alert"><x-ui.icon name="shield-alert" size="xs" /></template>
     @endonce
 </section>

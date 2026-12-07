@@ -73,6 +73,7 @@ class DecodeHashids
         'draftDocument', // FormDraftDocument nested under a draft (implicit binding)
         'attempt',       // Supplier registration attempt
         'hash',          // Context Smart Panel entity hashid (/context-panel/{entityType}/{hash})
+        'tableView',     // UserTableView saved grid views (/table-views/{tableView})
     ];
 
     /**

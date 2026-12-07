@@ -6,20 +6,37 @@
     'satelliteEmptyTitle' => '',
     'satelliteEmpty' => '',
     'masterFrameless' => false,
+    'resizable' => false,
+    'initialSplitRatio' => 55,
+    'initialOrientation' => 'vertical',
 ])
 
 @php
     $resolvedSatelliteId = $satelliteId ?: $id.'-satellite';
     $resolvedEmptyTitle = $satelliteEmptyTitle !== '' ? $satelliteEmptyTitle : ($satelliteTitle !== '' ? $satelliteTitle : __('common.states.empty'));
+    $resolvedRatio = max(20, min(80, (int) $initialSplitRatio));
+    $resolvedOrientation = strtolower((string) $initialOrientation) === 'horizontal' ? 'horizontal' : 'vertical';
+    // SSR always renders stacked vertical split first; splitter.js switches both data-mmt-orientation
+    // and separator aria-orientation together once client viewport width >= 1440px is confirmed.
+    $separatorOrientation = 'horizontal';
+    $masterPaneId = $id.'-master-pane';
+    $satellitePaneId = $id.'-satellite-pane';
 @endphp
 
 <div
     id="{{ $id }}"
-    {{ $attributes->class(['ui-mmt-workspace tw:grid tw:gap-4']) }}
+    {{ $attributes->class(['ui-mmt-workspace tw:grid', $resizable ? 'ui-mmt-workspace--resizable' : 'tw:gap-4']) }}
     data-mmt-workspace
     data-mmt-satellite-target="#{{ $resolvedSatelliteId }}"
+    @if ($resizable)
+        data-mmt-resizable="true"
+        data-mmt-initial-ratio="{{ $resolvedRatio }}"
+        data-mmt-initial-orientation="{{ $resolvedOrientation }}"
+        data-mmt-orientation="vertical"
+    @endif
 >
     <section
+        id="{{ $masterPaneId }}"
         class="{{ $masterFrameless ? 'tw:min-w-0' : 'ui-card tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:overflow-hidden tw:min-w-0' }}"
         data-mmt-master-pane
         @if ($masterLabel !== '') aria-label="{{ $masterLabel }}" @endif
@@ -35,12 +52,27 @@
         </div>
     </section>
 
+    @if ($resizable)
+        <x-ui.splitter
+            :orientation="$separatorOrientation"
+            :controls="$masterPaneId.' '.$satellitePaneId"
+            :label="__('table.splitter.resize_label')"
+            :min="20"
+            :max="80"
+            :value="$resolvedRatio"
+            :valuetext="__('table.splitter.ratio_value', ['ratio' => $resolvedRatio])"
+            class="ui-mmt-splitter"
+            data-mmt-splitter
+        />
+    @endif
+
     <section
+        id="{{ $satellitePaneId }}"
         class="ui-card tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:overflow-hidden tw:min-w-0"
         data-mmt-satellite-pane-wrapper
         @if ($satelliteTitle !== '') aria-label="{{ $satelliteTitle }}" @endif
     >
-        @if ($satelliteTitle !== '' || isset($satelliteHeader))
+        @if ($satelliteTitle !== '' || isset($satelliteHeader) || $resizable)
             <header class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:px-4 tw:py-2.5">
                 <div class="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
                     <x-ui.icon name="layers" size="xs" class="tw:shrink-0 tw:text-primary" aria-hidden="true" />
@@ -53,9 +85,25 @@
                         hidden
                     ></span>
                 </div>
-                @isset($satelliteHeader)
-                    <div class="tw:flex tw:items-center tw:gap-2">{{ $satelliteHeader }}</div>
-                @endisset
+                <div class="tw:flex tw:items-center tw:gap-2">
+                    @isset($satelliteHeader)
+                        {{ $satelliteHeader }}
+                    @endisset
+                    @if ($resizable)
+                        <button
+                            type="button"
+                            class="ui-button ui-motion ui-focus-ring ui-mmt-orientation-toggle tw:hidden tw:inline-flex tw:min-h-[28px] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
+                            data-mmt-orientation-toggle
+                            aria-pressed="false"
+                            aria-label="{{ __('table.splitter.toggle_horizontal') }}"
+                            title="{{ __('table.splitter.toggle_horizontal') }}"
+                            hidden
+                        >
+                            <x-ui.icon name="columns-2" size="xs" aria-hidden="true" />
+                            <span data-mmt-orientation-label>{{ __('table.splitter.toggle_horizontal') }}</span>
+                        </button>
+                    @endif
+                </div>
             </header>
         @else
             <div class="tw:flex tw:items-center tw:gap-2 tw:border-b tw:border-outline-variant tw:px-4 tw:py-2" data-mmt-ref-bar hidden>
@@ -91,4 +139,14 @@
             </div>
         </div>
     </section>
+
+    @if ($resizable)
+        <div
+            class="tw:sr-only"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-mmt-splitter-live
+        ></div>
+    @endif
 </div>

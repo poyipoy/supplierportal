@@ -399,3 +399,312 @@ export const bindSidebarSplitter = ({
         },
     };
 };
+
+export const MMT_DEFAULT_SPLIT_RATIO = 55;
+export const MMT_MIN_SPLIT_RATIO = 20;
+export const MMT_MAX_SPLIT_RATIO = 80;
+export const MMT_HORIZONTAL_MIN_VIEWPORT = 1440;
+export const MMT_KEYBOARD_STEP = 5;
+export const MMT_KEYBOARD_LARGE_STEP = 10;
+
+/**
+ * Clamp an MMT master-detail split ratio percentage to [20, 80].
+ */
+export const clampMmtSplitRatio = (rawRatio, fallback = MMT_DEFAULT_SPLIT_RATIO) => {
+    const numeric = Number(rawRatio);
+    const base = Number.isFinite(numeric) ? Math.round(numeric) : fallback;
+    return Math.min(MMT_MAX_SPLIT_RATIO, Math.max(MMT_MIN_SPLIT_RATIO, base));
+};
+
+/**
+ * Resolve effective MMT orientation for the active viewport width.
+ * Horizontal (side-by-side) split is enabled only at viewports >= 1440px.
+ */
+export const resolveMmtOrientation = (preferredOrientation = 'vertical', viewportWidth = 1280) => {
+    const normalized = String(preferredOrientation || '').toLowerCase() === 'horizontal'
+        ? 'horizontal'
+        : 'vertical';
+    const numericWidth = Number(viewportWidth);
+    const safeWidth = Number.isFinite(numericWidth) && numericWidth > 0 ? numericWidth : 1280;
+    if (normalized === 'horizontal' && safeWidth >= MMT_HORIZONTAL_MIN_VIEWPORT) {
+        return 'horizontal';
+    }
+    return 'vertical';
+};
+
+/**
+ * Wire pointer drag, keyboard resizing, double-click reset, and >=1440px orientation
+ * toggle for a resizable `<x-ui.mmt-workspace>` split-pane.
+ *
+ * Separator ARIA orientation follows WAI-ARIA separator semantics:
+ * - Vertical stack (master top / satellite bottom) => `aria-orientation="horizontal"` (ArrowUp/ArrowDown)
+ * - Horizontal stack (master left / satellite right) => `aria-orientation="vertical"` (ArrowLeft/ArrowRight)
+ */
+export const bindMmtSplitter = ({
+    workspaceEl,
+    splitterEl = null,
+    toggleBtnEl = null,
+    liveRegionEl = null,
+    windowRef = typeof window !== 'undefined' ? window : null,
+    initialRatio = MMT_DEFAULT_SPLIT_RATIO,
+    initialOrientation = 'vertical',
+    onChange = () => {},
+    formatValueText = (ratio) => `${ratio}% master pane`,
+    formatAnnouncement = (ratio) => `Master pane resized to ${ratio}%`,
+    resetAnnouncement = `Split pane reset to default (${MMT_DEFAULT_SPLIT_RATIO}%)`,
+    orientationAnnouncements = {
+        horizontal: 'Switched to side-by-side layout',
+        vertical: 'Switched to top-bottom layout',
+    },
+    toggleLabels = {
+        toHorizontal: 'Side-by-side split',
+        toVertical: 'Top-bottom split',
+    },
+} = {}) => {
+    const resolvedSplitter = splitterEl || workspaceEl?.querySelector?.('[data-mmt-splitter]');
+    const resolvedToggle = toggleBtnEl || workspaceEl?.querySelector?.('[data-mmt-orientation-toggle]');
+    const resolvedLive = liveRegionEl || workspaceEl?.querySelector?.('[data-mmt-splitter-live]');
+
+    if (!workspaceEl || !resolvedSplitter || !windowRef) {
+        return {
+            getState: () => ({ ratio: clampMmtSplitRatio(initialRatio), orientation: 'vertical' }),
+            setState: () => {},
+            toggleOrientation: () => {},
+            sync: () => {},
+            destroy: () => {},
+        };
+    }
+
+    let ratio = clampMmtSplitRatio(initialRatio);
+    let preferredOrientation = String(initialOrientation || '').toLowerCase() === 'horizontal'
+        ? 'horizontal'
+        : 'vertical';
+    let dragState = null;
+
+    const getViewportWidth = () => {
+        const w = Number(windowRef.innerWidth);
+        return Number.isFinite(w) && w > 0 ? w : 1280;
+    };
+
+    const effectiveOrientation = () => resolveMmtOrientation(preferredOrientation, getViewportWidth());
+    const canHorizontal = () => getViewportWidth() >= MMT_HORIZONTAL_MIN_VIEWPORT;
+
+    const announce = (message) => {
+        if (!resolvedLive || !message) return;
+        resolvedLive.textContent = '';
+        const commit = () => {
+            resolvedLive.textContent = String(message);
+        };
+        if (typeof windowRef.requestAnimationFrame === 'function') {
+            windowRef.requestAnimationFrame(commit);
+        } else {
+            commit();
+        }
+    };
+
+    const syncDom = () => {
+        const eff = effectiveOrientation();
+        const separatorOrientation = eff === 'horizontal' ? 'vertical' : 'horizontal';
+
+        workspaceEl.dataset.mmtOrientation = eff;
+        workspaceEl.dataset.mmtPreferredOrientation = preferredOrientation;
+        workspaceEl.style?.setProperty?.('--mmt-split-ratio', String(ratio));
+        workspaceEl.style?.setProperty?.('--mmt-split-pct', `${ratio}%`);
+
+        resolvedSplitter.setAttribute('aria-orientation', separatorOrientation);
+        resolvedSplitter.setAttribute('aria-valuemin', String(MMT_MIN_SPLIT_RATIO));
+        resolvedSplitter.setAttribute('aria-valuemax', String(MMT_MAX_SPLIT_RATIO));
+        resolvedSplitter.setAttribute('aria-valuenow', String(ratio));
+        resolvedSplitter.setAttribute('aria-valuetext', formatValueText(ratio));
+
+        if (resolvedToggle) {
+            const allowHorizontal = canHorizontal();
+            resolvedToggle.hidden = !allowHorizontal;
+            resolvedToggle.classList?.toggle?.('tw:hidden', !allowHorizontal);
+            resolvedToggle.setAttribute('aria-pressed', eff === 'horizontal' ? 'true' : 'false');
+            const label = eff === 'horizontal' ? toggleLabels.toVertical : toggleLabels.toHorizontal;
+            resolvedToggle.setAttribute('aria-label', label);
+            resolvedToggle.setAttribute('title', label);
+            const textEl = resolvedToggle.querySelector?.('[data-mmt-orientation-label]');
+            if (textEl) {
+                textEl.textContent = label;
+            }
+        }
+    };
+
+    const commitRatio = (nextRatio, { notify = true } = {}) => {
+        const clamped = clampMmtSplitRatio(nextRatio);
+        ratio = clamped;
+        syncDom();
+        if (notify) {
+            onChange({ ratio, orientation: preferredOrientation });
+        }
+        return clamped;
+    };
+
+    const setState = ({ ratio: nextRatio, orientation: nextOrientation } = {}, { notify = false } = {}) => {
+        if (nextRatio !== undefined && nextRatio !== null) {
+            ratio = clampMmtSplitRatio(nextRatio);
+        }
+        if (nextOrientation === 'vertical' || nextOrientation === 'horizontal') {
+            preferredOrientation = nextOrientation;
+        }
+        syncDom();
+        if (notify) {
+            onChange({ ratio, orientation: preferredOrientation });
+        }
+    };
+
+    const toggleOrientation = () => {
+        if (!canHorizontal()) return;
+        preferredOrientation = effectiveOrientation() === 'horizontal' ? 'vertical' : 'horizontal';
+        syncDom();
+        const eff = effectiveOrientation();
+        announce(eff === 'horizontal' ? orientationAnnouncements.horizontal : orientationAnnouncements.vertical);
+        onChange({ ratio, orientation: preferredOrientation });
+    };
+
+    const endDrag = (event = null) => {
+        if (!dragState) return;
+        const activePointerId = dragState.pointerId;
+        const finalRatio = dragState.latestRatio;
+        dragState = null;
+        windowRef.removeEventListener?.('pointerup', onPointerUp);
+        windowRef.removeEventListener?.('pointercancel', onPointerCancel);
+        windowRef.removeEventListener?.('blur', onWindowBlur);
+        resolvedSplitter.classList?.remove?.('is-dragging');
+        delete workspaceEl.dataset.mmtResizing;
+
+        const releaseId = event?.pointerId ?? activePointerId;
+        if (releaseId !== undefined && releaseId !== null) {
+            try {
+                if (resolvedSplitter.hasPointerCapture?.(releaseId)) {
+                    resolvedSplitter.releasePointerCapture?.(releaseId);
+                }
+            } catch {}
+        }
+
+        if (typeof finalRatio === 'number') {
+            commitRatio(finalRatio, { notify: true });
+        }
+    };
+
+    const onWindowBlur = () => endDrag(null);
+    const onPointerUp = (event) => endDrag(event);
+    const onPointerCancel = (event) => endDrag(event);
+    const onLostPointerCapture = () => endDrag(null);
+
+    const onPointerDown = (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+
+        const eff = effectiveOrientation();
+        const rect = workspaceEl.getBoundingClientRect?.() || { width: 1000, height: 700 };
+        const span = eff === 'horizontal'
+            ? Math.max(320, rect.width || getViewportWidth())
+            : Math.max(320, rect.height || Number(windowRef.innerHeight) || 700);
+
+        dragState = {
+            pointerId: event.pointerId,
+            orientation: eff,
+            startClient: eff === 'horizontal' ? event.clientX : event.clientY,
+            startRatio: ratio,
+            span,
+            latestRatio: ratio,
+        };
+
+        resolvedSplitter.classList?.add?.('is-dragging');
+        workspaceEl.dataset.mmtResizing = 'true';
+        windowRef.addEventListener?.('pointerup', onPointerUp);
+        windowRef.addEventListener?.('pointercancel', onPointerCancel);
+        windowRef.addEventListener?.('blur', onWindowBlur);
+        try {
+            resolvedSplitter.setPointerCapture?.(event.pointerId);
+        } catch {}
+    };
+
+    const onPointerMove = (event) => {
+        if (!dragState) return;
+        const currentClient = dragState.orientation === 'horizontal' ? event.clientX : event.clientY;
+        const deltaPx = currentClient - dragState.startClient;
+        const deltaPct = (deltaPx / dragState.span) * 100;
+        const next = commitRatio(dragState.startRatio + deltaPct, { notify: false });
+        dragState.latestRatio = next;
+    };
+
+    const onDblClick = () => {
+        commitRatio(MMT_DEFAULT_SPLIT_RATIO, { notify: true });
+        announce(resetAnnouncement);
+    };
+
+    const onKeyDown = (event) => {
+        const eff = effectiveOrientation();
+        const step = event.shiftKey ? MMT_KEYBOARD_LARGE_STEP : MMT_KEYBOARD_STEP;
+        let nextRatio = null;
+        let isReset = false;
+
+        if (eff === 'horizontal') {
+            if (event.key === 'ArrowLeft') nextRatio = ratio - step;
+            else if (event.key === 'ArrowRight') nextRatio = ratio + step;
+        } else {
+            if (event.key === 'ArrowUp') nextRatio = ratio - step;
+            else if (event.key === 'ArrowDown') nextRatio = ratio + step;
+        }
+
+        if (event.key === 'Home') {
+            nextRatio = MMT_MIN_SPLIT_RATIO;
+        } else if (event.key === 'End') {
+            nextRatio = MMT_MAX_SPLIT_RATIO;
+        } else if (event.key === 'Enter') {
+            nextRatio = MMT_DEFAULT_SPLIT_RATIO;
+            isReset = true;
+        }
+
+        if (nextRatio === null) return;
+
+        event.preventDefault();
+        const applied = commitRatio(nextRatio, { notify: true });
+        announce(isReset ? resetAnnouncement : formatAnnouncement(applied));
+    };
+
+    const onResize = () => {
+        if (!dragState) {
+            syncDom();
+        }
+    };
+
+    resolvedSplitter.addEventListener('pointerdown', onPointerDown);
+    resolvedSplitter.addEventListener('pointermove', onPointerMove);
+    resolvedSplitter.addEventListener('pointerup', onPointerUp);
+    resolvedSplitter.addEventListener('pointercancel', onPointerCancel);
+    resolvedSplitter.addEventListener('lostpointercapture', onLostPointerCapture);
+    resolvedSplitter.addEventListener('dblclick', onDblClick);
+    resolvedSplitter.addEventListener('keydown', onKeyDown);
+    resolvedToggle?.addEventListener?.('click', toggleOrientation);
+    windowRef.addEventListener?.('resize', onResize, { passive: true });
+
+    syncDom();
+
+    return {
+        getState: () => ({
+            ratio,
+            orientation: preferredOrientation,
+            effectiveOrientation: effectiveOrientation(),
+        }),
+        setState,
+        toggleOrientation,
+        sync: syncDom,
+        destroy: () => {
+            endDrag(null);
+            resolvedSplitter.removeEventListener('pointerdown', onPointerDown);
+            resolvedSplitter.removeEventListener('pointermove', onPointerMove);
+            resolvedSplitter.removeEventListener('pointerup', onPointerUp);
+            resolvedSplitter.removeEventListener('pointercancel', onPointerCancel);
+            resolvedSplitter.removeEventListener('lostpointercapture', onLostPointerCapture);
+            resolvedSplitter.removeEventListener('dblclick', onDblClick);
+            resolvedSplitter.removeEventListener('keydown', onKeyDown);
+            resolvedToggle?.removeEventListener?.('click', toggleOrientation);
+            windowRef.removeEventListener?.('resize', onResize);
+        },
+    };
+};

@@ -123,6 +123,7 @@ use App\Http\Controllers\SupplierMasterDocumentController;
 use App\Http\Controllers\SupplierRegistrationReviewController;
 use App\Http\Controllers\UserNotificationPreferenceController;
 use App\Http\Controllers\UserPreferenceController;
+use App\Http\Controllers\UserTableViewController;
 use App\Models\PurchaseRequisition;
 use App\Models\ShipmentDocument;
 use App\Support\PortalContext;
@@ -570,6 +571,18 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::patch('/profile/notifications', [UserNotificationPreferenceController::class, 'update'])->name('profile.notifications.update');
             Route::delete('/profile/notifications', [UserNotificationPreferenceController::class, 'reset'])->name('profile.notifications.reset');
         });
+        Route::middleware(['no-store', 'throttle:60,1'])->prefix('table-views')->name('table-views.')->group(function () {
+            Route::get('/{tableKey}', [UserTableViewController::class, 'index'])
+                ->where('tableKey', '[a-z0-9._-]+')
+                ->name('index');
+            Route::post('/{tableKey}', [UserTableViewController::class, 'store'])
+                ->where('tableKey', '[a-z0-9._-]+')
+                ->name('store');
+            Route::patch('/{tableView}', [UserTableViewController::class, 'update'])
+                ->name('update');
+            Route::delete('/{tableView}', [UserTableViewController::class, 'destroy'])
+                ->name('destroy');
+        });
         Route::get('/attachments/{attachment}', [AttachmentController::class, 'show'])->name('attachments.show');
 
         Route::middleware('role:admin,purchasing,supplier,qc,accounting,finance,ga')->group(function () {
@@ -798,6 +811,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/purchase-orders/create/{quotation_id}', [PurchaseOrderController::class, 'create'])->name('purchase-orders.create');
         Route::post('/purchase-orders', [PurchaseOrderController::class, 'store'])->name('purchase-orders.store');
         Route::get('/purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+        Route::get('/purchase-orders/grid-data', [PurchaseOrderController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('purchase-orders.grid-data');
         Route::get('/purchase-orders/consolidate-awards', [AwardConsolidationController::class, 'create'])->name('purchase-orders.consolidate-awards');
         Route::post('/purchase-orders/consolidate-awards', [AwardConsolidationController::class, 'store'])->name('purchase-orders.consolidate-awards.store');
         Route::get('/purchase-orders/{id}/satellite', [PurchaseOrderController::class, 'satellite'])->name('purchase-orders.satellite');

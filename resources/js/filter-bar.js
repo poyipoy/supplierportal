@@ -136,6 +136,11 @@ export function bindLive(containerOrSelector, options = {}) {
                     el.checked = false;
                 } else {
                     el.value = defaultValue;
+                    if (field.type === 'select' || String(el.tagName || '').toUpperCase() === 'SELECT') {
+                        if (typeof window !== 'undefined') {
+                            window.AdasiSelect?.sync?.(el);
+                        }
+                    }
                 }
                 if (field.type === 'date' && pickerEl && typeof CustomEvent === 'function') {
                     pickerEl.dispatchEvent(new CustomEvent('adasi:calendar-reset'));
@@ -190,7 +195,9 @@ export function bindLive(containerOrSelector, options = {}) {
                 item.clear();
                 lastValues.set(item.key, readField(item.field).signature);
                 const state = syncState();
-                onFilterChange({ reason: 'remove', key: item.key, ...state });
+                const detail = { reason: 'remove', key: item.key, ...state };
+                onFilterChange(detail);
+                dispatchBarChange(detail);
             });
 
             chip.appendChild(keySpan);
@@ -251,9 +258,20 @@ export function bindLive(containerOrSelector, options = {}) {
         timers.clear();
     };
 
+    const dispatchBarChange = (detail) => {
+        if (typeof CustomEvent === 'function' && typeof container.dispatchEvent === 'function') {
+            container.dispatchEvent(new CustomEvent('adasi:filter-bar:change', {
+                bubbles: true,
+                detail,
+            }));
+        }
+    };
+
     const emitChange = (reason, key) => {
         const state = syncState();
-        onFilterChange({ reason, key, ...state });
+        const detail = { reason, key, ...state };
+        onFilterChange(detail);
+        dispatchBarChange(detail);
     };
 
     const resetAll = () => {
@@ -262,11 +280,13 @@ export function bindLive(containerOrSelector, options = {}) {
             readField(field).clear();
         }
         const state = syncState();
+        const detail = { reason: 'reset', key: null, ...state };
         if (onReset) {
-            onReset({ reason: 'reset', key: null, ...state });
+            onReset(detail);
         } else {
-            onFilterChange({ reason: 'reset', key: null, ...state });
+            onFilterChange(detail);
         }
+        dispatchBarChange(detail);
     };
 
     for (const field of fields) {

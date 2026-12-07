@@ -30,6 +30,7 @@ export function createGridTransport({
     syncEmptyState,
     syncBulkBar,
     announce,
+    onDataLoaded = null,
 }) {
     const buildRequestUrl = ({ startRow = 0, endRow = state.perPage } = {}) => {
         const params = serializeGridQueryParams({
@@ -107,6 +108,7 @@ export function createGridTransport({
 
         syncBulkBar();
         win?.AdasiTooltip?.refresh?.(container);
+        onDataLoaded?.(rows);
 
         if (announcePage && state.total > 0) {
             announce(formatTemplate(i18n?.a11y?.page_loaded || 'Showing :first to :last of :total results', {

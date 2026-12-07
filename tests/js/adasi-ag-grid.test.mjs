@@ -31,6 +31,10 @@ function createDomHarness() {
             this.hidden = false;
             this.disabled = false;
             this.open = false;
+            this.style = {
+                setProperty: () => {},
+                removeProperty: () => {},
+            };
             this.classList = {
                 add: (...names) => {
                     const set = new Set(this.className.split(/\s+/).filter(Boolean));
@@ -66,6 +70,9 @@ function createDomHarness() {
             child.parentNode = this;
             this.children.push(child);
             return child;
+        }
+        append(...nodes) {
+            for (const n of nodes) this.appendChild(n);
         }
         insertBefore(child, ref) {
             child.parentNode = this;
@@ -603,7 +610,7 @@ test('createAdasiAgGrid debounces QBE filters, aborts stale in-flight requests, 
     assert.match(startedUrls.at(-1), /filters%5Bpo_number%5D%5Bval%5D=PO%2F123/);
 
     // MMT keyboard focus sync debounces 180ms and loads satellite URL
-    capturedOpts.onFocusedCellChanged({
+    capturedOpts.onCellFocused({
         rowIndex: 0,
         rowPinned: null,
         api: { getDisplayedRowAtIndex: () => ({ data: { id: 'po-99', meta: { mmt_url: '/po/99/satellite', mmt_ref: 'PO/2026/0099' } } }) },
@@ -836,4 +843,144 @@ test('regression: initialSort, nameless filter-bar search, popover key suppressi
     await pEmpty;
     assert.deepEqual(pinnedBottom, []);
     infGrid.destroy();
+});
+
+test('external filter-bar chip removal / Clear all reloads grid immediately without duplicate fetches, and switching saved views resets omitted defaults', async () => {
+    const { doc, body } = createDomHarness();
+
+    const filterBar = doc.createElement('form');
+    filterBar.id = 'poExtBar';
+    const searchInput = doc.createElement('input');
+    searchInput.setAttribute('type', 'search');
+    searchInput.setAttribute('name', 'search');
+    searchInput.value = 'PO/001';
+    const statusSelect = doc.createElement('select');
+    statusSelect.setAttribute('name', 'status');
+    statusSelect.value = 'active';
+    filterBar.appendChild(searchInput);
+    filterBar.appendChild(statusSelect);
+    body.appendChild(filterBar);
+
+    const section = doc.createElement('section');
+    section.id = 'poFilterSyncGrid';
+    section.setAttribute('data-adasi-ag-grid', '');
+    const viewport = doc.createElement('div');
+    viewport.setAttribute('data-adasi-ag-grid-viewport', '');
+    const footer = doc.createElement('footer');
+    footer.setAttribute('data-adasi-grid-footer', '');
+    const live = doc.createElement('div');
+    live.setAttribute('data-adasi-grid-live', '');
+    const viewsBtn = doc.createElement('button');
+    viewsBtn.setAttribute('data-adasi-grid-views-trigger', '');
+    section.appendChild(viewport);
+    section.appendChild(footer);
+    section.appendChild(live);
+    section.appendChild(viewsBtn);
+    body.appendChild(section);
+
+    const requestedUrls = [];
+    const appliedColumnStates = [];
+    const win = {
+        innerWidth: 1440,
+        innerHeight: 900,
+        CSS: { supports: () => true },
+        localStorage: {
+            getItem: () => null,
+            setItem: () => {},
+            removeItem: () => {},
+        },
+    };
+
+    const grid = createAdasiAgGrid(section, {
+        doc,
+        win,
+        dataUrl: '/purchasing/purchase-orders/grid-data',
+        tableKey: 'purchasing.purchase_orders',
+        filterBarSelector: '#poExtBar',
+        pageSize: 25,
+        initialSort: [{ col: 'created_at', dir: 'desc' }],
+        savedViews: [
+            {
+                id: 'viewA',
+                name: 'View A',
+                scope: 'personal',
+                is_owner: true,
+                can_edit: true,
+                can_delete: true,
+                state: { page_length: 100, sort: [{ col: 'total_idr', dir: 'desc' }] },
+            },
+            {
+                id: 'viewB',
+                name: 'View B (minimal)',
+                scope: 'personal',
+                is_owner: true,
+                can_edit: true,
+                can_delete: true,
+                state: { columns_visible: ['po_number', 'status', 'actions'] },
+            },
+        ],
+        columns: [
+            { field: 'po_number', headerName: 'PO', type: 'link', required: true, pinned: 'left', lockPinned: true },
+            { field: 'total_idr', headerName: 'Total', type: 'money' },
+            { field: 'status', headerName: 'Status', type: 'status' },
+            { field: 'actions', headerName: 'Action', type: 'actions', required: true, pinned: 'right', lockPinned: true },
+        ],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: () => ({
+            setGridOption: () => {},
+            getColumnState: () => [],
+            applyColumnState: (arg) => { appliedColumnStates.push(arg); return true; },
+            getFilterModel: () => ({}),
+            setFilterModel: () => {},
+            destroy: () => {},
+        }),
+        fetchImpl: async (url) => {
+            const rawUrl = String(url);
+            requestedUrls.push(rawUrl);
+            const parsedPerPage = Number(new URL(rawUrl, 'http://localhost').searchParams.get('per_page')) || 25;
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    data: [],
+                    pagination: { page: 1, per_page: parsedPerPage, total: 0, last_page: 1, from: 0, to: 0 },
+                    totals: {},
+                }),
+            };
+        },
+    });
+
+    await new Promise((r) => setTimeout(r, 30));
+    const initialCount = requestedUrls.length;
+    assert.ok(initialCount >= 1);
+    assert.match(requestedUrls.at(-1), /status=active/);
+
+    // Simulate filter-bar chip removal (programmatic reset of select + adasi:filter-bar:change event)
+    statusSelect.value = '';
+    filterBar.dispatchEvent({ type: 'adasi:filter-bar:change', detail: { reason: 'remove', key: 'status' } });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(requestedUrls.length, initialCount + 1, 'chip removal MUST trigger immediate grid reload');
+    assert.doesNotMatch(requestedUrls.at(-1), /status=active/);
+
+    // Duplicate event with identical state MUST NOT double-fetch
+    filterBar.dispatchEvent({ type: 'adasi:filter-bar:change', detail: { reason: 'remove', key: 'status' } });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(requestedUrls.length, initialCount + 1, 'identical filter signature must not double-fetch');
+
+    // Simulate switching from View A (page_length=100, sort=total_idr desc) to View B (omits page_length & sort)
+    const selectA = section.querySelector('[data-view-select="viewA"]');
+    const selectB = section.querySelector('[data-view-select="viewB"]');
+    assert.ok(selectA && selectB);
+
+    selectA.dispatchEvent({ type: 'click' });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(grid.getQueryState().perPage, 100);
+    assert.deepEqual(grid.getQueryState().sort, [{ col: 'total_idr', dir: 'desc' }]);
+
+    selectB.dispatchEvent({ type: 'click' });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(grid.getQueryState().perPage, 25, 'omitted page_length MUST reset to default');
+    assert.deepEqual(grid.getQueryState().sort, [{ col: 'created_at', dir: 'desc' }], 'omitted sort MUST reset to initialSort');
+
+    grid.destroy();
 });

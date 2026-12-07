@@ -31,7 +31,7 @@ import {
     ValidationModule,
 } from 'ag-grid-community';
 
-import { applyViewportHeight, formatTemplate, setElHidden } from './adasi-ag-dom.js';
+import { applyViewportHeight, createGridUiController, formatTemplate } from './adasi-ag-dom.js';
 import {
     createAdasiAgTheme,
     extractStyleNonce,
@@ -62,12 +62,16 @@ import { createGridTransport } from './adasi-ag-transport.js';
 import {
     bindExternalFilterBar,
     bindGlobalGridShortcuts,
+    bootGridPersonalization,
+    clearGridQbeFilters,
     createMmtSatelliteLoader,
     createShortcutsDialogController,
     observeExternalFilterChips,
     openSmartPanelForGrid,
+    removeGridQbeFilter,
     resetExternalFilterBarFields,
     shouldIgnoreGridShortcut,
+    wireMmtWorkspaceSplitter,
 } from './adasi-ag-interactions.js';
 
 export {
@@ -214,84 +218,41 @@ export function createAdasiAgGrid(container, options = {}) {
     let gridApi = null;
     let suppressFilterChanged = false;
     let syncingQbeChips = false;
+    let applyingViewState = false;
+    let personalization = null;
+    const persistViewLayout = () => {
+        if (!applyingViewState) personalization?.persistWorkingCache?.({ dirty: true });
+    };
 
     applyViewportHeight(viewportEl, config.height);
 
-    const announce = (message) => {
-        if (!liveRegionEl || !message) return;
-        liveRegionEl.textContent = '';
-        const text = String(message);
-        const schedule = typeof win?.requestAnimationFrame === 'function'
-            ? win.requestAnimationFrame.bind(win)
-            : (fn) => fn();
-        schedule(() => {
-            if (!state.destroyed && liveRegionEl) {
-                liveRegionEl.textContent = text;
-            }
-        });
-    };
-
-    const hasActiveFiltering = () => Boolean(
-        state.search
-        || Object.keys(state.filters).length > 0
-        || Object.keys(state.extraParams).length > 0
-    );
-
-    const setLoadingState = (isLoading) => {
-        state.loading = Boolean(isLoading);
-        container.setAttribute('aria-busy', state.loading ? 'true' : 'false');
-        container.classList?.toggle?.('is-loading', state.loading);
-        setElHidden(progressEl, !state.loading);
-        if (refreshBtnEl) {
-            refreshBtnEl.disabled = state.loading;
-        }
-    };
-
-    const showErrorState = (message) => {
-        setElHidden(emptyEl, true);
-        if (errorMsgEl) {
-            errorMsgEl.textContent = String(message || i18n?.states?.error_message || 'Unable to load table data.');
-        }
-        setElHidden(errorEl, false);
-    };
-
-    const clearErrorState = () => setElHidden(errorEl, true);
-
-    const syncEmptyState = (isEmpty) => {
-        if (!emptyEl) return;
-        if (!isEmpty) {
-            setElHidden(emptyEl, true);
-            setElHidden(viewportEl, false);
-            return;
-        }
-        const filtered = hasActiveFiltering();
-        if (emptyTitleEl) {
-            emptyTitleEl.textContent = filtered
-                ? (i18n?.states?.empty_filtered_title || 'No matching records')
-                : (config.emptyTitle || i18n?.states?.empty_title || 'No records found');
-        }
-        if (emptyDescEl) {
-            emptyDescEl.textContent = filtered
-                ? (i18n?.states?.empty_filtered_description || 'Try adjusting or clearing your active filters.')
-                : (config.emptyDescription || i18n?.states?.empty_description || 'There are no records to display right now.');
-        }
-        setElHidden(clearFiltersBtnEl, !filtered);
-        setElHidden(emptyEl, false);
-        setElHidden(viewportEl, true);
-    };
-
-    const syncBulkBar = () => {
-        if (!bulkBarEl || !gridApi) return;
-        const selected = typeof gridApi.getSelectedRows === 'function' ? gridApi.getSelectedRows() : [];
-        if (selected.length === 0) {
-            setElHidden(bulkBarEl, true);
-            return;
-        }
-        if (bulkCountEl) {
-            bulkCountEl.textContent = formatTemplate(i18n?.selection?.selected_count || ':count selected', { count: selected.length });
-        }
-        setElHidden(bulkBarEl, false);
-    };
+    const {
+        announce,
+        setLoadingState,
+        showErrorState,
+        clearErrorState,
+        syncEmptyState,
+        syncBulkBar,
+    } = createGridUiController({
+        container,
+        viewportEl,
+        liveRegionEl,
+        progressEl,
+        errorEl,
+        errorMsgEl,
+        emptyEl,
+        emptyTitleEl,
+        emptyDescEl,
+        clearFiltersBtnEl,
+        refreshBtnEl,
+        bulkBarEl,
+        bulkCountEl,
+        config,
+        state,
+        i18n,
+        win,
+        getGridApi: () => gridApi,
+    });
 
     const openSmartPanel = (url, triggerEl = null) => openSmartPanelForGrid(url, { container, doc, win, triggerEl });
 
@@ -302,7 +263,11 @@ export function createAdasiAgGrid(container, options = {}) {
         state,
         doc,
         win,
-        onActiveRowChange: () => gridApi?.redrawRows?.(),
+        onActiveRowChange: (nextRowId) => {
+            viewportEl?.querySelectorAll?.('.ag-row[row-id]')?.forEach?.((rowEl) => {
+                rowEl.classList?.toggle?.('ui-ag-row--mmt-active', Boolean(nextRowId) && rowEl.getAttribute('row-id') === String(nextRowId));
+            });
+        },
     });
 
     const pager = createAdasiAgPager({
@@ -323,6 +288,7 @@ export function createAdasiAgGrid(container, options = {}) {
             if (nextPerPage === state.perPage) return;
             state.perPage = nextPerPage;
             state.page = 1;
+            persistViewLayout();
             void transport.reload({ resetPage: true });
         },
     });
@@ -343,11 +309,20 @@ export function createAdasiAgGrid(container, options = {}) {
         syncEmptyState,
         syncBulkBar,
         announce,
+        onDataLoaded: (rows) => {
+            if (!mmtWorkspaceEl || !state.activeMmtRowId) return;
+            const stillPresent = Array.isArray(rows) && rows.some((r) => r?.id === state.activeMmtRowId);
+            if (!stillPresent) {
+                state.activeMmtRowId = null;
+                state.lastMmtUrl = null;
+                win?.AdasiServerTabs?.clearMmtSelection?.(mmtWorkspaceEl);
+            }
+        },
     });
 
-    const clearAllQbeFilters = () => {
-        gridApi?.setFilterModel?.(null);
-    };
+    const clearAllQbeFilters = () => clearGridQbeFilters({
+        gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState,
+    });
 
     const syncQbeChips = () => {
         if (!chipsHostEl || syncingQbeChips) return;
@@ -360,12 +335,9 @@ export function createAdasiAgGrid(container, options = {}) {
                 columnValueLabels,
                 i18n,
                 doc,
-                onRemoveFilter: (colKey) => {
-                    if (!gridApi) return;
-                    const model = { ...(gridApi.getFilterModel?.() || {}) };
-                    delete model[colKey];
-                    gridApi.setFilterModel?.(model);
-                },
+                onRemoveFilter: (colKey) => removeGridQbeFilter({
+                    colKey, gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState,
+                }),
                 onClearAllQbe: () => clearAllQbeFilters(),
             });
         } finally {
@@ -379,7 +351,12 @@ export function createAdasiAgGrid(container, options = {}) {
             state.qbeTimer = null;
         }
         if (filterBarEl) {
-            resetExternalFilterBarFields(filterBarEl, win);
+            state.resettingExternal = true;
+            try {
+                resetExternalFilterBarFields(filterBarEl, win);
+            } finally {
+                state.resettingExternal = false;
+            }
             state.search = '';
             state.extraParams = {};
         }
@@ -532,6 +509,7 @@ export function createAdasiAgGrid(container, options = {}) {
             }
         },
         onSortChanged: (event) => {
+            if (applyingViewState) return;
             const rawColumnState = event.api?.getColumnState?.() || [];
             const sortedCols = rawColumnState
                 .filter((col) => col && (col.sort === 'asc' || col.sort === 'desc'))
@@ -552,6 +530,7 @@ export function createAdasiAgGrid(container, options = {}) {
             if (JSON.stringify(state.sort) === JSON.stringify(nextSort)) return;
 
             state.sort = nextSort;
+            persistViewLayout();
             if (nextSort.length === 0) {
                 announce(i18n?.a11y?.sort_cleared || 'Sorting cleared');
             } else {
@@ -572,13 +551,14 @@ export function createAdasiAgGrid(container, options = {}) {
             void transport.reload({ resetPage: true });
         },
         onFilterChanged: (event) => {
-            if (suppressFilterChanged) return;
+            if (suppressFilterChanged || applyingViewState) return;
             const rawModel = event.api?.getFilterModel?.() || {};
             const nextFilters = mapAgFilterModelToGridFilters(rawModel, columnMetaMap);
             if (JSON.stringify(state.filters) === JSON.stringify(nextFilters)) return;
 
             state.filters = nextFilters;
             syncQbeChips();
+            persistViewLayout();
             if (mode === 'infinite') {
                 transport.abortInfiniteGeneration();
                 syncEmptyState(false);
@@ -593,12 +573,16 @@ export function createAdasiAgGrid(container, options = {}) {
                 ? formatTemplate(i18n?.a11y?.rows_selected || ':count rows selected', { count })
                 : (i18n?.a11y?.selection_cleared || 'Row selection cleared'));
         },
+        onColumnMoved: (event) => { if (event?.finished) persistViewLayout(); },
+        onColumnResized: (event) => { if (event?.finished) persistViewLayout(); },
+        onColumnVisible: () => persistViewLayout(),
+        onColumnPinned: () => persistViewLayout(),
         onRowClicked: (event) => {
             if (!mmtWorkspaceEl || event?.node?.rowPinned) return;
             if (event?.event?.target?.closest?.(INTERACTIVE_CLICK_SELECTOR)) return;
             loadMmtSatelliteForRow(event.data);
         },
-        onFocusedCellChanged: (event) => {
+        onCellFocused: (event) => {
             if (!mmtWorkspaceEl || event?.rowPinned || typeof event?.rowIndex !== 'number') return;
             const node = event.api?.getDisplayedRowAtIndex?.(event.rowIndex);
             if (node?.data) loadMmtSatelliteForRow(node.data);
@@ -614,8 +598,17 @@ export function createAdasiAgGrid(container, options = {}) {
         onThemeChange: () => gridApi?.setGridOption?.('theme', createAdasiAgTheme({ themeBase, variant, rootEl })),
     });
 
+    const mmtSplitter = wireMmtWorkspaceSplitter({
+        mmtWorkspaceEl,
+        i18n,
+        win,
+        onChange: () => persistViewLayout(),
+    });
+
     const cleanups = [
         disconnectThemeObserver,
+        () => mmtSplitter?.destroy?.(),
+        () => personalization?.destroy?.(),
         observeExternalFilterChips({
             externalChipsEl,
             state,
@@ -664,7 +657,8 @@ export function createAdasiAgGrid(container, options = {}) {
         reload: transport.reload,
     });
 
-    if (mode === 'paginated') {
+    const startInitialDataLoad = () => {
+        if (state.destroyed || mode !== 'paginated') return;
         if (Array.isArray(config.initialRows) && config.initialPagination) {
             transport.applyPaginatedPayload({
                 data: config.initialRows,
@@ -676,6 +670,31 @@ export function createAdasiAgGrid(container, options = {}) {
         } else {
             syncEmptyState((config.initialRows || []).length === 0);
         }
+    };
+
+    if (config.tableKey) {
+        void bootGridPersonalization({
+            container,
+            gridId,
+            config,
+            columns,
+            columnMetaMap,
+            i18n,
+            doc,
+            win,
+            fetchFn,
+            state,
+            getGridApi: () => gridApi,
+            mmtSplitter,
+            setApplyingView: (flag) => { applyingViewState = Boolean(flag); },
+            syncQbeChips,
+            setQbeVisible,
+            reload: transport.reload,
+            announce,
+            onReady: (instance) => { personalization = instance; },
+        }).catch(() => null).finally(() => startInitialDataLoad());
+    } else {
+        startInitialDataLoad();
     }
 
     const controller = Object.freeze({

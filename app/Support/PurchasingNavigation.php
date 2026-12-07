@@ -268,7 +268,7 @@ class PurchasingNavigation
         $path = (string) (parse_url($url, PHP_URL_PATH) ?: '');
 
         return (bool) preg_match(
-            '~/(?:data-action|data-history|data|ajax|json|search|import-preview|preview)(?:/|$)~i',
+            '~/(?:grid-data|data-action|data-history|data|ajax|json|search|import-preview|preview)(?:/|$)~i',
             $path
         );
     }

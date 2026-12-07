@@ -328,9 +328,10 @@ class PurchaseOrder extends Model
     }
 
     /**
-     * Project the list total while preserving QuotationItem::resolved_amount semantics.
+     * Reusable correlated SQL subquery computing a PO's resolved IDR total while preserving
+     * QuotationItem::resolved_amount, OrderedLine precedence (I-15), and Q4C null-on-missing-rate semantics.
      */
-    public function scopeWithResolvedTotalIdr(Builder $query): Builder
+    public static function resolvedTotalIdrSubquery(): QueryBuilder
     {
         $quantityExpression = <<<'SQL'
             CASE
@@ -367,31 +368,36 @@ class PurchaseOrder extends Model
         $rateExpression = "CASE WHEN q.currency = 'IDR' THEN 1 ELSE er.rate_to_idr END";
         $missingRateExpression = "SUM(CASE WHEN q.currency <> 'IDR' AND (er.rate_to_idr IS NULL OR er.rate_to_idr <= 0) THEN 1 ELSE 0 END)";
 
-        return $query->selectSub(
-            DB::table('po_quotations as links')
-                ->join('quotations as q', 'q.id', '=', 'links.quotation_id')
-                ->join('quotation_items as qi', 'qi.quotation_id', '=', 'q.id')
-                ->leftJoin('pr_items as pi', 'pi.id', '=', 'qi.pr_item_id')
-                ->leftJoin('exchange_rates as er', 'er.id', '=', 'q.exchange_rate_id')
-                ->leftJoin('pr_item_awards as line_award', function ($join): void {
-                    $join->on('line_award.quotation_item_id', '=', 'qi.id')
-                        ->on('line_award.purchase_order_id', '=', 'purchase_orders.id');
-                })
-                ->whereColumn('links.po_id', 'purchase_orders.id')
-                ->whereNull('q.deleted_at')
-                ->where(function ($lines) {
-                    $lines->whereExists(function ($awards) {
-                        $awards->selectRaw('1')->from('pr_item_awards as line_awards')
-                            ->whereColumn('line_awards.purchase_order_id', 'purchase_orders.id')
-                            ->whereColumn('line_awards.quotation_item_id', 'qi.id');
-                    })->orWhereNotExists(function ($awards) {
-                        $awards->selectRaw('1')->from('pr_item_awards as po_awards')
-                            ->whereColumn('po_awards.purchase_order_id', 'purchase_orders.id');
-                    });
-                })
-                ->selectRaw("CASE WHEN {$missingRateExpression} > 0 THEN NULL ELSE COALESCE(SUM(({$orderedAmountExpression}) * ({$rateExpression})), 0) END"),
-            'resolved_total_idr',
-        );
+        return DB::table('po_quotations as links')
+            ->join('quotations as q', 'q.id', '=', 'links.quotation_id')
+            ->join('quotation_items as qi', 'qi.quotation_id', '=', 'q.id')
+            ->leftJoin('pr_items as pi', 'pi.id', '=', 'qi.pr_item_id')
+            ->leftJoin('exchange_rates as er', 'er.id', '=', 'q.exchange_rate_id')
+            ->leftJoin('pr_item_awards as line_award', function ($join): void {
+                $join->on('line_award.quotation_item_id', '=', 'qi.id')
+                    ->on('line_award.purchase_order_id', '=', 'purchase_orders.id');
+            })
+            ->whereColumn('links.po_id', 'purchase_orders.id')
+            ->whereNull('q.deleted_at')
+            ->where(function ($lines) {
+                $lines->whereExists(function ($awards) {
+                    $awards->selectRaw('1')->from('pr_item_awards as line_awards')
+                        ->whereColumn('line_awards.purchase_order_id', 'purchase_orders.id')
+                        ->whereColumn('line_awards.quotation_item_id', 'qi.id');
+                })->orWhereNotExists(function ($awards) {
+                    $awards->selectRaw('1')->from('pr_item_awards as po_awards')
+                        ->whereColumn('po_awards.purchase_order_id', 'purchase_orders.id');
+                });
+            })
+            ->selectRaw("CASE WHEN {$missingRateExpression} > 0 THEN NULL ELSE COALESCE(SUM(({$orderedAmountExpression}) * ({$rateExpression})), 0) END");
+    }
+
+    /**
+     * Project the list total while preserving QuotationItem::resolved_amount semantics.
+     */
+    public function scopeWithResolvedTotalIdr(Builder $query): Builder
+    {
+        return $query->selectSub(self::resolvedTotalIdrSubquery(), 'resolved_total_idr');
     }
 
     public function creator(): BelongsTo

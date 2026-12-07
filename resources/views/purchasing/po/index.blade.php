@@ -1,5 +1,4 @@
 @extends('layouts.app')
-@section('uses-datatables', true)
 
 @section('title', __('purchasing.copy.purchase_order_list_adasi_portal'))
 @section('page-title', __('purchasing.copy.purchase_orders'))
@@ -13,13 +12,24 @@
         :description="__('purchasing.copy.track_supplier_orders_reference_requisitions_arrival_targets_and_workflow_statuses')"
     >
         <x-slot:actions>
-            <x-export.advanced-modal export-key="purchasing.po" :action="route('purchasing.export.purchase-orders')" :suppliers="$suppliers"
-                :filter-selectors="['search' => '#filter_po_number', 'status' => '#filter_status', 'supplier_id' => '#filter_supplier']" table="#poTable" trigger-id="exportPurchaseOrdersBtn" />
+            <x-export.advanced-modal
+                export-key="purchasing.po"
+                :action="route('purchasing.export.purchase-orders')"
+                :suppliers="$suppliers"
+                :filter-selectors="[
+                    'search' => '#filter_po_number',
+                    'status' => '#filter_status',
+                    'supplier_id' => '#filter_supplier',
+                    'start_date' => '#filter_start_date',
+                    'end_date' => '#filter_end_date',
+                ]"
+                trigger-id="exportPurchaseOrdersBtn"
+            />
             <x-ui.button :href="route('purchasing.purchase-orders.consolidate-awards')" size="sm">{{ __('purchasing.copy.consolidate_selected_items') }}</x-ui.button>
         </x-slot:actions>
     </x-ui.page-header>
 
-    {{-- 2. Operational Filter Bar --}}
+    {{-- 2. Operational Filter Bar (Single Search Input) --}}
     <x-ui.filter-bar
         id="poFilterBar"
         mode="live"
@@ -28,8 +38,8 @@
         :reset-label="__('purchasing.copy.reset')"
     >
         <x-slot:hidden>
-            <input type="hidden" id="filter_start_date" value="{{ request('start_date') }}">
-            <input type="hidden" id="filter_end_date" value="{{ request('end_date') }}">
+            <input type="hidden" id="filter_start_date" name="start_date" value="{{ request('start_date') }}">
+            <input type="hidden" id="filter_end_date" name="end_date" value="{{ request('end_date') }}">
         </x-slot:hidden>
 
         <x-slot:search>
@@ -38,6 +48,7 @@
             <input
                 type="search"
                 id="filter_po_number"
+                name="search"
                 class="ui-input ui-input--sm ui-filter-bar__search-input"
                 placeholder="{{ __('purchasing.copy.e_g_po_05_2026_001_or_supplier_name') }}"
                 autocomplete="off"
@@ -48,7 +59,7 @@
 
         <x-slot:filters>
             <label for="filter_status" class="tw:sr-only">{{ __('purchasing.copy.filter_by_status') }}</label>
-            <select id="filter_status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('purchasing.copy.filter_by_status') }}">
+            <select id="filter_status" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('purchasing.copy.filter_by_status') }}">
                 <option value="">{{ __('purchasing.copy.all_statuses') }}</option>
                 <option value="active" @selected(request('status') === 'active')>{{ __('purchasing.copy.active') }}</option>
                 <option value="waiting_qc" @selected(request('status') === 'waiting_qc')>{{ __('purchasing.copy.waiting_qc') }}</option>
@@ -59,7 +70,7 @@
             </select>
 
             <label for="filter_supplier" class="tw:sr-only">{{ __('purchasing.copy.filter_by_supplier') }}</label>
-            <select id="filter_supplier" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-48" aria-label="{{ __('purchasing.copy.filter_by_supplier') }}">
+            <select id="filter_supplier" name="supplier_id" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-48" aria-label="{{ __('purchasing.copy.filter_by_supplier') }}">
                 <option value="">{{ __('purchasing.copy.all_suppliers_3a7a53') }}</option>
                 @foreach($suppliers as $supplier)
                     <option value="{{ $supplier->getRouteKey() }}" @selected((string) request('supplier_id') === (string) $supplier->getRouteKey())>{{ $supplier->name }}</option>
@@ -72,7 +83,7 @@
         </x-slot:chips>
     </x-ui.filter-bar>
 
-    {{-- 3. Multi Main Table Workspace (Master + Satellite Preview) --}}
+    {{-- 3. Resizable Multi Main Table Workspace (AG Grid Master + Satellite Preview) --}}
     <x-ui.mmt-workspace
         id="poMmtWorkspace"
         satellite-id="po-mmt-satellite"
@@ -81,25 +92,27 @@
         :satellite-empty-title="__('purchasing.mmt.satellite_empty_title')"
         :satellite-empty="__('purchasing.mmt.satellite_empty')"
         :master-frameless="true"
+        :resizable="true"
+        :initial-split-ratio="(int) ($tableViewPayload['initial_view']['state']['mmt_split_ratio'] ?? 55)"
+        :initial-orientation="(string) ($tableViewPayload['initial_view']['state']['mmt_orientation'] ?? 'vertical')"
     >
-        <x-ui.data-table density="compact">
-            <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full" id="poTable">
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('purchasing.copy.po_number') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.supplier') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.period') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.reference_pr') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.remark') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('purchasing.copy.total_idr') }}</th>
-                        <th scope="col" class="tw:text-center">{{ __('purchasing.copy.status') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.estimated_arrival') }}</th>
-                        <th scope="col" class="tw:text-end" style="width: 96px;">{{ __('common.table.action') }}</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
-        </x-ui.data-table>
+        <x-ui.ag-grid
+            id="poGrid"
+            variant="index"
+            mode="paginated"
+            table-key="purchasing.purchase_orders"
+            :aria-label="__('purchasing.copy.purchase_orders')"
+            :data-url="route('purchasing.purchase-orders.grid-data')"
+            :views-endpoint="$tableViewPayload['views_endpoint']"
+            :initial-view="$tableViewPayload['initial_view']"
+            :saved-views="$tableViewPayload['saved_views']"
+            :can-share-team-views="$tableViewPayload['can_share_team_views']"
+            :columns="$gridColumns"
+            :page-size="$pageSize"
+            filter-bar-selector="#poFilterBar"
+            filter-chips-selector="#filterChips"
+            mmt-workspace-selector="#poMmtWorkspace"
+        />
     </x-ui.mmt-workspace>
 </div>
 @endsection
@@ -107,45 +120,9 @@
 @push('scripts')
 <script>
 (() => {
-    const bootPurchasingPoIndex = () => {
-        const tableEl = document.getElementById('poTable');
-        if (!tableEl || typeof window.DataTable !== 'function') return;
+    const bootPurchasingPoFilterChips = () => {
+        if (typeof window.AdasiFilterBar?.bindLive !== 'function') return;
 
-        const table = new DataTable(tableEl, {
-            processing: true,
-            serverSide: true,
-            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
-            search: { search: @json((string) request('search', request('po_number', ''))) },
-            ajax: {
-                url: '{{ route("purchasing.purchase-orders.index") }}',
-                data: function (d) {
-                    d.status = document.getElementById('filter_status')?.value ?? '';
-                    d.supplier_id = document.getElementById('filter_supplier')?.value ?? '';
-                    d.start_date = document.getElementById('filter_start_date')?.value || null;
-                    d.end_date = document.getElementById('filter_end_date')?.value || null;
-                }
-            },
-            columns: [
-                { data: 'po_number_display', name: 'po_number', className: 'tw:font-bold tw:text-on-surface' },
-                { data: 'supplier_name', name: 'supplier_name', orderable: false },
-                { data: 'period_name', name: 'period_name', orderable: false },
-                { data: 'pr_reference', name: 'pr_reference', orderable: false },
-                { data: 'remark_display', name: 'remark_display', orderable: false, className: 'tw:text-on-surface-variant' },
-                { data: 'total_idr', name: 'total_idr', className: 'tw:text-end tw:font-semibold tw:text-on-surface ui-tabular-nums', orderable: false, searchable: false },
-                { data: 'status_badge', name: 'status', className: 'tw:text-center' },
-                { data: 'estimated_date', name: 'estimated_arrival', className: 'tw:text-on-surface-variant' },
-                { data: 'action', name: 'action', orderable: false, searchable: false, className: 'tw:text-end' }
-            ],
-            language: {},
-
-            order: []
-        });
-
-        table.on('draw.dt', function () {
-            window.AdasiServerTabs?.clearMmtSelection?.('#poMmtWorkspace');
-        });
-
-        // Filter bar live bindings
         window.AdasiFilterBar.bindLive('#poFilterBar', {
             fields: [
                 { key: 'search', label: @json(__('purchasing.copy.search')), selector: '#filter_po_number', type: 'search' },
@@ -162,15 +139,14 @@
                     if (endVal) nextUrl.searchParams.set('end_date', endVal); else nextUrl.searchParams.delete('end_date');
                     window.history.replaceState(window.history.state, '', nextUrl.toString());
                 }
-                table.search(document.getElementById('filter_po_number')?.value || '').draw();
             },
         });
     };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootPurchasingPoIndex, { once: true });
+        document.addEventListener('DOMContentLoaded', bootPurchasingPoFilterChips, { once: true });
     } else {
-        bootPurchasingPoIndex();
+        bootPurchasingPoFilterChips();
     }
 })();
 </script>

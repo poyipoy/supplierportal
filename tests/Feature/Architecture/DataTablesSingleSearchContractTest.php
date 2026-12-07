@@ -90,7 +90,6 @@ class DataTablesSingleSearchContractTest extends TestCase
             'resources/views/admin/auth-audit-logs/index.blade.php',
             'resources/views/admin/material-hs-code/index.blade.php',
             'resources/views/admin/users/index.blade.php',
-            'resources/views/purchasing/po/index.blade.php',
             'resources/views/purchasing/shipments/index.blade.php',
             'resources/views/supplier/quotations/period.blade.php',
             'resources/views/supplier/shipments/index.blade.php',
@@ -188,7 +187,13 @@ class DataTablesSingleSearchContractTest extends TestCase
             ->assertOk();
 
         $ssrHtml = $ssrResponse->getContent();
-        $this->assertMatchesRegularExpression('/layout:\s*\{\s*topStart:\s*null,\s*topEnd:\s*null/s', $ssrHtml);
+        $this->assertStringContainsString('data-adasi-ag-grid', $ssrHtml);
+        $this->assertStringContainsString('data-grid-table-key="purchasing.purchase_orders"', $ssrHtml);
+        $this->assertStringNotContainsString('new DataTable(', $ssrHtml);
+        $this->assertMatchesRegularExpression('/<section\b[^>]*id="poGrid"[^>]*>.*<\/section>/s', $ssrHtml);
+        if (preg_match('/<section\b[^>]*id="poGrid"[^>]*>.*?<\/section>/s', $ssrHtml, $gridSectionMatch)) {
+            $this->assertSame(0, preg_match_all('/<input\b[^>]*\btype=["\']search["\']/i', $gridSectionMatch[0]));
+        }
         $this->assertStringContainsString('value="Alpha Steel"', $ssrHtml);
         $this->assertStringContainsString(__('purchasing.copy.search_po_supplier_or_pr'), $ssrHtml);
         $this->assertStringContainsString('"search":"#filter_po_number"', $ssrHtml);
@@ -214,6 +219,13 @@ class DataTablesSingleSearchContractTest extends TestCase
                 ->assertJsonPath('recordsFiltered', 1);
 
             $this->assertSame('PO/11/2026/011', $ajaxResponse->json('data.0.po_number_display'));
+
+            $gridResponse = $this->actingAs($purchasing)
+                ->getJson(route('purchasing.purchase-orders.grid-data', ['search' => $keyword]))
+                ->assertOk()
+                ->assertJsonPath('pagination.total', 1);
+
+            $this->assertSame('PO/11/2026/011', $gridResponse->json('data.0.cells.po_number.raw'));
         }
     }
 

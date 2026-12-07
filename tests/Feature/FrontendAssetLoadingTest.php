@@ -186,6 +186,12 @@ class FrontendAssetLoadingTest extends TestCase
             ->assertDontSee('bootstrap.bundle.min.js', false)
             ->assertDontSee('jquery', false)
             ->assertSee('cdn.datatables.net/3.1.5/js/dataTables.min.js', false);
+
+        $this->actingAs($purchasing)
+            ->get(route('purchasing.purchase-orders.index'))
+            ->assertOk()
+            ->assertDontSee('cdn.datatables.net/3.1.5', false)
+            ->assertSee('data-adasi-ag-grid', false);
     }
 
     public function test_every_blade_datatable_initializer_declares_the_asset_contract(): void
@@ -220,7 +226,7 @@ class FrontendAssetLoadingTest extends TestCase
             $initializers[] = $relativePath;
         }
 
-        $this->assertCount(15, $initializers);
+        $this->assertCount(14, $initializers);
     }
 
     public function test_every_view_that_loads_the_app_bundle_includes_the_loader_logo_partial(): void

@@ -2,12 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+    bindMmtSplitter,
     bindSidebarSplitter,
+    clampMmtSplitRatio,
     clampSidebarWidth,
     COLLAPSED_SIDEBAR_WIDTH,
     COLLAPSE_SNAP_THRESHOLD,
     DEFAULT_SIDEBAR_WIDTH,
     MIN_EXPANDED_SIDEBAR_WIDTH,
+    MMT_DEFAULT_SPLIT_RATIO,
+    MMT_HORIZONTAL_MIN_VIEWPORT,
+    MMT_MAX_SPLIT_RATIO,
+    MMT_MIN_SPLIT_RATIO,
+    resolveMmtOrientation,
     resolveSidebarResizeTarget,
     syncSplitterGripY,
 } from '../../resources/js/splitter.js';
@@ -279,4 +286,100 @@ test('bindSidebarSplitter releases drag cleanly on window blur/pointerup and CSS
     assert.match(wsCss, /@container sessionbar \(max-width: 24rem\)/);
     assert.match(wsCss, /\.workspace-session-menu\s*\{[^}]*min-width:\s*min\(13rem,\s*calc\(100vw\s*-\s*1rem\)\)/s);
     assert.match(numberJs, /window\.scrollX\s*\+\s*window\.innerWidth\s*-\s*badgeWidth\s*-\s*12/);
+});
+
+test('clampMmtSplitRatio and resolveMmtOrientation enforce 20..80% bounds and >=1440px horizontal threshold', () => {
+    assert.equal(clampMmtSplitRatio(5), MMT_MIN_SPLIT_RATIO);
+    assert.equal(clampMmtSplitRatio(95), MMT_MAX_SPLIT_RATIO);
+    assert.equal(clampMmtSplitRatio(62.4), 62);
+    assert.equal(clampMmtSplitRatio(Number.NaN), MMT_DEFAULT_SPLIT_RATIO);
+
+    assert.equal(resolveMmtOrientation('horizontal', 1280), 'vertical');
+    assert.equal(resolveMmtOrientation('horizontal', MMT_HORIZONTAL_MIN_VIEWPORT - 1), 'vertical');
+    assert.equal(resolveMmtOrientation('horizontal', MMT_HORIZONTAL_MIN_VIEWPORT), 'horizontal');
+    assert.equal(resolveMmtOrientation('vertical', 1920), 'vertical');
+});
+
+test('bindMmtSplitter supports vertical and horizontal resizing, keyboard shortcuts, and viewport fallback', () => {
+    const workspaceEl = createMockElement({ top: 0, height: 800, width: 1600 });
+    const splitterEl = createMockElement({ top: 440, height: 16, width: 1600 });
+    const toggleBtnEl = createMockElement({ top: 0, height: 28, width: 120 });
+    toggleBtnEl.hidden = false;
+    toggleBtnEl.classList.toggle = (name, force) => {
+        if (force) toggleBtnEl.classList.add(name);
+        else toggleBtnEl.classList.remove(name);
+    };
+    const liveRegionEl = createMockElement();
+
+    const windowListeners = new Map();
+    const windowRef = {
+        innerWidth: 1600,
+        innerHeight: 900,
+        requestAnimationFrame: (cb) => cb(),
+        addEventListener: (type, fn) => windowListeners.set(type, fn),
+        removeEventListener: (type) => windowListeners.delete(type),
+    };
+
+    const changes = [];
+    const controller = bindMmtSplitter({
+        workspaceEl,
+        splitterEl,
+        toggleBtnEl,
+        liveRegionEl,
+        windowRef,
+        initialRatio: 55,
+        initialOrientation: 'vertical',
+        onChange: (next) => changes.push(next),
+    });
+
+    // Vertical stack => separator runs horizontally (aria-orientation="horizontal")
+    assert.equal(workspaceEl.dataset.mmtOrientation, 'vertical');
+    assert.equal(splitterEl.getAttribute('aria-orientation'), 'horizontal');
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '55');
+    assert.equal(toggleBtnEl.hidden, false);
+
+    // Keyboard ArrowDown / ArrowUp / Home / End / Enter in vertical mode
+    splitterEl.dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '60');
+    splitterEl.dispatch('keydown', { key: 'ArrowUp', shiftKey: true });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '50');
+    splitterEl.dispatch('keydown', { key: 'Home' });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '20');
+    splitterEl.dispatch('keydown', { key: 'End' });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '80');
+    splitterEl.dispatch('keydown', { key: 'Enter' });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '55');
+
+    // Toggle to horizontal side-by-side at >= 1440px => separator runs vertically
+    toggleBtnEl.dispatch('click');
+    assert.equal(workspaceEl.dataset.mmtOrientation, 'horizontal');
+    assert.equal(splitterEl.getAttribute('aria-orientation'), 'vertical');
+    assert.equal(toggleBtnEl.getAttribute('aria-pressed'), 'true');
+
+    // Keyboard ArrowLeft / ArrowRight work in horizontal mode
+    splitterEl.dispatch('keydown', { key: 'ArrowRight' });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '60');
+    splitterEl.dispatch('keydown', { key: 'ArrowLeft', shiftKey: true });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '50');
+
+    // Pointer drag updates ratio and clears resizing flag on pointerup
+    splitterEl.dispatch('pointerdown', { button: 0, pointerId: 3, clientX: 800, clientY: 200 });
+    assert.equal(workspaceEl.dataset.mmtResizing, 'true');
+    splitterEl.dispatch('pointermove', { pointerId: 3, clientX: 960, clientY: 200 });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '60');
+    splitterEl.dispatch('pointerup', { pointerId: 3, clientX: 960, clientY: 200 });
+    assert.equal(workspaceEl.dataset.mmtResizing, undefined);
+
+    // Viewport shrink < 1440px falls back to vertical while keeping preferred orientation
+    windowRef.innerWidth = 1280;
+    windowListeners.get('resize')();
+    assert.equal(workspaceEl.dataset.mmtOrientation, 'vertical');
+    assert.equal(splitterEl.getAttribute('aria-orientation'), 'horizontal');
+    assert.equal(toggleBtnEl.hidden, true);
+    assert.equal(controller.getState().orientation, 'horizontal');
+    assert.equal(controller.getState().effectiveOrientation, 'vertical');
+
+    assert.ok(changes.length >= 6);
+    controller.destroy();
+    assert.equal(windowListeners.has('resize'), false);
 });

@@ -8,8 +8,9 @@
  * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
  */
 
-import { isSafeGridUrl, setElHidden } from './adasi-ag-dom.js';
+import { formatTemplate, isSafeGridUrl, setElHidden } from './adasi-ag-dom.js';
 import { readExternalFilterBarState } from './adasi-ag-columns.js';
+import { bindMmtSplitter } from '../splitter.js';
 
 const GRID_SELECTOR = '[data-adasi-ag-grid]';
 const MMT_FOCUS_DEBOUNCE_MS = 180;
@@ -131,44 +132,98 @@ export function createMmtSatelliteLoader({ container, gridId, mmtWorkspaceEl, st
 export function bindExternalFilterBar({ filterBarEl, state, listen, scheduleDebouncedReload, reload }) {
     if (!filterBarEl) return;
 
-    const handleExternalFilterChange = () => {
+    const computeSig = (snap) => JSON.stringify([snap.search || '', snap.extraParams || {}]);
+    let lastSig = computeSig({ search: state.search, extraParams: state.extraParams });
+
+    const syncExternalFilterState = ({ immediate = false, force = false } = {}) => {
         const next = readExternalFilterBarState(filterBarEl);
+        const nextSig = computeSig(next);
         state.search = next.search;
         state.extraParams = next.extraParams;
+        if (state.resettingExternal) {
+            lastSig = nextSig;
+            return;
+        }
+        if (!force && nextSig === lastSig) {
+            return;
+        }
+        lastSig = nextSig;
+        if (immediate) {
+            if (state.qbeTimer) {
+                clearTimeout(state.qbeTimer);
+                state.qbeTimer = null;
+            }
+            void reload({ resetPage: true });
+            return;
+        }
         scheduleDebouncedReload();
     };
 
     listen(filterBarEl, 'input', (e) => {
         const tag = String(e.target?.tagName || '').toUpperCase();
         if (tag === 'INPUT' || tag === 'TEXTAREA') {
-            handleExternalFilterChange();
+            syncExternalFilterState({ immediate: false });
         }
     });
 
-    listen(filterBarEl, 'search', () => handleExternalFilterChange());
-    listen(filterBarEl, 'change', () => handleExternalFilterChange());
+    listen(filterBarEl, 'search', () => syncExternalFilterState({ immediate: true }));
+    listen(filterBarEl, 'change', () => syncExternalFilterState({ immediate: false }));
+    listen(filterBarEl, 'adasi:filter-bar:change', (e) => {
+        const reason = String(e?.detail?.reason || '');
+        const immediate = reason === 'remove' || reason === 'reset' || reason === 'enter' || reason === 'search' || reason === 'change';
+        syncExternalFilterState({ immediate });
+    });
 
     listen(filterBarEl, 'submit', (e) => {
         e.preventDefault();
-        const next = readExternalFilterBarState(filterBarEl);
-        state.search = next.search;
-        state.extraParams = next.extraParams;
-        if (state.qbeTimer) {
-            clearTimeout(state.qbeTimer);
-            state.qbeTimer = null;
-        }
-        void reload({ resetPage: true });
+        syncExternalFilterState({ immediate: true, force: true });
     });
 
     const extResetBtn = filterBarEl.querySelector('[data-filter-bar-reset]');
     listen(extResetBtn, 'click', () => {
         setTimeout(() => {
-            const next = readExternalFilterBarState(filterBarEl);
-            state.search = next.search;
-            state.extraParams = next.extraParams;
-            void reload({ resetPage: true });
+            syncExternalFilterState({ immediate: true });
         }, 0);
     });
+}
+
+export function removeGridQbeFilter({ colKey, gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState }) {
+    if (!gridApi) return;
+    const model = { ...(gridApi.getFilterModel?.() || {}) };
+    const hadInAg = Object.prototype.hasOwnProperty.call(model, colKey);
+    if (hadInAg) {
+        delete model[colKey];
+        gridApi.setFilterModel?.(model);
+    }
+    if (!hadInAg && Object.prototype.hasOwnProperty.call(state.filters, colKey)) {
+        const next = { ...state.filters };
+        delete next[colKey];
+        state.filters = next;
+        syncQbeChips();
+        persistViewLayout();
+        if (mode === 'infinite') {
+            transport.abortInfiniteGeneration();
+            syncEmptyState(false);
+        } else {
+            void transport.reload({ resetPage: true });
+        }
+    }
+}
+
+export function clearGridQbeFilters({ gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState }) {
+    const hadAgFilters = Object.keys(gridApi?.getFilterModel?.() || {}).length > 0;
+    gridApi?.setFilterModel?.(null);
+    if (!hadAgFilters && Object.keys(state.filters).length > 0) {
+        state.filters = {};
+        syncQbeChips();
+        persistViewLayout();
+        if (mode === 'infinite') {
+            transport.abortInfiniteGeneration();
+            syncEmptyState(false);
+        } else {
+            void transport.reload({ resetPage: true });
+        }
+    }
 }
 
 export function resetExternalFilterBarFields(filterBarEl, win) {
@@ -289,4 +344,184 @@ export function bindGlobalGridShortcuts({
             shortcutsDialog.open();
         }
     });
+}
+
+/**
+ * Bind resizable `<x-ui.mmt-workspace>` splitter when `data-mmt-resizable="true"`.
+ */
+export function wireMmtWorkspaceSplitter({ mmtWorkspaceEl, i18n, win, onChange = () => {} }) {
+    if (!mmtWorkspaceEl || mmtWorkspaceEl.dataset?.mmtResizable !== 'true') {
+        return null;
+    }
+
+    const splitterT = i18n?.splitter || {};
+    const initialRatio = Number(mmtWorkspaceEl.dataset?.mmtInitialRatio) || 55;
+    const initialOrientation = mmtWorkspaceEl.dataset?.mmtInitialOrientation || 'vertical';
+
+    return bindMmtSplitter({
+        workspaceEl: mmtWorkspaceEl,
+        windowRef: win,
+        initialRatio,
+        initialOrientation,
+        onChange,
+        formatValueText: (ratio) => formatTemplate(splitterT.ratio_value || ':ratio% master pane', { ratio }),
+        formatAnnouncement: (ratio) => formatTemplate(splitterT.ratio_announcement || 'Master pane resized to :ratio%', { ratio }),
+        resetAnnouncement: formatTemplate(splitterT.reset_announcement || 'Split pane reset to default (:ratio%)', { ratio: 55 }),
+        orientationAnnouncements: {
+            horizontal: splitterT.orientation_horizontal || 'Switched to side-by-side layout',
+            vertical: splitterT.orientation_vertical || 'Switched to top-bottom layout',
+        },
+        toggleLabels: {
+            toHorizontal: splitterT.toggle_horizontal || 'Side-by-side split',
+            toVertical: splitterT.toggle_vertical || 'Top-bottom split',
+        },
+    });
+}
+
+/**
+ * Lazily import and attach `adasi-ag-personalize.js` ONLY when `config.tableKey` is configured.
+ * Resolves initial view (SSR default vs per-user cache) and applies it before initial data fetch.
+ */
+export async function bootGridPersonalization({
+    container,
+    gridId,
+    config,
+    columns,
+    columnMetaMap,
+    i18n,
+    doc,
+    win,
+    fetchFn,
+    state,
+    getGridApi,
+    mmtSplitter,
+    setApplyingView,
+    syncQbeChips,
+    setQbeVisible,
+    reload,
+    announce,
+    onReady,
+}) {
+    const mod = await import('./adasi-ag-personalize.js');
+    if (state.destroyed) return null;
+
+    const defaultPageSize = Number(config.pageSize) || 25;
+    const defaultSort = Array.isArray(config.initialSort) ? config.initialSort.slice(0, 3) : [];
+
+    const applyViewState = (viewState = {}, { triggerReload = true } = {}) => {
+        const api = getGridApi();
+        const safeView = viewState && typeof viewState === 'object' && !Array.isArray(viewState) ? viewState : {};
+        setApplyingView(true);
+        try {
+            state.perPage = typeof safeView.page_length === 'number' && mod.ALLOWED_PAGE_LENGTHS.includes(safeView.page_length)
+                ? safeView.page_length
+                : defaultPageSize;
+            state.sort = Array.isArray(safeView.sort)
+                ? safeView.sort.slice(0, 3)
+                : defaultSort.map((entry) => ({ ...entry }));
+            if (safeView.qbe_filters && typeof safeView.qbe_filters === 'object' && !Array.isArray(safeView.qbe_filters)) {
+                state.filters = { ...safeView.qbe_filters };
+                if (Object.keys(state.filters).length > 0 && !state.qbeVisible) {
+                    setQbeVisible(true, { silent: true });
+                }
+                const agModel = mod.gridFiltersToAgFilterModel(state.filters, columnMetaMap);
+                api?.setFilterModel?.(Object.keys(agModel).length > 0 ? agModel : null);
+                syncQbeChips();
+            } else {
+                state.filters = {};
+                api?.setFilterModel?.(null);
+                syncQbeChips();
+            }
+
+            if (api && typeof api.applyColumnState === 'function') {
+                const colState = mod.buildAgColumnStateFromViewState({ ...safeView, sort: state.sort }, columns);
+                if (colState.length > 0) {
+                    api.applyColumnState({ state: colState, applyOrder: true });
+                }
+            }
+
+            if (mmtSplitter) {
+                mmtSplitter.setState({
+                    ratio: safeView.mmt_split_ratio !== undefined ? safeView.mmt_split_ratio : 55,
+                    orientation: safeView.mmt_orientation !== undefined ? safeView.mmt_orientation : 'vertical',
+                }, { notify: false });
+            }
+        } finally {
+            setApplyingView(false);
+        }
+
+        if (triggerReload) {
+            void reload({ resetPage: true });
+        }
+    };
+
+    const resetToDefault = () => {
+        const api = getGridApi();
+        setApplyingView(true);
+        try {
+            state.perPage = defaultPageSize;
+            state.sort = defaultSort.map((entry) => ({ ...entry }));
+            state.filters = {};
+            api?.setFilterModel?.(null);
+            syncQbeChips();
+            const defaultColState = mod.buildAgColumnStateFromViewState({ sort: state.sort }, columns);
+            if (defaultColState.length > 0 && typeof api?.applyColumnState === 'function') {
+                api.applyColumnState({ state: defaultColState, applyOrder: true });
+            } else {
+                api?.resetColumnState?.();
+            }
+            mmtSplitter?.setState?.({ ratio: 55, orientation: 'vertical' }, { notify: false });
+        } finally {
+            setApplyingView(false);
+        }
+        void reload({ resetPage: true });
+    };
+
+    const storage = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const { userId, portalScope } = mod.resolveGridUserContext(doc, win);
+    const cacheKey = mod.buildGridViewCacheKey({ userId, portalScope, tableKey: config.tableKey });
+    const cached = mod.readCachedGridView(cacheKey, storage);
+    const resolved = mod.resolveInitialViewResolution({
+        initialView: config.initialView || null,
+        savedViews: config.savedViews || [],
+        cached,
+    });
+
+    if (resolved.state && Object.keys(resolved.state).length > 0) {
+        applyViewState(resolved.state, { triggerReload: false });
+    }
+
+    const personalization = mod.attachGridPersonalization({
+        container,
+        gridId,
+        tableKey: config.tableKey,
+        viewsEndpoint: config.viewsEndpoint || null,
+        initialView: resolved.activeViewId
+            ? { id: resolved.activeViewId, state: resolved.state }
+            : (config.initialView || null),
+        savedViews: config.savedViews || [],
+        canShareTeamViews: Boolean(config.canShareTeamViews),
+        columns,
+        i18n,
+        doc,
+        win,
+        fetchFn,
+        getColumnState: () => getGridApi()?.getColumnState?.() || [],
+        applyViewState: (viewState) => applyViewState(viewState, { triggerReload: true }),
+        applyColumnState: (params) => getGridApi()?.applyColumnState?.(params),
+        resetToDefault,
+        captureCurrentState: () => mod.captureGridViewState({
+            columnState: getGridApi()?.getColumnState?.() || [],
+            columns,
+            queryState: { perPage: state.perPage, sort: state.sort, filters: state.filters },
+            mmtState: mmtSplitter?.getState?.() || null,
+        }),
+        announce,
+    });
+
+    if (typeof onReady === 'function') {
+        onReady(personalization);
+    }
+
+    return personalization;
 }

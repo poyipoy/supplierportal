@@ -193,3 +193,114 @@ export function applyViewportHeight(viewportEl, height) {
     }
     viewportEl.style.setProperty('--ui-ag-grid-height', trimmed);
 }
+
+/**
+ * Create the pure-DOM UI state controller (loading, error, empty, bulk bar, live announcements)
+ * for an ADASI AG Grid container.
+ */
+export function createGridUiController({
+    container,
+    viewportEl,
+    liveRegionEl,
+    progressEl,
+    errorEl,
+    errorMsgEl,
+    emptyEl,
+    emptyTitleEl,
+    emptyDescEl,
+    clearFiltersBtnEl,
+    refreshBtnEl,
+    bulkBarEl,
+    bulkCountEl,
+    config,
+    state,
+    i18n,
+    win,
+    getGridApi,
+}) {
+    const announce = (message) => {
+        if (!liveRegionEl || !message) return;
+        liveRegionEl.textContent = '';
+        const text = String(message);
+        const schedule = typeof win?.requestAnimationFrame === 'function'
+            ? win.requestAnimationFrame.bind(win)
+            : (fn) => fn();
+        schedule(() => {
+            if (!state.destroyed && liveRegionEl) {
+                liveRegionEl.textContent = text;
+            }
+        });
+    };
+
+    const hasActiveFiltering = () => Boolean(
+        state.search
+        || Object.keys(state.filters).length > 0
+        || Object.keys(state.extraParams).length > 0
+    );
+
+    const setLoadingState = (isLoading) => {
+        state.loading = Boolean(isLoading);
+        container.setAttribute('aria-busy', state.loading ? 'true' : 'false');
+        container.classList?.toggle?.('is-loading', state.loading);
+        setElHidden(progressEl, !state.loading);
+        if (refreshBtnEl) {
+            refreshBtnEl.disabled = state.loading;
+        }
+    };
+
+    const showErrorState = (message) => {
+        setElHidden(emptyEl, true);
+        if (errorMsgEl) {
+            errorMsgEl.textContent = String(message || i18n?.states?.error_message || 'Unable to load table data.');
+        }
+        setElHidden(errorEl, false);
+    };
+
+    const clearErrorState = () => setElHidden(errorEl, true);
+
+    const syncEmptyState = (isEmpty) => {
+        if (!emptyEl) return;
+        if (!isEmpty) {
+            setElHidden(emptyEl, true);
+            setElHidden(viewportEl, false);
+            return;
+        }
+        const filtered = hasActiveFiltering();
+        if (emptyTitleEl) {
+            emptyTitleEl.textContent = filtered
+                ? (i18n?.states?.empty_filtered_title || 'No matching records')
+                : (config.emptyTitle || i18n?.states?.empty_title || 'No records found');
+        }
+        if (emptyDescEl) {
+            emptyDescEl.textContent = filtered
+                ? (i18n?.states?.empty_filtered_description || 'Try adjusting or clearing your active filters.')
+                : (config.emptyDescription || i18n?.states?.empty_description || 'There are no records to display right now.');
+        }
+        setElHidden(clearFiltersBtnEl, !filtered);
+        setElHidden(emptyEl, false);
+        setElHidden(viewportEl, true);
+    };
+
+    const syncBulkBar = () => {
+        const gridApi = getGridApi?.();
+        if (!bulkBarEl || !gridApi) return;
+        const selected = typeof gridApi.getSelectedRows === 'function' ? gridApi.getSelectedRows() : [];
+        if (selected.length === 0) {
+            setElHidden(bulkBarEl, true);
+            return;
+        }
+        if (bulkCountEl) {
+            bulkCountEl.textContent = formatTemplate(i18n?.selection?.selected_count || ':count selected', { count: selected.length });
+        }
+        setElHidden(bulkBarEl, false);
+    };
+
+    return {
+        announce,
+        setLoadingState,
+        showErrorState,
+        clearErrorState,
+        syncEmptyState,
+        syncBulkBar,
+    };
+}

@@ -278,6 +278,38 @@ test('removing date-range chip and clicking reset dispatch adasi:calendar-reset 
     assert.equal(h.calendarEvents.length, 2);
 });
 
+test('chip removal and reset dispatch adasi:filter-bar:change and sync AdasiSelect on select clear', () => {
+    const h = setupHarness();
+    const synced = [];
+    const barEvents = [];
+    const prevWin = globalThis.window;
+    globalThis.window = {
+        AdasiSelect: { sync: (el) => synced.push(el) },
+    };
+    h.container.addEventListener('adasi:filter-bar:change', (evt) => barEvents.push(evt.detail));
+
+    try {
+        h.statusEl.value = 'draft';
+        h.statusEl.selectedIndex = 1;
+        h.statusEl.dispatchEvent({ type: 'change' });
+
+        const statusChip = h.chipsEl.children.find((node) => node.dataset.filterChipKey === 'status');
+        assert.ok(statusChip);
+        statusChip.children[2].dispatchEvent({ type: 'click' });
+
+        assert.equal(h.statusEl.value, '');
+        assert.equal(synced.includes(h.statusEl), true);
+        assert.equal(barEvents.at(-1)?.reason, 'remove');
+        assert.equal(barEvents.at(-1)?.key, 'status');
+
+        h.resetBtn.dispatchEvent({ type: 'click', preventDefault() {} });
+        assert.equal(barEvents.at(-1)?.reason, 'reset');
+    } finally {
+        if (prevWin === undefined) delete globalThis.window;
+        else globalThis.window = prevWin;
+    }
+});
+
 test('filter-bar CSS keeps action buttons adjacent to search/filter controls and resets search flex-basis on mobile', async () => {
     const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
 
