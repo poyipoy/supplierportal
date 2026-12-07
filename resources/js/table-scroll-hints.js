@@ -136,13 +136,16 @@ export function syncStickyColumnOffsets(scrollEl) {
 
     let leftWidth = runningLeft;
     if (leftWidth <= 0) {
-        const legacyStickyLeft = headerCells.filter((cell) => cell.classList?.contains?.('ui-table-sticky-col'));
+        // Legacy sticky columns and AdasiMatrixGrid headers (offsets owned by the grid module).
+        const legacyStickyLeft = headerCells.filter((cell) => cell.classList?.contains?.('ui-table-sticky-col')
+            || cell.getAttribute?.('data-matrix-sticky') === 'start');
         for (const cell of legacyStickyLeft) {
             leftWidth += measureWidth(cell);
         }
     }
 
-    const stickyRightHeader = headerCells.find((cell) => cell.classList?.contains?.('ui-sticky-col-right'))
+    const stickyRightHeader = headerCells.find((cell) => cell.classList?.contains?.('ui-sticky-col-right')
+        || cell.getAttribute?.('data-matrix-sticky') === 'end')
         || table.querySelector?.('tbody tr .ui-sticky-col-right')
         || null;
     const rightWidth = measureWidth(stickyRightHeader);

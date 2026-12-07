@@ -88,8 +88,11 @@ class PurchaseRequisitionMaterialAutomationTest extends TestCase
             ->assertSee('pr-sticky-number', false)
             ->assertSee('pr-sticky-material', false)
             ->assertSee('pr-sticky-action', false)
-            ->assertSee('border-right: 1px solid var(--md-outline-variant) !important', false)
-            ->assertSee('border-collapse: separate !important', false)
+            ->assertSee('data-adasi-matrix', false)
+            ->assertSee('data-matrix-sticky="start" data-matrix-col="material"', false)
+            ->assertSee('data-matrix-note-trigger', false)
+            ->assertSee('duplicateRow(this)', false)
+            ->assertDontSee('pr-remark-popover {', false)
             ->assertSee('dimension-input', false)
             ->assertSee('id="prMobileItemSection"', false)
             ->assertSee('id="mobileMaterialModal"', false)
@@ -110,6 +113,13 @@ class PurchaseRequisitionMaterialAutomationTest extends TestCase
             ->assertDontSee('data-dimension-canonical-field=', false)
             ->assertDontSee('materialDimensionSlotCount', false)
             ->assertDontSee('updateMaterialDimensionHeaders', false);
+
+        // The matrix styles moved from the inline partial into the shared stylesheet.
+        $styles = file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('border-right: 1px solid var(--md-outline-variant) !important', $styles);
+        $this->assertStringContainsString('border-collapse: separate !important', $styles);
+        $this->assertStringContainsString('left: var(--ui-sticky-col-left, 48px);', $styles);
+        $this->assertFileDoesNotExist(resource_path('views/purchasing/pr/_form_table_styles.blade.php'));
 
         $this->assertCanonicalDimensionInputsForRows($createResponse->getContent(), ['{INDEX}']);
 

@@ -27,8 +27,8 @@
     data-error-text="{{ __('procurement.totals.sync_error') }}"
 >
     <tr>
-        <td class="pr-sticky-number" aria-hidden="true"></td>
-        <td class="pr-sticky-material" aria-hidden="true"></td>
+        <td class="pr-sticky-number" data-matrix-col="number" aria-hidden="true"></td>
+        <td class="pr-sticky-material" data-matrix-col="material" aria-hidden="true"></td>
         <th scope="row" colspan="3" class="tw:text-end tw:font-semibold tw:whitespace-nowrap">
             {{ __('procurement.totals.total') }}
         </th>
@@ -41,6 +41,6 @@
             <output id="prFormTotalKg" aria-live="polite">{{ $initialKgDisplay }}</output>
         </td>
         <td></td>
-        <td class="pr-sticky-action" aria-hidden="true"></td>
+        <td class="pr-sticky-action" data-matrix-col="action" aria-hidden="true"></td>
     </tr>
 </tfoot>

@@ -96,7 +96,7 @@ test('Preflight and global forms resets stay absent from the compiled applicatio
 });
 
 test('DOM selectors target prefixed classes without treating the colon as a pseudo-class', () => {
-    for (const file of ['../../resources/js/server-tabs.js', '../../resources/views/components/ui/image-lightbox.blade.php', '../../resources/views/supplier/quotations/create.blade.php']) {
+    for (const file of ['../../resources/js/server-tabs.js', '../../resources/views/components/ui/image-lightbox.blade.php', '../../resources/views/supplier/quotations/create.blade.php', '../../resources/js/quotation-entry-form.js', '../../resources/js/grid/adasi-matrix-grid.js']) {
         const source = readFileSync(new URL(file, import.meta.url), 'utf8');
         assert.doesNotMatch(source, /(?:querySelector|closest|find)\([^\n]*\.tw:/, file);
     }

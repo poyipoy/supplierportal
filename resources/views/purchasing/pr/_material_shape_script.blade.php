@@ -521,91 +521,6 @@ function initializeMaterialShapeRows() {
     renumberPrRows();
 }
 
-// Remark popover event handlers & positioning
-function positionRemarkPopover(popover, trigger) {
-    const popoverEl = resolvePrElement(popover);
-    if (!popoverEl || popoverEl.hidden) return;
-
-    const triggerEl = resolvePrElement(trigger) || popoverEl.closest('td')?.querySelector('[data-remark-trigger]');
-    if (!triggerEl) return;
-
-    const rect = triggerEl.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) {
-        popoverEl.hidden = true;
-        return;
-    }
-
-    // Hide if trigger is scrolled outside the table scroll container horizontally
-    const scrollContainer = popoverEl.closest('.pr-form-table-scroll');
-    if (scrollContainer) {
-        const containerRect = scrollContainer.getBoundingClientRect();
-        if (rect.right < containerRect.left + 10 || rect.left > containerRect.right - 10) {
-            popoverEl.hidden = true;
-            triggerEl.setAttribute('aria-expanded', 'false');
-            return;
-        }
-    }
-
-    // Hide if trigger is scrolled outside window viewport vertically
-    if (rect.bottom < 0 || rect.top > window.innerHeight) {
-        popoverEl.hidden = true;
-        triggerEl.setAttribute('aria-expanded', 'false');
-        return;
-    }
-
-    const viewportPadding = 8;
-    const gap = 4;
-    const popoverWidth = Math.min(320, Math.max(280, window.innerWidth - (viewportPadding * 2)));
-    const popoverHeight = Math.min(popoverEl.offsetHeight || popoverEl.scrollHeight || 230, 280);
-
-    const fitsBelow = rect.bottom + gap + popoverHeight <= window.innerHeight - viewportPadding;
-    const fitsAbove = rect.top - gap - popoverHeight >= viewportPadding;
-    const opensAbove = !fitsBelow && fitsAbove;
-
-    let top;
-    if (opensAbove) {
-        top = Math.max(viewportPadding, rect.top - gap - popoverHeight);
-    } else {
-        top = Math.min(window.innerHeight - popoverHeight - viewportPadding, rect.bottom + gap);
-    }
-
-    let left = rect.right - popoverWidth;
-    if (left < viewportPadding) {
-        left = Math.max(viewportPadding, rect.left);
-    }
-    if (left + popoverWidth > window.innerWidth - viewportPadding) {
-        left = Math.max(viewportPadding, window.innerWidth - popoverWidth - viewportPadding);
-    }
-
-    Object.assign(popoverEl.style, {
-        position: 'fixed',
-        top: `${Math.round(top)}px`,
-        left: `${Math.round(left)}px`,
-        bottom: 'auto',
-        right: 'auto',
-        width: `${popoverWidth}px`,
-        zIndex: '1080',
-    });
-}
-
-function repositionVisibleRemarkPopovers() {
-    document.querySelectorAll('[data-remark-popover]:not([hidden])').forEach((popoverEl) => {
-        const triggerEl = popoverEl.closest('td')?.querySelector('[data-remark-trigger]');
-        if (triggerEl) {
-            positionRemarkPopover(popoverEl, triggerEl);
-        }
-    });
-}
-
-function closeAllRemarkPopovers() {
-    document.querySelectorAll('[data-remark-popover]').forEach((el) => {
-        el.hidden = true;
-    });
-    document.querySelectorAll('[data-remark-trigger]').forEach((el) => {
-        el.setAttribute('aria-expanded', 'false');
-    });
-}
-
 function resetManualWeightOverride(row) {
     const rowEl = resolvePrElement(row);
     if (!rowEl) return;
@@ -618,12 +533,74 @@ function resetManualWeightOverride(row) {
 
 function handleWindowResize() {
     repositionVisibleMaterialSearchResults();
-    repositionVisibleRemarkPopovers();
 }
 
 function handleDocumentScroll() {
     repositionVisibleMaterialSearchResults();
-    repositionVisibleRemarkPopovers();
+}
+
+// Remark popovers use the shared AdasiMatrixGrid notes engine ([data-matrix-note-*]);
+// only the material subtitle is page-specific.
+document.addEventListener('adasi:matrix-note-open', (event) => {
+    const cell = event.target instanceof Element ? event.target.closest('.pr-remark-cell') : null;
+    if (!cell) return;
+    const title = cell.querySelector('.pr-remark-material-name');
+    if (title) {
+        title.textContent = String(cell.closest('tr')?.querySelector('.material-master-search')?.value || '').trim() || prPurchasingCopy.material;
+    }
+});
+
+document.addEventListener('adasi:matrix-note-commit', (event) => {
+    const cell = event.target instanceof Element ? event.target.closest('.pr-remark-cell') : null;
+    if (cell) syncPrRemarkTriggerUi(cell, String(event.detail?.value || '').trim());
+});
+
+// Copies a desktop material row below itself; the persisted item id is never copied.
+function duplicateRow(btn) {
+    const sourceRow = resolvePrElement(btn)?.closest('tr.item-row');
+    if (!sourceRow || typeof addRow !== 'function') return;
+    const newRow = addRow({ after: sourceRow });
+    if (!newRow) return;
+
+    const fieldSelector = 'input[name^="items["], select[name^="items["], textarea[name^="items["]';
+    const fieldSuffix = (name) => String(name || '').replace(/^items\[[^\]]*\]/, '');
+    const sourceValues = new Map();
+    sourceRow.querySelectorAll(fieldSelector).forEach((field) => {
+        sourceValues.set(fieldSuffix(field.name), field.value);
+    });
+    newRow.querySelectorAll(fieldSelector).forEach((field) => {
+        const suffix = fieldSuffix(field.name);
+        if (suffix !== '[id]' && sourceValues.has(suffix)) field.value = sourceValues.get(suffix);
+    });
+
+    if (sourceRow.dataset.selectedMaterialName) newRow.dataset.selectedMaterialName = sourceRow.dataset.selectedMaterialName;
+    const sourceGrade = sourceRow.querySelector('.material-grade-display');
+    const newGrade = newRow.querySelector('.material-grade-display');
+    if (sourceGrade && newGrade) {
+        newGrade.value = sourceGrade.value;
+        newGrade.setAttribute('title', sourceGrade.getAttribute('title') || '');
+    }
+    const sourceBadge = sourceRow.querySelector('.hs-status-badge');
+    const newBadge = newRow.querySelector('.hs-status-badge');
+    if (sourceBadge && newBadge) {
+        newBadge.className = sourceBadge.className;
+        newBadge.textContent = sourceBadge.textContent;
+    }
+    const sourceTotal = sourceRow.querySelector('[data-pr-row-total-kg]');
+    const newTotal = newRow.querySelector('[data-pr-row-total-kg]');
+    if (sourceTotal && newTotal) newTotal.textContent = sourceTotal.textContent;
+    const remarkCell = newRow.querySelector('.pr-remark-cell');
+    if (remarkCell) {
+        syncPrRemarkTriggerUi(remarkCell, String(remarkCell.querySelector('.pr-item-remark')?.value || '').trim());
+        const remarkTitle = remarkCell.querySelector('.pr-remark-material-name');
+        const materialName = String(newRow.querySelector('.material-master-search')?.value || '').trim();
+        if (remarkTitle && materialName) remarkTitle.textContent = materialName;
+    }
+
+    applyMaterialShapeRules(newRow, false);
+    renumberPrRows();
+    window.AdasiUnsaved?.markDirty?.(newRow.closest('form'));
+    newRow.querySelector('.material-quantity')?.focus();
 }
 
 window.addEventListener('resize', handleWindowResize);
@@ -1089,7 +1066,6 @@ document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') {
         return;
     }
-    closeAllRemarkPopovers();
 
     const searchInput = e.target.closest('.material-master-search');
     if (searchInput) {
@@ -1101,66 +1077,6 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('click', (e) => {
     const target = e.target;
-
-    const remarkTrigger = target.closest('[data-remark-trigger]');
-    if (remarkTrigger) {
-        const cell = remarkTrigger.closest('td');
-        const popover = cell?.querySelector('[data-remark-popover]');
-        if (!cell || !popover) return;
-
-        const isVisible = !popover.hidden;
-        closeAllRemarkPopovers();
-
-        if (!isVisible) {
-            const currentVal = cell.querySelector('.pr-item-remark')?.value || '';
-            const draftInput = cell.querySelector('.pr-remark-draft');
-            if (draftInput) draftInput.value = currentVal;
-
-            const matName = cell.closest('tr')?.querySelector('.material-master-search')?.value || prPurchasingCopy.material;
-            const remarkTitle = cell.querySelector('.pr-remark-material-name');
-            if (remarkTitle) remarkTitle.textContent = matName;
-
-            popover.hidden = false;
-            remarkTrigger.setAttribute('aria-expanded', 'true');
-            positionRemarkPopover(popover, remarkTrigger);
-            draftInput?.focus();
-        }
-        return;
-    }
-
-    const remarkSave = target.closest('[data-remark-save]');
-    if (remarkSave) {
-        const cell = remarkSave.closest('td');
-        const popover = cell?.querySelector('[data-remark-popover]');
-        const draftInput = cell?.querySelector('.pr-remark-draft');
-        const realInput = cell?.querySelector('.pr-item-remark');
-        const trigger = cell?.querySelector('[data-remark-trigger]');
-        const draftVal = String(draftInput?.value || '').trim();
-
-        setPrInputValueAndDispatch(realInput, draftVal, ['input', 'change']);
-        syncPrRemarkTriggerUi(cell, draftVal);
-
-        if (popover) popover.hidden = true;
-        trigger?.setAttribute('aria-expanded', 'false');
-        return;
-    }
-
-    const remarkCancel = target.closest('[data-remark-cancel]');
-    if (remarkCancel) {
-        const cell = remarkCancel.closest('td');
-        const popover = cell?.querySelector('[data-remark-popover]');
-        const trigger = cell?.querySelector('[data-remark-trigger]');
-        if (popover) popover.hidden = true;
-        if (trigger) {
-            trigger.setAttribute('aria-expanded', 'false');
-            trigger.focus();
-        }
-        return;
-    }
-
-    if (!target.closest('[data-remark-popover], [data-remark-trigger]')) {
-        closeAllRemarkPopovers();
-    }
 
     const searchResultBtn = target.closest('.material-search-results button');
     if (searchResultBtn) {

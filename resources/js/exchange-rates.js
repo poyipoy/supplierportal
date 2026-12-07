@@ -115,7 +115,7 @@ export function bootExchangeRates(root = document) {
         if (!input.matches?.('[data-annual-rate-input]')) return;
 
         if ([
-            'Backspace', 'Delete', 'Tab', 'Escape', 'Enter',
+            'Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'F2',
             'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
             'Home', 'End',
         ].includes(event.key)) {
@@ -184,6 +184,8 @@ export function bootExchangeRates(root = document) {
     };
 
     const onRatePaste = (event) => {
+        // Bound per input and delegated on the workspace: handle each paste once.
+        if (event.defaultPrevented) return;
         const input = event.target;
         if (!input.matches?.('[data-annual-rate-input]')) return;
 
