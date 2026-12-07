@@ -85,12 +85,16 @@ class DocumentChainResolverService
                 throw new AccessDeniedHttpException;
             }
 
+            $prReference = ($pr->pr_number !== null && trim((string) $pr->pr_number) !== '')
+                ? (string) $pr->pr_number
+                : __('purchasing.copy.draft');
+
             if ($pr->isCancelledForSupplier($actor->id)) {
                 $cancelledAt = $pr->supplierCancelledAt($actor->id);
 
                 return [
                     'entity_type' => 'import-pr',
-                    'title' => $pr->pr_number,
+                    'title' => $prReference,
                     'subtitle' => __('smart_panel.node_types.pr'),
                     'status' => 'CANCELLED',
                     'status_tone' => 'error',
@@ -98,7 +102,7 @@ class DocumentChainResolverService
                         [
                             'type' => 'PR',
                             'label' => __('smart_panel.node_types.pr'),
-                            'reference' => $pr->pr_number,
+                            'reference' => $prReference,
                             'status' => 'CANCELLED',
                             'tone' => 'error',
                             'date' => $cancelledAt?->format('Y-m-d') ?? $pr->created_at?->format('Y-m-d'),
@@ -116,11 +120,15 @@ class DocumentChainResolverService
             throw new AccessDeniedHttpException;
         }
 
+        $prReference = ($pr->pr_number !== null && trim((string) $pr->pr_number) !== '')
+            ? (string) $pr->pr_number
+            : __('purchasing.copy.draft');
+
         $nodes = [
             [
                 'type' => 'PR',
                 'label' => __('smart_panel.node_types.pr'),
-                'reference' => $pr->pr_number,
+                'reference' => $prReference,
                 'status' => strtoupper((string) $pr->status),
                 'tone' => StatusHelper::prTone((string) $pr->status),
                 'date' => $pr->created_at?->format('Y-m-d'),
@@ -198,7 +206,7 @@ class DocumentChainResolverService
 
         return [
             'entity_type' => 'import-pr',
-            'title' => $pr->pr_number,
+            'title' => $prReference,
             'subtitle' => __('smart_panel.node_types.pr'),
             'status' => strtoupper((string) $pr->status),
             'status_tone' => StatusHelper::prTone((string) $pr->status),

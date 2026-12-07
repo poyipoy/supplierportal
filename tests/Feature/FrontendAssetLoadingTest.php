@@ -179,7 +179,7 @@ class FrontendAssetLoadingTest extends TestCase
             ->assertDontSee('bootstrap.min.css', false);
 
         $this->actingAs($purchasing)
-            ->get(route('purchasing.requisitions.index'))
+            ->get(route('purchasing.comparison.inter-supplier'))
             ->assertOk()
             ->assertDontSee('dataTables.bootstrap5', false)
             ->assertDontSee('bootstrap.min.css', false)
@@ -187,11 +187,20 @@ class FrontendAssetLoadingTest extends TestCase
             ->assertDontSee('jquery', false)
             ->assertSee('cdn.datatables.net/3.1.5/js/dataTables.min.js', false);
 
-        $this->actingAs($purchasing)
-            ->get(route('purchasing.purchase-orders.index'))
-            ->assertOk()
-            ->assertDontSee('cdn.datatables.net/3.1.5', false)
-            ->assertSee('data-adasi-ag-grid', false);
+        foreach ([
+            'purchasing.purchase-orders.index',
+            'purchasing.requisitions.index',
+            'purchasing.shipments.index',
+            'purchasing.periods.index',
+            'purchasing.claims.index',
+            'purchasing.comparison.vs-best',
+        ] as $agGridRoute) {
+            $this->actingAs($purchasing)
+                ->get(route($agGridRoute))
+                ->assertOk()
+                ->assertDontSee('cdn.datatables.net/3.1.5', false)
+                ->assertSee('data-adasi-ag-grid', false);
+        }
     }
 
     public function test_every_blade_datatable_initializer_declares_the_asset_contract(): void
@@ -226,7 +235,7 @@ class FrontendAssetLoadingTest extends TestCase
             $initializers[] = $relativePath;
         }
 
-        $this->assertCount(14, $initializers);
+        $this->assertCount(0, $initializers);
     }
 
     public function test_every_view_that_loads_the_app_bundle_includes_the_loader_logo_partial(): void

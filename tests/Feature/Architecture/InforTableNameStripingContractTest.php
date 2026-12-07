@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Architecture;
 
+use App\Http\Controllers\LocalGoodsReceiptTableController;
 use Illuminate\Support\Facades\Blade;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -210,5 +211,13 @@ class InforTableNameStripingContractTest extends TestCase
         $detailHtml = Blade::render('<x-ui.ag-grid id="poDetailGrid" variant="detail" data-url="/grid/po-items" :columns="[]" />');
         $this->assertStringContainsString('data-adasi-ag-grid', $detailHtml);
         $this->assertStringContainsString('data-grid-variant="detail"', $detailHtml);
+
+        $vsBestBlade = file_get_contents(resource_path('views/purchasing/comparison/_vs_best_content.blade.php')) ?: '';
+        $this->assertStringContainsString('variant="detail"', $vsBestBlade);
+        $grBlade = file_get_contents(resource_path('views/finance/local-procurement/_gr_table.blade.php')) ?: '';
+        $this->assertStringContainsString('variant="detail"', $grBlade);
+        $grColumns = LocalGoodsReceiptTableController::gridColumnDefinitions(readOnly: false);
+        $descCol = collect($grColumns)->firstWhere('field', 'description');
+        $this->assertTrue((bool) ($descCol['nameColumn'] ?? false), 'Local GR description column must enable nameColumn for detail Hybrid Striping');
     }
 }

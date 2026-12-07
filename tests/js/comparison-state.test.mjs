@@ -502,7 +502,7 @@ test('syncComparisonState keeps _embed=1 on tab hrefs only inside workspace embe
     assert.equal(guard.isCurrent(active.id), false, 'aborted request is invalidated');
 });
 
-test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.pageSize, enforces IME safety, and clears timer on abort', () => {
+test('initVsBestComparison wires top-toolbar AG Grid search, syncs KPI summary on grid load, enforces IME safety, and clears timer on abort', () => {
     const helperStart = scriptsView.indexOf('const comparisonSharedKeys');
     const helperEnd = scriptsView.indexOf('if (!window._analysisCurrencyListener)');
     const abortStart = scriptsView.indexOf('window.abortComparisonPendingRequests = function()');
@@ -517,10 +517,9 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
 
     const listeners = new WeakMap();
     const focused = [];
-    const dtCalls = {
-        options: null,
+    const gridCalls = {
         searches: [],
-        draws: 0,
+        extraParams: [],
     };
 
     function makeNode(id, initial = {}) {
@@ -529,6 +528,7 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
             value: '',
             hidden: false,
             textContent: '',
+            dataset: {},
             selectedOptions: [],
             focus() { focused.push(id); },
             addEventListener(type, handler) {
@@ -562,18 +562,26 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
             summaryFallback: { total_rows: 10 },
             currency: 'IDR',
             filterParams: { currency: 'IDR' },
-            tableDataUrl: 'http://portal.test/purchasing/comparison/vs-best/data',
+            tableDataUrl: 'http://portal.test/purchasing/comparison/vs-best/grid-data',
         }),
     });
     const tableEl = makeNode('vsBestTable');
     const searchInput = makeNode('vsBestTableSearch', { value: '' });
     const searchClear = makeNode('vsBestTableSearchClear', { hidden: true });
+    const totalRowsEl = makeNode('vsBestTotalRows');
+    const competitiveEl = makeNode('vsBestCompetitiveCount');
+    const aboveEl = makeNode('vsBestAboveCount');
+    const potentialEl = makeNode('vsBestPotentialTotal');
 
     const nodes = {
         vsBestConfig: configEl,
         vsBestTable: tableEl,
         vsBestTableSearch: searchInput,
         vsBestTableSearchClear: searchClear,
+        vsBestTotalRows: totalRowsEl,
+        vsBestCompetitiveCount: competitiveEl,
+        vsBestAboveCount: aboveEl,
+        vsBestPotentialTotal: potentialEl,
     };
 
     let timerSeq = 0;
@@ -587,28 +595,23 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
         timers.delete(id);
     };
 
-    class FakeDataTable {
-        static isDataTable() {
-            return false;
-        }
-        constructor(_el, options) {
-            dtCalls.options = options;
-        }
-        search(query) {
-            dtCalls.searches.push(query);
-            return this;
-        }
-        draw() {
-            dtCalls.draws += 1;
-            return this;
-        }
-    }
+    const fakeGridController = {
+        setSearch(query, opts) {
+            gridCalls.searches.push({ query, reload: Boolean(opts?.reload) });
+        },
+        setExtraParams(params, opts) {
+            gridCalls.extraParams.push({ params: { ...params }, reload: Boolean(opts?.reload) });
+        },
+    };
 
     const windowRef = {
         location: { origin: 'http://portal.test', href: 'http://portal.test/purchasing/comparison/vs-best' },
         history: { state: null, replaceState() {} },
         AdasiPreferences: { pageSize: 50 },
-        DataTable: FakeDataTable,
+        formatAnalyticMoney: (value, currency) => `${currency} ${value}`,
+        AdasiAgGrid: {
+            get: (id) => (id === 'vsBestTable' ? fakeGridController : null),
+        },
     };
 
     const documentRef = {
@@ -626,7 +629,6 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
     vm.runInNewContext(combinedCode, {
         window: windowRef,
         document: documentRef,
-        DataTable: FakeDataTable,
         URL,
         AbortController,
         setTimeout: fakeSetTimeout,
@@ -636,15 +638,28 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
 
     windowRef.initVsBestComparison();
 
-    const parsedLayout = JSON.parse(JSON.stringify(dtCalls.options.layout));
-    assert.deepEqual(parsedLayout, {
-        topStart: null,
-        topEnd: null,
-        bottomStart: ['pageLength', 'info'],
-        bottomEnd: 'paging',
-    }, 'default DataTables search stays omitted while pageLength is restored in the footer');
-    assert.equal(dtCalls.options.pageLength, undefined, 'vsBestTable inherits shared DataTable.defaults.pageLength from AdasiPreferences');
     assert.equal(searchClear.hidden, true, 'clear button stays hidden while search input is empty');
+
+    // Live KPI summary syncs when ADASI AG Grid emits adasi:ag-grid:loaded.
+    tableEl.dispatchEvent({
+        type: 'adasi:ag-grid:loaded',
+        detail: {
+            gridId: 'vsBestTable',
+            meta: {
+                currency: 'USD',
+                summary: {
+                    total_rows: 12,
+                    competitive_count: 7,
+                    above_count: 5,
+                    total_potential_difference_idr: 1500,
+                },
+            },
+        },
+    });
+    assert.equal(totalRowsEl.textContent, '12');
+    assert.equal(competitiveEl.textContent, '7');
+    assert.equal(aboveEl.textContent, '5');
+    assert.equal(potentialEl.textContent, 'USD 1500');
 
     // Typing unhides clear button immediately and schedules 250ms debounced search.
     searchInput.value = 'SKD11';
@@ -661,21 +676,19 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
     const pendingTimer = [...timers.values()][0];
     assert.equal(pendingTimer.delay, 250);
     pendingTimer.fn();
-    assert.deepEqual([...dtCalls.searches], ['SKD11']);
-    assert.equal(dtCalls.draws, 1);
+    assert.deepEqual(gridCalls.searches, [{ query: 'SKD11', reload: true }]);
 
     // IME composing Enter (isComposing or Safari keyCode 229) must NOT trigger search.
     searchInput.value = 'SUS304';
     searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: true });
     searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: false, keyCode: 229 });
-    assert.equal(dtCalls.draws, 1, 'IME composition Enter keys never trigger premature search');
+    assert.equal(gridCalls.searches.length, 1, 'IME composition Enter keys never trigger premature search');
 
     // Confirmed non-composing Enter prevents form submission and commits immediately.
     const enterEvent = { type: 'keydown', key: 'Enter', isComposing: false, keyCode: 13 };
     searchInput.dispatchEvent(enterEvent);
     assert.equal(enterEvent.defaultPrevented, true, 'Enter inside merged filter form prevents full tab reload');
-    assert.deepEqual([...dtCalls.searches], ['SKD11', 'SUS304']);
-    assert.equal(dtCalls.draws, 2);
+    assert.deepEqual(gridCalls.searches.map((c) => c.query), ['SKD11', 'SUS304']);
 
     // Escape clears active search text immediately.
     const escEvent = { type: 'keydown', key: 'Escape' };
@@ -683,16 +696,14 @@ test('initVsBestComparison wires top-toolbar search, respects AdasiPreferences.p
     assert.equal(escEvent.defaultPrevented, true);
     assert.equal(searchInput.value, '');
     assert.equal(searchClear.hidden, true);
-    assert.deepEqual([...dtCalls.searches], ['SKD11', 'SUS304', '']);
-    assert.equal(dtCalls.draws, 3);
+    assert.deepEqual(gridCalls.searches.map((c) => c.query), ['SKD11', 'SUS304', '']);
 
-    // Clear button empties search, re-hides itself, redraws table, and restores focus.
+    // Clear button empties search, re-hides itself, reloads grid, and restores focus.
     searchInput.value = 'P20';
     searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: false, keyCode: 13 });
     searchClear.dispatchEvent({ type: 'click' });
     assert.equal(searchInput.value, '');
     assert.equal(searchClear.hidden, true);
-    assert.deepEqual([...dtCalls.searches], ['SKD11', 'SUS304', '', 'P20', '']);
-    assert.equal(dtCalls.draws, 5);
+    assert.deepEqual(gridCalls.searches.map((c) => c.query), ['SKD11', 'SUS304', '', 'P20', '']);
     assert.deepEqual(focused, ['vsBestTableSearch']);
 });

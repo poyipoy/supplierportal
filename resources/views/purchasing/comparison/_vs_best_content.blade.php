@@ -127,23 +127,34 @@
     <x-ui.metric-card flat :label="__('purchasing.copy.potential_total_difference')" :value="$formatRupiah($summary['total_potential_difference_idr'])" icon="banknote" tone="primary" value-id="vsBestPotentialTotal" />
 </div>
 
-<x-ui.data-table :title="__('purchasing.copy.price_benchmark_details')" :description="__('purchasing.copy.server_side_results_are_ordered_by_the_largest_potential_difference')">
-    <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:w-full tw:text-ui-sm" id="vsBestTable">
-        <thead class="tw:text-center">
-            <tr>
-                <th scope="col" class="tw:text-start">{{ __('purchasing.copy.material') }}</th>
-                <th scope="col" class="tw:text-start">{{ __('purchasing.copy.dimensions') }}</th>
-                <th scope="col" class="tw:text-end">{{ __('purchasing.copy.current_price') }}</th>
-                <th scope="col" class="tw:text-end">{{ __('purchasing.copy.historical_best_price') }}</th>
-                <th scope="col">{{ __('purchasing.comparison_analytics.difference_per_kg', ['currency' => $currency]) }}</th>
-                <th scope="col" class="tw:text-end">{{ __('purchasing.copy.potential_total_difference') }}</th>
-                <th scope="col">{{ __('purchasing.copy.status') }}</th>
-                <th scope="col">{{ __('common.table.action') }}</th>
-            </tr>
-        </thead>
-        <tbody></tbody>
-    </table>
-</x-ui.data-table>
+@php
+    $vsBestInitialExtraParams = array_filter([
+        'date_from' => $dateFromInput,
+        'date_to' => $dateToInput,
+        'currency' => $currency,
+        'material_name' => $selectedVsBestMaterial['name'] ?? null,
+        'shape' => $selectedVsBestMaterial['shape'] ?? null,
+    ], static fn ($value): bool => $value !== null && $value !== '');
+@endphp
+
+<x-ui.ag-grid
+    id="vsBestTable"
+    variant="detail"
+    mode="infinite"
+    height="clamp(26rem, 62dvh, 48rem)"
+    table-key="purchasing.comparison.vs_best"
+    :title="__('purchasing.copy.price_benchmark_details')"
+    :description="__('purchasing.copy.server_side_results_are_ordered_by_the_largest_potential_difference')"
+    :data-url="route('purchasing.comparison.vs-best.grid-data')"
+    :views-endpoint="$tableViewPayload['views_endpoint']"
+    :initial-view="$tableViewPayload['initial_view']"
+    :saved-views="$tableViewPayload['saved_views']"
+    :can-share-team-views="$tableViewPayload['can_share_team_views']"
+    :columns="$gridColumns"
+    :page-size="$pageSize"
+    :initial-search="$vsBestInitialSearch"
+    :initial-extra-params="$vsBestInitialExtraParams"
+/>
 
 <script id="vsBestConfig" type="application/json">
 {
@@ -156,6 +167,6 @@
         "material_name": @json($selectedVsBestMaterial['name'] ?? null),
         "shape": @json($selectedVsBestMaterial['shape'] ?? null)
     },
-    "tableDataUrl": @json(route('purchasing.comparison.vs-best.data'))
+    "tableDataUrl": @json(route('purchasing.comparison.vs-best.grid-data'))
 }
 </script>

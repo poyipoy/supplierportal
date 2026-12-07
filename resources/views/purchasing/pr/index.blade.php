@@ -1,5 +1,4 @@
 @extends('layouts.app')
-@section('uses-datatables', true)
 
 @section('title', __('purchasing.copy.material_requisition_list_adasi_portal'))
 @section('page-title', __('purchasing.copy.purchase_requisitions'))
@@ -13,7 +12,17 @@
         :description="__('purchasing.copy.create_filter_and_monitor_material_requisitions_across_active_procurement_periods')"
     >
         <x-slot:actions>
-            <x-export.advanced-modal export-key="purchasing.pr" :action="route('purchasing.export.requisitions')" :periods="$periods" :filter-selectors="['search'=>'#filter_pr_search','period_id'=>'#period_id','status'=>'#status']" table="#prTable" trigger-id="exportRequisitionsBtn" />
+            <x-export.advanced-modal
+                export-key="purchasing.pr"
+                :action="route('purchasing.export.requisitions')"
+                :periods="$periods"
+                :filter-selectors="[
+                    'search' => '#filter_pr_search',
+                    'period_id' => '#period_id',
+                    'status' => '#status',
+                ]"
+                trigger-id="exportRequisitionsBtn"
+            />
             <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.create')" size="sm">
                 <x-ui.icon name="plus-circle" size="sm" />
                 <span>{{ __('purchasing.copy.create_requisition') }}</span>
@@ -21,7 +30,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    {{-- 2. Operational Filter Bar --}}
+    {{-- 2. Operational Filter Bar (Single Search Input) --}}
     <x-ui.filter-bar
         id="prFilterBar"
         mode="live"
@@ -35,6 +44,7 @@
             <input
                 type="search"
                 id="filter_pr_search"
+                name="search"
                 class="ui-input ui-input--sm ui-filter-bar__search-input"
                 placeholder="{{ __('exports.advanced.filters.placeholders.pr_search') }}"
                 autocomplete="off"
@@ -69,64 +79,109 @@
         </x-slot:chips>
     </x-ui.filter-bar>
 
-    {{-- 3. Balanced Data Table --}}
-    <x-ui.data-table density="compact">
-        <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full" id="prTable">
-            <thead class="tw:text-center">
-                <tr>
-                    <th scope="col" style="width: 40px;">{{ __('purchasing.copy.no') }}</th>
-                    <th scope="col">{{ __('purchasing.copy.pr_no') }}</th>
-                    <th scope="col">{{ __('purchasing.copy.period') }}</th>
-                    <th scope="col">{{ __('purchasing.copy.created_by') }}</th>
-                    <th scope="col">{{ __('purchasing.copy.suppliers') }}</th>
-                    <th scope="col">{{ __('purchasing.copy.items') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('purchasing.copy.total_kg') }}</th>
-                    <th scope="col">{{ __('purchasing.copy.status') }}</th>
-                    <th scope="col">{{ __('purchasing.copy.date_created') }}</th>
-                    <th scope="col">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-    </x-ui.data-table>
+    {{-- 3. ADASI AG Grid --}}
+    <x-ui.ag-grid
+        id="prGrid"
+        variant="index"
+        mode="paginated"
+        table-key="purchasing.purchase_requisitions"
+        :aria-label="__('purchasing.copy.purchase_requisitions')"
+        :data-url="route('purchasing.requisitions.grid-data')"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="$tableViewPayload['can_share_team_views']"
+        :columns="$gridColumns"
+        :page-size="$pageSize"
+        filter-bar-selector="#prFilterBar"
+        filter-chips-selector="#filterChips"
+    />
+
+    {{-- 4. Accessible PR Items Preview Slide-Over Drawer --}}
+    <dialog
+        id="prItemsPreviewDrawer"
+        class="ui-pr-preview-dialog"
+        data-pr-items-preview-drawer
+        data-pr-preview-grid-id="prGrid"
+        aria-labelledby="prItemsPreviewTitle"
+        aria-busy="false"
+    >
+        <header class="ui-pr-preview-dialog__header">
+            <div class="tw:min-w-0 tw:flex-1">
+                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    <h2 id="prItemsPreviewTitle" class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface" data-pr-preview-title>
+                        {{ __('table.pr_preview.title') }}
+                    </h2>
+                    <div class="tw:hidden" data-pr-preview-status hidden></div>
+                </div>
+                <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant tw:hidden" data-pr-preview-subtitle hidden></p>
+            </div>
+            <x-ui.icon-button
+                icon="x"
+                variant="ghost"
+                size="sm"
+                :label="__('table.toolbar.close')"
+                data-pr-preview-close
+            />
+        </header>
+
+        <div class="ui-pr-preview-dialog__summary tw:hidden" data-pr-preview-summary hidden></div>
+
+        <div class="ui-pr-preview-dialog__body">
+            <div class="tw:hidden tw:flex tw:items-center tw:gap-2 tw:py-8 tw:justify-center tw:text-ui-xs tw:text-on-surface-variant" role="status" data-pr-preview-loading hidden>
+                <span class="tw:inline-block tw:h-4 tw:w-4 tw:animate-spin tw:rounded-full tw:border-2 tw:border-outline-strong tw:border-t-primary" aria-hidden="true"></span>
+                <span>{{ __('table.pr_preview.loading') }}</span>
+            </div>
+
+            <div class="tw:hidden tw:rounded-ui-md tw:border tw:border-error/40 tw:bg-error-container tw:px-3.5 tw:py-3 tw:text-error-container-foreground" role="alert" data-pr-preview-error hidden>
+                <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+                    <div class="tw:min-w-0">
+                        <p class="tw:m-0 tw:text-ui-xs tw:font-bold">{{ __('table.pr_preview.error_title') }}</p>
+                        <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs" data-pr-preview-error-message>{{ __('table.pr_preview.error_message') }}</p>
+                    </div>
+                    <button type="button" class="ui-data-action ui-data-action--danger ui-motion ui-focus-ring" data-pr-preview-retry>
+                        <x-ui.icon name="refresh-cw" size="xs" aria-hidden="true" />
+                        <span>{{ __('table.toolbar.retry') }}</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="tw:hidden tw:flex tw:flex-col tw:items-center tw:justify-center tw:gap-1.5 tw:py-10 tw:text-center" data-pr-preview-empty hidden>
+                <x-ui.icon name="inbox" size="lg" class="tw:text-on-surface-variant" aria-hidden="true" />
+                <p class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('table.pr_preview.empty_title') }}</p>
+                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('table.pr_preview.empty_description') }}</p>
+            </div>
+
+            <div class="tw:hidden" data-pr-preview-content hidden></div>
+        </div>
+
+        <footer class="ui-pr-preview-dialog__footer">
+            <a
+                href="#"
+                class="ui-data-action ui-data-action--primary ui-motion ui-focus-ring tw:hidden"
+                data-pr-preview-detail-link
+                hidden
+            >
+                <x-ui.icon name="external-link" size="xs" aria-hidden="true" />
+                <span>{{ __('table.pr_preview.open_detail') }}</span>
+            </a>
+            <button
+                type="button"
+                class="ui-data-action ui-motion ui-focus-ring tw:ms-auto"
+                data-pr-preview-close
+            >
+                <span>{{ __('table.toolbar.close') }}</span>
+            </button>
+        </footer>
+    </dialog>
 </div>
 @endsection
 
 @push('scripts')
 <script>
 (() => {
-    const bootPurchasingPrIndex = () => {
-        const tableEl = document.getElementById('prTable');
-        if (!tableEl || typeof window.DataTable !== 'function') return;
-
-        const table = new DataTable(tableEl, {
-            processing: true,
-            serverSide: true,
-            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
-            search: { search: @json((string) request('search', '')) },
-            ajax: {
-                url: '{{ route("purchasing.requisitions.index") }}',
-                data: function(d) {
-                    d.period_id = document.getElementById('period_id')?.value ?? '';
-                    d.status = document.getElementById('status')?.value ?? '';
-                }
-            },
-            columns: [
-                { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false, className: 'tw:text-center' },
-                { data: 'pr_number_display', name: 'pr_number', className: 'tw:font-bold tw:text-on-surface' },
-                { data: 'period_name', name: 'period.name' },
-                { data: 'creator_name', name: 'creator.name' },
-                { data: 'supplier_count', name: 'invited_suppliers_count', searchable: false, className: 'tw:text-center' },
-                { data: 'item_count', name: 'item_count', searchable: false, className: 'tw:text-center' },
-                { data: 'total_kg', name: 'total_kg', searchable: false, className: 'tw:text-end tw:font-semibold tw:text-on-surface ui-tabular-nums' },
-                { data: 'status_badge', name: 'status', searchable: false, className: 'tw:text-center' },
-                { data: 'created_date', name: 'created_at', className: 'tw:text-on-surface-variant' },
-                { data: 'action', name: 'action', orderable: false, searchable: false, className: 'tw:text-center' }
-            ],
-            language: {},
-
-            order: []
-        });
+    const bootPurchasingPrFilterChips = () => {
+        if (typeof window.AdasiFilterBar?.bindLive !== 'function') return;
 
         window.AdasiFilterBar.bindLive('#prFilterBar', {
             fields: [
@@ -134,63 +189,13 @@
                 { key: 'period_id', label: @json(__('purchasing.copy.period')), selector: '#period_id', type: 'select' },
                 { key: 'status', label: @json(__('purchasing.copy.status')), selector: '#status', type: 'select' },
             ],
-            onFilterChange: () => table.search(document.getElementById('filter_pr_search')?.value || '').draw(),
-        });
-
-        let draftSubmitConfirmationOpen = false;
-        document.addEventListener('click', (event) => {
-            const target = event.target instanceof Element ? event.target : null;
-            if (!target) return;
-
-            const deleteBtn = target.closest('.btn-delete');
-            if (deleteBtn) {
-                const form = deleteBtn.closest('form');
-                if (!form) return;
-                AdasiAlert.confirmDanger({
-                    title: @json(__('purchasing.copy.are_you_sure_you_want_to_delete')),
-                    text: @json(__('purchasing.copy.this_material_requisition_will_be_permanently_deleted')),
-                    confirmText: @json(__('purchasing.audit_ui.confirm_delete')),
-                    cancelText: @json(__('purchasing.copy.cancel'))
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        window.AdasiButton?.startLoading(deleteBtn);
-                        form.submit();
-                    }
-                });
-                return;
-            }
-
-            const submitButton = target.closest('.btn-submit-draft');
-            if (!submitButton) return;
-            if (draftSubmitConfirmationOpen || submitButton.dataset.submitting === 'true' || submitButton.dataset.loadingActive === 'true') {
-                return;
-            }
-
-            const form = submitButton.closest('form');
-            if (!form) return;
-            draftSubmitConfirmationOpen = true;
-
-            AdasiAlert.confirm({
-                title: @json(__('purchasing.copy.submit_requisition')),
-                text: @json(__('purchasing.copy.status_will_change_to_submitted_and_cannot_be_edited_anymore')),
-                confirmText: @json(__('purchasing.copy.yes_submit')),
-                cancelText: @json(__('purchasing.copy.cancel'))
-            }).then((result) => {
-                draftSubmitConfirmationOpen = false;
-
-                if (result.isConfirmed) {
-                    submitButton.dataset.submitting = 'true';
-                    window.AdasiButton?.startLoading(submitButton);
-                    form.submit();
-                }
-            });
         });
     };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootPurchasingPrIndex, { once: true });
+        document.addEventListener('DOMContentLoaded', bootPurchasingPrFilterChips, { once: true });
     } else {
-        bootPurchasingPrIndex();
+        bootPurchasingPrFilterChips();
     }
 })();
 </script>

@@ -16,6 +16,102 @@ const GRID_SELECTOR = '[data-adasi-ag-grid]';
 const MMT_FOCUS_DEBOUNCE_MS = 180;
 
 /**
+ * Detect whether a grid container currently lives inside a hidden tab panel.
+ * Prevents wasted initial AJAX fetches and 0px hidden-layout renders on inactive tabs.
+ */
+export function isContainerInHiddenTabPanel(container) {
+    if (!container) return false;
+    let cur = container;
+    while (cur) {
+        const isPanel = cur.getAttribute?.('role') === 'tabpanel' || cur.classList?.contains?.('tab-pane');
+        if (isPanel && (cur.hidden === true || cur.hasAttribute?.('hidden'))) {
+            return true;
+        }
+        cur = cur.parentNode || cur.parentElement || null;
+    }
+    return false;
+}
+
+/**
+ * Resolve the primary visible grid ID for global single-key shortcuts (`/`, `f`, `r`, `?`).
+ */
+export function resolveVisiblePrimaryGridId(instancesById) {
+    if (!instancesById) return null;
+    let firstId = null;
+    for (const instance of instancesById.values()) {
+        if (!firstId) firstId = instance.id;
+        if (!isContainerInHiddenTabPanel(instance.element)) {
+            return instance.id;
+        }
+    }
+    return firstId;
+}
+
+/**
+ * Defer initial grid fetch when the grid sits inside a `hidden` `.tab-pane`,
+ * triggering the first fetch automatically when `adasi:tab-shown` reveals the pane.
+ */
+export function createInitialLoadScheduler({
+    container,
+    doc,
+    listen,
+    mode,
+    config,
+    dataUrl,
+    state,
+    getGridApi,
+    transport,
+    syncEmptyState,
+}) {
+    let hasStarted = mode === 'infinite' && !config.tableKey && !isContainerInHiddenTabPanel(container) && config.autoLoad !== false;
+
+    const runInitialLoad = () => {
+        if (state.destroyed || hasStarted) return;
+        hasStarted = true;
+
+        if (mode === 'infinite') {
+            if (dataUrl && config.autoLoad !== false) {
+                const api = getGridApi();
+                api?.setGridOption?.('cacheBlockSize', state.perPage);
+                api?.setGridOption?.('datasource', transport.createInfiniteDatasource());
+            }
+            return;
+        }
+
+        if (Array.isArray(config.initialRows) && config.initialPagination) {
+            transport.applyPaginatedPayload({
+                data: config.initialRows,
+                pagination: config.initialPagination,
+                totals: config.initialTotals || {},
+            });
+        } else if (dataUrl && config.autoLoad !== false) {
+            void transport.fetchPaginatedPage({ announcePage: false });
+        } else {
+            syncEmptyState((config.initialRows || []).length === 0);
+        }
+    };
+
+    const schedule = () => {
+        if (state.destroyed) return;
+        if (isContainerInHiddenTabPanel(container)) {
+            listen(doc, 'adasi:tab-shown', () => {
+                if (!state.destroyed && !isContainerInHiddenTabPanel(container)) {
+                    runInitialLoad();
+                }
+            });
+            return;
+        }
+        runInitialLoad();
+    };
+
+    return {
+        hasStarted: () => hasStarted,
+        schedule,
+        ensureLoaded: runInitialLoad,
+    };
+}
+
+/**
  * Guard global single-key shortcuts (`/`, `f`, `r`, `?`) against IME composition,
  * modifier chords, open modals/popovers, and editable inputs/comboboxes.
  */
@@ -201,28 +297,18 @@ export function removeGridQbeFilter({ colKey, gridApi, state, mode, syncQbeChips
         state.filters = next;
         syncQbeChips();
         persistViewLayout();
-        if (mode === 'infinite') {
-            transport.abortInfiniteGeneration();
-            syncEmptyState(false);
-        } else {
-            void transport.reload({ resetPage: true });
-        }
+        void transport.reload({ resetPage: true });
     }
 }
 
-export function clearGridQbeFilters({ gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState }) {
+export function clearGridQbeFilters({ gridApi, state, syncQbeChips, persistViewLayout, transport }) {
     const hadAgFilters = Object.keys(gridApi?.getFilterModel?.() || {}).length > 0;
     gridApi?.setFilterModel?.(null);
     if (!hadAgFilters && Object.keys(state.filters).length > 0) {
         state.filters = {};
         syncQbeChips();
         persistViewLayout();
-        if (mode === 'infinite') {
-            transport.abortInfiniteGeneration();
-            syncEmptyState(false);
-        } else {
-            void transport.reload({ resetPage: true });
-        }
+        void transport.reload({ resetPage: true });
     }
 }
 
@@ -243,6 +329,12 @@ export function resetExternalFilterBarFields(filterBarEl, win) {
             win?.AdasiSelect?.sync?.(el);
         }
     });
+    const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+    if (CustomEvt && typeof filterBarEl.querySelectorAll === 'function') {
+        filterBarEl.querySelectorAll('[data-adasi-date-range]').forEach((pickerEl) => {
+            pickerEl.dispatchEvent?.(new CustomEvt('adasi:calendar-reset'));
+        });
+    }
 }
 
 /**
@@ -385,6 +477,7 @@ export function wireMmtWorkspaceSplitter({ mmtWorkspaceEl, i18n, win, onChange =
 export async function bootGridPersonalization({
     container,
     gridId,
+    mode = 'paginated',
     config,
     columns,
     columnMetaMap,
@@ -416,6 +509,9 @@ export async function bootGridPersonalization({
             state.perPage = typeof safeView.page_length === 'number' && mod.ALLOWED_PAGE_LENGTHS.includes(safeView.page_length)
                 ? safeView.page_length
                 : defaultPageSize;
+            if (mode === 'infinite') {
+                api?.setGridOption?.('cacheBlockSize', state.perPage);
+            }
             state.sort = Array.isArray(safeView.sort)
                 ? safeView.sort.slice(0, 3)
                 : defaultSort.map((entry) => ({ ...entry }));
@@ -460,6 +556,9 @@ export async function bootGridPersonalization({
         setApplyingView(true);
         try {
             state.perPage = defaultPageSize;
+            if (mode === 'infinite') {
+                api?.setGridOption?.('cacheBlockSize', state.perPage);
+            }
             state.sort = defaultSort.map((entry) => ({ ...entry }));
             state.filters = {};
             api?.setFilterModel?.(null);

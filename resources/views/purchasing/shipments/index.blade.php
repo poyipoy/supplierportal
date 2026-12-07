@@ -1,5 +1,4 @@
 @extends('layouts.app')
-@section('uses-datatables', true)
 
 @section('title', __('shipments.copy.shipments_logistics_adasi_portal'))
 @section('page-title', __('shipments.titles.logistics', []))
@@ -18,11 +17,23 @@
         :description="__('shipments.copy.monitor_physical_deliveries_across_suppliers_verify_shipping_documentation_sets_and_confirm_port_war')"
     >
         <x-slot:actions>
-<x-export.advanced-modal export-key="purchasing.shipments" :action="route('purchasing.export.shipments')" :suppliers="$suppliers" :filter-selectors="['search'=>'#filter_search','status'=>'#filter_status','supplier_id'=>'#filter_supplier','start_date'=>'#shipmentDateFrom','end_date'=>'#shipmentDateTo']" table="#shipmentTable" trigger-id="exportShipmentsBtn" />
+            <x-export.advanced-modal
+                export-key="purchasing.shipments"
+                :action="route('purchasing.export.shipments')"
+                :suppliers="$suppliers"
+                :filter-selectors="[
+                    'search' => '#filter_search',
+                    'status' => '#filter_status',
+                    'supplier_id' => '#filter_supplier',
+                    'start_date' => '#shipmentDateFrom',
+                    'end_date' => '#shipmentDateTo',
+                ]"
+                trigger-id="exportShipmentsBtn"
+            />
         </x-slot:actions>
     </x-ui.page-header>
 
-    {{-- 2. Operational Filter Bar --}}
+    {{-- 2. Operational Filter Bar (Single Search Input) --}}
     @php
         $shipmentInitialAdvCount = (request()->filled('supplier_id') ? 1 : 0)
             + ((request()->filled('date_from') || request()->filled('date_to')) ? 1 : 0);
@@ -43,6 +54,7 @@
             <input
                 type="search"
                 id="filter_search"
+                name="search"
                 class="ui-input ui-input--sm ui-filter-bar__search-input"
                 placeholder="{{ __('shipments.copy.search_shipment_po_or_supplier') }}"
                 autocomplete="off"
@@ -53,7 +65,7 @@
 
         <x-slot:filters>
             <label for="filter_status" class="tw:sr-only">{{ __('shipments.copy.filter_by_status') }}</label>
-            <select id="filter_status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('shipments.copy.filter_by_status') }}">
+            <select id="filter_status" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('shipments.copy.filter_by_status') }}">
                 <option value="">{{ __('shipments.copy.all_statuses') }}</option>
                 <option value="draft" @selected(request('status') === 'draft')>{{ __('shipments.copy.draft') }}</option>
                 <option value="submitted" @selected(request('status') === 'submitted')>{{ __('shipments.copy.in_transit') }}</option>
@@ -65,7 +77,7 @@
         <x-slot:advanced>
             <div>
                 <label for="filter_supplier" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('shipments.copy.supplier') }}</label>
-                <select id="filter_supplier" class="ui-select ui-select--sm tw:w-full" aria-label="{{ __('shipments.copy.filter_by_supplier') }}">
+                <select id="filter_supplier" name="supplier_id" class="ui-select ui-select--sm tw:w-full" aria-label="{{ __('shipments.copy.filter_by_supplier') }}">
                     <option value="">{{ __('shipments.copy.all_suppliers') }}</option>
                     @foreach($suppliers as $supplier)
                         <option value="{{ $supplier->getRouteKey() }}" @selected((string) request('supplier_id') === (string) $supplier->getRouteKey())>
@@ -97,71 +109,32 @@
         </x-slot:chips>
     </x-ui.filter-bar>
 
-    {{-- 3. Balanced Data Table --}}
-    <x-ui.data-table density="compact">
-        <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full" id="shipmentTable">
-            <thead>
-                <tr>
-                    <th scope="col">{{ __('shipments.copy.shipment_no') }}</th>
-                    <th scope="col">{{ __('shipments.copy.supplier') }}</th>
-                    <th scope="col">{{ __('shipments.copy.consolidated_pos') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.items') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.total_qty') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.actual_weight') }}</th>
-                    <th scope="col">{{ __('shipments.copy.shipment_date') }}</th>
-                    <th scope="col">{{ __('shipments.copy.est_arrival') }}</th>
-                    <th scope="col">{{ __('shipments.copy.actual_arrival') }}</th>
-                    <th scope="col">{{ __('shipments.copy.missing_documents') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.status') }}</th>
-                    <th scope="col" class="tw:text-end" style="width: 96px;">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-    </x-ui.data-table>
+    {{-- 3. ADASI AG Grid --}}
+    <x-ui.ag-grid
+        id="purchasingShipmentsGrid"
+        variant="index"
+        mode="paginated"
+        table-key="purchasing.shipments"
+        :aria-label="__('shipments.copy.physical_shipments_deliveries')"
+        :data-url="route('purchasing.shipments.grid-data')"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="$tableViewPayload['can_share_team_views']"
+        :columns="$gridColumns"
+        :page-size="$pageSize"
+        filter-bar-selector="#purchasingShipmentsFilterBar"
+        filter-chips-selector="#filterChips"
+    />
 </div>
 @endsection
 
 @push('scripts')
 <script>
 (() => {
-    const bootPurchasingShipmentsIndex = () => {
-        const tableEl = document.getElementById('shipmentTable');
-        if (!tableEl || typeof window.DataTable !== 'function') return;
+    const bootPurchasingShipmentsFilterChips = () => {
+        if (typeof window.AdasiFilterBar?.bindLive !== 'function') return;
 
-        const table = new DataTable(tableEl, {
-            processing: true,
-            serverSide: true,
-            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
-            search: { search: @json((string) request('search', '')) },
-            ajax: {
-                url: '{{ route("purchasing.shipments.index") }}',
-                data: function (d) {
-                    d.status = document.getElementById('filter_status')?.value ?? '';
-                    d.supplier_id = document.getElementById('filter_supplier')?.value ?? '';
-                    d.date_from = document.getElementById('shipmentDateFrom')?.value ?? '';
-                    d.date_to = document.getElementById('shipmentDateTo')?.value ?? '';
-                }
-            },
-            columns: [
-                { data: 'shipment_number_display', name: 'shipment_number', className: 'tw:font-bold tw:text-on-surface' },
-                { data: 'supplier_name', name: 'supplier.name', orderable: false },
-                { data: 'consolidated_pos', name: 'consolidated_pos', orderable: false },
-                { data: 'items_count', name: 'items_count', className: 'tw:text-center', orderable: false, searchable: false },
-                { data: 'total_qty', name: 'total_qty', className: 'tw:text-center', orderable: false, searchable: false },
-                { data: 'actual_weight', name: 'actual_weight', className: 'tw:text-center', orderable: false, searchable: false },
-                { data: 'shipment_date_display', name: 'shipment_date', className: 'tw:text-on-surface-variant' },
-                { data: 'estimated_arrival', name: 'estimated_arrival_date', className: 'tw:text-on-surface-variant' },
-                { data: 'actual_arrival', name: 'actual_arrival_date', className: 'tw:text-on-surface-variant' },
-                { data: 'missing_documents', name: 'missing_documents', orderable: false, searchable: false },
-                { data: 'status_badge', name: 'status', className: 'tw:text-center' },
-                { data: 'action', name: 'action', orderable: false, searchable: false, className: 'tw:text-end' }
-            ],
-
-            order: []
-        });
-
-        // Filter bar live bindings
         window.AdasiFilterBar.bindLive('#purchasingShipmentsFilterBar', {
             fields: [
                 { key: 'search', label: @json(__('shipments.copy.search')), selector: '#filter_search', type: 'search' },
@@ -169,14 +142,13 @@
                 { key: 'supplier_id', label: @json(__('shipments.copy.supplier')), selector: '#filter_supplier', type: 'select', advanced: true },
                 { key: 'date_range', label: @json(__('shipments.copy.shipment_date')), type: 'date-range', picker: '#shipmentDateRange', start: '#shipmentDateFrom', end: '#shipmentDateTo', advanced: true },
             ],
-            onFilterChange: () => table.search(document.getElementById('filter_search')?.value || '').draw(),
         });
     };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootPurchasingShipmentsIndex, { once: true });
+        document.addEventListener('DOMContentLoaded', bootPurchasingShipmentsFilterChips, { once: true });
     } else {
-        bootPurchasingShipmentsIndex();
+        bootPurchasingShipmentsFilterChips();
     }
 })();
 </script>

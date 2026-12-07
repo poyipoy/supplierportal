@@ -120,9 +120,31 @@ class PrItemRemarkTest extends TestCase
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.requisitions.index'))
             ->assertOk()
-            ->assertSee('<thead class="tw:text-center">', false)
-            ->assertSee('<th scope="col">Action</th>', false)
-            ->assertSee("className: 'tw:text-center'", false);
+            ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('data-grid-table-key="purchasing.purchase_requisitions"', false)
+            ->assertSee(route('purchasing.requisitions.grid-data'), false)
+            ->assertSee('"field":"actions"', false);
+
+        $creatorGrid = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.requisitions.grid-data'))
+            ->assertOk();
+        $creatorRow = collect($creatorGrid->json('data'))->firstWhere('id', $pr->getRouteKey());
+        $this->assertNotNull($creatorRow);
+        $creatorActions = collect($creatorRow['actions'])->keyBy('key');
+        $this->assertSame('PUT', $creatorActions->get('submit_draft')['method'] ?? null);
+        $this->assertTrue((bool) ($creatorActions->get('submit_draft')['primary'] ?? false));
+        $this->assertTrue($creatorActions->has('detail'));
+        $this->assertTrue($creatorActions->has('edit_draft'));
+        $this->assertSame('DELETE', $creatorActions->get('delete')['method'] ?? null);
+
+        $otherGrid = $this->actingAs($otherPurchasing)
+            ->getJson(route('purchasing.requisitions.grid-data'))
+            ->assertOk();
+        $otherRow = collect($otherGrid->json('data'))->firstWhere('id', $pr->getRouteKey());
+        $this->assertNotNull($otherRow);
+        $otherActions = collect($otherRow['actions'])->keyBy('key');
+        $this->assertFalse($otherActions->has('submit_draft'));
+        $this->assertFalse($otherActions->has('delete'));
 
         $dataResponse = $this->actingAs($this->purchasing)
             ->get(route('purchasing.requisitions.index'), [

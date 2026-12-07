@@ -679,6 +679,7 @@ const bootImports = () => {
         const agGridImport = loadAgGrid().then((module) => module.bootAdasiAgGrids(document));
         embedReadiness?.trackPromise?.(agGridImport);
     }
+    if (hasMarker('[data-pr-items-preview-drawer]')) import('./grid/adasi-pr-items-preview').then(module => module.bootPrItemsPreviewDrawers(document));
     if (hasMarker('form[data-login-splash-form]')) import('./auth-login-splash').then(module => module.bootAuthLoginSplashForms());
 };
 
@@ -690,11 +691,19 @@ if (document.readyState === 'loading') {
     bootImports();
 }
 
-// Server-tab fragments (e.g. the annual exchange-rate matrix) replace their
-// tables after the first boot; attach the matrix grid to the new markup.
+// Server-tab fragments (e.g. annual exchange-rate matrix, vs-best comparison)
+// replace their content after first boot; clean up old AG Grids before swap and
+// boot newly injected matrix / AG Grids after swap.
+document.addEventListener('adasi:server-tabs:before-swap', (event) => {
+    const root = event.target instanceof Element ? event.target : null;
+    if (!root || !window.AdasiAgGrid) return;
+    root.querySelectorAll(AG_GRID_SELECTOR).forEach((el) => window.AdasiAgGrid.destroy(el));
+});
+
 document.addEventListener('adasi:server-tabs:updated', (event) => {
     const root = event.target instanceof Element ? event.target : null;
     if (root?.querySelector('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(root));
+    if (root?.querySelector(AG_GRID_SELECTOR)) loadAgGrid().then((module) => module.bootAdasiAgGrids(root));
 });
 
 // Registered last so the synchronous DOM-ready work above completes first.

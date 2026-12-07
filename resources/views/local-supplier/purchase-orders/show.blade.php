@@ -1,6 +1,5 @@
 @extends('layouts.app')
 @section('title', __('local_procurement.closure.po_detail_title', ['number' => $purchaseOrder->po_number]))
-@section('uses-datatables', true)
 @section('page-title', __('local_procurement.list.detail_short'))
 
 @section('content')

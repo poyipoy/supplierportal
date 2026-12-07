@@ -310,11 +310,15 @@ class PriceComparisonServerTabsTest extends TestCase
             ->get(route('purchasing.comparison.vs-best', ['search' => ['value' => 'SKD11']]));
         $malformedSearch->assertOk();
 
+        $response->assertSee('data-adasi-ag-grid', false);
+        $response->assertSee('data-grid-mode="infinite"', false);
+        $response->assertDontSee('cdn.datatables.net/3.1.5', false);
+
         $scripts = file_get_contents(resource_path('views/purchasing/comparison/_scripts.blade.php'));
         $this->assertIsString($scripts);
         $this->assertStringNotContainsString("topStart: 'pageLength'", $scripts);
         $this->assertStringNotContainsString("topEnd: 'search'", $scripts);
-        $this->assertStringContainsString('topStart: null', $scripts);
-        $this->assertStringContainsString('topEnd: null', $scripts);
+        $this->assertStringContainsString('adasi:ag-grid:loaded', $scripts);
+        $this->assertStringContainsString('setSearch', $scripts);
     }
 }

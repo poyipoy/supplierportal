@@ -183,12 +183,19 @@ class LocalizationImportRenderingTest extends TestCase
         $conversation = file_get_contents(resource_path('views/conversations/show.blade.php'));
         $drawer = file_get_contents(resource_path('views/partials/chat-drawer.blade.php'));
         $priceHistory = file_get_contents(resource_path('views/supplier/price-history/index.blade.php'));
+        $priceHistoryController = file_get_contents(app_path('Http/Controllers/Supplier/SupplierPriceHistoryController.php'));
         $asyncExport = file_get_contents(base_path('public/assets/js/async-export.js'));
 
-        foreach ([$conversation, $drawer, $priceHistory] as $source) {
+        foreach ([$conversation, $drawer] as $source) {
             $this->assertNotFalse($source);
             $this->assertStringContainsString("window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB'", $source);
         }
+
+        // Supplier price history migrated to server-formatted AG Grid dates via RegionalDisplayFormatter.
+        $this->assertNotFalse($priceHistory);
+        $this->assertStringContainsString('<x-ui.ag-grid', $priceHistory);
+        $this->assertNotFalse($priceHistoryController);
+        $this->assertStringContainsString('$regionalFormatter->date(', $priceHistoryController);
 
         $this->assertNotFalse($asyncExport);
         $this->assertStringContainsString("window.AdasiI18n?.locale === 'id' ? 'id-ID' : 'en-GB'", $asyncExport);

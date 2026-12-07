@@ -64,12 +64,15 @@ import {
     bindGlobalGridShortcuts,
     bootGridPersonalization,
     clearGridQbeFilters,
+    createInitialLoadScheduler,
     createMmtSatelliteLoader,
     createShortcutsDialogController,
+    isContainerInHiddenTabPanel,
     observeExternalFilterChips,
     openSmartPanelForGrid,
     removeGridQbeFilter,
     resetExternalFilterBarFields,
+    resolveVisiblePrimaryGridId,
     shouldIgnoreGridShortcut,
     wireMmtWorkspaceSplitter,
 } from './adasi-ag-interactions.js';
@@ -199,8 +202,8 @@ export function createAdasiAgGrid(container, options = {}) {
         to: Math.max(0, Number(config.initialPagination?.to) || 0),
         sort: Array.isArray(config.initialSort) ? config.initialSort.slice(0, MAX_SORT_COLUMNS) : [],
         filters: {},
-        search: '',
-        extraParams: {},
+        search: typeof config.initialSearch === 'string' ? config.initialSearch.trim() : '',
+        extraParams: config.initialExtraParams && typeof config.initialExtraParams === 'object' ? { ...config.initialExtraParams } : {},
         qbeVisible: Boolean(config.qbeOpen && qbeEnabled),
         loading: false,
         destroyed: false,
@@ -295,6 +298,7 @@ export function createAdasiAgGrid(container, options = {}) {
 
     const transport = createGridTransport({
         container,
+        gridId,
         dataUrl,
         mode,
         state,
@@ -443,8 +447,8 @@ export function createAdasiAgGrid(container, options = {}) {
 
     if (filterBarEl) {
         const initialExt = readExternalFilterBarState(filterBarEl);
-        state.search = initialExt.search;
-        state.extraParams = initialExt.extraParams;
+        state.search = initialExt.search || state.search;
+        state.extraParams = { ...state.extraParams, ...initialExt.extraParams };
     }
 
     const densityMetrics = resolveDensityMetrics(resolveDensityKey(rootEl));
@@ -497,7 +501,9 @@ export function createAdasiAgGrid(container, options = {}) {
             ? {
                 cacheBlockSize: state.perPage,
                 maxBlocksInCache: 10,
-                datasource: transport.createInfiniteDatasource(),
+                ...(!config.tableKey && !isContainerInHiddenTabPanel(container) && config.autoLoad !== false
+                    ? { datasource: transport.createInfiniteDatasource() }
+                    : {}),
             }
             : {
                 rowData: Array.isArray(config.initialRows) ? config.initialRows : [],
@@ -634,12 +640,25 @@ export function createAdasiAgGrid(container, options = {}) {
         syncBulkBar();
     });
 
+    const initialLoader = createInitialLoadScheduler({
+        container, doc, listen, mode, config, dataUrl, state, getGridApi: () => gridApi, transport, syncEmptyState,
+    });
+    const reloadIfReady = (opts) => (
+        initialLoader.hasStarted() || (!isContainerInHiddenTabPanel(container) && !config.tableKey)
+            ? transport.reload(opts)
+            : Promise.resolve()
+    );
+
     bindExternalFilterBar({
         filterBarEl,
         state,
         listen,
-        scheduleDebouncedReload: transport.scheduleDebouncedReload,
-        reload: transport.reload,
+        scheduleDebouncedReload: () => {
+            if (initialLoader.hasStarted() || (!isContainerInHiddenTabPanel(container) && !config.tableKey)) {
+                transport.scheduleDebouncedReload();
+            }
+        },
+        reload: reloadIfReady,
     });
 
     bindGlobalGridShortcuts({
@@ -651,50 +670,22 @@ export function createAdasiAgGrid(container, options = {}) {
         filterBarEl,
         shortcutsDialogEl,
         shortcutsDialog,
-        getPrimaryGridId: () => [...instancesById.values()][0]?.id ?? null,
+        getPrimaryGridId: () => resolveVisiblePrimaryGridId(instancesById),
         listen,
         toggleQbe,
-        reload: transport.reload,
+        reload: reloadIfReady,
     });
-
-    const startInitialDataLoad = () => {
-        if (state.destroyed || mode !== 'paginated') return;
-        if (Array.isArray(config.initialRows) && config.initialPagination) {
-            transport.applyPaginatedPayload({
-                data: config.initialRows,
-                pagination: config.initialPagination,
-                totals: config.initialTotals || {},
-            });
-        } else if (dataUrl && config.autoLoad !== false) {
-            void transport.fetchPaginatedPage({ announcePage: false });
-        } else {
-            syncEmptyState((config.initialRows || []).length === 0);
-        }
-    };
 
     if (config.tableKey) {
         void bootGridPersonalization({
-            container,
-            gridId,
-            config,
-            columns,
-            columnMetaMap,
-            i18n,
-            doc,
-            win,
-            fetchFn,
-            state,
-            getGridApi: () => gridApi,
-            mmtSplitter,
+            container, gridId, mode, config, columns, columnMetaMap, i18n, doc, win, fetchFn, state,
+            getGridApi: () => gridApi, mmtSplitter,
             setApplyingView: (flag) => { applyingViewState = Boolean(flag); },
-            syncQbeChips,
-            setQbeVisible,
-            reload: transport.reload,
-            announce,
+            syncQbeChips, setQbeVisible, reload: reloadIfReady, announce,
             onReady: (instance) => { personalization = instance; },
-        }).catch(() => null).finally(() => startInitialDataLoad());
+        }).catch(() => null).finally(() => initialLoader.schedule());
     } else {
-        startInitialDataLoad();
+        initialLoader.schedule();
     }
 
     const controller = Object.freeze({
@@ -703,7 +694,16 @@ export function createAdasiAgGrid(container, options = {}) {
         api: gridApi,
         mode,
         variant,
-        reload: transport.reload,
+        reload: reloadIfReady,
+        ensureLoaded: initialLoader.ensureLoaded,
+        setExtraParams(nextParams = {}, { reload = true } = {}) {
+            state.extraParams = nextParams && typeof nextParams === 'object' ? { ...nextParams } : {};
+            if (reload) void reloadIfReady({ resetPage: true });
+        },
+        setSearch(nextSearch = '', { reload = true } = {}) {
+            state.search = String(nextSearch ?? '').trim();
+            if (reload) void reloadIfReady({ resetPage: true });
+        },
         toggleQbe,
         setQbeVisible,
         clearFilters: clearAllFilters,

@@ -8,35 +8,29 @@ class TableCoreUiContractTest extends TestCase
 {
     public function test_all_custom_layout_datatables_pages_restore_page_length_in_bottom_start(): void
     {
-        $expectedTables = [
-            'resources/views/admin/auth-audit-logs/index.blade.php' => 1,
-            'resources/views/admin/material-hs-code/_script.blade.php' => 2,
-            'resources/views/admin/users/index.blade.php' => 1,
-            'resources/views/purchasing/comparison/_scripts.blade.php' => 1,
-            'resources/views/purchasing/po/index.blade.php' => 1,
-            'resources/views/purchasing/pr/index.blade.php' => 1,
-            'resources/views/purchasing/shipments/index.blade.php' => 1,
-            'resources/views/supplier/quotations/period.blade.php' => 1,
-            'resources/views/supplier/shipments/index.blade.php' => 1,
+        $migratedPages = [
+            'resources/views/admin/auth-audit-logs/index.blade.php' => ['admin.auth_audit_logs'],
+            'resources/views/admin/material-hs-code/index.blade.php' => ['admin.material_masters', 'admin.hs_code_rules'],
+            'resources/views/admin/users/index.blade.php' => ['admin.users'],
+            'resources/views/purchasing/comparison/_vs_best_content.blade.php' => ['purchasing.comparison.vs_best'],
+            'resources/views/purchasing/po/index.blade.php' => ['purchasing.purchase_orders'],
+            'resources/views/purchasing/pr/index.blade.php' => ['purchasing.purchase_requisitions'],
+            'resources/views/purchasing/shipments/index.blade.php' => ['purchasing.shipments'],
+            'resources/views/supplier/quotations/period.blade.php' => ['supplier.quotations.period'],
+            'resources/views/supplier/shipments/index.blade.php' => ['supplier.shipments'],
         ];
 
         $totalChecked = 0;
 
-        foreach ($expectedTables as $relativePath => $expectedCount) {
+        foreach ($migratedPages as $relativePath => $tableKeys) {
             $content = file_get_contents(base_path($relativePath));
             $this->assertNotFalse($content, "Missing file [{$relativePath}]");
+            $this->assertStringNotContainsString('new DataTable(', $content);
 
-            $matches = preg_match_all(
-                '/layout:\s*\{\s*topStart:\s*null,\s*topEnd:\s*null,\s*bottomStart:\s*\[\s*[\'"]pageLength[\'"]\s*,\s*[\'"]info[\'"]\s*\],\s*bottomEnd:\s*[\'"]paging[\'"]\s*,?\s*\}/s',
-                $content
-            );
-
-            $this->assertSame(
-                $expectedCount,
-                $matches,
-                "Expected {$expectedCount} DataTables layout(s) with bottomStart: ['pageLength', 'info'] in [{$relativePath}]"
-            );
-            $totalChecked += $matches;
+            foreach ($tableKeys as $key) {
+                $this->assertStringContainsString('table-key="'.$key.'"', $content, "Expected AG Grid table-key [{$key}] in [{$relativePath}]");
+                $totalChecked++;
+            }
         }
 
         $this->assertSame(10, $totalChecked);
@@ -55,11 +49,13 @@ class TableCoreUiContractTest extends TestCase
 
         $grTableJs = file_get_contents(resource_path('js/local-po-gr-table.js'));
         $this->assertNotFalse($grTableJs);
-        $this->assertStringContainsString('searchDelay: 400', $grTableJs);
+        $this->assertStringContainsString('adasi:ag-grid:action', $grTableJs);
+        $this->assertStringNotContainsString('new window.DataTable(', $grTableJs);
 
         $comparisonScripts = file_get_contents(resource_path('views/purchasing/comparison/_scripts.blade.php'));
         $this->assertNotFalse($comparisonScripts);
-        $this->assertStringContainsString("window.AdasiDataTables.handleAjaxError(xhr, error, thrown, 'vsBestTable')", $comparisonScripts);
+        $this->assertStringContainsString('adasi:ag-grid:loaded', $comparisonScripts);
+        $this->assertStringNotContainsString('new DataTable(', $comparisonScripts);
         $this->assertStringNotContainsString('Gagal memuat data tabel perbandingan harga.', $comparisonScripts);
     }
 
@@ -89,7 +85,8 @@ class TableCoreUiContractTest extends TestCase
         $this->assertNotFalse($blade);
 
         $this->assertStringNotContainsString('ui-data-table__scroll', $blade);
-        $this->assertStringContainsString('<x-ui.data-table', $blade);
+        $this->assertStringContainsString('<x-ui.ag-grid', $blade);
+        $this->assertStringContainsString('mode="infinite"', $blade);
         $this->assertStringContainsString('id="authAuditTable"', $blade);
     }
 

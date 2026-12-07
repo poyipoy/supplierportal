@@ -45,7 +45,7 @@ function resolveRowContextLabel(rowData) {
 }
 
 async function confirmGridAction(action, i18n, win) {
-    const title = String(action.label || i18n?.confirm?.default_title || 'Confirm Action');
+    const title = String(action.confirm_title || action.label || i18n?.confirm?.default_title || 'Confirm Action');
     const text = String(action.confirm_message || i18n?.confirm?.default_message || 'Are you sure you want to continue?');
     const isDanger = action.tone === 'danger';
 
@@ -206,7 +206,7 @@ export async function executeMutatingGridAction({
     }
 }
 
-function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, i18n, onActionComplete, doc, win, fetchImpl }) {
+function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, gridId, i18n, onActionComplete, doc, win, fetchImpl }) {
     if (!action || typeof action !== 'object' || !isSafeGridUrl(action.url)) {
         return null;
     }
@@ -276,6 +276,27 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, i
         el.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (isMenuItem) {
+                const openMenu = el.closest?.('[data-ui-dropdown-menu]');
+                if (openMenu) {
+                    if (typeof win?.AdasiDropdown?.hide === 'function') {
+                        win.AdasiDropdown.hide(openMenu, doc);
+                    } else {
+                        try { openMenu.hidePopover?.(); } catch { /* ignore */ }
+                    }
+                }
+            }
+            const CustomEventCtor = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+            if (hostEl && typeof hostEl.dispatchEvent === 'function' && CustomEventCtor) {
+                const beforeEvt = new CustomEventCtor('adasi:ag-grid:action', {
+                    bubbles: true,
+                    cancelable: true,
+                    detail: { action, rowData, buttonEl: el, gridId },
+                });
+                if (!hostEl.dispatchEvent(beforeEvt)) {
+                    return;
+                }
+            }
             void executeMutatingGridAction({
                 action,
                 buttonEl: el,
@@ -315,8 +336,11 @@ export function createActionsCellElement({
     const smartPanelUrl = typeof rowData?.meta?.smart_panel_url === 'string' && isSafeGridUrl(rowData.meta.smart_panel_url)
         ? rowData.meta.smart_panel_url
         : null;
+    const previewUrl = typeof rowData?.meta?.items_preview_url === 'string' && isSafeGridUrl(rowData.meta.items_preview_url)
+        ? rowData.meta.items_preview_url
+        : null;
 
-    if (safeActions.length === 0 && !smartPanelUrl) {
+    if (safeActions.length === 0 && !smartPanelUrl && !previewUrl) {
         const dash = doc.createElement('span');
         dash.className = 'ui-ag-cell--unavailable';
         dash.textContent = '—';
@@ -330,12 +354,48 @@ export function createActionsCellElement({
     const primaryAction = resolvedPrimaryIdx !== -1 ? safeActions[resolvedPrimaryIdx] : null;
     const secondaryActions = safeActions.filter((_, idx) => idx !== resolvedPrimaryIdx);
 
+    if (previewUrl) {
+        const previewLabel = String(i18n?.pr_preview?.trigger_label || 'Preview Items');
+        const previewBtn = doc.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className = 'ui-data-action ui-ag-preview-btn ui-motion ui-focus-ring';
+        previewBtn.setAttribute('data-ag-preview-trigger', 'true');
+        previewBtn.setAttribute('data-ag-preview-url', previewUrl);
+        previewBtn.setAttribute('aria-haspopup', 'dialog');
+        previewBtn.setAttribute('data-ui-tooltip', previewLabel);
+        previewBtn.setAttribute(
+            'aria-label',
+            buildContextualActionLabel(previewLabel, rowContext, i18n?.a11y?.action_with_context || ':action — :row')
+        );
+        const previewIcon = cloneGridIcon(hostEl, 'list', doc);
+        if (previewIcon) {
+            previewBtn.appendChild(previewIcon);
+        } else {
+            const fallbackSpan = doc.createElement('span');
+            fallbackSpan.textContent = previewLabel;
+            previewBtn.appendChild(fallbackSpan);
+        }
+        previewBtn.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const CustomEventCtor = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+            if (hostEl && typeof hostEl.dispatchEvent === 'function' && CustomEventCtor) {
+                hostEl.dispatchEvent(new CustomEventCtor('adasi:ag-grid:preview', {
+                    bubbles: true,
+                    detail: { url: previewUrl, rowData, triggerEl: previewBtn, gridId },
+                }));
+            }
+        });
+        wrap.appendChild(previewBtn);
+    }
+
     if (primaryAction) {
         const primaryEl = buildActionControl(primaryAction, {
             rowData,
             rowContext,
             isMenuItem: false,
             hostEl,
+            gridId,
             i18n,
             onActionComplete,
             doc,
@@ -392,6 +452,7 @@ export function createActionsCellElement({
                 rowContext,
                 isMenuItem: true,
                 hostEl,
+                gridId,
                 i18n,
                 onActionComplete,
                 doc,

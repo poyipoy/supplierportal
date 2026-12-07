@@ -1,5 +1,4 @@
 @extends('layouts.app')
-@section('uses-datatables', true)
 
 @section('title', __('shipments.copy.shipments_deliveries_adasi_portal'))
 @section('page-title', __('shipments.titles.deliveries', []))
@@ -22,8 +21,12 @@
                 <x-export.advanced-modal
                     export-key="supplier.shipments"
                     :action="route('supplier.export.shipments')"
-                    :filter-selectors="['search'=>'#filter_search','status'=>'#filter_status','start_date'=>'#supplierShipmentDateFrom','end_date'=>'#supplierShipmentDateTo']"
-                    table="#supplierShipmentTable"
+                    :filter-selectors="[
+                        'search' => '#filter_search',
+                        'status' => '#filter_status',
+                        'start_date' => '#supplierShipmentDateFrom',
+                        'end_date' => '#supplierShipmentDateTo',
+                    ]"
                     trigger-id="exportSupplierShipmentsBtn"
                 />
                 <x-ui.button :href="route('supplier.goods-locations.index')" variant="outline" size="sm">
@@ -38,7 +41,7 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    {{-- 2. Operational Filter Bar --}}
+    {{-- 2. Operational Filter Bar (Single Search Input) --}}
     <x-ui.filter-bar
         id="supplierShipmentsFilterBar"
         mode="live"
@@ -52,6 +55,7 @@
             <input
                 type="search"
                 id="filter_search"
+                name="search"
                 class="ui-input ui-input--sm ui-filter-bar__search-input"
                 placeholder="{{ __('shipments.copy.search_shipment_number_or_po') }}"
                 autocomplete="off"
@@ -62,7 +66,7 @@
 
         <x-slot:filters>
             <label for="filter_status" class="tw:sr-only">{{ __('shipments.copy.filter_by_status') }}</label>
-            <select id="filter_status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('shipments.copy.filter_by_status') }}">
+            <select id="filter_status" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('shipments.copy.filter_by_status') }}">
                 <option value="">{{ __('shipments.copy.all_statuses') }}</option>
                 <option value="draft" @selected(request('status') === 'draft')>{{ __('shipments.copy.draft') }}</option>
                 <option value="submitted" @selected(request('status') === 'submitted')>{{ __('shipments.copy.in_transit') }}</option>
@@ -91,27 +95,23 @@
         </x-slot:chips>
     </x-ui.filter-bar>
 
-    {{-- 3. Balanced Data Table --}}
-    <x-ui.data-table density="compact" :sticky="true" :scroll-label="__('shipments.copy.my_shipments_deliveries')">
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full" id="supplierShipmentTable">
-            <thead>
-                <tr>
-                    <th scope="col">{{ __('shipments.copy.shipment_no') }}</th>
-                    <th scope="col">{{ __('shipments.copy.po_references') }}</th>
-                    <th scope="col">{{ __('shipments.copy.supplier_reference') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.items') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.total_qty') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.actual_weight') }}</th>
-                    <th scope="col">{{ __('shipments.copy.shipment_date') }}</th>
-                    <th scope="col">{{ __('shipments.copy.est_arrival') }}</th>
-                    <th scope="col">{{ __('shipments.copy.missing_documents') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.status') }}</th>
-                    <th scope="col" class="tw:text-end ui-sticky-col-right" style="width: 140px;">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-    </x-ui.data-table>
+    {{-- 3. ADASI AG Grid --}}
+    <x-ui.ag-grid
+        id="supplierShipmentsGrid"
+        variant="index"
+        mode="paginated"
+        table-key="supplier.shipments"
+        :aria-label="__('shipments.copy.my_shipments_deliveries')"
+        :data-url="route('supplier.shipments.grid-data')"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="false"
+        :columns="$gridColumns"
+        :page-size="$pageSize"
+        filter-bar-selector="#supplierShipmentsFilterBar"
+        filter-chips-selector="#filterChips"
+    />
 </div>
 @endsection
 
@@ -119,115 +119,31 @@
 <script>
 (() => {
     const bootSupplierShipmentsIndex = () => {
-        const tableEl = document.getElementById('supplierShipmentTable');
-        if (!tableEl || typeof window.DataTable !== 'function') return;
+        if (typeof window.AdasiFilterBar?.bindLive === 'function') {
+            window.AdasiFilterBar.bindLive('#supplierShipmentsFilterBar', {
+                fields: [
+                    { key: 'search', label: @json(__('shipments.copy.search')), selector: '#filter_search', type: 'search' },
+                    { key: 'status', label: @json(__('shipments.copy.status')), selector: '#filter_status', type: 'select' },
+                    { key: 'date_range', label: @json(__('shipments.copy.shipment_date')), type: 'date-range', picker: '#supplierShipmentDateRange', start: '#supplierShipmentDateFrom', end: '#supplierShipmentDateTo' },
+                ],
+            });
+        }
 
-        const table = new DataTable(tableEl, {
-            processing: true,
-            serverSide: true,
-            layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
-            search: { search: @json((string) request('search', '')) },
-            ajax: {
-                url: '{{ route("supplier.shipments.index") }}',
-                data: function (d) {
-                    d.status = document.getElementById('filter_status')?.value ?? '';
-                    d.date_from = document.getElementById('supplierShipmentDateFrom')?.value ?? '';
-                    d.date_to = document.getElementById('supplierShipmentDateTo')?.value ?? '';
-                }
-            },
-            columns: [
-                { data: 'shipment_number_display', name: 'shipment_number', className: 'tw:font-bold tw:text-on-surface' },
-                { data: 'po_references', name: 'po_references', orderable: false },
-                { data: 'supplier_reference_display', name: 'supplier_reference' },
-                { data: 'items_count', name: 'items_count', className: 'tw:text-center', orderable: false, searchable: false },
-                { data: 'total_qty', name: 'total_qty', className: 'tw:text-center', orderable: false, searchable: false },
-                { data: 'actual_weight', name: 'actual_weight', className: 'tw:text-center', orderable: false, searchable: false },
-                { data: 'shipment_date_display', name: 'shipment_date', className: 'tw:text-on-surface-variant' },
-                { data: 'estimated_arrival', name: 'estimated_arrival_date', className: 'tw:text-on-surface-variant' },
-                { data: 'missing_documents', name: 'missing_documents', orderable: false, searchable: false },
-                { data: 'status_badge', name: 'status', className: 'tw:text-center' },
-                { data: 'action', name: 'action', orderable: false, searchable: false, className: 'tw:text-end ui-sticky-col-right' }
-            ],
+        const gridEl = document.getElementById('supplierShipmentsGrid');
+        if (!gridEl) return;
 
-            order: []
-        });
-
-        window.AdasiFilterBar.bindLive('#supplierShipmentsFilterBar', {
-            fields: [
-                { key: 'search', label: @json(__('shipments.copy.search')), selector: '#filter_search', type: 'search' },
-                { key: 'status', label: @json(__('shipments.copy.status')), selector: '#filter_status', type: 'select' },
-                { key: 'date_range', label: @json(__('shipments.copy.shipment_date')), type: 'date-range', picker: '#supplierShipmentDateRange', start: '#supplierShipmentDateFrom', end: '#supplierShipmentDateTo' },
-            ],
-            onFilterChange: () => table.search(document.getElementById('filter_search')?.value || '').draw(),
-        });
-
-        let draftSubmitConfirmationOpen = false;
-        document.addEventListener('click', (event) => {
-            const target = event.target instanceof Element ? event.target : null;
-            if (!target) return;
-
-            const cancelButton = target.closest('.btn-cancel-shipment, .btn-delete');
-            if (cancelButton) {
-                const form = cancelButton.closest('form');
-                if (!form) return;
-                if (window.AdasiAlert) {
-                    AdasiAlert.confirmDanger({
-                        title: @json(__('shipments.copy.cancel_this_shipment')),
-                        text: @json(__('shipments.copy.are_you_sure_you_want_to_cancel_this_consignment_any_reserved_quantities_will_be_returned_to_the_pur')),
-                        confirmText: @js(__('shipments.confirmations.cancel.confirm')),
-                        cancelText: @json(__('shipments.copy.cancel'))
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            form.submit();
-                        }
-                    });
-                } else if (confirm(@js(__('shipments.confirmations.cancel.title')."\n\n".__('shipments.confirmations.cancel.body')))) {
-                    form.submit();
-                }
+        gridEl.addEventListener('adasi:ag-grid:action', (event) => {
+            const detail = event.detail || {};
+            if (detail.action?.key !== 'submit_draft' || detail.rowData?.meta?.invoice_missing !== true) {
                 return;
             }
-
-            const submitButton = target.closest('.btn-submit-draft');
-            if (!submitButton) return;
-            if (submitButton.getAttribute('data-invoice-missing') === '1') {
-                const invoiceTitle = @js(__('shipments.copy.commercial_invoice_required_title'));
-                const invoiceText = @js(__('shipments.copy.commercial_invoice_required_before_submit'));
-                if (window.AdasiAlert) {
-                    AdasiAlert.warning({ title: invoiceTitle, text: invoiceText });
-                } else {
-                    alert(`${invoiceTitle}\n\n${invoiceText}`);
-                }
-                return;
-            }
-            if (draftSubmitConfirmationOpen || submitButton.dataset.submitting === 'true' || submitButton.dataset.loadingActive === 'true') {
-                return;
-            }
-
-            const form = submitButton.closest('form');
-            if (!form) return;
-            draftSubmitConfirmationOpen = true;
-
-            if (window.AdasiAlert) {
-                AdasiAlert.confirm({
-                    title: @js(__('shipments.confirmations.submit.title')),
-                    text: @js(__('shipments.confirmations.submit.body')),
-                    confirmText: @json(__('shipments.copy.yes_submit')),
-                    cancelText: @json(__('shipments.copy.cancel'))
-                }).then((result) => {
-                    draftSubmitConfirmationOpen = false;
-
-                    if (result.isConfirmed) {
-                        submitButton.dataset.submitting = 'true';
-                        window.AdasiButton?.startLoading(submitButton);
-                        form.submit();
-                    }
-                });
-            } else if (confirm(@js(__('shipments.confirmations.submit.title')."\n\n".__('shipments.confirmations.submit.body')))) {
-                submitButton.dataset.submitting = 'true';
-                window.AdasiButton?.startLoading(submitButton);
-                form.submit();
+            event.preventDefault();
+            const invoiceTitle = @js(__('shipments.copy.commercial_invoice_required_title'));
+            const invoiceText = @js(__('shipments.copy.commercial_invoice_required_before_submit'));
+            if (window.AdasiAlert?.warning) {
+                window.AdasiAlert.warning({ title: invoiceTitle, text: invoiceText });
             } else {
-                draftSubmitConfirmationOpen = false;
+                alert(`${invoiceTitle}\n\n${invoiceText}`);
             }
         });
     };

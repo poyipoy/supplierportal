@@ -41,7 +41,10 @@ class ClaimAndInspectionListLayoutTest extends TestCase
                 $selected = $pane === $active ? 'true' : 'false';
                 $this->assertSame(1, $xpath->query('//button[@id="'.$pane.'-tab"][@role="tab"][@data-ui-tab][@data-ui-tab-target="#'.$pane.'"][@aria-controls="'.$pane.'"][@aria-selected="'.$selected.'"]')->length, "$locale: trigger for $pane");
                 $this->assertSame(1, $xpath->query('//div[@id="'.$content.'"]/div[@id="'.$pane.'"][@role="tabpanel"][@aria-labelledby="'.$pane.'-tab"][@tabindex="0"]')->length, "$locale: pane $pane");
-                $this->assertSame(1, $xpath->query('//div[@id="'.$pane.'"]//section[contains(@class, "ui-data-table")]//table[@id="'.$table.'"]')->length, "$locale: $table sits inside x-ui.data-table");
+                $this->assertSame(1, $xpath->query('//div[@id="'.$pane.'"]//section[@id="'.$table.'"][@data-adasi-ag-grid][contains(@class, "ui-data-table")]')->length, "$locale: $table renders as ADASI AG Grid inside .ui-data-table");
+                if ($pane !== $active) {
+                    $this->assertSame(1, $xpath->query('//div[@id="'.$content.'"]/div[@id="'.$pane.'"][@hidden]')->length, "$locale: inactive pane $pane stays hidden in SSR HTML to defer grid fetch");
+                }
             }
 
             $this->assertSame(1, $xpath->query('//button[@role="tab"][@aria-selected="true"][@data-ui-tab]')->length, "$locale: exactly one selected page tab");

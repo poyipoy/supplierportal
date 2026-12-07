@@ -3906,79 +3906,24 @@
         }
 
         const vsBestTableEl = document.getElementById('vsBestTable');
-        if (typeof window.DataTable === 'function' && vsBestTableEl) {
-            if (window.DataTable.isDataTable(vsBestTableEl)) {
-                new window.DataTable(vsBestTableEl, { retrieve: true }).destroy();
-            }
+        const getVsBestGrid = () => window.AdasiAgGrid?.get?.('vsBestTable') || null;
+        const cleanFilterParams = () => {
+            const out = {};
+            Object.entries(filterParams).forEach(([k, v]) => {
+                if (v !== null && v !== undefined && String(v) !== '') {
+                    out[k] = String(v);
+                }
+            });
+            return out;
+        };
 
-            const dtOptions = {
-                processing: true,
-                serverSide: true,
-                // PUR-04: only the table scrolls (sticky header and Material column); pageLength,
-                // info, and paging stay outside the scroll region, while search lives in the toolbar.
-                layout: {
-                    topStart: null,
-                    topEnd: null,
-                    bottomStart: ['pageLength', 'info'],
-                    bottomEnd: 'paging',
-                },
-                initComplete: function() {
-                    const container = this.api().table().container();
-                    const promoted = window.AdasiDataTables?.promoteScrollRegion?.(container, {
-                        sticky: true,
-                        label: @js(__('purchasing.copy.price_benchmark_details')),
-                    });
-                    if (!promoted) {
-                        const region = container?.querySelector('.dt-layout-table > .dt-layout-full')
-                            || this.api().table().node()?.parentElement;
-                        region?.classList.add('ui-data-table__scroll', 'ui-table-sticky');
-                        region?.setAttribute('role', 'region');
-                        region?.setAttribute('tabindex', '0');
-                        region?.setAttribute('aria-label', @js(__('purchasing.copy.price_benchmark_details')));
-                    }
-                    window.AdasiTableScroll?.refresh?.(container);
-                },
-                ajax: {
-                    url: tableDataUrl,
-                    data: function(d) {
-                        Object.assign(d, filterParams);
-                    },
-                    dataSrc: function(json) {
-                        vsBestCurrency = json.currency || vsBestCurrency;
-                        updateSummary(json.summary);
-                        return json.data || [];
-                    },
-                    error: function(xhr, error, thrown) {
-                        window._activeVsBestTable?.processing?.(false);
-                        if (window.AdasiDataTables?.handleAjaxError) {
-                            window.AdasiDataTables.handleAjaxError(xhr, error, thrown, 'vsBestTable');
-                            return;
-                        }
-                        if (error === 'abort' || xhr?.aborted || xhr?.statusText === 'abort') return;
-                        window.AdasiDebug?.error('[vsBestTable] AJAX error:', error, thrown);
-                        if (window.AdasiToast && typeof window.AdasiToast.error === 'function') {
-                            window.AdasiToast.error(window.AdasiI18n?.t?.('js.server_tabs.failed') || window.AdasiDataTable?.errorMessage || 'Unable to load data');
-                        }
-                    }
-                },
-                columns: [
-                    { data: 'material_display', name: 'current_pr_items.material_name', className: 'tw:text-start ui-sticky-col ui-col-data-name' },
-                    { data: 'dimensions_display', name: 'dimensions_display', className: 'tw:text-start ui-tabular-nums tw:whitespace-nowrap' },
-                    { data: 'current_price_display', name: 'current_price_idr', className: 'tw:text-end', searchable: false },
-                    { data: 'best_price_display', name: 'best_price_idr', className: 'tw:text-end', searchable: false },
-                    { data: 'diff_display', name: 'diff_idr_per_kg', className: 'tw:text-center', searchable: false },
-                    { data: 'potential_difference_display', name: 'potential_difference_idr', className: 'tw:text-end', searchable: false },
-                    { data: 'status_badge', name: 'diff_percent', className: 'tw:text-center', searchable: false },
-                    { data: 'action', name: 'action', className: 'tw:text-center', orderable: false, searchable: false }
-                ],
-
-                order: [[5, 'desc']]
-            };
-            if (initialSearch !== '') {
-                dtOptions.search = { search: initialSearch };
-            }
-
-            window._activeVsBestTable = new DataTable(vsBestTableEl, dtOptions);
+        if (vsBestTableEl && !vsBestTableEl._vsBestGridWired) {
+            vsBestTableEl._vsBestGridWired = true;
+            vsBestTableEl.addEventListener('adasi:ag-grid:loaded', (event) => {
+                const meta = event.detail?.meta || {};
+                if (meta.currency) vsBestCurrency = meta.currency;
+                if (meta.summary) updateSummary(meta.summary);
+            });
         }
 
         let appliedSearch = initialSearch;
@@ -3990,10 +3935,7 @@
             const nextQuery = String(rawValue ?? '').trim();
             if (nextQuery === appliedSearch) return;
             appliedSearch = nextQuery;
-            const tableApi = window._activeVsBestTable;
-            if (tableApi && typeof tableApi.search === 'function') {
-                tableApi.search(nextQuery).draw();
-            }
+            getVsBestGrid()?.setSearch?.(nextQuery, { reload: true });
         };
 
         if (vsBestSearchInput) {
@@ -4036,8 +3978,6 @@
             });
         }
 
-        // DataTables discards responses older than its latest draw, so a slow earlier
-        // request can never overwrite a newer filter.
         function vsBestUrl() {
             const form = document.getElementById('vsBestFilterForm');
             const url = new URL(form?.action || window.location.href, window.location.origin);
@@ -4057,9 +3997,7 @@
                 filterParams.date_from = event.detail.start;
                 filterParams.date_to = event.detail.end;
                 window.syncComparisonState(vsBestUrl());
-                if (window._activeVsBestTable) {
-                    window._activeVsBestTable.ajax.reload();
-                }
+                getVsBestGrid()?.setExtraParams?.(cleanFilterParams(), { reload: true });
             });
         }
 
@@ -4074,9 +4012,7 @@
             filterParams.material_name = rawValue ? resolvedName : null;
             filterParams.shape = rawValue ? resolvedShape : null;
             window.syncComparisonState(vsBestUrl());
-            if (window._activeVsBestTable) {
-                window._activeVsBestTable.ajax.reload();
-            }
+            getVsBestGrid()?.setExtraParams?.(cleanFilterParams(), { reload: true });
         });
     };
 

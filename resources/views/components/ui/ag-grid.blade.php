@@ -10,6 +10,8 @@
     'initialPagination' => null,
     'initialTotals' => null,
     'initialSort' => [],
+    'initialSearch' => '',
+    'initialExtraParams' => [],
     'pageSize' => 25,
     'pageSizes' => [10, 25, 50, 100],
     'selectable' => false,
@@ -72,6 +74,8 @@
         'initialPagination' => is_array($initialPagination) ? $initialPagination : null,
         'initialTotals' => is_array($initialTotals) ? $initialTotals : null,
         'initialSort' => is_array($initialSort) ? array_values($initialSort) : [],
+        'initialSearch' => is_string($initialSearch) ? trim($initialSearch) : '',
+        'initialExtraParams' => is_array($initialExtraParams) ? $initialExtraParams : [],
         'emptyTitle' => $emptyTitle,
         'emptyDescription' => $emptyDescription,
     ];
@@ -371,5 +375,17 @@
         <template data-adasi-grid-icon="grip-vertical"><x-ui.icon name="grip-vertical" size="xs" /></template>
         <template data-adasi-grid-icon="printer"><x-ui.icon name="printer" size="xs" /></template>
         <template data-adasi-grid-icon="shield-alert"><x-ui.icon name="shield-alert" size="xs" /></template>
+        <template data-adasi-grid-icon="list"><x-ui.icon name="list" size="xs" /></template>
+        <template data-adasi-grid-icon="send"><x-ui.icon name="send" size="xs" /></template>
+        <template data-adasi-grid-icon="plus"><x-ui.icon name="plus" size="xs" /></template>
+        <template data-adasi-grid-icon="package"><x-ui.icon name="package" size="xs" /></template>
+        <template data-adasi-grid-icon="power"><x-ui.icon name="power" size="xs" /></template>
+        <template data-adasi-grid-icon="file-up"><x-ui.icon name="file-up" size="xs" /></template>
+        <template data-adasi-grid-icon="upload"><x-ui.icon name="upload" size="xs" /></template>
+        <template data-adasi-grid-icon="clipboard-check"><x-ui.icon name="clipboard-check" size="xs" /></template>
+        <template data-adasi-grid-icon="shield-check"><x-ui.icon name="shield-check" size="xs" /></template>
+        <template data-adasi-grid-icon="rotate-cw"><x-ui.icon name="rotate-cw" size="xs" /></template>
+        <template data-adasi-grid-icon="chart-no-axes-combined"><x-ui.icon name="chart-no-axes-combined" size="xs" /></template>
+        <template data-adasi-grid-icon="trending-up"><x-ui.icon name="trending-up" size="xs" /></template>
     @endonce
 </section>

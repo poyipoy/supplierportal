@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Exports\LocalGrImportTemplateExport;
 use App\Exports\LocalPoImportTemplateExport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\LocalGoodsReceiptTableController;
 use App\Http\Requests\LocalInvoice\RestoreLocalProcurementRequest;
 use App\Http\Requests\LocalInvoice\SaveLocalGoodsReceiptRequest;
 use App\Http\Requests\LocalInvoice\SaveLocalPurchaseOrderRequest;
@@ -24,6 +25,9 @@ use App\Services\LocalInvoice\LocalPoDocumentService;
 use App\Services\LocalInvoice\LocalProcurementImportService;
 use App\Services\LocalInvoice\LocalProcurementMasterService;
 use App\Services\RegionalDisplayFormatter;
+use App\Services\UserPreferenceService;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\TableViewRegistry;
 use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
@@ -114,7 +118,7 @@ class LocalProcurementController extends Controller
         return redirect()->route($this->prefix().'.show', $po)->with('success', __('local_procurement.feedback.po_created'));
     }
 
-    public function show(LocalPurchaseOrder $purchaseOrder)
+    public function show(Request $request, LocalPurchaseOrder $purchaseOrder, UserPreferenceService $preferences)
     {
         $this->authorize('view', $purchaseOrder);
         $purchaseOrder->load('supplier.supplier');
@@ -128,10 +132,18 @@ class LocalProcurementController extends Controller
             $purchaseOrder->getRouteKey(),
         );
 
+        $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
+        $grPageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
+        $grTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'local_procurement.goods_receipts', $request);
+        $grGridColumns = LocalGoodsReceiptTableController::gridColumnDefinitions(readOnly: false);
+
         return view('finance.local-procurement.show', [
             'purchaseOrder' => $purchaseOrder,
             'routePrefix' => $this->prefix(),
             'recordNav' => $recordNav,
+            'grPageSize' => $grPageSize,
+            'grTableViewPayload' => $grTableViewPayload,
+            'grGridColumns' => $grGridColumns,
         ]);
     }
 

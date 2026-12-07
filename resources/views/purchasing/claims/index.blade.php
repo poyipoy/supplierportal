@@ -1,5 +1,4 @@
 @extends('layouts.app')
-@section('uses-datatables', true)
 
 @section('title', __('claims.copy.material_claims_adasi_portal'))
 @section('page-title', __('claims.copy.material_claims'))
@@ -30,106 +29,40 @@
             <div class="tw:grid tw:gap-3">
                 <x-ui.alert tone="warning" :title="__('claims.copy.claim_initiation_required')">{{ __('claims.copy.the_purchase_orders_below_failed_qc_inspection_with_an_ng_result_submit_a_formal_claim_to_initiate_r') }}</x-ui.alert>
 
-                <x-ui.data-table>
-                    <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full" id="actionTable">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ __('claims.copy.po_number') }}</th>
-                                <th scope="col">{{ __('claims.copy.supplier') }}</th>
-                                <th scope="col">{{ __('claims.copy.inspection_date') }}</th>
-                                <th scope="col" class="tw:text-center">{{ __('claims.copy.po_status') }}</th>
-                                <th scope="col" class="tw:text-end" style="width: 130px;">{{ __('common.table.action') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </x-ui.data-table>
+                <x-ui.ag-grid
+                    id="actionTable"
+                    variant="index"
+                    mode="paginated"
+                    table-key="purchasing.claims.action_needed"
+                    :aria-label="__('claims.copy.action_required')"
+                    :data-url="route('purchasing.claims.action-needed.grid-data')"
+                    :views-endpoint="$actionTableViewPayload['views_endpoint']"
+                    :initial-view="$actionTableViewPayload['initial_view']"
+                    :saved-views="$actionTableViewPayload['saved_views']"
+                    :can-share-team-views="$actionTableViewPayload['can_share_team_views']"
+                    :columns="$actionGridColumns"
+                    :page-size="$pageSize"
+                />
             </div>
         </div>
 
         {{-- Tab 2: Claim History --}}
         <div id="history" role="tabpanel" aria-labelledby="history-tab" tabindex="0" hidden>
-            <x-ui.data-table>
-                <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full" id="historyTable">
-                    <thead>
-                        <tr>
-                            <th scope="col">{{ __('claims.copy.claim_id') }}</th>
-                            <th scope="col">{{ __('claims.copy.po_number') }}</th>
-                            <th scope="col">{{ __('claims.copy.supplier') }}</th>
-                            <th scope="col">{{ __('claims.copy.date_submitted') }}</th>
-                            <th scope="col">
-                                {{ __('claims.copy.response_deadline') }}
-                                <x-ui.icon name="info" class="tw:ms-1 tw:text-on-surface-variant" data-ui-tooltip="{{ __('claims.copy.deadline_for_supplier_to_formally_respond_to_material_claims') }}" />
-                            </th>
-                            <th scope="col" class="tw:text-center">{{ __('claims.copy.claim_status') }}</th>
-                            <th scope="col" class="tw:text-end" style="width: 96px;">{{ __('common.table.action') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </x-ui.data-table>
+            <x-ui.ag-grid
+                id="historyTable"
+                variant="index"
+                mode="paginated"
+                table-key="purchasing.claims.history"
+                :aria-label="__('claims.copy.claim_history')"
+                :data-url="route('purchasing.claims.history.grid-data')"
+                :views-endpoint="$historyTableViewPayload['views_endpoint']"
+                :initial-view="$historyTableViewPayload['initial_view']"
+                :saved-views="$historyTableViewPayload['saved_views']"
+                :can-share-team-views="$historyTableViewPayload['can_share_team_views']"
+                :columns="$historyGridColumns"
+                :page-size="$pageSize"
+            />
         </div>
     </div>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-(() => {
-    const bootPurchasingClaimsIndex = () => {
-        const actionTableEl = document.getElementById('actionTable');
-        if (!actionTableEl || typeof window.DataTable !== 'function') return;
-
-        const dtLang = {};
-        const dtOpts = { order: [] };
-
-        new DataTable(actionTableEl, Object.assign({}, dtOpts, {
-            processing: true,
-            serverSide: true,
-            ajax: '{{ route("purchasing.claims.data-action") }}',
-            columns: [
-                { data: 'po_number_display', name: 'po_number', className: 'tw:font-bold tw:text-on-surface' },
-                { data: 'supplier_name', name: 'supplier_name', orderable: false },
-                { data: 'inspection_date', name: 'inspection_date', orderable: false, searchable: false, className: 'tw:text-on-surface-variant' },
-                { data: 'status_badge', name: 'status', className: 'tw:text-center', searchable: false },
-                { data: 'action', name: 'action', orderable: false, searchable: false, className: 'tw:text-end' }
-            ],
-            language: dtLang
-        }));
-
-        let historyInit = false;
-        const historyTabBtn = document.querySelector('button[data-ui-tab-target="#history"]');
-        historyTabBtn?.addEventListener('adasi:tab-shown', () => {
-            const historyTableEl = document.getElementById('historyTable');
-            if (!historyInit && historyTableEl) {
-                historyInit = true;
-                new DataTable(historyTableEl, Object.assign({}, dtOpts, {
-                    processing: true,
-                    serverSide: true,
-                    ajax: '{{ route("purchasing.claims.data-history") }}',
-                    columns: [
-                        { data: 'claim_id', name: 'id', className: 'tw:font-bold tw:text-on-surface' },
-                        { data: 'po_number', name: 'po_number', orderable: false },
-                        { data: 'supplier_name', name: 'supplier_name', orderable: false },
-                        { data: 'created_date', name: 'created_at', className: 'tw:text-on-surface-variant' },
-                        { data: 'deadline_display', name: 'deadline', className: 'tw:text-on-surface-variant' },
-                        { data: 'status_badge', name: 'status', className: 'tw:text-center', searchable: false },
-                        { data: 'action', name: 'action', orderable: false, searchable: false, className: 'tw:text-end' }
-                    ],
-                    language: dtLang,
-                    drawCallback: function() {
-                        window.initAdasiTooltips?.(document.getElementById('historyTable'));
-                    }
-                }));
-            }
-        });
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootPurchasingClaimsIndex, { once: true });
-    } else {
-        bootPurchasingClaimsIndex();
-    }
-})();
-</script>
-@endpush

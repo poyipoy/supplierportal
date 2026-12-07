@@ -147,6 +147,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/purchase-orders', [LocalSupplierPurchaseOrderController::class, 'index'])->name('purchase-orders.index');
         Route::get('/purchase-orders/search', [LocalSupplierInvoiceController::class, 'searchPurchaseOrders'])->name('purchase-orders.search');
         Route::get('/purchase-orders/{purchaseOrder}/goods-receipts/data', LocalGoodsReceiptTableController::class)->name('purchase-orders.goods-receipts.data');
+        Route::get('/purchase-orders/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('purchase-orders.goods-receipts.grid-data');
         Route::get('/purchase-orders/{purchaseOrder}/satellite', [LocalSupplierPurchaseOrderController::class, 'satellite'])->name('purchase-orders.satellite');
         Route::get('/purchase-orders/{purchase_order}', [LocalSupplierPurchaseOrderController::class, 'show'])->name('purchase-orders.show');
         Route::get('/invoices', [LocalSupplierInvoiceController::class, 'index'])->name('invoices.index');
@@ -344,6 +347,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::get('/po-documents/{poDocumentBatch}', [LocalPoDocumentBatchController::class, 'status'])->name('po-documents.status');
             Route::post('/po-documents/{poDocumentBatch}/retry', [LocalPoDocumentBatchController::class, 'retry'])->middleware('throttle:15,1')->name('po-documents.retry');
             Route::get('/{purchaseOrder}/goods-receipts/data', LocalGoodsReceiptTableController::class)->name('goods-receipts.data');
+            Route::get('/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
+                ->middleware('no-store')
+                ->name('goods-receipts.grid-data');
             Route::get('/{purchaseOrder}/satellite', [LocalProcurementController::class, 'satellite'])->name('satellite');
             Route::get('/{purchaseOrder}', [LocalProcurementController::class, 'show'])->name('show');
             Route::get('/{purchaseOrder}/edit', [LocalProcurementController::class, 'edit'])->name('edit');
@@ -650,10 +656,16 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/material-hs-code', [MaterialHsCodeController::class, 'index'])->name('material-hs-code.index');
         Route::get('/master-data-quality', [MaterialHsCodeController::class, 'quality'])->name('master-data-quality.index');
         Route::get('/material-masters/data', [MaterialMasterController::class, 'data'])->name('material-masters.data');
+        Route::get('/material-masters/grid-data', [MaterialMasterController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('material-masters.grid-data');
         Route::post('/material-masters', [MaterialMasterController::class, 'store'])->name('material-masters.store');
         Route::put('/material-masters/{materialMaster}', [MaterialMasterController::class, 'update'])->name('material-masters.update');
         Route::patch('/material-masters/{materialMaster}/status', [MaterialMasterController::class, 'status'])->name('material-masters.status');
         Route::get('/hs-code-rules/data', [HsCodeRuleController::class, 'data'])->name('hs-code-rules.data');
+        Route::get('/hs-code-rules/grid-data', [HsCodeRuleController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('hs-code-rules.grid-data');
         Route::post('/hs-code-rules', [HsCodeRuleController::class, 'store'])->name('hs-code-rules.store');
         Route::put('/hs-code-rules/{hsCodeRule}', [HsCodeRuleController::class, 'update'])->name('hs-code-rules.update');
         Route::patch('/hs-code-rules/{hsCodeRule}/status', [HsCodeRuleController::class, 'status'])->name('hs-code-rules.status');
@@ -680,8 +692,14 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/kurs/update', [AdminController::class, 'updateKurs'])->name('kurs.update');
         Route::get('/auth-audit-logs', [AuthAuditLogController::class, 'index'])->name('auth-audit-logs.index');
         Route::get('/auth-audit-logs/data', [AuthAuditLogController::class, 'data'])->name('auth-audit-logs.data');
+        Route::get('/auth-audit-logs/grid-data', [AuthAuditLogController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('auth-audit-logs.grid-data');
 
         // Manajemen User & Kurs
+        Route::get('/users/grid-data', [UserController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('users.grid-data');
         Route::delete('/users/{user}/two-factor', [UserTwoFactorController::class, 'destroy'])
             ->middleware(['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.security-action'])->name('users.two-factor.destroy');
         Route::resource('users', UserController::class)
@@ -732,11 +750,17 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/material-hs-code', [MaterialHsCodeController::class, 'index'])->name('material-hs-code.index');
         Route::get('/master-data-quality', [MaterialHsCodeController::class, 'quality'])->name('master-data-quality.index');
         Route::get('/material-masters/data', [MaterialMasterController::class, 'data'])->name('material-masters.data');
+        Route::get('/material-masters/grid-data', [MaterialMasterController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('material-masters.grid-data');
         Route::post('/material-masters', [MaterialMasterController::class, 'store'])->name('material-masters.store');
         Route::put('/material-masters/{materialMaster}', [MaterialMasterController::class, 'update'])->name('material-masters.update');
         Route::patch('/material-masters/{materialMaster}/status', [MaterialMasterController::class, 'status'])->name('material-masters.status');
         Route::delete('/material-masters/{materialMaster}', [MaterialMasterController::class, 'destroy'])->name('material-masters.destroy');
         Route::get('/hs-code-rules/data', [HsCodeRuleController::class, 'data'])->name('hs-code-rules.data');
+        Route::get('/hs-code-rules/grid-data', [HsCodeRuleController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('hs-code-rules.grid-data');
         Route::post('/hs-code-rules', [HsCodeRuleController::class, 'store'])->name('hs-code-rules.store');
         Route::put('/hs-code-rules/{hsCodeRule}', [HsCodeRuleController::class, 'update'])->name('hs-code-rules.update');
         Route::patch('/hs-code-rules/{hsCodeRule}/status', [HsCodeRuleController::class, 'status'])->name('hs-code-rules.status');
@@ -777,6 +801,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/outstanding-materials', [PurchasingOutstandingMaterialController::class, 'index'])->name('outstanding-materials.index');
         Route::post('/kurs/update', [PurchasingController::class, 'updateKurs'])->name('kurs.update');
         // Manajemen Periode
+        Route::get('/periods/grid-data', [PeriodController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('periods.grid-data');
         Route::resource('periods', PeriodController::class)->only(['index', 'store', 'update']);
 
         Route::get('/material-masters/search', MaterialMasterSearchController::class)
@@ -806,6 +833,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::delete('/requisitions/{requisition}/suppliers/{supplier}', [PurchaseRequisitionSupplierController::class, 'destroy'])
             ->middleware('throttle:30,1,purchasing.requisitions.suppliers')
             ->name('requisitions.suppliers.destroy');
+        Route::get('/requisitions/grid-data', [App\Http\Controllers\Purchasing\PurchaseRequisitionController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('requisitions.grid-data');
+        Route::get('/requisitions/{requisition}/items-preview', [App\Http\Controllers\Purchasing\PurchaseRequisitionController::class, 'itemsPreview'])
+            ->middleware('no-store')
+            ->name('requisitions.items-preview');
         Route::resource('requisitions', App\Http\Controllers\Purchasing\PurchaseRequisitionController::class);
         Route::resource('pr-items', PrItemController::class)->only(['store', 'update', 'destroy']);
         Route::get('/purchase-orders/create/{quotation_id}', [PurchaseOrderController::class, 'create'])->name('purchase-orders.create');
@@ -830,6 +863,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('throttle:30,1')
             ->whereIn('doc_type', ShipmentDocument::DOC_TYPES)
             ->name('purchase-orders.documents.shipments.update');
+        Route::get('/shipments/grid-data', [ShipmentController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('shipments.grid-data');
         Route::resource('shipments', ShipmentController::class)->only(['index', 'show']);
         Route::post('/shipments/{id}/confirm-arrival', [ShipmentController::class, 'confirmArrival'])->name('shipments.confirm-arrival');
         Route::put('/shipments/{id}/documents/batch-status', [ShipmentController::class, 'updateDocumentStatusesBatch'])->name('shipments.documents.batch-status');
@@ -838,6 +874,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::put('/po-documents/{id}', [PoDocumentController::class, 'update'])->name('po-documents.update');
         Route::get('/claims/data-action', [MaterialClaimController::class, 'dataActionNeeded'])->name('claims.data-action');
         Route::get('/claims/data-history', [MaterialClaimController::class, 'dataHistory'])->name('claims.data-history');
+        Route::get('/claims/action-needed/grid-data', [MaterialClaimController::class, 'gridDataAction'])
+            ->middleware('no-store')
+            ->name('claims.action-needed.grid-data');
+        Route::get('/claims/history/grid-data', [MaterialClaimController::class, 'gridDataHistory'])
+            ->middleware('no-store')
+            ->name('claims.history.grid-data');
         Route::get('/claims/create/{inspection_id}', [MaterialClaimController::class, 'create'])->name('claims.create');
         Route::resource('claims', MaterialClaimController::class)->except(['create', 'edit', 'update', 'destroy']);
         Route::post('/claims/{id}/resolve', [MaterialClaimController::class, 'resolve'])->name('claims.resolve');
@@ -859,6 +901,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/comparison/historical/materials', [HistoricalPriceComparisonController::class, 'historicalMaterials'])->name('comparison.historical.materials');
         Route::get('/comparison/vs-best', [VsBestPriceComparisonController::class, 'vsBestPrice'])->name('comparison.vs-best');
         Route::get('/comparison/vs-best/data', [VsBestPriceComparisonController::class, 'vsBestPriceData'])->name('comparison.vs-best.data');
+        Route::get('/comparison/vs-best/grid-data', [VsBestPriceComparisonController::class, 'vsBestGridData'])
+            ->middleware('no-store')
+            ->name('comparison.vs-best.grid-data');
         Route::post('/comparison/awards', [PriceComparisonAwardController::class, 'saveItemAwards'])->name('comparison.save-awards');
         Route::get('/comparison/{pr_id}', function ($pr_id) {
             $requisition = PurchaseRequisition::findOrFail($pr_id);
@@ -924,6 +969,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::get('/po-documents/{poDocumentBatch}', [LocalPoDocumentBatchController::class, 'status'])->name('po-documents.status');
             Route::post('/po-documents/{poDocumentBatch}/retry', [LocalPoDocumentBatchController::class, 'retry'])->middleware('throttle:15,1')->name('po-documents.retry');
             Route::get('/{purchaseOrder}/goods-receipts/data', LocalGoodsReceiptTableController::class)->name('goods-receipts.data');
+            Route::get('/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
+                ->middleware('no-store')
+                ->name('goods-receipts.grid-data');
             Route::get('/{purchaseOrder}/satellite', 'satellite')->name('satellite');
             Route::get('/{purchaseOrder}', 'show')->name('show');
             Route::get('/{purchaseOrder}/edit', 'edit')->name('edit');
@@ -999,6 +1047,10 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::match(['get', 'post'], '/export/purchase-orders', [SupplierExportController::class, 'purchaseOrders'])->name('export.purchase-orders');
         Route::match(['get', 'post'], '/export/purchase-orders/{purchaseOrder}', [SupplierExportController::class, 'purchaseOrderDetail'])->name('export.purchase-orders.detail');
         Route::match(['get', 'post'], '/export/shipments', [SupplierExportController::class, 'shipments'])->name('export.shipments');
+        Route::get('/quotations/period/{period}/grid-data', [QuotationController::class, 'periodGridData'])
+            ->whereNumber('period')
+            ->middleware('no-store')
+            ->name('quotations.period.grid-data');
         Route::get('/quotations/period/{period_id}', [QuotationController::class, 'period'])->name('quotations.period');
         Route::get('/quotations/{pr_id}/import-template', [QuotationController::class, 'importTemplate'])->name('quotations.import-template');
         Route::post('/quotations/{pr_id}/import-preview', [QuotationController::class, 'importPreview'])
@@ -1016,6 +1068,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/requests', [PurchasingRequestController::class, 'index'])->name('requests.index');
         Route::get('/requests/{pr_id}', [PurchasingRequestController::class, 'show'])->name('requests.show');
         Route::get('/purchase-orders', [SupplierPurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+        Route::get('/purchase-orders/grid-data', [SupplierPurchaseOrderController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('purchase-orders.grid-data');
         Route::get('/purchase-orders/{id}', [SupplierPurchaseOrderController::class, 'show'])->name('purchase-orders.show');
         Route::post('/purchase-orders/{id}/acknowledge', [SupplierPurchaseOrderController::class, 'acknowledge'])->middleware('throttle:30,1')->name('purchase-orders.acknowledge');
         Route::post('/purchase-orders/{id}/sales-contract', [SupplierPurchaseOrderController::class, 'uploadSalesContract'])->middleware('throttle:30,1')->name('purchase-orders.sales-contract.store');
@@ -1023,6 +1078,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/purchase-orders/{po_id}/items/{award_id}/progress', [App\Http\Controllers\Supplier\PoItemProgressController::class, 'update'])->name('purchase-orders.item-progress.update');
         Route::get('/purchase-orders/{po_id}/items/{award_id}/progress/history', [App\Http\Controllers\Supplier\PoItemProgressController::class, 'history'])->name('purchase-orders.item-progress.history');
         // Shipments
+        Route::get('/shipments/grid-data', [SupplierShipmentController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('shipments.grid-data');
         Route::resource('shipments', SupplierShipmentController::class)
             ->only(['index', 'create', 'store', 'show', 'edit', 'update']);
         Route::put('/shipments/{id}/preshipment', [SupplierShipmentController::class, 'updatePreshipment'])
@@ -1047,6 +1105,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('throttle:30,1')
             ->name('goods-locations.default');
         Route::get('/claims', [ClaimController::class, 'index'])->name('claims.index');
+        Route::get('/claims/grid-data', [ClaimController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('claims.grid-data');
         Route::get('/claims/{id}', [ClaimController::class, 'show'])->name('claims.show');
         Route::post('/claims/{id}/respond', [ClaimController::class, 'respond'])->name('claims.respond');
         // Conversations
@@ -1054,6 +1115,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/conversations/{id}', [App\Http\Controllers\Supplier\ConversationController::class, 'show'])->name('conversations.show');
         // Riwayat Harga
         Route::get('/price-history', [SupplierPriceHistoryController::class, 'index'])->name('price-history.index');
+        Route::get('/price-history/grid-data', [SupplierPriceHistoryController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('price-history.grid-data');
         Route::get('/price-history/historical', [SupplierPriceHistoryController::class, 'historical'])->name('price-history.historical');
         Route::get('/price-history/materials', [SupplierPriceHistoryController::class, 'materials'])->name('price-history.materials');
         Route::match(['get', 'post'], '/price-history/export', [SupplierPriceHistoryController::class, 'export'])->name('price-history.export');
@@ -1074,6 +1138,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
         Route::get('/inspections/data-waiting', [QcInspectionController::class, 'dataWaiting'])->name('inspections.data-waiting');
         Route::get('/inspections/data-history', [QcInspectionController::class, 'dataHistory'])->name('inspections.data-history');
+        Route::get('/inspections/waiting/grid-data', [QcInspectionController::class, 'gridDataWaiting'])
+            ->middleware('no-store')
+            ->name('inspections.waiting.grid-data');
+        Route::get('/inspections/history/grid-data', [QcInspectionController::class, 'gridDataHistory'])
+            ->middleware('no-store')
+            ->name('inspections.history.grid-data');
         Route::get('/inspections/{po_id}/create', [QcInspectionController::class, 'create'])->name('inspections.create');
         Route::post('/inspections/{po_id}', [QcInspectionController::class, 'store'])->name('inspections.store');
         Route::post('/inspections/{id}/attachments', [QcInspectionController::class, 'storeAttachments'])->name('inspections.attachments.store');

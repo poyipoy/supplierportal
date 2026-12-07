@@ -38,9 +38,12 @@ class MasterDataAccessTest extends TestCase
     {
         $actor = $role === 'admin' ? $this->admin : $this->purchasing;
         $this->actingAs($actor)->get(route($prefix.'.material-hs-code.index'))->assertOk()
+            ->assertSee('data-grid-url="'.route($prefix.'.material-masters.grid-data').'"', false)
+            ->assertSee('data-grid-url="'.route($prefix.'.hs-code-rules.grid-data').'"', false)
             // URLs are emitted through @json (escaped slashes).
-            ->assertSee(str_replace('/', '\/', route($prefix.'.material-masters.data')), false)
             ->assertSee(str_replace('/', '\/', route($prefix.'.material-masters.destroy', 0)), false);
+        $this->getJson(route($prefix.'.material-masters.grid-data'))->assertOk();
+        $this->getJson(route($prefix.'.hs-code-rules.grid-data'))->assertOk();
         $this->getJson(route($prefix.'.material-masters.data'))->assertOk();
         $this->getJson(route($prefix.'.hs-code-rules.data'))->assertOk();
 

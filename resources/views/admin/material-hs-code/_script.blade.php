@@ -17,7 +17,7 @@ const bootMaterialHsMaster = () => {
     const ruleStatusUrl = @json(route($masterRoutePrefix.'.hs-code-rules.status', 0));
     const materialDestroyUrl = @json(route($masterRoutePrefix.'.material-masters.destroy', 0));
     const ruleDestroyUrl = @json(route($masterRoutePrefix.'.hs-code-rules.destroy', 0));
-    const csrfToken = @json(csrf_token());
+    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || @json(csrf_token());
     const oldContext = @json(old('form_context'));
     const oldInput = @json($safeOldInput);
     const shapeDimensions = {
@@ -27,64 +27,9 @@ const bootMaterialHsMaster = () => {
     };
     let qualityLoaded = false;
 
-    const materialsTable = new DataTable('#materialsTable', {
-        processing: true,
-        serverSide: true,
-        layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
-        ajax: {
-            url: @json(route($masterRoutePrefix.'.material-masters.data')),
-            data: (data) => Object.assign(data, {
-                status: document.getElementById('materialStatusFilter')?.value ?? '',
-                category: document.getElementById('materialCategoryFilter')?.value ?? '',
-                density: document.getElementById('materialDensityFilter')?.value ?? '',
-                manufacturer: document.getElementById('materialManufacturerFilter')?.value ?? ''
-            })
-        },
-        columns: [
-            { data: 'DT_RowIndex', orderable: false, searchable: false, className: 'tw:text-center tw:text-on-surface-variant' },
-            { data: 'material_code', name: 'material_code', className: 'ui-tabular-nums tw:font-semibold tw:text-primary tw:whitespace-nowrap' },
-            { data: 'raw_category', name: 'raw_category', defaultContent: '-' },
-            { data: 'hs_category_label', name: 'hs_category', defaultContent: '-' },
-            { data: 'density_profile_label', name: 'density_profile' },
-            { data: 'manufacturer_scope_label', name: 'manufacturer_scope' },
-            { data: 'status_badge', name: 'is_active', searchable: false },
-            { data: 'source_display', name: 'source_sheet', searchable: false },
-            { data: 'updated_date', name: 'updated_at', className: 'tw:whitespace-nowrap' },
-            { data: 'action', orderable: false, searchable: false, className: 'tw:text-end tw:whitespace-nowrap' }
-        ],
+    const reloadGrid = (gridId) => window.AdasiAgGrid?.get?.(gridId)?.reload?.({ resetPage: false });
 
-        order: []
-    });
-
-    const rulesTable = new DataTable('#rulesTable', {
-        processing: true,
-        serverSide: true,
-        layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' },
-        ajax: {
-            url: @json(route($masterRoutePrefix.'.hs-code-rules.data')),
-            data: (data) => Object.assign(data, {
-                status: document.getElementById('ruleStatusFilter')?.value ?? '',
-                category: document.getElementById('ruleCategoryFilter')?.value ?? '',
-                shape: document.getElementById('ruleShapeFilter')?.value ?? ''
-            })
-        },
-        columns: [
-            { data: 'DT_RowIndex', orderable: false, searchable: false, className: 'tw:text-center tw:text-on-surface-variant' },
-            { data: 'hs_code', name: 'hs_code', className: 'ui-tabular-nums tw:font-semibold tw:text-primary tw:whitespace-nowrap' },
-            { data: 'material_category_label', name: 'material_category' },
-            { data: 'shape_label', name: 'shape' },
-            { data: 'conditions_display', orderable: false, searchable: false },
-            { data: 'priority', name: 'priority', className: 'tw:text-center' },
-            { data: 'status_badge', name: 'status', searchable: false },
-            { data: 'source_display', orderable: false, searchable: false },
-            { data: 'updated_date', name: 'updated_at', className: 'tw:whitespace-nowrap' },
-            { data: 'action', orderable: false, searchable: false, className: 'tw:text-end tw:whitespace-nowrap' }
-        ],
-
-        order: []
-    });
-
-    window.AdasiFilterBar.bindLive('#materialsFilterBar', {
+    window.AdasiFilterBar?.bindLive?.('#materialsFilterBar', {
         debounceMs: 250,
         fields: [
             { key: 'search', label: @json(__('local_invoice.actions.search')), selector: '#materialSearch', type: 'search' },
@@ -93,10 +38,9 @@ const bootMaterialHsMaster = () => {
             { key: 'density', label: @json(__('admin.copy.density_profile')), selector: '#materialDensityFilter', type: 'select', advanced: true },
             { key: 'manufacturer', label: @json(__('admin.copy.manufacturer_scope')), selector: '#materialManufacturerFilter', type: 'select', advanced: true },
         ],
-        onFilterChange: () => materialsTable.search(document.getElementById('materialSearch')?.value || '').ajax.reload(),
     });
 
-    window.AdasiFilterBar.bindLive('#rulesFilterBar', {
+    window.AdasiFilterBar?.bindLive?.('#rulesFilterBar', {
         debounceMs: 250,
         fields: [
             { key: 'search', label: @json(__('local_invoice.actions.search')), selector: '#ruleSearch', type: 'search' },
@@ -104,7 +48,6 @@ const bootMaterialHsMaster = () => {
             { key: 'category', label: @json(__('admin.copy.category')), selector: '#ruleCategoryFilter', type: 'select', advanced: true },
             { key: 'shape', label: @json(__('admin.copy.shape')), selector: '#ruleShapeFilter', type: 'select', advanced: true },
         ],
-        onFilterChange: () => rulesTable.search(document.getElementById('ruleSearch')?.value || '').ajax.reload(),
     });
 
     function setMethod(inputEl, method) {
@@ -154,7 +97,7 @@ const bootMaterialHsMaster = () => {
         };
 
         if (method !== 'GET') {
-            headers['X-CSRF-TOKEN'] = csrfToken;
+            headers['X-CSRF-TOKEN'] = getCsrfToken();
             if (data) {
                 const params = new URLSearchParams();
                 Object.entries(data).forEach(([key, value]) => {
@@ -165,6 +108,14 @@ const bootMaterialHsMaster = () => {
         }
 
         const response = await fetch(url, options);
+        if (response.status === 401 || response.status === 419) {
+            window.AdasiSessionSync?.handleActionResponse?.(response);
+            throw Object.assign(new Error(`HTTP ${response.status}`), {
+                status: response.status,
+                sessionExpired: true,
+                responseJSON: {},
+            });
+        }
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
             throw Object.assign(new Error(`HTTP ${response.status}`), {
@@ -190,7 +141,7 @@ const bootMaterialHsMaster = () => {
 
     function editMaterial(material) {
         resetMaterialForm();
-        document.getElementById('materialForm')?.setAttribute('action', materialUpdateUrl.replace('/0', `/${material.id}`));
+        document.getElementById('materialForm')?.setAttribute('action', material.update_url || materialUpdateUrl.replace('/0', `/${material.id}`));
         setMethod(document.getElementById('materialFormMethod'), 'PUT');
         setValue('materialRecordId', material.id);
         setText('materialModalTitle', @json(__('admin.copy.edit_material')));
@@ -217,7 +168,7 @@ const bootMaterialHsMaster = () => {
 
     // Q3 guarded hard delete. A referenced record is refused by the server
     // (422, audited); offer deactivation instead.
-    function deleteMasterRecord(url, name, table, deactivate) {
+    function deleteMasterRecord(url, name, gridId, deactivate) {
         AdasiAlert.confirm({
             title: @json(__('materials.master_data.delete_confirm_title')),
             text: name,
@@ -225,9 +176,9 @@ const bootMaterialHsMaster = () => {
             confirmTone: 'danger'
         }, true).then((result) => {
             if (!result.isConfirmed) return;
-            sendMasterRequest(url, { method: 'POST', data: { _token: csrfToken, _method: 'DELETE' } })
+            sendMasterRequest(url, { method: 'POST', data: { _token: getCsrfToken(), _method: 'DELETE' } })
                 .then((response) => {
-                    table.ajax.reload(null, false);
+                    reloadGrid(gridId);
                     refreshQuality();
                     AdasiToast.success(response.message);
                 })
@@ -302,7 +253,7 @@ const bootMaterialHsMaster = () => {
 
     function editRule(rule) {
         resetRuleForm();
-        document.getElementById('ruleForm')?.setAttribute('action', ruleUpdateUrl.replace('/0', `/${rule.id}`));
+        document.getElementById('ruleForm')?.setAttribute('action', rule.update_url || ruleUpdateUrl.replace('/0', `/${rule.id}`));
         setMethod(document.getElementById('ruleFormMethod'), 'PUT');
         setValue('ruleRecordId', rule.id);
         setText('ruleModalTitle', @json(__('admin.copy.edit_hs_code_rule')));
@@ -323,76 +274,91 @@ const bootMaterialHsMaster = () => {
     });
     document.getElementById('ruleShape')?.addEventListener('change', applyRuleShape);
 
-    document.addEventListener('click', (e) => {
-        const target = e.target;
+    document.getElementById('materialsTable')?.addEventListener('adasi:ag-grid:action', (event) => {
+        const key = event.detail?.action?.key;
+        const material = event.detail?.rowData?.meta?.material;
+        if (!material) return;
 
-        const editMatBtn = target.closest('.btn-edit-material');
-        if (editMatBtn) {
-            editMaterial(JSON.parse(editMatBtn.getAttribute('data-material')));
+        if (key === 'edit_material') {
+            event.preventDefault();
+            editMaterial(material);
             return;
         }
 
-        const toggleMatBtn = target.closest('.btn-toggle-material');
-        if (toggleMatBtn) {
-            sendMasterRequest(materialStatusUrl.replace('/0/', `/${toggleMatBtn.dataset.id}/`), {
+        if (key === 'toggle_material') {
+            event.preventDefault();
+            sendMasterRequest(material.status_url || materialStatusUrl.replace('/0/', `/${material.id}/`), {
                 method: 'POST',
-                data: { _token: csrfToken, _method: 'PATCH', is_active: toggleMatBtn.dataset.active }
+                data: { _token: getCsrfToken(), _method: 'PATCH', is_active: material.next_active }
             }).then(() => {
-                materialsTable.ajax.reload(null, false);
+                reloadGrid('materialsTable');
                 refreshQuality();
                 AdasiToast.success(@json(__('admin.copy.material_status_updated')));
             }).catch(showAjaxError);
             return;
         }
 
-        const deleteMatBtn = target.closest('.btn-delete-material');
-        if (deleteMatBtn) {
-            const matId = deleteMatBtn.dataset.id;
-            deleteMasterRecord(materialDestroyUrl.replace(/\/0$/, `/${matId}`), String(deleteMatBtn.dataset.name), materialsTable, () => {
-                sendMasterRequest(materialStatusUrl.replace('/0/', `/${matId}/`), {
-                    method: 'POST',
-                    data: { _token: csrfToken, _method: 'PATCH', is_active: 0 }
-                }).then(() => {
-                    materialsTable.ajax.reload(null, false);
-                    refreshQuality();
-                    AdasiToast.success(@json(__('admin.copy.material_status_updated')));
-                }).catch(showAjaxError);
-            });
+        if (key === 'delete_material') {
+            event.preventDefault();
+            deleteMasterRecord(
+                material.destroy_url || materialDestroyUrl.replace(/\/0$/, `/${material.id}`),
+                String(material.material_code || ''),
+                'materialsTable',
+                () => {
+                    sendMasterRequest(material.status_url || materialStatusUrl.replace('/0/', `/${material.id}/`), {
+                        method: 'POST',
+                        data: { _token: getCsrfToken(), _method: 'PATCH', is_active: 0 }
+                    }).then(() => {
+                        reloadGrid('materialsTable');
+                        refreshQuality();
+                        AdasiToast.success(@json(__('admin.copy.material_status_updated')));
+                    }).catch(showAjaxError);
+                }
+            );
+        }
+    });
+
+    document.getElementById('rulesTable')?.addEventListener('adasi:ag-grid:action', (event) => {
+        const key = event.detail?.action?.key;
+        const rule = event.detail?.rowData?.meta?.rule;
+        if (!rule) return;
+
+        if (key === 'edit_rule') {
+            event.preventDefault();
+            editRule(rule);
             return;
         }
 
-        const editRuleBtn = target.closest('.btn-edit-rule');
-        if (editRuleBtn) {
-            editRule(JSON.parse(editRuleBtn.getAttribute('data-rule')));
-            return;
-        }
-
-        const toggleRuleBtn = target.closest('.btn-toggle-rule');
-        if (toggleRuleBtn) {
-            sendMasterRequest(ruleStatusUrl.replace('/0/', `/${toggleRuleBtn.dataset.id}/`), {
+        if (key === 'toggle_rule') {
+            event.preventDefault();
+            sendMasterRequest(rule.status_url || ruleStatusUrl.replace('/0/', `/${rule.id}/`), {
                 method: 'POST',
-                data: { _token: csrfToken, _method: 'PATCH', status: toggleRuleBtn.dataset.status }
+                data: { _token: getCsrfToken(), _method: 'PATCH', status: rule.next_status }
             }).then(() => {
-                rulesTable.ajax.reload(null, false);
+                reloadGrid('rulesTable');
                 refreshQuality();
                 AdasiToast.success(@json(__('admin.copy.hs_code_rule_status_updated')));
             }).catch(showAjaxError);
             return;
         }
 
-        const deleteRuleBtn = target.closest('.btn-delete-rule');
-        if (deleteRuleBtn) {
-            const ruleId = deleteRuleBtn.dataset.id;
-            deleteMasterRecord(ruleDestroyUrl.replace(/\/0$/, `/${ruleId}`), String(deleteRuleBtn.dataset.name), rulesTable, () => {
-                sendMasterRequest(ruleStatusUrl.replace('/0/', `/${ruleId}/`), {
-                    method: 'POST',
-                    data: { _token: csrfToken, _method: 'PATCH', status: 'inactive' }
-                }).then(() => {
-                    rulesTable.ajax.reload(null, false);
-                    refreshQuality();
-                    AdasiToast.success(@json(__('admin.copy.hs_code_rule_status_updated')));
-                }).catch(showAjaxError);
-            });
+        if (key === 'delete_rule') {
+            event.preventDefault();
+            deleteMasterRecord(
+                rule.destroy_url || ruleDestroyUrl.replace(/\/0$/, `/${rule.id}`),
+                String(rule.hs_code || ''),
+                'rulesTable',
+                () => {
+                    sendMasterRequest(rule.status_url || ruleStatusUrl.replace('/0/', `/${rule.id}/`), {
+                        method: 'POST',
+                        data: { _token: getCsrfToken(), _method: 'PATCH', status: 'inactive' }
+                    }).then(() => {
+                        reloadGrid('rulesTable');
+                        refreshQuality();
+                        AdasiToast.success(@json(__('admin.copy.hs_code_rule_status_updated')));
+                    }).catch(showAjaxError);
+                }
+            );
         }
     });
 
@@ -437,6 +403,7 @@ const bootMaterialHsMaster = () => {
     });
 
     function showAjaxError(err) {
+        if (err?.sessionExpired) return;
         const errors = err?.responseJSON?.errors || {};
         const first = Object.values(errors)[0];
         AdasiToast.error(Array.isArray(first) ? first[0] : (first || err?.responseJSON?.message || @json(__('admin.copy.request_failed'))));
@@ -549,7 +516,7 @@ const bootMaterialHsMaster = () => {
         });
     });
 
-    if (location.hash) {
+    if (['#materials', '#rules', '#data-quality'].includes(location.hash)) {
         const trigger = document.querySelector(`[data-ui-tab-target="${location.hash}"]`);
         if (trigger) window.AdasiTabs?.show(trigger);
     }

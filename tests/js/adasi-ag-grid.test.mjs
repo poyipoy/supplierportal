@@ -14,6 +14,10 @@ import {
     suppressGridTabTrap,
 } from '../../resources/js/grid/adasi-ag-grid.js';
 import { readExternalFilterBarState } from '../../resources/js/grid/adasi-ag-columns.js';
+import {
+    isContainerInHiddenTabPanel,
+    resolveVisiblePrimaryGridId,
+} from '../../resources/js/grid/adasi-ag-interactions.js';
 
 function createDomHarness() {
     class El {
@@ -167,6 +171,9 @@ function createDomHarness() {
         },
         emitKeydown: (event) => {
             for (const fn of docListeners.get('keydown') || []) fn(event);
+        },
+        dispatchEvent: (event) => {
+            for (const fn of docListeners.get(event.type) || []) fn(event);
         },
     };
 
@@ -983,4 +990,337 @@ test('external filter-bar chip removal / Clear all reloads grid immediately with
     assert.deepEqual(grid.getQueryState().sort, [{ col: 'created_at', dir: 'desc' }], 'omitted sort MUST reset to initialSort');
 
     grid.destroy();
+});
+
+test('PR-08: hidden tab grids defer initial fetch until adasi:tab-shown, resolveVisiblePrimaryGridId picks active tab, and setSearch/setExtraParams emit adasi:ag-grid:loaded', async () => {
+    const { doc, body } = createDomHarness();
+
+    const makeTabGrid = (tabId, gridId, isHidden, mode = 'paginated') => {
+        const pane = doc.createElement('div');
+        pane.id = tabId;
+        pane.className = 'tab-pane';
+        pane.setAttribute('role', 'tabpanel');
+        if (isHidden) {
+            pane.hidden = true;
+            pane.setAttribute('hidden', '');
+        }
+        const section = doc.createElement('section');
+        section.id = gridId;
+        section.setAttribute('data-adasi-ag-grid', '');
+        section.setAttribute('data-grid-mode', mode);
+        const viewport = doc.createElement('div');
+        viewport.setAttribute('data-adasi-ag-grid-viewport', '');
+        const footer = doc.createElement('footer');
+        footer.setAttribute('data-adasi-grid-footer', '');
+        const live = doc.createElement('div');
+        live.setAttribute('data-adasi-grid-live', '');
+        section.append(viewport, footer, live);
+        pane.appendChild(section);
+        body.appendChild(pane);
+        return { pane, section };
+    };
+
+    const visibleTab = makeTabGrid('pane-visible', 'visibleTabGrid', false);
+    const hiddenTab = makeTabGrid('pane-hidden', 'hiddenTabGrid', true);
+    const hiddenInfTab = makeTabGrid('pane-hidden-inf', 'hiddenInfGrid', true, 'infinite');
+
+    assert.equal(isContainerInHiddenTabPanel(visibleTab.section), false);
+    assert.equal(isContainerInHiddenTabPanel(hiddenTab.section), true);
+    assert.equal(isContainerInHiddenTabPanel(hiddenInfTab.section), true);
+
+    const instancesMap = new Map([
+        ['hiddenTabGrid', { id: 'hiddenTabGrid', element: hiddenTab.section }],
+        ['visibleTabGrid', { id: 'visibleTabGrid', element: visibleTab.section }],
+    ]);
+    assert.equal(resolveVisiblePrimaryGridId(instancesMap), 'visibleTabGrid');
+
+    const requestedUrls = [];
+    const loadedEvents = [];
+    const fakeWin = {
+        location: { origin: 'http://localhost' },
+        CustomEvent: class FakeCustomEvent {
+            constructor(type, init = {}) {
+                this.type = type;
+                this.detail = init.detail;
+                this.bubbles = Boolean(init.bubbles);
+            }
+        },
+    };
+
+    visibleTab.section.addEventListener('adasi:ag-grid:loaded', (e) => loadedEvents.push(e.detail));
+    hiddenTab.section.addEventListener('adasi:ag-grid:loaded', (e) => loadedEvents.push(e.detail));
+    hiddenInfTab.section.addEventListener('adasi:ag-grid:loaded', (e) => loadedEvents.push(e.detail));
+
+    const makeFetch = (tag) => async (url) => {
+        requestedUrls.push({ tag, url: String(url) });
+        return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+                data: [{ id: `${tag}-1`, cells: { name: { type: 'text', formatted: 'SKD11' } }, meta: {}, actions: [] }],
+                pagination: { page: 1, per_page: 25, total: 1, last_page: 1, from: 1, to: 1 },
+                infinite: { start_row: 0, end_row: 25, last_row: 1 },
+                meta: { tag, summary: { total_rows: 1 } },
+                totals: {},
+            }),
+        };
+    };
+
+    const gVisible = createAdasiAgGrid(visibleTab.section, {
+        doc,
+        win: fakeWin,
+        dataUrl: '/grid/visible',
+        initialSearch: 'INIT',
+        initialExtraParams: { currency: 'USD' },
+        columns: [{ field: 'name', headerName: 'Name', type: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: () => ({ setGridOption: () => {}, destroy: () => {} }),
+        fetchImpl: makeFetch('visible'),
+    });
+
+    const gHidden = createAdasiAgGrid(hiddenTab.section, {
+        doc,
+        win: fakeWin,
+        dataUrl: '/grid/hidden',
+        columns: [{ field: 'name', headerName: 'Name', type: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: () => ({ setGridOption: () => {}, destroy: () => {} }),
+        fetchImpl: makeFetch('hidden'),
+    });
+
+    let hiddenInfDatasource = null;
+    const gHiddenInf = createAdasiAgGrid(hiddenInfTab.section, {
+        doc,
+        win: fakeWin,
+        mode: 'infinite',
+        dataUrl: '/grid/hidden-inf',
+        columns: [{ field: 'name', headerName: 'Name', type: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: (_el, opts) => {
+            hiddenInfDatasource = opts.datasource || null;
+            return {
+                setGridOption: (key, val) => { if (key === 'datasource') hiddenInfDatasource = val; },
+                purgeInfiniteCache: () => {},
+                destroy: () => {},
+            };
+        },
+        fetchImpl: makeFetch('hidden-inf'),
+    });
+
+    await new Promise((r) => setTimeout(r, 20));
+    // Only visible tab fetched immediately; both hidden tabs deferred!
+    assert.equal(requestedUrls.filter((r) => r.tag === 'visible').length, 1);
+    assert.match(requestedUrls[0].url, /search=INIT/);
+    assert.match(requestedUrls[0].url, /currency=USD/);
+    assert.equal(requestedUrls.filter((r) => r.tag === 'hidden').length, 0, 'hidden paginated tab must not fetch before shown');
+    assert.equal(hiddenInfDatasource, null, 'hidden infinite tab must not attach datasource before shown');
+    assert.equal(loadedEvents.length, 1);
+    assert.equal(loadedEvents[0].gridId, 'visibleTabGrid');
+    assert.equal(loadedEvents[0].meta.summary.total_rows, 1);
+
+    // Reveal hidden paginated tab and fire adasi:tab-shown -> fetches once
+    hiddenTab.pane.hidden = false;
+    hiddenTab.pane.removeAttribute('hidden');
+    doc.dispatchEvent({ type: 'adasi:tab-shown', detail: { paneId: 'pane-hidden' } });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(requestedUrls.filter((r) => r.tag === 'hidden').length, 1);
+    // Firing adasi:tab-shown again does NOT duplicate initial load
+    doc.dispatchEvent({ type: 'adasi:tab-shown', detail: { paneId: 'pane-hidden' } });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(requestedUrls.filter((r) => r.tag === 'hidden').length, 1);
+
+    // Reveal hidden infinite tab -> attaches datasource & emits adasi:ag-grid:loaded when getRows runs
+    hiddenInfTab.pane.hidden = false;
+    hiddenInfTab.pane.removeAttribute('hidden');
+    doc.dispatchEvent({ type: 'adasi:tab-shown', detail: { paneId: 'pane-hidden-inf' } });
+    assert.ok(hiddenInfDatasource && typeof hiddenInfDatasource.getRows === 'function');
+    await hiddenInfDatasource.getRows({
+        startRow: 0,
+        endRow: 25,
+        successCallback: () => {},
+        failCallback: () => { throw new Error('unexpected fail'); },
+    });
+    assert.equal(loadedEvents.some((e) => e.gridId === 'hiddenInfGrid' && e.mode === 'infinite'), true);
+
+    // setSearch & setExtraParams trigger reloaded fetches with updated query parameters
+    gVisible.setSearch('SKD61', { reload: true });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.match(requestedUrls.at(-1).url, /search=SKD61/);
+    gVisible.setExtraParams({ currency: 'IDR', material_name: 'SKD11' }, { reload: true });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.match(requestedUrls.at(-1).url, /currency=IDR/);
+    assert.match(requestedUrls.at(-1).url, /material_name=SKD11/);
+
+    gVisible.destroy();
+    gHidden.destroy();
+    gHiddenInf.destroy();
+});
+
+test('PR-08 regression: infinite grid with tableKey applies SSR default view before attaching datasource, QBE chip removal purges infinite cache, and hidden-tab setSearch defers fetch until shown', async () => {
+    const { doc, body } = createDomHarness();
+
+    // 1. Visible infinite grid with tableKey + SSR initialView MUST NOT attach datasource before personalization resolves
+    const infSection = doc.createElement('section');
+    infSection.id = 'infSavedViewGrid';
+    infSection.setAttribute('data-adasi-ag-grid', '');
+    infSection.setAttribute('data-grid-mode', 'infinite');
+    const vp = doc.createElement('div');
+    vp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const footer = doc.createElement('footer');
+    footer.setAttribute('data-adasi-grid-footer', '');
+    const live = doc.createElement('div');
+    live.setAttribute('data-adasi-grid-live', '');
+    const chipsHost = doc.createElement('div');
+    chipsHost.setAttribute('data-adasi-grid-qbe-chips', '');
+    infSection.append(vp, footer, live, chipsHost);
+    body.appendChild(infSection);
+
+    let initialOptsDatasource = 'unset';
+    let attachedDatasource = null;
+    let attachedBlockSize = null;
+    let purgeCount = 0;
+    const fetchedUrls = [];
+    const fakeWin = {
+        innerWidth: 1440,
+        innerHeight: 900,
+        CSS: { supports: () => true },
+        localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    };
+
+    const grid = createAdasiAgGrid(infSection, {
+        doc,
+        win: fakeWin,
+        mode: 'infinite',
+        tableKey: 'admin.auth_audit_logs',
+        dataUrl: '/admin/auth-audit-logs/grid-data',
+        pageSize: 25,
+        initialView: {
+            id: 'default-audit-view',
+            name: 'Failed Logins',
+            scope: 'personal',
+            is_default: true,
+            state: {
+                page_length: 50,
+                sort: [{ col: 'event', dir: 'asc' }],
+                qbe_filters: { event: { op: 'eq', val: 'login_failed' } },
+            },
+        },
+        columns: [
+            { field: 'created_at', headerName: 'When', type: 'datetime', required: true, pinned: 'left', lockPinned: true },
+            { field: 'event', headerName: 'Event', type: 'status', filter: 'select' },
+        ],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: (_el, opts) => {
+            initialOptsDatasource = opts.datasource;
+            return {
+                setGridOption: (k, v) => {
+                    if (k === 'datasource') attachedDatasource = v;
+                    if (k === 'cacheBlockSize') attachedBlockSize = v;
+                },
+                getColumnState: () => [],
+                applyColumnState: () => true,
+                getFilterModel: () => ({}),
+                setFilterModel: () => {},
+                purgeInfiniteCache: () => { purgeCount += 1; },
+                destroy: () => {},
+            };
+        },
+        fetchImpl: async (url) => {
+            fetchedUrls.push(String(url));
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    data: [],
+                    pagination: { page: 1, per_page: 50, total: 0, last_page: 1 },
+                    infinite: { start_row: 0, end_row: 50, last_row: 0 },
+                    totals: {},
+                }),
+            };
+        },
+    });
+
+    // Immediately after createAdasiAgGrid, datasource MUST NOT be eagerly attached
+    assert.equal(initialOptsDatasource, undefined, 'tableKey infinite grid must wait for personalization before attaching datasource');
+
+    // Wait for async bootGridPersonalization() -> initialLoader.schedule()
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(attachedBlockSize, 50, 'cacheBlockSize must match saved default view page_length');
+    assert.ok(attachedDatasource && typeof attachedDatasource.getRows === 'function', 'datasource must attach after personalization');
+
+    await attachedDatasource.getRows({
+        startRow: 0,
+        endRow: 50,
+        successCallback: () => {},
+        failCallback: () => { throw new Error('unexpected fail'); },
+    });
+    assert.equal(fetchedUrls.length, 1);
+    assert.match(fetchedUrls[0], /sort%5B0%5D%5Bcol%5D=event/);
+    assert.match(fetchedUrls[0], /filters%5Bevent%5D%5Bval%5D=login_failed/);
+
+    // Clicking remove on the QBE chip when AG Grid getFilterModel() is empty MUST still purge infinite cache!
+    const eventChip = chipsHost.querySelector('[data-ag-qbe-chip="event"]');
+    const removeChipBtn = eventChip?.querySelector('.ui-filter-chip__remove');
+    assert.ok(removeChipBtn, 'saved default view QBE filter must render removable chip');
+    const purgesBefore = purgeCount;
+    removeChipBtn.dispatchEvent({ type: 'click' });
+    assert.equal(purgeCount, purgesBefore + 1, 'removing QBE chip on infinite grid MUST call purgeInfiniteCache()');
+    assert.deepEqual(grid.getQueryState().filters, {});
+    grid.destroy();
+
+    // 2. Hidden tab grid: setSearch + setExtraParams before reveal MUST NOT fetch while hidden, and MUST apply on adasi:tab-shown
+    const hiddenPane = doc.createElement('div');
+    hiddenPane.id = 'deferred-pane';
+    hiddenPane.className = 'tab-pane';
+    hiddenPane.setAttribute('role', 'tabpanel');
+    hiddenPane.hidden = true;
+    hiddenPane.setAttribute('hidden', '');
+    const hiddenSection = doc.createElement('section');
+    hiddenSection.id = 'hiddenDeferredGrid';
+    hiddenSection.setAttribute('data-adasi-ag-grid', '');
+    const hVp = doc.createElement('div');
+    hVp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const hFooter = doc.createElement('footer');
+    hFooter.setAttribute('data-adasi-grid-footer', '');
+    const hLive = doc.createElement('div');
+    hLive.setAttribute('data-adasi-grid-live', '');
+    hiddenSection.append(hVp, hFooter, hLive);
+    hiddenPane.appendChild(hiddenSection);
+    body.appendChild(hiddenPane);
+
+    const hiddenUrls = [];
+    const hiddenGrid = createAdasiAgGrid(hiddenSection, {
+        doc,
+        win: fakeWin,
+        dataUrl: '/grid/hidden-deferred',
+        columns: [{ field: 'name', headerName: 'Name', type: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: () => ({ setGridOption: () => {}, destroy: () => {} }),
+        fetchImpl: async (url) => {
+            hiddenUrls.push(String(url));
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    data: [],
+                    pagination: { page: 1, per_page: 25, total: 0, last_page: 1 },
+                    totals: {},
+                }),
+            };
+        },
+    });
+
+    hiddenGrid.setSearch('DEFERRED', { reload: true });
+    hiddenGrid.setExtraParams({ status: 'ng' }, { reload: true });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(hiddenUrls.length, 0, 'hidden tab grid must not fetch on setSearch/setExtraParams before tab is shown');
+
+    hiddenPane.hidden = false;
+    hiddenPane.removeAttribute('hidden');
+    doc.dispatchEvent({ type: 'adasi:tab-shown', detail: { paneId: 'deferred-pane' } });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(hiddenUrls.length, 1);
+    assert.match(hiddenUrls[0], /search=DEFERRED/);
+    assert.match(hiddenUrls[0], /status=ng/);
+    hiddenGrid.destroy();
 });

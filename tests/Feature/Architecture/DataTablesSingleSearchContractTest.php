@@ -93,8 +93,12 @@ class DataTablesSingleSearchContractTest extends TestCase
             'resources/views/purchasing/shipments/index.blade.php',
             'resources/views/supplier/quotations/period.blade.php',
             'resources/views/supplier/shipments/index.blade.php',
-        ] as $expectedPage) {
-            $this->assertContains($expectedPage, $auditedPages);
+        ] as $migratedPage) {
+            $this->assertNotContains($migratedPage, $auditedPages);
+            $blade = file_get_contents(base_path($migratedPage)) ?: '';
+            $this->assertStringContainsString('<x-ui.ag-grid', $blade);
+            $this->assertStringContainsString('filter-bar-selector=', $blade);
+            $this->assertStringNotContainsString('new DataTable(', $blade);
         }
 
         $this->assertSame([], $missingLayoutErrors, 'DataTables pages using Filter Bar search must define explicit layout with topStart: null and topEnd: null');
@@ -250,16 +254,21 @@ class DataTablesSingleSearchContractTest extends TestCase
         ]);
 
         foreach ([
-            ['actor' => $purchasing, 'route' => 'purchasing.shipments.index', 'virtualCol' => 'consolidated_pos', 'keywords' => ['Horizon Metals', 'VESSEL-ALPHA-77', $shpA->shipment_number]],
-            ['actor' => $supplierA, 'route' => 'supplier.shipments.index', 'virtualCol' => 'po_references', 'keywords' => ['VESSEL-ALPHA-77', $shpA->shipment_number]],
+            ['actor' => $purchasing, 'route' => 'purchasing.shipments.index', 'gridRoute' => 'purchasing.shipments.grid-data', 'tableKey' => 'purchasing.shipments', 'gridId' => 'purchasingShipmentsGrid', 'virtualCol' => 'consolidated_pos', 'keywords' => ['Horizon Metals', 'VESSEL-ALPHA-77', $shpA->shipment_number]],
+            ['actor' => $supplierA, 'route' => 'supplier.shipments.index', 'gridRoute' => 'supplier.shipments.grid-data', 'tableKey' => 'supplier.shipments', 'gridId' => 'supplierShipmentsGrid', 'virtualCol' => 'po_references', 'keywords' => ['VESSEL-ALPHA-77', $shpA->shipment_number]],
         ] as $case) {
             $ssrHtml = $this->actingAs($case['actor'])
                 ->get(route($case['route'], ['search' => 'VESSEL-ALPHA-77']))
                 ->assertOk()
                 ->getContent();
 
-            $this->assertMatchesRegularExpression('/layout:\s*\{\s*topStart:\s*null,\s*topEnd:\s*null/s', $ssrHtml);
-            $this->assertStringNotContainsString("d.search = $('#filter_search').val()", $ssrHtml);
+            $this->assertStringContainsString('data-adasi-ag-grid', $ssrHtml);
+            $this->assertStringContainsString('data-grid-table-key="'.$case['tableKey'].'"', $ssrHtml);
+            $this->assertStringNotContainsString('new DataTable(', $ssrHtml);
+            $this->assertStringContainsString('value="VESSEL-ALPHA-77"', $ssrHtml);
+            if (preg_match('/<section\b[^>]*id="'.preg_quote($case['gridId'], '/').'"[^>]*>.*?<\/section>/s', $ssrHtml, $gridSectionMatch)) {
+                $this->assertSame(0, preg_match_all('/<input\b[^>]*\btype=["\']search["\']/i', $gridSectionMatch[0]));
+            }
 
             $columns = $this->makeDataTableColumns([
                 ['shipment_number_display', 'shipment_number'],
@@ -279,6 +288,13 @@ class DataTablesSingleSearchContractTest extends TestCase
                     ->assertJsonPath('recordsFiltered', 1);
 
                 $this->assertStringContainsString($shpA->shipment_number, $response->json('data.0.shipment_number_display'));
+
+                $gridResponse = $this->actingAs($case['actor'])
+                    ->getJson(route($case['gridRoute'], ['search' => $keyword]))
+                    ->assertOk()
+                    ->assertJsonPath('pagination.total', 1);
+
+                $this->assertSame($shpA->shipment_number, $gridResponse->json('data.0.cells.shipment_number.raw'));
             }
         }
     }
@@ -313,8 +329,13 @@ class DataTablesSingleSearchContractTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertMatchesRegularExpression('/layout:\s*\{\s*topStart:\s*null,\s*topEnd:\s*null/s', $ssrHtml);
+        $this->assertStringContainsString('data-adasi-ag-grid', $ssrHtml);
+        $this->assertStringContainsString('data-grid-table-key="supplier.quotations.period"', $ssrHtml);
+        $this->assertStringNotContainsString('new DataTable(', $ssrHtml);
         $this->assertStringContainsString('value="REQ/11/2026/801"', $ssrHtml);
+        if (preg_match('/<section\b[^>]*id="supplierQuotationsPeriodGrid"[^>]*>.*?<\/section>/s', $ssrHtml, $gridSectionMatch)) {
+            $this->assertSame(0, preg_match_all('/<input\b[^>]*\btype=["\']search["\']/i', $gridSectionMatch[0]));
+        }
 
         $response = $this->actingAs($supplier)
             ->getJson(route('supplier.quotations.period', $period->id).'?draw=1&start=0&length=25&pr_number=REQ/11/2026/801', ['X-Requested-With' => 'XMLHttpRequest'])
@@ -322,6 +343,13 @@ class DataTablesSingleSearchContractTest extends TestCase
             ->assertJsonPath('recordsFiltered', 1);
 
         $this->assertSame('REQ/11/2026/801', $response->json('data.0.pr_number_display'));
+
+        $gridResponse = $this->actingAs($supplier)
+            ->getJson(route('supplier.quotations.period.grid-data', ['period' => $period->id, 'pr_number' => 'REQ/11/2026/801']))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1);
+
+        $this->assertSame('REQ/11/2026/801', $gridResponse->json('data.0.cells.pr_number.raw'));
     }
 
     private function expandStaticIncludes(string $content, string $viewsRoot): string

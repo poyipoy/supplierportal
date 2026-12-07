@@ -14,6 +14,7 @@ function createFakeDom() {
             this.tagName = String(tagName).toUpperCase();
             this.attrs = new Map();
             this.children = [];
+            this.parentNode = null;
             this.listeners = new Map();
             this.className = '';
             this.textContent = '';
@@ -39,7 +40,16 @@ function createFakeDom() {
         getAttribute(k) { return this.attrs.has(String(k)) ? this.attrs.get(String(k)) : null; }
         hasAttribute(k) { return this.attrs.has(String(k)); }
         removeAttribute(k) { this.attrs.delete(String(k)); }
-        appendChild(child) { this.children.push(child); return child; }
+        appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
+        closest(selector) {
+            let cur = this;
+            const attrMatch = selector.match(/^\[([^=\]]+)\]$/);
+            while (cur) {
+                if (attrMatch && cur.hasAttribute(attrMatch[1])) return cur;
+                cur = cur.parentNode;
+            }
+            return null;
+        }
         addEventListener(type, fn) {
             if (!this.listeners.has(type)) this.listeners.set(type, []);
             this.listeners.get(type).push(fn);
@@ -67,7 +77,7 @@ function createFakeDom() {
     }
 
     const icons = new Map();
-    for (const name of ['circle', 'info', 'circle-check', 'triangle-alert', 'circle-x', 'more-vertical', 'panel-right', 'truck', 'minus', 'trash-2']) {
+    for (const name of ['circle', 'info', 'circle-check', 'triangle-alert', 'circle-x', 'more-vertical', 'panel-right', 'truck', 'minus', 'trash-2', 'list', 'send']) {
         const svg = new FakeElement('svg');
         svg.setAttribute('data-icon-name', name);
         icons.set(name, { content: { firstElementChild: svg } });
@@ -377,4 +387,171 @@ test('executeMutatingGridAction confirms via AdasiAlert, sends rotated CSRF, pre
     });
     assert.equal(alertCalls[0].fn, 'confirmDanger');
     assert.equal(alertCalls[1].fn, 'confirm');
+});
+
+test('actions cell supports confirm_title, cancelable adasi:ag-grid:action guard, and PR items preview trigger', async () => {
+    const { doc } = createFakeDom();
+    const dispatched = [];
+    const hostEl = {
+        querySelector: (selector) => doc.querySelector(selector),
+        dispatchEvent(evt) {
+            dispatched.push({ type: evt.type, detail: evt.detail, cancelable: evt.cancelable });
+            if (evt.type === 'adasi:ag-grid:action' && evt.detail?.rowData?.meta?.invoice_missing === true) {
+                evt.preventDefault();
+                return false;
+            }
+            return true;
+        },
+    };
+
+    let fetchCount = 0;
+    const alertTitles = [];
+    const win = {
+        CustomEvent: class FakeCustomEvent {
+            constructor(type, init = {}) {
+                this.type = type;
+                this.detail = init.detail;
+                this.cancelable = Boolean(init.cancelable);
+                this.defaultPrevented = false;
+            }
+            preventDefault() {
+                this.defaultPrevented = true;
+            }
+        },
+        AdasiAlert: {
+            confirm: async (opts) => {
+                alertTitles.push(opts.title);
+                return { isConfirmed: false };
+            },
+        },
+    };
+
+    // 1. Cancelable adasi:ag-grid:action blocks mutating fetch when listener calls preventDefault (invoice_missing guard)
+    const blockedRow = {
+        id: 'shp-1',
+        cells: { shipment_number: { type: 'link', formatted: 'SHP/2026/001' } },
+        meta: { mmt_ref: 'SHP/2026/001', invoice_missing: true },
+        actions: [
+            {
+                key: 'submit_draft',
+                label: 'Submit',
+                url: '/supplier/shipments/shp-1/submit',
+                method: 'POST',
+                primary: true,
+                confirm: true,
+                confirm_title: 'Submit Shipment Delivery?',
+                confirm_message: 'Ready to submit?',
+                icon: 'send',
+            },
+        ],
+    };
+
+    const { el: blockedEl } = renderTypedCellElement({
+        type: 'actions',
+        rowData: blockedRow,
+        hostEl,
+        gridId: 'supplierShipmentsGrid',
+        doc,
+        win,
+        fetchImpl: async () => { fetchCount += 1; return { ok: true, status: 200 }; },
+    });
+
+    const submitBtn = blockedEl.findAll((n) => n.getAttribute('data-ag-action-key') === 'submit_draft')[0];
+    assert.ok(submitBtn);
+    submitBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(fetchCount, 0);
+    assert.equal(alertTitles.length, 0);
+    assert.equal(dispatched[0].type, 'adasi:ag-grid:action');
+    assert.equal(dispatched[0].cancelable, true);
+
+    // 2. When not prevented, confirm_title overrides action.label in AdasiAlert.confirm
+    const allowedRow = {
+        ...blockedRow,
+        meta: { mmt_ref: 'SHP/2026/001', invoice_missing: false },
+    };
+    const { el: allowedEl } = renderTypedCellElement({
+        type: 'actions',
+        rowData: allowedRow,
+        hostEl,
+        gridId: 'supplierShipmentsGrid',
+        doc,
+        win,
+        fetchImpl: async () => { fetchCount += 1; return { ok: true, status: 200 }; },
+    });
+    allowedEl.findAll((n) => n.getAttribute('data-ag-action-key') === 'submit_draft')[0].click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(alertTitles, ['Submit Shipment Delivery?']);
+
+    // 3. items_preview_url renders accessible preview button (safe URLs only) and dispatches adasi:ag-grid:preview
+    const prRow = {
+        id: 'pr-hash-1',
+        cells: { pr_number: { type: 'link', formatted: 'REQ/12/2026/001' } },
+        meta: { mmt_ref: 'REQ/12/2026/001', items_preview_url: '/purchasing/requisitions/pr-hash-1/items-preview' },
+        actions: [{ key: 'detail', label: 'Details', url: '/purchasing/requisitions/pr-hash-1', method: 'GET', primary: true }],
+    };
+    const { el: prEl } = renderTypedCellElement({
+        type: 'actions',
+        rowData: prRow,
+        hostEl,
+        gridId: 'prGrid',
+        i18n: { pr_preview: { trigger_label: 'Preview Items' } },
+        doc,
+        win,
+    });
+    const previewBtn = prEl.findAll((n) => n.getAttribute('data-ag-preview-trigger') === 'true')[0];
+    assert.ok(previewBtn);
+    assert.equal(previewBtn.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(previewBtn.getAttribute('aria-label'), 'Preview Items — REQ/12/2026/001');
+    previewBtn.click();
+    const previewEvent = dispatched.find((d) => d.type === 'adasi:ag-grid:preview');
+    assert.ok(previewEvent);
+    assert.equal(previewEvent.detail.url, '/purchasing/requisitions/pr-hash-1/items-preview');
+    assert.equal(previewEvent.detail.gridId, 'prGrid');
+
+    // Unsafe javascript: items_preview_url is never rendered
+    const evilPrRow = {
+        ...prRow,
+        meta: { mmt_ref: 'REQ/12/2026/001', items_preview_url: 'javascript:alert(1)' },
+    };
+    const { el: evilPrEl } = renderTypedCellElement({ type: 'actions', rowData: evilPrRow, hostEl, gridId: 'prGrid', doc, win });
+    assert.equal(evilPrEl.findAll((n) => n.getAttribute('data-ag-preview-trigger') === 'true').length, 0);
+
+    // 4. Clicking a kebab menu action closes the enclosing popover before dispatching adasi:ag-grid:action
+    const eventsOrder = [];
+    const orderedHostEl = {
+        querySelector: (selector) => doc.querySelector(selector),
+        dispatchEvent(evt) {
+            eventsOrder.push(evt.type);
+            evt.preventDefault();
+            return false;
+        },
+    };
+    const menuWin = {
+        ...win,
+        AdasiDropdown: {
+            hide: () => { eventsOrder.push('popover-hide'); },
+        },
+    };
+    const kebabRow = {
+        id: 'gr-1',
+        cells: {},
+        meta: { mmt_ref: 'GR-001' },
+        actions: [
+            { key: 'view', label: 'View', url: '/gr/1', method: 'GET', primary: true },
+            { key: 'edit_gr', label: 'Edit GR', url: '/gr/1', method: 'PUT', primary: false },
+        ],
+    };
+    const { el: kebabEl } = renderTypedCellElement({
+        type: 'actions',
+        rowData: kebabRow,
+        hostEl: orderedHostEl,
+        gridId: 'grGrid',
+        doc,
+        win: menuWin,
+    });
+    const menuItem = kebabEl.findAll((n) => n.getAttribute('data-ag-action-key') === 'edit_gr')[0];
+    assert.ok(menuItem);
+    menuItem.click();
+    assert.deepEqual(eventsOrder, ['popover-hide', 'adasi:ag-grid:action']);
 });

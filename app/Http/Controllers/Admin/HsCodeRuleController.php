@@ -12,6 +12,15 @@ use App\Models\PrItem;
 use App\Services\Materials\HsCodeRuleConflictDetector;
 use App\Services\Materials\MasterDataDeletionService;
 use App\Support\BusinessTime;
+use App\Support\Grid\GridAction;
+use App\Support\Grid\GridCells;
+use App\Support\Grid\GridColumn;
+use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridQueryApplier;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\PortalPath;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,6 +82,274 @@ class HsCodeRuleController extends Controller
             ->rawColumns(['status_badge', 'action'])
             ->only(['DT_RowIndex', 'hs_code', 'material_category', 'material_category_label', 'shape', 'shape_label', 'conditions_display', 'priority', 'status_badge', 'source_display', 'updated_date', 'action'])
             ->toJson();
+    }
+
+    /**
+     * Structured, typed, zero-raw-HTML AG Grid endpoint for HS Code Rules.
+     */
+    public function gridData(Request $request): GridResponse
+    {
+        Gate::authorize('viewAny', HsCodeRule::class);
+
+        $gridRequest = GridRequest::fromHttpRequest($request);
+        $query = HsCodeRule::query();
+
+        $statusFilter = trim((string) $request->query('status', ''));
+        if ($statusFilter !== '' && in_array($statusFilter, HsCodeRule::STATUSES, true)) {
+            $query->where('hs_code_rules.status', $statusFilter);
+        }
+
+        $categoryFilter = trim((string) $request->query('category', ''));
+        if ($categoryFilter !== '' && in_array($categoryFilter, MaterialMaster::VALID_HS_CATEGORIES, true)) {
+            $query->where('hs_code_rules.material_category', $categoryFilter);
+        }
+
+        $shapeFilter = trim((string) $request->query('shape', ''));
+        if ($shapeFilter !== '' && in_array($shapeFilter, PrItem::SHAPES, true)) {
+            $query->where('hs_code_rules.shape', $shapeFilter);
+        }
+
+        $page = GridQueryApplier::apply(
+            query: $query,
+            request: $gridRequest,
+            columns: $this->gridColumnMap(),
+            defaultOrder: static function (Builder $q): void {
+                $q->orderBy('hs_code_rules.priority', 'asc')->orderBy('hs_code_rules.id', 'asc');
+            },
+            tieBreaker: static function (Builder $q): void {
+                $q->orderBy('hs_code_rules.id', 'asc');
+            },
+        );
+
+        $prefix = $this->masterRoutePrefix();
+
+        return GridResponse::fromPage(
+            page: $page,
+            rowMapper: function (HsCodeRule $rule) use ($request, $prefix): array {
+                $updateUrl = PortalPath::routePath($prefix.'.hs-code-rules.update', $rule, $request);
+                $statusUrl = PortalPath::routePath($prefix.'.hs-code-rules.status', $rule, $request);
+                $destroyUrl = PortalPath::routePath($prefix.'.hs-code-rules.destroy', $rule, $request);
+
+                $statusTone = match ($rule->status) {
+                    HsCodeRule::STATUS_ACTIVE => 'success',
+                    HsCodeRule::STATUS_CONFLICT => 'error',
+                    default => 'neutral',
+                };
+                $statusLabel = match ($rule->status) {
+                    HsCodeRule::STATUS_ACTIVE => __('admin.copy.active'),
+                    HsCodeRule::STATUS_CONFLICT => __('admin.copy.conflict'),
+                    default => __('admin.copy.inactive'),
+                };
+                $statusIcon = match ($rule->status) {
+                    HsCodeRule::STATUS_ACTIVE => 'circle-check',
+                    HsCodeRule::STATUS_CONFLICT => 'triangle-alert',
+                    default => 'minus',
+                };
+                $sourceDisplay = collect($rule->source_refs)
+                    ->map(static function (mixed $ref): string {
+                        if (is_array($ref)) {
+                            $entries = is_array($ref['entries'] ?? null) ? $ref['entries'] : [];
+
+                            return basename((string) ($ref['file'] ?? __('admin.copy.admin'))).' #'.implode(',', $entries);
+                        }
+
+                        return is_scalar($ref) ? (string) $ref : '';
+                    })
+                    ->filter(static fn (string $entry): bool => $entry !== '')
+                    ->join('; ') ?: __('admin.copy.admin');
+                $conditionsText = $this->conditionSummary($rule->conditions);
+
+                $actions = [
+                    GridAction::make(
+                        key: 'edit_rule',
+                        label: __('admin.copy.edit'),
+                        url: $updateUrl,
+                        method: 'PUT',
+                        primary: true,
+                        tone: 'primary',
+                        icon: 'pencil',
+                    ),
+                    GridAction::make(
+                        key: 'toggle_rule',
+                        label: $rule->status === HsCodeRule::STATUS_ACTIVE ? __('admin.copy.deactivate_rule') : __('admin.copy.activate_rule'),
+                        url: $statusUrl,
+                        method: 'PATCH',
+                        icon: 'power',
+                    ),
+                    GridAction::make(
+                        key: 'delete_rule',
+                        label: __('materials.master_data.delete'),
+                        url: $destroyUrl,
+                        method: 'DELETE',
+                        tone: 'danger',
+                        icon: 'trash-2',
+                    ),
+                ];
+
+                return GridResponse::row(
+                    id: (string) $rule->id,
+                    cells: [
+                        'hs_code' => GridCells::text($rule->hs_code, $rule->hs_code),
+                        'material_category' => GridCells::text(
+                            $rule->material_category,
+                            MaterialMaster::hsCategoryLabel($rule->material_category)
+                        ),
+                        'shape' => GridCells::status($rule->shape, PrItem::shapeLabel($rule->shape), 'neutral'),
+                        'conditions' => GridCells::text($conditionsText, $conditionsText, $conditionsText !== '-' ? $conditionsText : null),
+                        'priority' => GridCells::number((int) $rule->priority, (string) $rule->priority, 0),
+                        'status' => GridCells::status($rule->status, $statusLabel, $statusTone, $statusIcon),
+                        'source_display' => GridCells::text($sourceDisplay, $sourceDisplay),
+                        'updated_at' => GridCells::date(
+                            $rule->updated_at ? BusinessTime::toBusiness($rule->updated_at)->toDateString() : null,
+                            $rule->updated_at ? BusinessTime::format($rule->updated_at, 'd M Y', false) : '—'
+                        ),
+                    ],
+                    actions: $actions,
+                    extraMeta: [
+                        'rule' => [
+                            'id' => $rule->id,
+                            'hs_code' => $rule->hs_code,
+                            'material_category' => $rule->material_category,
+                            'shape' => $rule->shape,
+                            'conditions' => $rule->conditions,
+                            'priority' => $rule->priority,
+                            'status' => $rule->status,
+                            'next_status' => $rule->status === HsCodeRule::STATUS_ACTIVE ? HsCodeRule::STATUS_INACTIVE : HsCodeRule::STATUS_ACTIVE,
+                            'notes' => $rule->notes,
+                            'update_url' => $updateUrl,
+                            'status_url' => $statusUrl,
+                            'destroy_url' => $destroyUrl,
+                        ],
+                    ],
+                );
+            },
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public static function gridColumnDefinitions(): array
+    {
+        $categoryOptions = array_map(
+            static fn (string $cat): array => ['value' => $cat, 'label' => MaterialMaster::hsCategoryLabel($cat)],
+            MaterialMaster::HS_CATEGORIES,
+        );
+        $shapeOptions = array_map(
+            static fn (string $shape): array => ['value' => $shape, 'label' => PrItem::shapeLabel($shape)],
+            PrItem::SHAPES,
+        );
+
+        return [
+            [
+                'field' => 'hs_code',
+                'headerName' => 'HS Code',
+                'type' => 'text',
+                'filter' => 'text',
+                'sortable' => true,
+                'pinned' => 'left',
+                'lockPinned' => true,
+                'lockVisible' => true,
+                'width' => 150,
+                'minWidth' => 125,
+            ],
+            [
+                'field' => 'material_category',
+                'headerName' => __('admin.copy.category'),
+                'type' => 'text',
+                'filter' => 'select',
+                'filterOptions' => $categoryOptions,
+                'sortable' => true,
+                'width' => 225,
+                'minWidth' => 165,
+            ],
+            [
+                'field' => 'shape',
+                'headerName' => __('admin.copy.shape'),
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => $shapeOptions,
+                'sortable' => true,
+                'width' => 125,
+                'minWidth' => 105,
+            ],
+            [
+                'field' => 'conditions',
+                'headerName' => __('admin.copy.dimension_conditions'),
+                'type' => 'text',
+                'filter' => false,
+                'sortable' => false,
+                'width' => 240,
+                'minWidth' => 160,
+            ],
+            [
+                'field' => 'priority',
+                'headerName' => __('admin.copy.priority'),
+                'type' => 'number',
+                'filter' => 'number',
+                'sortable' => true,
+                'align' => 'center',
+                'width' => 110,
+                'minWidth' => 96,
+            ],
+            [
+                'field' => 'status',
+                'headerName' => __('admin.copy.status'),
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => HsCodeRule::STATUS_ACTIVE, 'label' => __('admin.copy.active')],
+                    ['value' => HsCodeRule::STATUS_INACTIVE, 'label' => __('admin.copy.inactive')],
+                    ['value' => HsCodeRule::STATUS_CONFLICT, 'label' => __('admin.copy.conflict')],
+                ],
+                'sortable' => true,
+                'width' => 125,
+                'minWidth' => 105,
+            ],
+            [
+                'field' => 'source_display',
+                'headerName' => __('admin.copy.source'),
+                'type' => 'text',
+                'filter' => false,
+                'sortable' => false,
+                'width' => 160,
+                'minWidth' => 120,
+            ],
+            [
+                'field' => 'updated_at',
+                'headerName' => __('admin.copy.updated'),
+                'type' => 'date',
+                'filter' => 'date',
+                'sortable' => true,
+                'width' => 130,
+                'minWidth' => 115,
+            ],
+            [
+                'field' => 'actions',
+                'headerName' => __('common.table.action'),
+                'type' => 'actions',
+                'sortable' => false,
+                'filter' => false,
+                'pinned' => 'right',
+                'lockPinned' => true,
+                'lockVisible' => true,
+                'width' => 155,
+                'minWidth' => 135,
+                'align' => 'right',
+            ],
+        ];
+    }
+
+    private function gridColumnMap(): GridColumnMap
+    {
+        return GridColumnMap::make([
+            GridColumn::text('hs_code', 'hs_code_rules.hs_code', searchable: true, filterable: true, sortable: true),
+            GridColumn::enum('material_category', 'hs_code_rules.material_category', MaterialMaster::VALID_HS_CATEGORIES, searchable: true, filterable: true, sortable: true),
+            GridColumn::enum('shape', 'hs_code_rules.shape', PrItem::SHAPES, searchable: true, filterable: true, sortable: true),
+            GridColumn::number('priority', 'hs_code_rules.priority', searchable: false, filterable: true, sortable: true),
+            GridColumn::enum('status', 'hs_code_rules.status', HsCodeRule::STATUSES, searchable: false, filterable: true, sortable: true),
+            GridColumn::datetime('updated_at', 'hs_code_rules.updated_at', filterable: true, sortable: true),
+        ]);
     }
 
     public function store(SaveHsCodeRuleRequest $request, HsCodeRuleConflictDetector $conflicts): RedirectResponse
@@ -175,9 +452,16 @@ class HsCodeRuleController extends Controller
         }
     }
 
-    private function conditionSummary(array $conditions): string
+    private function conditionSummary(?array $conditions): string
     {
-        return collect($conditions)->map(function (array $bounds, string $dimension) {
+        if (! is_array($conditions) || $conditions === []) {
+            return '-';
+        }
+
+        $summary = collect($conditions)->map(function (mixed $bounds, string $dimension): ?string {
+            if (! is_array($bounds)) {
+                return null;
+            }
             $parts = [];
             if (($bounds['min'] ?? null) !== null) {
                 $parts[] = ($bounds['min_inclusive'] ?? true ? '≥ ' : '> ').$bounds['min'];
@@ -185,8 +469,13 @@ class HsCodeRuleController extends Controller
             if (($bounds['max'] ?? null) !== null) {
                 $parts[] = ($bounds['max_inclusive'] ?? true ? '≤ ' : '< ').$bounds['max'];
             }
+            if ($parts === []) {
+                return null;
+            }
 
             return PrItem::dimensionLabel($dimension).' '.implode(' '.__('admin.copy.condition_and').' ', $parts);
-        })->join('; ');
+        })->filter()->join('; ');
+
+        return $summary !== '' ? $summary : '-';
     }
 }

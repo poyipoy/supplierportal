@@ -125,16 +125,59 @@ class RegionalDataTablesContractTest extends TestCase
         $queries->count = 0;
         $html = $this->actingAs($this->purchasing)->get(route('purchasing.shipments.index'))->assertOk()->getContent();
         $this->assertLessThanOrEqual(1, $queries->count);
-        $this->assertStringContainsString('<tbody></tbody>', $html);
+        $this->assertStringContainsString('data-adasi-ag-grid', $html);
+        $this->assertStringContainsString(route('purchasing.shipments.grid-data'), $html);
         $this->assertStringNotContainsString('30 Sep 2026', $html);
+
+        // Migrated AG Grid endpoint also shares regional formatting and raw ISO date values
+        $queries->count = 0;
+        $grid = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.shipments.grid-data', [
+                'supplier_id' => $this->supplierA->hash,
+                'date_from' => '2026-09-30',
+                'date_to' => '2026-10-02',
+                'sort' => [['col' => 'shipment_date', 'dir' => 'desc']],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1);
+        $this->assertLessThanOrEqual(1, $queries->count);
+        $this->assertSame('2026-09-30', $grid->json('data.0.cells.shipment_date.raw'));
+        $this->assertSame('30/09/2026', $grid->json('data.0.cells.shipment_date.formatted'));
+        $this->assertSame('02/10/2026', $grid->json('data.0.cells.actual_arrival.formatted'));
+        $this->assertSame('1.234,57 Kg', $grid->json('data.0.cells.actual_weight.formatted'));
     }
 
     public function test_shipment_tables_render_the_display_alias_but_keep_the_original_sql_name(): void
     {
-        foreach (['purchasing/shipments/index.blade.php', 'supplier/shipments/index.blade.php'] as $view) {
+        foreach ([
+            'purchasing/shipments/index.blade.php' => 'purchasing.shipments.grid-data',
+            'supplier/shipments/index.blade.php' => 'supplier.shipments.grid-data',
+        ] as $view => $gridRouteName) {
             $source = file_get_contents(resource_path('views/'.$view));
-            $this->assertStringContainsString("data: 'shipment_date_display', name: 'shipment_date'", $source);
+            $this->assertStringContainsString('<x-ui.ag-grid', $source);
+            $this->assertStringContainsString($gridRouteName, $source);
         }
+
+        // Supplier AG Grid sorts on SQL shipment_date in both directions while keeping regional display formatting
+        $early = $this->shipment($this->supplierA, 'SH-REG-AG-1', '2026-09-30', '2026-10-03', null, 20, '10.2500');
+        $late = $this->shipment($this->supplierA, 'SH-REG-AG-2', '2026-10-02', '2026-10-05', null, 30, '20.5000');
+        $this->preference($this->supplierA);
+
+        $asc = $this->actingAs($this->supplierA)
+            ->getJson(route('supplier.shipments.grid-data', [
+                'sort' => [['col' => 'shipment_date', 'dir' => 'asc']],
+            ]))
+            ->assertOk();
+        $this->assertSame([$early->shipment_number, $late->shipment_number], array_column(array_column($asc->json('data'), 'cells'), 'shipment_number') ? array_map(fn ($r) => $r['cells']['shipment_number']['raw'], $asc->json('data')) : []);
+        $this->assertSame('30/09/2026', $asc->json('data.0.cells.shipment_date.formatted'));
+        $this->assertSame('02/10/2026', $asc->json('data.1.cells.shipment_date.formatted'));
+
+        $desc = $this->actingAs($this->supplierA)
+            ->getJson(route('supplier.shipments.grid-data', [
+                'sort' => [['col' => 'shipment_date', 'dir' => 'desc']],
+            ]))
+            ->assertOk();
+        $this->assertSame([$late->shipment_number, $early->shipment_number], array_map(fn ($r) => $r['cells']['shipment_number']['raw'], $desc->json('data')));
     }
 
     private function shipmentAjax(User $user, string $portal, array $extra = [])

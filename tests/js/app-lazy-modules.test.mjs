@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 const app = read('resources/js/app.js');
 
 test('page-specific modules are not part of the entry bundle', () => {
-    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'quotation-entry-form']) {
+    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form']) {
         assert.doesNotMatch(app, new RegExp(`^import[^\\n]*'\\./${module}(\\.js)?'`, 'm'), `${module} must stay a dynamic import`);
         assert.match(app, new RegExp(`import\\('\\./${module}'\\)`), `${module} must still be loaded where its markup is present`);
     }
@@ -39,6 +39,7 @@ test('each marker selector matches the markup that needs the module', () => {
         ['[data-adasi-matrix]', 'resources/views/purchasing/pr/create.blade.php', 'data-adasi-matrix'],
         ['[data-adasi-matrix]', 'resources/views/purchasing/pr/edit.blade.php', 'data-adasi-matrix'],
         ['[data-adasi-matrix]', 'resources/views/admin/exchange-rates/_annual_matrix.blade.php', 'data-adasi-matrix'],
+        ['[data-pr-items-preview-drawer]', 'resources/views/purchasing/pr/index.blade.php', 'data-pr-items-preview-drawer'],
         ['[data-quotation-entry-config]', 'resources/views/supplier/quotations/create.blade.php', 'data-quotation-entry-config'],
     ];
     for (const [selector, view, markup] of markers) {

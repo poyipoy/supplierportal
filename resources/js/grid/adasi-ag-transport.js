@@ -16,6 +16,7 @@ const QBE_DEBOUNCE_MS = 300;
 
 export function createGridTransport({
     container,
+    gridId,
     dataUrl,
     mode,
     state,
@@ -32,6 +33,23 @@ export function createGridTransport({
     announce,
     onDataLoaded = null,
 }) {
+    const dispatchLoadedEvent = ({ payload, rows, startRow = 0 }) => {
+        const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+        if (!CustomEvt || typeof container?.dispatchEvent !== 'function') return;
+        container.dispatchEvent(new CustomEvt('adasi:ag-grid:loaded', {
+            bubbles: true,
+            detail: {
+                gridId,
+                mode,
+                payload,
+                rows,
+                meta: payload?.meta || {},
+                totals: payload?.totals || {},
+                pagination: payload?.pagination || null,
+                startRow,
+            },
+        }));
+    };
     const buildRequestUrl = ({ startRow = 0, endRow = state.perPage } = {}) => {
         const params = serializeGridQueryParams({
             mode,
@@ -109,6 +127,7 @@ export function createGridTransport({
         syncBulkBar();
         win?.AdasiTooltip?.refresh?.(container);
         onDataLoaded?.(rows);
+        dispatchLoadedEvent({ payload, rows, startRow: state.from > 0 ? state.from - 1 : 0 });
 
         if (announcePage && state.total > 0) {
             announce(formatTemplate(i18n?.a11y?.page_loaded || 'Showing :first to :last of :total results', {
@@ -240,6 +259,7 @@ export function createGridTransport({
                     loadedCount: state.infiniteLoadedCount,
                 });
                 win?.AdasiTooltip?.refresh?.(container);
+                dispatchLoadedEvent({ payload, rows, startRow });
             } catch (err) {
                 if (err?.name === 'AbortError' || state.destroyed || generation !== (state.infiniteGeneration || 0)) {
                     return;

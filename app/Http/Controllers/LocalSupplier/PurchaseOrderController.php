@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\LocalSupplier;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\LocalGoodsReceiptTableController;
 use App\Models\LocalGoodsReceipt;
 use App\Models\LocalInvoice;
 use App\Models\LocalPurchaseOrder;
 use App\Services\RegionalDisplayFormatter;
+use App\Services\UserPreferenceService;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\TableViewRegistry;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 
@@ -43,7 +47,7 @@ class PurchaseOrderController extends Controller
         ]);
     }
 
-    public function show(LocalPurchaseOrder $purchaseOrder)
+    public function show(Request $request, LocalPurchaseOrder $purchaseOrder, UserPreferenceService $preferences)
     {
         abort_unless((int) $purchaseOrder->supplier_id === (int) auth()->id(), 403);
         $this->authorize('view', $purchaseOrder);
@@ -56,8 +60,16 @@ class PurchaseOrderController extends Controller
         $purchaseOrder->loadCount(['goodsReceipts as active_gr_count' => fn ($q) => $q->where('status', '!=', LocalGoodsReceipt::STATUS_CANCELLED)]);
         $purchaseOrder->setRelation('goodsReceipts', $purchaseOrder->goodsReceipts()->where('status', '!=', LocalGoodsReceipt::STATUS_CANCELLED)->with(['currentInvoice', 'latestGrAttachment'])->orderByDesc('gr_date')->orderByDesc('id')->limit(25)->get());
 
+        $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
+        $grPageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
+        $grTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'local_supplier.goods_receipts', $request);
+        $grGridColumns = LocalGoodsReceiptTableController::gridColumnDefinitions(readOnly: true);
+
         return view('local-supplier.purchase-orders.show', [
             'purchaseOrder' => $purchaseOrder,
+            'grPageSize' => $grPageSize,
+            'grTableViewPayload' => $grTableViewPayload,
+            'grGridColumns' => $grGridColumns,
         ]);
     }
 

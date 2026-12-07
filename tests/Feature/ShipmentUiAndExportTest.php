@@ -111,12 +111,27 @@ class ShipmentUiAndExportTest extends TestCase
         $this->assertStringContainsString('Edit draft', $actionHtml);
         $this->assertStringContainsString('Cancel shipment', $actionHtml);
 
-        // SSR index renders the DataTables shell without redundant SSR row double-fetching
+        // SSR index renders the ADASI AG Grid shell without legacy DataTables or redundant SSR row fetching
         $ssrResponse = $this->actingAs($this->supplierA)->get(route('supplier.shipments.index'));
         $ssrResponse->assertOk()
-            ->assertSee('id="supplierShipmentTable"', false)
-            ->assertSee('<tbody></tbody>', false)
-            ->assertSee('.btn-submit-draft', false);
+            ->assertSee('id="supplierShipmentsGrid"', false)
+            ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('data-grid-table-key="supplier.shipments"', false)
+            ->assertDontSee('new DataTable(', false);
+
+        // AG Grid endpoint emits typed draft actions (submit_draft, detail, edit_draft, cancel_shipment)
+        $gridResponse = $this->actingAs($this->supplierA)
+            ->getJson(route('supplier.shipments.grid-data'))
+            ->assertOk();
+        $gridActions = collect($gridResponse->json('data.0.actions'))->keyBy('key');
+        $this->assertSame('POST', $gridActions->get('submit_draft')['method'] ?? null);
+        $this->assertTrue((bool) ($gridActions->get('submit_draft')['primary'] ?? false));
+        $this->assertTrue((bool) ($gridActions->get('submit_draft')['confirm'] ?? false));
+        $this->assertSame(__('shipments.confirmations.submit.title'), $gridActions->get('submit_draft')['confirm_title'] ?? null);
+        $this->assertTrue($gridActions->has('detail'));
+        $this->assertTrue($gridActions->has('edit_draft'));
+        $this->assertSame('danger', $gridActions->get('cancel_shipment')['tone'] ?? null);
+        $this->assertTrue((bool) ($gridActions->get('cancel_shipment')['confirm'] ?? false));
     }
 
     public function test_purchasing_can_dispatch_shipments_excel_export(): void
@@ -284,9 +299,20 @@ class ShipmentUiAndExportTest extends TestCase
         $this->assertStringContainsString('shipments.confirmations.submit.title', $showBlade);
 
         $indexBlade = file_get_contents(resource_path('views/supplier/shipments/index.blade.php'));
-        $this->assertStringContainsString('btn-submit-draft', $indexBlade);
-        $this->assertStringContainsString('AdasiAlert.confirm', $indexBlade);
-        $this->assertStringContainsString('shipments.confirmations.submit.title', $indexBlade);
+        $this->assertStringContainsString('adasi:ag-grid:action', $indexBlade);
+        $this->assertStringContainsString('AdasiAlert.warning', $indexBlade);
+        $this->assertStringContainsString('shipments.copy.commercial_invoice_required_before_submit', $indexBlade);
+
+        $draft = $this->shipmentService->createDraft($this->supplierA);
+        $gridResponse = $this->actingAs($this->supplierA)
+            ->getJson(route('supplier.shipments.grid-data'))
+            ->assertOk();
+        $submitAction = collect($gridResponse->json('data.0.actions'))->firstWhere('key', 'submit_draft');
+        $this->assertIsArray($submitAction);
+        $this->assertTrue((bool) ($submitAction['confirm'] ?? false));
+        $this->assertSame(__('shipments.confirmations.submit.title'), $submitAction['confirm_title'] ?? null);
+        $this->assertSame(__('shipments.confirmations.submit.body'), $submitAction['confirm_message'] ?? null);
+
         $this->assertSame('Submit Shipment Delivery?', __('shipments.confirmations.submit.title', [], 'en'));
         $this->assertSame('Ajukan Pengiriman Barang?', __('shipments.confirmations.submit.title', [], 'id'));
     }

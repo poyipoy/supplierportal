@@ -8,12 +8,25 @@ use App\Http\Requests\Export\AdvancedExportRequest;
 use App\Models\ExchangeRate;
 use App\Models\ExportJob;
 use App\Models\PrItem;
+use App\Services\RegionalDisplayFormatter;
+use App\Services\UserPreferenceService;
+use App\Support\BusinessTime;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
+use App\Support\Grid\GridAction;
+use App\Support\Grid\GridCells;
+use App\Support\Grid\GridColumn;
+use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridQueryApplier;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\TableViewRegistry;
+use App\Support\Money;
 use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\SupplierPriceHistoryBuilder;
 use App\Support\Ui\RowAction;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -26,7 +39,7 @@ class SupplierPriceHistoryController extends Controller
     /**
      * Sub-view 1: display the supplier's material summary.
      */
-    public function index(Request $request)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
         $supplierId = auth()->id();
         $stats = $this->getOverviewStats($supplierId);
@@ -35,7 +48,102 @@ class SupplierPriceHistoryController extends Controller
             return $this->getOverviewData($request, $supplierId);
         }
 
-        return view('supplier.price-history.index', compact('stats'));
+        $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
+        $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
+        $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'supplier.price_history', $request);
+        $gridColumns = $this->gridColumnDefinitions();
+
+        return view('supplier.price-history.index', compact('stats', 'pageSize', 'tableViewPayload', 'gridColumns'));
+    }
+
+    /**
+     * Structured, typed, zero-raw-HTML AG Grid endpoint (opt-in InfiniteRowModel) for Supplier Price History.
+     * STRICT ISOLATION: scoped to `quotations.supplier_id = auth()->id()` AND `purchase_orders.supplier_id = auth()->id()`.
+     */
+    public function gridData(Request $request, RegionalDisplayFormatter $regionalFormatter): GridResponse
+    {
+        $supplierId = (int) auth()->id();
+        $gridRequest = GridRequest::fromHttpRequest($request);
+
+        $page = GridQueryApplier::apply(
+            query: $this->buildOverviewQuery($supplierId),
+            request: $gridRequest,
+            columns: $this->gridColumnMap(),
+            defaultOrder: static function (QueryBuilder $q): void {
+                $q->orderBy('overview_rows.material_name', 'asc')
+                    ->orderBy('overview_rows.currency', 'asc');
+            },
+            tieBreaker: static function (QueryBuilder $q): void {
+                $q->orderBy('overview_rows.material_name', 'asc')
+                    ->orderBy('overview_rows.currency', 'asc');
+            },
+        );
+
+        return GridResponse::fromPage(
+            page: $page,
+            rowMapper: function (object $row) use ($request, $regionalFormatter): array {
+                $historicalUrl = PortalPath::routePath('supplier.price-history.historical', [
+                    'material_name' => $row->material_name,
+                    'currency' => $row->currency,
+                ], $request);
+
+                $latest = $row->latest_price ?? 0;
+                $min = $row->min_price ?? 0;
+                $max = $row->max_price ?? 0;
+                $latestRaw = Money::normalize((string) $latest, 4);
+                $pricePrimary = NumberFormat::maxDecimals($latest).' '.$row->currency.'/Kg';
+                $priceSub = 'Min: '.NumberFormat::maxDecimals($min).' | Max: '.NumberFormat::maxDecimals($max);
+
+                $status = (string) ($row->latest_status ?? '');
+                $statusTone = match ($status) {
+                    'submitted' => 'info',
+                    'accepted' => 'success',
+                    'rejected' => 'error',
+                    default => 'neutral',
+                };
+
+                $submittedDate = $row->last_submitted_at ? BusinessTime::toBusiness($row->last_submitted_at) : null;
+
+                return GridResponse::row(
+                    id: sha1($row->material_name.'|'.$row->currency),
+                    cells: [
+                        'material_name' => GridCells::link(
+                            (string) $row->material_name,
+                            $historicalUrl,
+                            (string) $row->material_name,
+                        ),
+                        'currency' => GridCells::status((string) $row->currency, (string) $row->currency, 'neutral'),
+                        'total_quotations' => GridCells::number((int) $row->total_quotations, (string) ((int) $row->total_quotations), 0),
+                        'latest_price' => GridCells::text(
+                            raw: $latestRaw,
+                            formatted: $pricePrimary,
+                            tooltip: $priceSub,
+                            subtitle: $priceSub,
+                        ),
+                        'last_submitted_at' => GridCells::date(
+                            $submittedDate?->toDateString(),
+                            $submittedDate ? $regionalFormatter->date($submittedDate, 'human') : '—',
+                        ),
+                        'latest_status' => GridCells::status(
+                            $status,
+                            $this->historyBuilder->statusLabel($status),
+                            $statusTone,
+                        ),
+                    ],
+                    actions: [
+                        GridAction::make(
+                            key: 'detail',
+                            label: __('common.actions.details'),
+                            url: $historicalUrl,
+                            method: 'GET',
+                            primary: true,
+                            tone: 'primary',
+                            icon: 'trending-up',
+                        ),
+                    ],
+                );
+            },
+        );
     }
 
     /**
@@ -212,11 +320,51 @@ class SupplierPriceHistoryController extends Controller
 
     private function getOverviewData(Request $request, $supplierId)
     {
+        $query = $this->buildOverviewQuery((int) $supplierId);
+
+        return DataTables::query($query)
+            ->filter(function ($query) use ($request) {
+                $search = trim((string) $request->input('search.value', ''));
+                if ($search !== '') {
+                    $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
+                    $query->where(function ($sub) use ($like) {
+                        $sub->where('material_name', 'like', $like)
+                            ->orWhere('currency', 'like', $like);
+                    });
+                }
+            })
+            ->addColumn('action', function ($row) {
+                $url = route('supplier.price-history.historical', [
+                    'material_name' => $row->material_name,
+                    'currency' => $row->currency,
+                ]);
+
+                return RowAction::detail($url, $row->material_name.' ('.$row->currency.')');
+            })
+            ->addColumn('price_info', function ($row) {
+                $latest = $row->latest_price ?? 0;
+                $min = $row->min_price ?? 0;
+                $max = $row->max_price ?? 0;
+
+                return '<div class="tw:font-bold tw:text-primary">'.NumberFormat::maxDecimals($latest).' '.e($row->currency).'/Kg</div>'
+                    .'<div class="tw:text-ui-xs tw:text-on-surface-variant">'
+                    .'Min: '.NumberFormat::maxDecimals($min).' | '
+                    .'Max: '.NumberFormat::maxDecimals($max)
+                    .'</div>';
+            })
+            ->addColumn('latest_status_badge', fn ($row) => $this->historyBuilder->statusBadge($row->latest_status ?? ''))
+            ->rawColumns(['action', 'price_info', 'latest_status_badge'])
+            ->make(true);
+    }
+
+    private function buildOverviewQuery(int $supplierId): QueryBuilder
+    {
         $baseQuery = DB::table('quotation_items')
             ->join('po_quotations', 'quotation_items.quotation_id', '=', 'po_quotations.quotation_id')
             ->join('purchase_orders', 'po_quotations.po_id', '=', 'purchase_orders.id')
             ->join('quotations', 'quotation_items.quotation_id', '=', 'quotations.id')
             ->join('pr_items', 'quotation_items.pr_item_id', '=', 'pr_items.id')
+            ->where('quotations.supplier_id', $supplierId)
             ->where('purchase_orders.supplier_id', $supplierId)
             ->whereNull('purchase_orders.deleted_at')
             ->whereNull('quotations.deleted_at')
@@ -267,41 +415,112 @@ class SupplierPriceHistoryController extends Controller
                 'agg.last_submitted_at',
             ]);
 
-        $query = DB::query()->fromSub($overviewSub, 'overview_rows');
+        return DB::query()->fromSub($overviewSub, 'overview_rows');
+    }
 
-        return DataTables::query($query)
-            ->filter(function ($query) use ($request) {
-                $search = trim((string) $request->input('search.value', ''));
-                if ($search !== '') {
-                    $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
-                    $query->where(function ($sub) use ($like) {
-                        $sub->where('material_name', 'like', $like)
-                            ->orWhere('currency', 'like', $like);
-                    });
-                }
-            })
-            ->addColumn('action', function ($row) {
-                $url = route('supplier.price-history.historical', [
-                    'material_name' => $row->material_name,
-                    'currency' => $row->currency,
-                ]);
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function gridColumnDefinitions(): array
+    {
+        $currencyOptions = array_map(
+            static fn (string $c): array => ['value' => $c, 'label' => $c],
+            ExchangeRate::CURRENCIES,
+        );
 
-                return RowAction::detail($url, $row->material_name.' ('.$row->currency.')');
-            })
-            ->addColumn('price_info', function ($row) {
-                $latest = $row->latest_price ?? 0;
-                $min = $row->min_price ?? 0;
-                $max = $row->max_price ?? 0;
+        return [
+            [
+                'field' => 'material_name',
+                'headerName' => __('supplier.copy.material_name'),
+                'type' => 'link',
+                'filter' => 'text',
+                'sortable' => true,
+                'pinned' => 'left',
+                'lockPinned' => true,
+                'lockVisible' => true,
+                'width' => 225,
+                'minWidth' => 170,
+            ],
+            [
+                'field' => 'currency',
+                'headerName' => __('supplier.copy.currency'),
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => $currencyOptions,
+                'sortable' => true,
+                'align' => 'center',
+                'width' => 110,
+                'minWidth' => 96,
+            ],
+            [
+                'field' => 'total_quotations',
+                'headerName' => __('supplier.copy.total_offers'),
+                'type' => 'number',
+                'filter' => 'number',
+                'sortable' => true,
+                'align' => 'center',
+                'width' => 125,
+                'minWidth' => 100,
+            ],
+            [
+                'field' => 'latest_price',
+                'headerName' => __('supplier.copy.latest_price_kg_range'),
+                'type' => 'text',
+                'filter' => 'number',
+                'sortable' => true,
+                'align' => 'right',
+                'width' => 220,
+                'minWidth' => 165,
+            ],
+            [
+                'field' => 'last_submitted_at',
+                'headerName' => __('supplier.copy.last_quoted_date'),
+                'type' => 'date',
+                'filter' => 'date',
+                'sortable' => true,
+                'width' => 150,
+                'minWidth' => 125,
+            ],
+            [
+                'field' => 'latest_status',
+                'headerName' => __('supplier.copy.latest_status'),
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'submitted', 'label' => $this->historyBuilder->statusLabel('submitted')],
+                    ['value' => 'accepted', 'label' => $this->historyBuilder->statusLabel('accepted')],
+                    ['value' => 'rejected', 'label' => $this->historyBuilder->statusLabel('rejected')],
+                ],
+                'sortable' => true,
+                'width' => 145,
+                'minWidth' => 120,
+            ],
+            [
+                'field' => 'actions',
+                'headerName' => __('common.table.action'),
+                'type' => 'actions',
+                'sortable' => false,
+                'filter' => false,
+                'pinned' => 'right',
+                'lockPinned' => true,
+                'lockVisible' => true,
+                'width' => 130,
+                'minWidth' => 110,
+                'align' => 'right',
+            ],
+        ];
+    }
 
-                return '<div class="tw:font-bold tw:text-primary">'.NumberFormat::maxDecimals($latest).' '.e($row->currency).'/Kg</div>'
-                    .'<div class="tw:text-ui-xs tw:text-on-surface-variant">'
-                    .'Min: '.NumberFormat::maxDecimals($min).' | '
-                    .'Max: '.NumberFormat::maxDecimals($max)
-                    .'</div>';
-            })
-            ->addColumn('latest_status_badge', fn ($row) => $this->historyBuilder->statusBadge($row->latest_status ?? ''))
-            ->rawColumns(['action', 'price_info', 'latest_status_badge'])
-            ->make(true);
+    private function gridColumnMap(): GridColumnMap
+    {
+        return GridColumnMap::make([
+            GridColumn::text('material_name', 'overview_rows.material_name', searchable: true, filterable: true, sortable: true),
+            GridColumn::enum('currency', 'overview_rows.currency', ExchangeRate::CURRENCIES, searchable: true, filterable: true, sortable: true),
+            GridColumn::number('total_quotations', 'overview_rows.total_quotations', searchable: false, filterable: true, sortable: true),
+            GridColumn::number('latest_price', 'overview_rows.latest_price', searchable: false, filterable: true, sortable: true),
+            GridColumn::datetime('last_submitted_at', 'overview_rows.last_submitted_at', filterable: true, sortable: true),
+            GridColumn::enum('latest_status', 'overview_rows.latest_status', ['submitted', 'accepted', 'rejected'], searchable: false, filterable: true, sortable: true),
+        ]);
     }
 
     private function getSupplierMaterials($supplierId)

@@ -603,24 +603,24 @@ class DataTablesSortingOrderTest extends TestCase
 
         // SSR GET on both Purchasing and Supplier shipments index must NOT query `shipments` or `shipment_items`.
         foreach ([
-            [$this->purchasing, route('purchasing.shipments.index')],
-            [$this->supplier, route('supplier.shipments.index')],
-        ] as [$actor, $url]) {
+            [$this->purchasing, route('purchasing.shipments.index'), route('purchasing.shipments.grid-data')],
+            [$this->supplier, route('supplier.shipments.index'), route('supplier.shipments.grid-data')],
+        ] as [$actor, $url, $gridUrl]) {
             DB::flushQueryLog();
             DB::enableQueryLog();
             $ssr = $this->actingAs($actor)->get($url)->assertOk();
             $queries = collect(DB::getQueryLog())->pluck('query')->map(fn (string $q) => strtolower($q));
             DB::disableQueryLog();
 
-            $ssr->assertSee('<tbody></tbody>', false);
+            $ssr->assertSee('data-adasi-ag-grid', false);
             $ssr->assertDontSee($shipment->shipment_number);
             $this->assertSame(
                 0,
                 $queries->filter(fn (string $q) => str_contains($q, 'from `shipments`') || str_contains($q, 'from `shipment_items`'))->count(),
-                "SSR [$url] must not query shipments/shipment_items when DataTables AJAX fetches rows."
+                "SSR [$url] must not query shipments/shipment_items when AG Grid fetches rows asynchronously."
             );
 
-            // AJAX response returns accurate combined actual_weight and total_weight (12.345 + 87.655 = 100 Kg).
+            // Legacy AJAX response still returns accurate combined actual_weight and total_weight (12.345 + 87.655 = 100 Kg).
             $ajax = $this->actingAs($actor)
                 ->getJson($url, ['X-Requested-With' => 'XMLHttpRequest'])
                 ->assertOk()
@@ -629,6 +629,15 @@ class DataTablesSortingOrderTest extends TestCase
             $row = $ajax->json('data.0');
             $this->assertSame('100 Kg', strip_tags((string) $row['actual_weight']));
             $this->assertSame('100 Kg', strip_tags((string) $row['total_weight']));
+
+            // New AG Grid endpoint returns exact single BCMath actual_weight sum (12.3450 + 87.6550 = 100.0000 Kg).
+            $grid = $this->actingAs($actor)
+                ->getJson($gridUrl)
+                ->assertOk()
+                ->assertJsonPath('pagination.total', 1);
+
+            $this->assertSame('100.0000', $grid->json('data.0.cells.actual_weight.raw'));
+            $this->assertSame('100 Kg', $grid->json('data.0.cells.actual_weight.formatted'));
         }
     }
 

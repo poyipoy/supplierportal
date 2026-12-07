@@ -730,7 +730,7 @@ class StatusHelper
     }
 
     /** Maps a legacy badge class to the status-chip tone vocabulary. */
-    private static function toneFromBadge(string $badgeClass): string
+    public static function toneFromBadge(string $badgeClass): string
     {
         return match (true) {
             str_contains($badgeClass, 'success') => 'success',

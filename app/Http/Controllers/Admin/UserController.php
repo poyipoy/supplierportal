@@ -16,8 +16,20 @@ use App\Services\Employee\DepartmentService;
 use App\Services\Ga\EmployeeAccountService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Services\NotificationService;
+use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
+use App\Support\Grid\GridAction;
+use App\Support\Grid\GridCells;
+use App\Support\Grid\GridColumn;
+use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridQueryApplier;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\TableViewRegistry;
+use App\Support\PortalPath;
 use App\Support\Ui\RowAction;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -31,7 +43,7 @@ class UserController extends Controller
     /**
      * Display a listing of the users.
      */
-    public function index(Request $request)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
         if ($request->ajax()) {
             $query = User::with('supplier:id,user_id,company_name');
@@ -88,7 +100,340 @@ class UserController extends Controller
                 ->make(true);
         }
 
-        return view('admin.users.index');
+        $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
+        $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
+        $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'admin.users', $request);
+        $gridColumns = $this->gridColumnDefinitions();
+
+        return view('admin.users.index', compact('pageSize', 'tableViewPayload', 'gridColumns'));
+    }
+
+    /**
+     * Structured, typed, zero-raw-HTML AG Grid endpoint for Admin User Management.
+     */
+    public function gridData(Request $request): GridResponse
+    {
+        $gridRequest = GridRequest::fromHttpRequest($request);
+        $query = User::query()->with([
+            'supplier:id,user_id,company_name',
+            'supplierScopes:id,supplier_id,scope',
+        ]);
+
+        $allowedRoles = ['admin', 'purchasing', 'supplier', 'qc', 'accounting', 'finance', 'ga', 'employee'];
+        $roleFilter = trim((string) $request->query('role', ''));
+        if ($roleFilter !== '' && in_array($roleFilter, $allowedRoles, true)) {
+            $query->where('users.role', $roleFilter);
+        }
+
+        $statusFilter = trim((string) $request->query('status', ''));
+        if (in_array($statusFilter, ['1', 'active'], true)) {
+            $query->where('users.is_active', true);
+        } elseif (in_array($statusFilter, ['0', 'inactive'], true)) {
+            $query->where('users.is_active', false);
+        }
+
+        $page = GridQueryApplier::apply(
+            query: $query,
+            request: $gridRequest,
+            columns: $this->gridColumnMap(),
+            defaultOrder: static function (Builder $q): void {
+                $q->orderBy('users.created_at', 'desc');
+            },
+            tieBreaker: static function (Builder $q): void {
+                $q->orderBy('users.id', 'desc');
+            },
+        );
+
+        $actorId = (int) auth()->id();
+
+        return GridResponse::fromPage(
+            page: $page,
+            rowMapper: function (User $user) use ($request, $actorId): array {
+                [$roleLabel, $roleTone] = $this->userRolePresentation($user);
+                $editUrl = PortalPath::routePath('admin.users.edit', $user, $request);
+                $destroyUrl = PortalPath::routePath('admin.users.destroy', $user, $request);
+
+                $actions = [
+                    GridAction::make(
+                        key: 'edit',
+                        label: __('admin.copy.edit'),
+                        url: $editUrl,
+                        method: 'GET',
+                        primary: true,
+                        tone: 'primary',
+                        icon: 'pencil',
+                    ),
+                ];
+
+                if ((int) $user->id !== $actorId) {
+                    $actions[] = GridAction::make(
+                        key: 'delete_user',
+                        label: __('admin.copy.delete_user'),
+                        url: $destroyUrl,
+                        method: 'DELETE',
+                        tone: 'danger',
+                        icon: 'trash-2',
+                    );
+                }
+
+                $companyName = $user->role === 'supplier' ? trim((string) ($user->supplier?->company_name ?? '')) : '';
+                $hasMfa = $user->hasTwoFactorAuthentication();
+
+                return GridResponse::row(
+                    id: (string) $user->getRouteKey(),
+                    cells: [
+                        'name' => GridCells::text(
+                            $user->name,
+                            $user->name,
+                            subtitle: $companyName !== '' ? $companyName : null,
+                        ),
+                        'email' => GridCells::text($user->email, $user->email),
+                        'role' => GridCells::status($user->role, $roleLabel, $roleTone),
+                        'status' => GridCells::status(
+                            $user->is_active ? 'active' : 'inactive',
+                            $user->is_active ? __('admin.copy.active') : __('admin.copy.inactive'),
+                            $user->is_active ? 'success' : 'neutral',
+                            $user->is_active ? 'circle-check' : 'minus',
+                        ),
+                        'mfa' => GridCells::status(
+                            $hasMfa ? 'enabled' : 'disabled',
+                            $hasMfa ? __('admin.copy.enabled') : __('admin.copy.not_enabled'),
+                            $hasMfa ? 'success' : 'neutral',
+                            $hasMfa ? 'shield-check' : 'minus',
+                        ),
+                        'created_at' => GridCells::date(
+                            $user->created_at ? BusinessTime::toBusiness($user->created_at)->toDateString() : null,
+                            $user->created_at ? BusinessTime::format($user->created_at, 'd M Y', false) : '—',
+                        ),
+                    ],
+                    actions: $actions,
+                    extraMeta: [
+                        'user_name' => $user->name,
+                        'destroy_url' => (int) $user->id !== $actorId ? $destroyUrl : null,
+                    ],
+                );
+            },
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function gridColumnDefinitions(): array
+    {
+        return [
+            [
+                'field' => 'name',
+                'headerName' => __('admin.copy.identity'),
+                'type' => 'text',
+                'filter' => 'text',
+                'sortable' => true,
+                'pinned' => 'left',
+                'lockPinned' => true,
+                'lockVisible' => true,
+                'width' => 220,
+                'minWidth' => 170,
+            ],
+            [
+                'field' => 'email',
+                'headerName' => __('admin.copy.email'),
+                'type' => 'text',
+                'filter' => 'text',
+                'sortable' => true,
+                'width' => 235,
+                'minWidth' => 180,
+            ],
+            [
+                'field' => 'role',
+                'headerName' => __('admin.copy.role'),
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'admin', 'label' => __('admin.copy.admin')],
+                    ['value' => 'purchasing', 'label' => __('admin.copy.purchasing')],
+                    ['value' => 'supplier', 'label' => __('admin.copy.supplier')],
+                    ['value' => 'qc', 'label' => 'QC'],
+                    ['value' => 'accounting', 'label' => __('navigation.roles.accounting')],
+                    ['value' => 'finance', 'label' => __('admin.copy.finance')],
+                    ['value' => 'ga', 'label' => __('admin.copy.general_affairs')],
+                    ['value' => 'employee', 'label' => __('admin.copy.employee')],
+                ],
+                'sortable' => true,
+                'width' => 175,
+                'minWidth' => 130,
+            ],
+            [
+                'field' => 'status',
+                'headerName' => __('admin.copy.status'),
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'active', 'label' => __('admin.copy.active')],
+                    ['value' => 'inactive', 'label' => __('admin.copy.inactive')],
+                ],
+                'sortable' => true,
+                'width' => 130,
+                'minWidth' => 110,
+            ],
+            [
+                'field' => 'mfa',
+                'headerName' => 'MFA',
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'enabled', 'label' => __('admin.copy.enabled')],
+                    ['value' => 'disabled', 'label' => __('admin.copy.not_enabled')],
+                ],
+                'sortable' => true,
+                'width' => 140,
+                'minWidth' => 115,
+            ],
+            [
+                'field' => 'created_at',
+                'headerName' => __('admin.copy.registered'),
+                'type' => 'date',
+                'filter' => 'date',
+                'sortable' => true,
+                'width' => 145,
+                'minWidth' => 120,
+            ],
+            [
+                'field' => 'actions',
+                'headerName' => __('common.table.action'),
+                'type' => 'actions',
+                'sortable' => false,
+                'filter' => false,
+                'pinned' => 'right',
+                'lockPinned' => true,
+                'lockVisible' => true,
+                'width' => 150,
+                'minWidth' => 130,
+                'align' => 'right',
+            ],
+        ];
+    }
+
+    private function gridColumnMap(): GridColumnMap
+    {
+        return GridColumnMap::make([
+            GridColumn::text(
+                key: 'name',
+                dbColumn: 'users.name',
+                searchable: true,
+                filterable: true,
+                sortable: true,
+                searchUsing: static function (Builder $q, string $term): void {
+                    $q->where(static function (Builder $sub) use ($term): void {
+                        GridQueryApplier::applyLike($sub, 'users.name', $term);
+                        $sub->orWhereHas('supplier', static function (Builder $rel) use ($term): void {
+                            GridQueryApplier::applyLike($rel, 'suppliers.company_name', $term);
+                        });
+                    });
+                },
+            ),
+            GridColumn::text('email', 'users.email', searchable: true, filterable: true, sortable: true),
+            GridColumn::enum(
+                'role',
+                'users.role',
+                ['admin', 'purchasing', 'supplier', 'qc', 'accounting', 'finance', 'ga', 'employee'],
+                searchable: false,
+                filterable: true,
+                sortable: true,
+            ),
+            GridColumn::enum(
+                key: 'status',
+                dbColumn: 'users.is_active',
+                allowedValues: ['active', 'inactive'],
+                searchable: false,
+                filterable: true,
+                sortable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    if ($criterion->op === GridFilterCriterion::OP_IN) {
+                        $bools = array_map(static fn (string $v): bool => $v === 'active', $criterion->values);
+                        if ($bools !== []) {
+                            $q->whereIn('users.is_active', $bools);
+                        }
+
+                        return;
+                    }
+                    if ($criterion->val === null) {
+                        return;
+                    }
+                    $active = $criterion->val === 'active';
+                    $q->where('users.is_active', $criterion->op === GridFilterCriterion::OP_NEQ ? '!=' : '=', $active);
+                },
+            ),
+            GridColumn::enum(
+                key: 'mfa',
+                dbColumn: null,
+                allowedValues: ['enabled', 'disabled'],
+                searchable: false,
+                filterable: true,
+                sortable: true,
+                sortUsing: static function (Builder $q, string $dir): void {
+                    $direction = strtolower($dir) === 'asc' ? 'ASC' : 'DESC';
+                    $q->orderByRaw('(users.two_factor_confirmed_at IS NOT NULL) '.$direction);
+                },
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    if ($criterion->op === GridFilterCriterion::OP_IN) {
+                        $hasEnabled = in_array('enabled', $criterion->values, true);
+                        $hasDisabled = in_array('disabled', $criterion->values, true);
+                        if ($hasEnabled && ! $hasDisabled) {
+                            $q->whereNotNull('users.two_factor_confirmed_at');
+                        } elseif ($hasDisabled && ! $hasEnabled) {
+                            $q->whereNull('users.two_factor_confirmed_at');
+                        }
+
+                        return;
+                    }
+                    if ($criterion->val === null) {
+                        return;
+                    }
+                    $wantEnabled = $criterion->val === 'enabled';
+                    if ($criterion->op === GridFilterCriterion::OP_NEQ) {
+                        $wantEnabled = ! $wantEnabled;
+                    }
+                    if ($wantEnabled) {
+                        $q->whereNotNull('users.two_factor_confirmed_at');
+                    } else {
+                        $q->whereNull('users.two_factor_confirmed_at');
+                    }
+                },
+            ),
+            GridColumn::datetime('created_at', 'users.created_at', filterable: true, sortable: true),
+        ]);
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function userRolePresentation(User $user): array
+    {
+        $base = match ($user->role) {
+            'admin' => [__('admin.copy.admin'), 'neutral'],
+            'purchasing' => [__('admin.copy.purchasing'), 'neutral'],
+            'supplier' => [__('admin.copy.supplier'), 'neutral'],
+            'qc' => ['QC', 'neutral'],
+            'accounting' => [__('navigation.roles.accounting'), 'info'],
+            'finance' => [__('admin.copy.finance'), 'info'],
+            'ga' => [__('admin.copy.general_affairs'), 'info'],
+            'employee' => [__('admin.copy.employee'), 'neutral'],
+            default => [(string) $user->role, 'neutral'],
+        };
+
+        if ($user->role === 'supplier') {
+            $scopes = $user->supplierScopes->pluck('scope')->filter()->unique()->sort()->values()->all();
+            if ($scopes !== []) {
+                $scopeLabels = array_map(static fn (string $scope): string => match ($scope) {
+                    'import' => __('common.review.scope_import'),
+                    'local' => __('common.review.scope_local'),
+                    default => ucfirst($scope),
+                }, $scopes);
+                $base[0] .= ' · '.implode(' & ', $scopeLabels);
+            }
+        }
+
+        return $base;
     }
 
     /**
