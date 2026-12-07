@@ -870,7 +870,7 @@
                                     type="button"
                                     variant="primary"
                                     size="sm"
-                                    @click="useLocationForShipment(loc.hash, $refs.locationSelect, @js(__('shipments.preshipment.location_default_tag'))); $nextTick(() => { scrollDialogTop($el); $refs.locationSelect?.focus(); })"
+                                    @click="useLocationForShipment(loc.hash, $refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }}); $nextTick(() => { scrollDialogTop($el); $refs.locationSelect?.focus(); })"
                                     x-bind:disabled="manageBusy"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
@@ -883,7 +883,7 @@
                                     size="sm"
                                     @click="startEditLocation(loc); $nextTick(() => { scrollDialogTop($el); $refs.manageLocName?.focus(); })"
                                     x-bind:disabled="manageBusy"
-                                    x-bind:aria-label="@js(__('shipments.preshipment.locations_edit')) + ' ' + loc.name"
+                                    x-bind:aria-label="{{ \Illuminate\Support\Js::from(__('shipments.preshipment.locations_edit')) }} + ' ' + loc.name"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.preshipment.locations_edit') }}
@@ -893,7 +893,7 @@
                                     variant="outline"
                                     size="sm"
                                     x-show="!loc.is_default"
-                                    @click="setLocationAsDefault(loc, $refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                                    @click="setLocationAsDefault(loc, $refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }})"
                                     x-bind:disabled="manageBusy"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
@@ -905,7 +905,7 @@
                                     size="sm"
                                     @click="requestDeleteLocation(loc.hash)"
                                     x-bind:disabled="manageBusy"
-                                    x-bind:aria-label="@js(__('shipments.mtc.remove')) + ' ' + loc.name"
+                                    x-bind:aria-label="{{ \Illuminate\Support\Js::from(__('shipments.mtc.remove')) }} + ' ' + loc.name"
                                     class="tw:text-error tw:hover:bg-error-container/40 tw:min-h-[44px] tw:sm:min-h-0"
                                 >
                                     {{ __('shipments.mtc.remove') }}
@@ -940,7 +940,7 @@
                                     type="button"
                                     variant="danger"
                                     size="sm"
-                                    @click="confirmDeleteLocation(loc, $refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                                    @click="confirmDeleteLocation(loc, $refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }})"
                                     x-bind:disabled="manageBusy"
                                     class="tw:min-h-[44px] tw:sm:min-h-0"
                                 >
@@ -1169,7 +1169,7 @@
                     type="button"
                     variant="primary"
                     size="sm"
-                    @click="submitLocationForm($refs.locationSelect, @js(__('shipments.preshipment.location_default_tag')))"
+                    @click="submitLocationForm($refs.locationSelect, {{ \Illuminate\Support\Js::from(__('shipments.preshipment.location_default_tag')) }})"
                     x-bind:disabled="manageBusy"
                     class="tw:min-h-[44px] tw:sm:min-h-0"
                 >

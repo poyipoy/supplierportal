@@ -19,6 +19,7 @@
     $default = old("order_qty.{$prItemId}", $value ?? min($requested, $offered));
     $inputId = 'orderQty'.$idSuffix;
     $hintId = 'orderQtyHint'.$idSuffix;
+    $errorId = 'orderQtyError'.$idSuffix;
     $errorKey = "order_qty.{$prItemId}";
     $specErrorKey = "accept_spec.{$prItemId}";
     $delta = is_numeric($default) ? (int) $default - $requested : null;
@@ -37,14 +38,17 @@
         required
         @if($disabled) disabled @endif
         aria-label="{{ __('procurement.ordered_quantity.order_qty_for', ['material' => $material]) }}"
-        aria-describedby="{{ $hintId }}"
+        aria-describedby="{{ $hintId }}@error($errorKey) {{ $errorId }}@enderror"
+        @error($errorKey) aria-invalid="true" @enderror
         data-order-qty-input
+        data-required-message="{{ __('procurement.ordered_quantity.order_qty_required', ['material' => $material, 'max' => $offered]) }}"
+        data-range-message="{{ __('procurement.ordered_quantity.order_qty_range', ['material' => $material, 'max' => $offered]) }}"
     >
     <div id="{{ $hintId }}" class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums" data-order-qty-hint
          data-template="{{ __('procurement.ordered_quantity.order_qty_hint', ['requested' => $requested, 'offered' => $offered, 'delta' => '__DELTA__']) }}">
         {{ __('procurement.ordered_quantity.order_qty_hint', ['requested' => $requested, 'offered' => $offered, 'delta' => $delta === null ? '—' : ($delta > 0 ? '+'.$delta : (string) $delta)]) }}
     </div>
-    @error($errorKey)<div class="ui-field-error">{{ $message }}</div>@enderror
+    @error($errorKey)<div id="{{ $errorId }}" class="ui-field-error">{{ $message }}</div>@enderror
 
     @if($specDifferent)
         <input type="hidden" name="accept_spec[{{ $prItemId }}]" value="0" @if($disabled) disabled @endif>

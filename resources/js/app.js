@@ -674,6 +674,9 @@ const bootImports = () => {
     if (hasMarker('[data-adasi-time-picker]')) import('./time-picker').then(module => module.bootTimePickers(document));
     if (hasMarker('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(document));
     if (hasMarker('[data-quotation-entry-config]')) import('./quotation-entry-form').then(module => module.bootQuotationEntryForm());
+    if (hasMarker('#interSupplierConfig')) import('./inter-supplier-comparison').then(module => module.bootInterSupplierComparison(document));
+    if (hasMarker('[data-group-toggle]')) import('./table-group-toggles').then(module => module.bootGroupToggles(document));
+    if (hasMarker('[data-range-select]')) import('./checkbox-range-select').then(module => module.bootCheckboxRangeSelect(document));
     if (hasMarker(FILTER_BAR_SELECTOR)) loadFilterBar();
     if (hasMarker(AG_GRID_SELECTOR)) {
         const agGridImport = loadAgGrid().then((module) => module.bootAdasiAgGrids(document));
@@ -704,6 +707,7 @@ document.addEventListener('adasi:server-tabs:updated', (event) => {
     const root = event.target instanceof Element ? event.target : null;
     if (root?.querySelector('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(root));
     if (root?.querySelector(AG_GRID_SELECTOR)) loadAgGrid().then((module) => module.bootAdasiAgGrids(root));
+    if (root?.querySelector('#interSupplierConfig')) import('./inter-supplier-comparison').then(module => module.bootInterSupplierComparison(document));
 });
 
 // Registered last so the synchronous DOM-ready work above completes first.

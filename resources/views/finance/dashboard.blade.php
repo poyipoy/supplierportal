@@ -245,7 +245,7 @@
                                     <tr class="forecast-ssr-row" x-show="false">
                                         <td>
                                             <span class="tw:font-semibold tw:text-on-surface">{{ $w['week'] ?? $w['label'] }}</span>
-                                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ __('finance.review.date_range', ['start' => $regionalFormatter->date($w['start'], 'iso'), 'end' => $regionalFormatter->date($w['end'], 'iso')]) }}</span>
+                                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ __('finance.review.date_range', ['start' => $regionalFormatter->date($w['start'], 'iso'), 'end' => $regionalFormatter->date($w['end'], 'iso')]) }}</span>
                                         </td>
                                         <td class="tw:text-center">
                                             <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold {{ $w['count'] > 0 ? 'tw:bg-primary/10 tw:text-primary' : 'tw:bg-surface-container tw:text-on-surface-variant' }}">

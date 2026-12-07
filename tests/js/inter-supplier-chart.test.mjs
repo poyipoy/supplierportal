@@ -6,17 +6,19 @@ import vm from 'node:vm';
 // Inter-supplier price chart: distinct token colors per supplier, a missing offer is a gap
 // (never 0, I-8), the lowest price per material has a non-color cue, and the % scale
 // normalises each material to its cheapest offer.
-const view = await readFile(new URL('../../resources/views/purchasing/comparison/_scripts.blade.php', import.meta.url), 'utf8');
+// The builders live in the lazy Inter Supplier module (moved out of _scripts.blade.php in PR-14).
+const view = await readFile(new URL('../../resources/js/inter-supplier-comparison.js', import.meta.url), 'utf8');
 const start = view.indexOf('// <inter-supplier-chart>');
 const end = view.indexOf('// </inter-supplier-chart>');
 assert.ok(start > 0 && end > start, 'builder markers present');
 const block = view.slice(start, end);
 
 function builders() {
-    const windowRef = {};
-    vm.runInNewContext(block, { window: windowRef });
+    const context = {};
+    vm.runInNewContext(`${block}
+this.AdasiInterSupplierChart = interSupplierChart;`, context);
 
-    return windowRef.AdasiInterSupplierChart;
+    return context.AdasiInterSupplierChart;
 }
 
 const plain = (value) => JSON.parse(JSON.stringify(value));

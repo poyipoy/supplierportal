@@ -329,7 +329,7 @@
                         <tr>
                             <td class="tw:font-bold tw:text-on-surface">{{ $po->po_number }}</td>
                             <td>{{ $po->supplier->name }}</td>
-                            <td>{{ $regionalFormatter->date($po->estimated_arrival, 'human') }}</td>
+                            <td class="ui-tabular-nums">{{ $regionalFormatter->date($po->estimated_arrival, 'human') }}</td>
                             <td><x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue ?? false" /></td>
                             <td class="tw:text-end">
                                 <x-ui.row-action

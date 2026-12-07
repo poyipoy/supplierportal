@@ -237,10 +237,10 @@
 
         {{-- Side-by-side comparison table --}}
         <x-ui.data-table sticky :scroll-label="__('procurement.tables.comparison_matrix')" :title="__('purchasing.page.comparison_title', ['pr' => $selectedPr->pr_number])" :description="__('purchasing.copy.select_supplier_offers_per_pr_item_maximum_one_offer_per_item')" class="tw:min-w-0 tw:max-w-full">
-                <table class="ui-table ui-table--bordered ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs comparison-matrix-table">
+                <table class="ui-table ui-table--bordered ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs comparison-matrix-table" data-adasi-matrix>
                     <thead class="tw:text-center">
                         <tr>
-                            <th scope="col" rowspan="2" class="tw:align-middle ui-sticky-col ui-table-sticky-col comparison-material-col">{{ __('purchasing.copy.material') }}</th>
+                            <th scope="col" rowspan="2" class="tw:align-middle ui-sticky-col ui-table-sticky-col comparison-material-col" data-matrix-sticky="start" data-matrix-col="material">{{ __('purchasing.copy.material') }}</th>
                             <th scope="col" rowspan="2" class="tw:align-middle col-ref-qty tw:text-center">{{ __('purchasing.copy.qty') }}</th>
                             <th scope="col" rowspan="2" class="tw:align-middle col-ref-weight tw:text-center">{{ __('purchasing.comparison_analytics.kg_per_unit') }}</th>
                             <th scope="col" rowspan="2" class="tw:align-middle col-ref-total-weight tw:text-center">{{ __('purchasing.comparison_analytics.total_kg') }}</th>
@@ -280,7 +280,7 @@
                                 $minIdr = $idrPrices->count() > 0 ? $idrPrices->min() : null;
                             @endphp
                             <tr data-comparison-row data-material-id="{{ $row['item']->id }}" class="{{ ($row['spread_pct'] ?? 0) > 15 ? 'tw:bg-warning-container/30' : '' }}">
-                                <td class="tw:font-semibold ui-sticky-col ui-table-sticky-col comparison-material-col ui-col-data-name">
+                                <td class="tw:font-semibold ui-sticky-col ui-table-sticky-col comparison-material-col ui-col-data-name" data-matrix-col="material">
                                     <div class="tw:font-semibold tw:text-on-surface">{{ $row['item']->material_name }}</div>
                                     <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5" data-requested-dimensions>{{ $row['dimension_display'] }}</div>
                                     @if(($row['spread_pct'] ?? 0) > 15)
@@ -326,6 +326,7 @@
                                                                value="{{ $p['quotation_item_id'] }}"
                                                                {{ !empty($p['is_awarded']) ? 'checked' : '' }}
                                                                class="ui-check tw:mt-0 award-radio"
+                                                               data-matrix-cell
                                                                data-pr-item-id="{{ $row['item']->id }}"
                                                                data-pr-item-name="{{ $row['item']->material_name }}"
                                                                data-supplier-id="{{ $sup['id'] }}"
@@ -566,6 +567,26 @@
 @endif
 
 @php
+    $interSupplierIcon = static fn (string $name): string => \App\View\Components\Ui\Icon::html(
+        new \Illuminate\View\ComponentAttributeBag(['name' => $name, 'size' => 'xs']),
+    );
+    $interSupplierI18n = [
+        'noMatchingPr' => __('purchasing.copy.no_matching_pr_was_found'),
+        'bestTotal' => __('purchasing.copy.best_total'),
+        'totalPricePerKgIdr' => __('purchasing.copy.total_price_per_kg_idr'),
+        'preview' => [
+            'emptyOffers' => __('purchasing.copy.no_items_selected_yet_select_supplier_offers_above'),
+            'emptyGroups' => __('purchasing.copy.1_po_will_be_created_per_selected_supplier_group_upon_confirmation'),
+            'noMatches' => __('purchasing.copy.no_matching_selected_offers'),
+            'colMaterial' => __('purchasing.copy.material'),
+            'colSupplier' => __('purchasing.copy.supplier'),
+            'colPrice' => __('purchasing.copy.price_kg_idr'),
+            'showLess' => __('purchasing.copy.show_less_materials'),
+            'moreTemplate' => __('purchasing.copy.more_materials_count'),
+            'summaryTemplate' => __('purchasing.copy.selected_offers_summary'),
+            'summaryEmpty' => __('purchasing.copy.selected_offers_summary_empty'),
+        ],
+    ];
     $chartI18n = [
         'title' => __('purchasing.comparison_analytics.chart_title', ['currency' => $currency ?? 'IDR']),
         'lowest' => __('purchasing.comparison_analytics.chart_lowest'),
@@ -579,6 +600,8 @@
     "eligiblePrOptions": @json($eligiblePrOptions),
     "chartData": @json($chartData),
     "chartMaterialIds": @json($chartMaterialIds),
-    "chartI18n": @json($chartI18n)
+    "chartI18n": @json($chartI18n),
+    "i18n": @json($interSupplierI18n),
+    "icons": { "package": @json($interSupplierIcon('package')) }
 }
 </script>

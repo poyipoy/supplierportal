@@ -207,7 +207,8 @@
                                     <th scope="col" class="tw:text-end ui-sticky-col-right">{{ __('supplier.copy.actions') }}</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            {{-- Shift+Click selects the range between two progress checkboxes (checkbox-range-select.js). --}}
+                            <tbody data-range-select=".bulk-progress-checkbox">
                                 @foreach($itemProjections as $idx => $p)
                                     <tr>
                                         @if($updatableProjectionCount > 0)
@@ -323,30 +324,43 @@
                         $poRemark = trim((string) $po->notes);
                     @endphp
                     @foreach($po->commercialQuotations() as $quotation)
-                        @php $rate = $quotationRates[$quotation->id] ?? null; @endphp
-                        @if($po->quotations->count() > 1)
+                        @php
+                            $rate = $quotationRates[$quotation->id] ?? null;
+                            // Q4C: IDR identity or snapshot rate; never an invented 1.
+                            $lineRate = strtoupper((string) $quotation->currency) === 'IDR' ? 1.0 : ($rate && (float) $rate->rate_to_idr > 0 ? (float) $rate->rate_to_idr : null);
+                            // Line figures once per group: the rows and the PR subtotal read the same values.
+                            $groupLines = $quotation->items->mapWithKeys(function ($item) use ($orderedLinesByItem, $lineRate) {
+                                $orderedLine = $orderedLinesByItem->get($item->id);
+                                $amount = $orderedLine ? (float) $orderedLine->amount : $item->resolved_amount;
+
+                                return [$item->id => ['ordered' => $orderedLine, 'amount' => $amount, 'idr' => $lineRate === null ? null : $amount * $lineRate]];
+                            });
+                            $isGrouped = $po->quotations->count() > 1;
+                            $groupBodyId = 'poItemsGroup'.$loop->index;
+                        @endphp
+                        @if($isGrouped)
                             <tbody class="ui-po-group-banner">
-                                <tr class="tw:bg-primary-container tw:text-primary-container-foreground">
-                                    <td colspan="10" class="tw:font-bold tw:ps-3 tw:text-ui-xs">
-                                    <x-ui.icon name="folder" size="sm" class="tw:me-1" />
-                                        {{ $quotation->purchaseRequisition->pr_number ?? 'PR -' }}
-                                        <span class="tw:text-on-surface-variant tw:font-normal tw:ms-2">
-                                            @if($rate)
-                                                &bull; {{ __('supplier.copy.exchange_rate_value') }}: 1 {{ $quotation->currency }} = Rp {{ $regionalFormatter->groupedDecimal($rate->rate_to_idr) }}
-                                            @endif
-                                        </span>
-                                    </td>
-                                </tr>
+                                @include('procurement._po_group_banner_row', [
+                                    'groupBodyId' => $groupBodyId,
+                                    'prNumber' => $quotation->purchaseRequisition->pr_number ?? null,
+                                    'periodLabel' => null,
+                                    'rateText' => $rate ? __('supplier.copy.exchange_rate_value').': 1 '.$quotation->currency.' = Rp '.$regionalFormatter->groupedDecimal($rate->rate_to_idr) : null,
+                                    'itemCount' => $quotation->items->count(),
+                                    'subtotal' => $groupLines->sum('amount'),
+                                    'currency' => $quotation->currency,
+                                    'subtotalIdr' => $lineRate === null ? null : $groupLines->sum('idr'),
+                                    'leadColspan' => 8,
+                                    'trailColspan' => 0,
+                                    'rowClass' => 'tw:bg-primary-container tw:text-primary-container-foreground tw:text-ui-xs',
+                                ])
                             </tbody>
                         @endif
-                        <tbody>
+                        <tbody @if($isGrouped) id="{{ $groupBodyId }}" data-group-body @endif>
                             @foreach($quotation->items as $item)
                                 @php
-                                    $orderedLine = $orderedLinesByItem->get($item->id);
-                                    $amount = $orderedLine ? (float) $orderedLine->amount : $item->resolved_amount;
-                                    // Q4C: IDR identity or snapshot rate; never an invented 1.
-                                    $lineRate = strtoupper((string) $quotation->currency) === 'IDR' ? 1.0 : ($rate && (float) $rate->rate_to_idr > 0 ? (float) $rate->rate_to_idr : null);
-                                    $idr = $lineRate === null ? null : $amount * $lineRate;
+                                    $orderedLine = $groupLines[$item->id]['ordered'];
+                                    $amount = $groupLines[$item->id]['amount'];
+                                    $idr = $groupLines[$item->id]['idr'];
                                     $totalAmount += $amount;
                                     if ($idr === null) { $totalIdrUnavailable = true; } else { $totalIdr += $idr; }
                                 @endphp

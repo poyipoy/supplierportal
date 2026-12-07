@@ -282,10 +282,21 @@
                         $po = $firstItem['po'];
                         $isPoPreselected = $preselectedPoId && (int)$po->id === (int)$preselectedPoId;
                     @endphp
+                    @php $poGroupBodyId = 'poGroupBody'.$loop->index; @endphp
                     <div class="po-group-card" data-po-number="{{ strtolower($po->po_number) }}">
                         <div class="po-group-header tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-                            <div class="tw:flex tw:items-center tw:gap-2">
-                                <span class="tw:font-bold tw:text-ui-sm tw:text-primary">{{ $po->po_number }}</span>
+                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                                {{-- Disclosure: collapsing hides the rows only; their inputs still submit. --}}
+                                <button
+                                    type="button"
+                                    class="ui-focus-ring tw:group tw:-ms-1 tw:inline-flex tw:min-h-6 tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-1 tw:font-bold tw:text-ui-sm tw:text-primary tw:hover:bg-surface-container"
+                                    data-group-toggle
+                                    aria-expanded="true"
+                                    aria-controls="{{ $poGroupBodyId }}"
+                                >
+                                    <x-ui.icon name="chevron-right" size="sm" class="tw:transition-transform tw:duration-150 tw:motion-reduce:transition-none tw:group-aria-expanded:rotate-90" />
+                                    <span>{{ $po->po_number }}</span>
+                                </button>
                                 @if($po->pr_reference)
                                     <span class="ui-status-chip ui-status-chip--neutral tw:text-ui-xs">
                                         {{ __('purchasing.copy.pr_no') }}: {{ $po->pr_reference }}
@@ -294,6 +305,11 @@
                                 <span class="tw:text-on-surface-variant tw:text-ui-xs">
                                     ({{ trans_choice('shipments.audit_ui.pending_items', $itemsInPo->count(), ['count' => $itemsInPo->count()]) }})
                                 </span>
+                                <span
+                                    class="tw:text-on-surface-variant tw:text-ui-xs ui-tabular-nums"
+                                    data-po-selected-count
+                                    data-template="{{ __('shipments.audit_ui.po_selected_count', ['selected' => '__SELECTED__', 'total' => $itemsInPo->count()]) }}"
+                                >{{ __('shipments.audit_ui.po_selected_count', ['selected' => 0, 'total' => $itemsInPo->count()]) }}</span>
                             </div>
 
                             <div class="tw:flex tw:items-center tw:gap-2">
@@ -307,8 +323,8 @@
                             </div>
                         </div>
 
-                        <div class="ui-table-responsive">
-                            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
+                        <div class="ui-table-responsive" id="{{ $poGroupBodyId }}" data-group-body>
+                            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full" data-adasi-matrix>
                                 <thead>
                                     <tr>
                                         <th scope="col" style="width: 44px;" class="tw:text-center">{{ __('shipments.copy.select') }}</th>
@@ -377,6 +393,7 @@
                                                         class="ui-input ui-input--sm tw:text-end shipped-qty-input"
                                                         placeholder="0"
                                                         data-remaining="{{ $itemData['remaining_qty'] ?? $itemData['remaining'] }}"
+                                                        data-over-message="{{ __('shipments.guard_copy.quantity_remaining', ['qty' => '__QTY__', 'remaining' => $itemData['remaining_qty'] ?? $itemData['remaining'], 'material' => $prItem->material_name]) }}"
                                                         aria-label="{{ __('shipments.a11y.ship_quantity', ['material' => $prItem->material_name]) }}"
                                                     >
                                                     <button type="button" class="ui-button ui-button--outline ui-button--sm fill-all-btn" title="{{ __('shipments.copy.ship_all_remaining_quantity') }}">
@@ -493,12 +510,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (qty > remaining) {
                     hasOverAllocation = true;
                     qtyInput.classList.add('is-invalid');
+                    // Cell hint from AdasiMatrixGrid (aria-invalid + popover); the server re-validates.
+                    window.AdasiMatrixGrid?.setCellError(qtyInput, (qtyInput.dataset.overMessage || '').replace('__QTY__', String(qty)));
                 } else {
                     qtyInput.classList.remove('is-invalid');
+                    window.AdasiMatrixGrid?.clearCellError(qtyInput);
                 }
             } else {
                 qtyInput.classList.remove('is-invalid');
+                window.AdasiMatrixGrid?.clearCellError(qtyInput);
             }
+        });
+
+        // Per-PO selection count, readable while a group is collapsed.
+        document.querySelectorAll('.po-group-card').forEach(card => {
+            const counter = card.querySelector('[data-po-selected-count]');
+            if (!counter) return;
+            const selected = Array.from(card.querySelectorAll('.item-alloc-row .alloc-toggle')).filter(toggle => toggle.checked).length;
+            counter.textContent = (counter.dataset.template || '').replace('__SELECTED__', String(selected));
         });
 
         if (summaryText) {
@@ -630,6 +659,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             card.style.display = cardHasVisibleRow ? '' : 'none';
+            const groupToggle = card.querySelector('[data-group-toggle]');
+            if (query !== '' && cardHasVisibleRow && groupToggle) {
+                window.AdasiGroupToggles?.setExpanded(groupToggle, true);
+            }
         });
     });
 

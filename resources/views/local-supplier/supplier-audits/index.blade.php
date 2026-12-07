@@ -82,7 +82,7 @@
                     <tr>
                         <td class="tw:font-semibold tw:text-on-surface">{{ $audit->period_label }}</td>
                         <td><x-ui.status-chip :tone="\App\Support\StatusHelper::supplierAuditTone($audit->status)" size="sm">{{ \App\Support\StatusHelper::supplierAuditLabel($audit->status) }}</x-ui.status-chip></td>
-                        <td class="tw:whitespace-nowrap" style="font-variant-numeric: tabular-nums;">{{ $audit->submitted_at ? $regionalFormatter->timestamp($audit->submitted_at) : '—' }}</td>
+                        <td class="tw:whitespace-nowrap ui-tabular-nums">{{ $audit->submitted_at ? $regionalFormatter->timestamp($audit->submitted_at) : '—' }}</td>
                         <td class="tw:text-end">
                             <x-ui.row-action
                                 :href="route('local-supplier.supplier-audits.show', $audit)"

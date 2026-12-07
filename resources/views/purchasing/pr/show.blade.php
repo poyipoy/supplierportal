@@ -541,7 +541,7 @@
                                     size="sm"
                                     class="js-remove-invited"
                                     aria-label="{{ $removeAccessibleLabel }}"
-                                    x-on:click="startRemove(@js(route('purchasing.requisitions.suppliers.destroy', [$pr, $invited])), @js($invitedName))"
+                                    x-on:click="startRemove({{ \Illuminate\Support\Js::from(route('purchasing.requisitions.suppliers.destroy', [$pr, $invited])) }}, {{ \Illuminate\Support\Js::from($invitedName) }})"
                                 >
                                     <x-ui.icon name="user-minus" size="sm" />
                                     <span>{{ __('purchasing.copy.invitation_remove_supplier') }}</span>

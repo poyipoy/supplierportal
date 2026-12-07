@@ -256,12 +256,11 @@
     </x-ui.card>
 
     {{-- 4. Shipped Line Items Table --}}
-    <x-ui.card
+    <x-ui.data-table
         :title="__('shipments.copy.included_material_items')"
         :description="__('shipments.copy.line_item_breakdown_of_quantities_dispatched_in_this_consignment')"
     >
-        <div class="ui-table-responsive">
-            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs">
+            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
                 <thead>
                     <tr>
                         <th scope="col" style="width: 44px;" class="tw:text-center">{{ __('shipments.copy.no') }}</th>
@@ -275,7 +274,7 @@
                 <tbody>
                     @foreach($shipment->items as $idx => $item)
                         <tr>
-                            <td class="tw:text-center tw:text-on-surface-variant">{{ $idx + 1 }}</td>
+                            <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums">{{ $idx + 1 }}</td>
                             <td class="tw:font-bold">
                                 <a href="{{ route('supplier.purchase-orders.show', $item->purchaseOrder) }}" class="tw:text-primary tw:no-underline">
                                     {{ $item->purchaseOrder->po_number }}
@@ -297,8 +296,7 @@
                     @endforeach
                 </tbody>
             </table>
-        </div>
-    </x-ui.card>
+    </x-ui.data-table>
 
     {{-- 5. Shared Shipping Documents Hub --}}
     <x-ui.card

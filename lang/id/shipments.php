@@ -413,6 +413,7 @@ return [
         'awaiting_arrival' => 'Menunggu kedatangan',
         'pending_items' => '{1} :count item menunggu pengiriman|[0,*] :count item menunggu pengiriman',
         'not_ready_hidden' => '{1} :count item disembunyikan karena Supplier Progress-nya belum "Siap Dikirim".|[2,*] :count item disembunyikan karena Supplier Progress-nya belum "Siap Dikirim".',
+        'po_selected_count' => ':selected dari :total dipilih',
         'not_ready_chip' => 'Belum Siap Dikirim',
         'not_ready_link' => 'Lihat Purchase Order',
         'not_ready_empty' => 'Belum ada item yang dapat dikirim. Ubah Supplier Progress item menjadi "Siap Dikirim" di halaman Purchase Order, lalu kembali ke sini.',

@@ -25,7 +25,7 @@
                     </x-ui.status-chip>
                 @endif
                 @if($canEdit)
-                    <x-ui.button type="button" variant="outline" size="sm" x-data @click="$dispatch('open-ui-dialog', @js($editDialogName))">
+                    <x-ui.button type="button" variant="outline" size="sm" x-data @click="$dispatch('open-ui-dialog', {{ \Illuminate\Support\Js::from($editDialogName) }})">
                         <x-slot:leading><x-ui.icon name="pencil" size="sm" /></x-slot:leading>
                         <span>{{ __('shipments.preshipment.edit_psi') }}</span>
                     </x-ui.button>
