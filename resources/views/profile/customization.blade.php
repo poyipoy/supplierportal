@@ -245,7 +245,7 @@
                                 name="quick_flow"
                                 value="1"
                                 :checked="(bool) old('quick_flow', $preferences['quick_flow'])"
-                                aria-describedby="quick-flow-help @error('quick_flow') quick-flow-error @enderror"
+                                aria-describedby="quick-flow-help{{ $errors->has('quick_flow') ? ' quick-flow-error' : '' }}"
                                 aria-invalid="{{ $errors->has('quick_flow') ? 'true' : 'false' }}"
                             />
                         </div>
