@@ -54,3 +54,5 @@ tmp/
 /assets/
 /temp_view.html
 /api/
+__pycache__/
+*.pyc

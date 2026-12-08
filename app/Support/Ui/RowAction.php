@@ -10,7 +10,7 @@ final class RowAction
     private const ALLOWED_TONES = ['primary', 'neutral', 'danger', 'warning', 'success'];
 
     /**
-     * Render a standardized primary Details link for a DataTables row.
+     * Render a standardized primary Details link for a table row.
      *
      * @param  array<string, mixed>  $attributes
      */
@@ -160,7 +160,7 @@ final class RowAction
     }
 
     /**
-     * Build a native Popover API overflow menu trigger + menu list for DataTables rows.
+     * Build a native Popover API overflow menu trigger + menu list for table rows.
      *
      * @param  list<string>  $itemsHtml
      */

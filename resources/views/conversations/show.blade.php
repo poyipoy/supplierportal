@@ -156,14 +156,15 @@
                             @endif
                         </div>
                         <div class="chat-message-meta {{ $isMe ? 'tw:text-end' : 'tw:text-start' }}">
+                            @php($chatTimeFormatter = $regionalFormatter ?? app(\App\Services\RegionalDisplayFormatter::class))
                             @unless($isMe)
                                 {{ $msg->sender->name }} &bull;
                             @endunless
-                            {{ $msg->created_at->format('H:i') }}
+                            {{ $chatTimeFormatter->time($msg->created_at) }}
                             @if($isMe)
                                 <span class="chat-read-receipt {{ $msg->read_at ? 'is-read' : '' }}"
                                       data-read-receipt-id="{{ $msg->id }}"
-                                      title="{{ $msg->read_at ? __('js.chat.read_at', ['time' => $msg->read_at->format('H:i')]) : __('js.chat.sent_unread') }}">
+                                      title="{{ $msg->read_at ? __('js.chat.read_at', ['time' => $chatTimeFormatter->time($msg->read_at)]) : __('js.chat.sent_unread') }}">
                                     <x-ui.icon name="check-check" />
                                 </span>
                             @endif

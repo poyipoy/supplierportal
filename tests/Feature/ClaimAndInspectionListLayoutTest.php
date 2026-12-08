@@ -12,8 +12,7 @@ use Tests\TestCase;
 
 /**
  * Purchasing > Material Claims and QC > Inspections share one structure: page header, pill tabs
- * (x-ui.tab-list), then a standard x-ui.data-table per pane. The DataTables chrome padding and font
- * only apply inside .ui-data-table, which is why the pages must not wrap their own bordered table.
+ * (x-ui.tab-list), then a standard x-ui.ag-grid (rendering inside .ui-data-table) per pane.
  */
 class ClaimAndInspectionListLayoutTest extends TestCase
 {

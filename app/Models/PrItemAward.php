@@ -13,6 +13,12 @@ class PrItemAward extends Model
 {
     use HasHashids;
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+        static::deleted(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+    }
+
     protected $fillable = [
         'pr_id',
         'pr_item_id',

@@ -14,6 +14,8 @@ use App\Models\SupplierAuditTemplate;
 use App\Models\User;
 use App\Services\SupplierAudit\SupplierAuditAssignmentService;
 use App\Services\SupplierAudit\SupplierAuditReviewService;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\SupplierAuditGridBuilder;
 use App\Support\ServerTabsResponse;
 use App\Support\StatusHelper;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +34,7 @@ class SupplierAuditController extends Controller
         'all' => null,
     ];
 
-    public function index(Request $request)
+    public function index(Request $request, SupplierAuditGridBuilder $gridBuilder)
     {
         Gate::authorize('viewAny', SupplierAudit::class);
 
@@ -41,7 +43,7 @@ class SupplierAuditController extends Controller
             'period' => ['nullable', 'string', 'max:100'],
             'supplier' => ['nullable', 'string', 'max:64'],
         ]);
-        $supplier = $this->resolveSupplierFilter($filters['supplier'] ?? null);
+        $supplier = $gridBuilder->resolveSupplierFilter($filters['supplier'] ?? null);
         $queue = $filters['queue'] ?? 'review';
 
         // Filter periode/supplier berlaku untuk tabel dan hitungan tab.
@@ -55,14 +57,7 @@ class SupplierAuditController extends Controller
             : (int) collect($statuses)->sum(fn ($status) => (int) $statusCounts->get($status, 0)));
         $queueCounts['late'] = $scoped()->late()->count();
 
-        $audits = $scoped()
-            ->with(['supplier.supplier'])
-            ->withAnswerProgress()
-            ->when($queue === 'late', fn ($query) => $query->late())
-            ->when($queue !== 'late' && self::QUEUES[$queue] !== null, fn ($query) => $query->whereIn('status', self::QUEUES[$queue]))
-            ->latest('id')
-            ->paginate(20)
-            ->withQueryString();
+        $ssr = $gridBuilder->ssrPayload($request, $queue, $filters['period'] ?? null, $supplier);
 
         $supplierOptions = User::query()
             ->whereIn('id', SupplierAudit::query()->select('supplier_id'))
@@ -72,14 +67,13 @@ class SupplierAuditController extends Controller
             ->mapWithKeys(fn (User $user) => [$user->hash => $user->supplier?->company_name ?: $user->name])
             ->all();
 
-        $viewData = [
-            'audits' => $audits,
+        $viewData = array_merge($ssr, [
             'filters' => $filters,
             'queue' => $queue,
             'queueCounts' => $queueCounts,
             'periodOptions' => SupplierAudit::query()->distinct()->orderByDesc('period_label')->pluck('period_label', 'period_label')->all(),
             'supplierOptions' => $supplierOptions,
-        ];
+        ]);
 
         // Tab/filter/paginasi tanpa reload: tabel + nav (href membawa filter, hitungan segar) dirender ulang server.
         if (ServerTabsResponse::wants($request)) {
@@ -92,6 +86,13 @@ class SupplierAuditController extends Controller
         }
 
         return view('purchasing.supplier-audits.index', $viewData);
+    }
+
+    public function gridData(Request $request, SupplierAuditGridBuilder $gridBuilder): GridResponse
+    {
+        Gate::authorize('viewAny', SupplierAudit::class);
+
+        return $gridBuilder->gridResponse($request);
     }
 
     public function create()
@@ -226,19 +227,5 @@ class SupplierAuditController extends Controller
             'empty' => $answers->filter(fn ($row) => ! $row->isComplete())->count(),
             'scale' => SupplierAuditAnswer::scaleTotals($answers),
         ];
-    }
-
-    private function resolveSupplierFilter(?string $value): ?User
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        abort_unless(! ctype_digit($value), 404);
-
-        $supplier = (new User)->resolveRouteBinding($value);
-        abort_unless($supplier instanceof User && $supplier->role === 'supplier', 404);
-
-        return $supplier;
     }
 }

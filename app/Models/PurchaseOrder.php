@@ -12,6 +12,7 @@ use App\Support\Money;
 use App\Support\Procurement\CustomsDocumentationProgressCalculator;
 use App\Support\Procurement\OrderedLine;
 use App\Traits\HasHashids;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,6 +35,31 @@ class PurchaseOrder extends Model
     use HasHashids, SoftDeletes;
 
     public const STATUS_DRAFT = 'draft';
+
+    public const TOTALS_CACHE_VERSION_KEY = 'po:resolved_totals_cache_version';
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => self::bumpTotalsCacheVersion());
+        static::deleted(static fn () => self::bumpTotalsCacheVersion());
+        static::restored(static fn () => self::bumpTotalsCacheVersion());
+    }
+
+    public static function totalsCacheVersion(): int
+    {
+        return (int) Cache::get(self::TOTALS_CACHE_VERSION_KEY, 1);
+    }
+
+    public static function bumpTotalsCacheVersion(): void
+    {
+        if (Cache::add(self::TOTALS_CACHE_VERSION_KEY, 2)) {
+            return;
+        }
+
+        if (Cache::increment(self::TOTALS_CACHE_VERSION_KEY) === false) {
+            Cache::forever(self::TOTALS_CACHE_VERSION_KEY, self::totalsCacheVersion() + 1);
+        }
+    }
 
     protected $fillable = [
         'supplier_id',
@@ -328,10 +355,12 @@ class PurchaseOrder extends Model
     }
 
     /**
-     * Reusable correlated SQL subquery computing a PO's resolved IDR total while preserving
-     * QuotationItem::resolved_amount, OrderedLine precedence (I-15), and Q4C null-on-missing-rate semantics.
+     * Reusable SQL expression shared by both the single-pass grouped derived table
+     * and the legacy correlated subquery to mirror OrderedLine (I-15) and Q4C semantics.
+     *
+     * @return array{ordered_amount: string, rate: string, missing_rate: string}
      */
-    public static function resolvedTotalIdrSubquery(): QueryBuilder
+    private static function resolvedTotalIdrSqlExpressions(): array
     {
         $quantityExpression = <<<'SQL'
             CASE
@@ -368,6 +397,124 @@ class PurchaseOrder extends Model
         $rateExpression = "CASE WHEN q.currency = 'IDR' THEN 1 ELSE er.rate_to_idr END";
         $missingRateExpression = "SUM(CASE WHEN q.currency <> 'IDR' AND (er.rate_to_idr IS NULL OR er.rate_to_idr <= 0) THEN 1 ELSE 0 END)";
 
+        return [
+            'ordered_amount' => $orderedAmountExpression,
+            'rate' => $rateExpression,
+            'missing_rate' => $missingRateExpression,
+        ];
+    }
+
+    /**
+     * Single-pass grouped derived table computing per-PO resolved IDR totals with zero
+     * row-by-row correlated loops, preserving exact OrderedLine (I-15) and Q4C semantics.
+     *
+     * @param  list<int>|null  $poIds
+     */
+    public static function resolvedTotalIdrDerivedTable(?int $supplierId = null, ?array $poIds = null): QueryBuilder
+    {
+        $sql = self::resolvedTotalIdrSqlExpressions();
+        $poHasAwards = DB::table('pr_item_awards')
+            ->select('purchase_order_id')
+            ->whereNotNull('purchase_order_id')
+            ->distinct();
+
+        if ($poIds !== null) {
+            $poHasAwards->whereIn('purchase_order_id', $poIds);
+        } elseif ($supplierId !== null) {
+            $poHasAwards->whereIn('purchase_order_id', static function ($sub) use ($supplierId): void {
+                $sub->select('id')
+                    ->from('purchase_orders')
+                    ->where('supplier_id', $supplierId);
+            });
+        }
+
+        $query = DB::table('po_quotations as links')
+            ->join('quotations as q', 'q.id', '=', 'links.quotation_id')
+            ->join('quotation_items as qi', 'qi.quotation_id', '=', 'q.id')
+            ->leftJoin('pr_items as pi', 'pi.id', '=', 'qi.pr_item_id')
+            ->leftJoin('exchange_rates as er', 'er.id', '=', 'q.exchange_rate_id')
+            ->leftJoin('pr_item_awards as line_award', function ($join): void {
+                $join->on('line_award.quotation_item_id', '=', 'qi.id')
+                    ->on('line_award.purchase_order_id', '=', 'links.po_id');
+            })
+            ->leftJoinSub($poHasAwards, 'po_has_awards', 'po_has_awards.purchase_order_id', '=', 'links.po_id')
+            ->whereNull('q.deleted_at')
+            ->where(function ($lines): void {
+                $lines->whereNotNull('line_award.id')
+                    ->orWhereNull('po_has_awards.purchase_order_id');
+            });
+
+        if ($poIds !== null) {
+            $query->whereIn('links.po_id', $poIds);
+        } elseif ($supplierId !== null) {
+            $query->join('purchase_orders as scoped_po', 'scoped_po.id', '=', 'links.po_id')
+                ->where('scoped_po.supplier_id', $supplierId);
+        }
+
+        return $query
+            ->groupBy('links.po_id')
+            ->select('links.po_id')
+            ->selectRaw("CASE WHEN {$sql['missing_rate']} > 0 THEN 1 ELSE 0 END AS has_missing_rate")
+            ->selectRaw("CASE WHEN {$sql['missing_rate']} > 0 THEN NULL ELSE COALESCE(SUM(({$sql['ordered_amount']}) * ({$sql['rate']})), 0) END AS resolved_total_idr");
+    }
+
+    /**
+     * Hydrate `resolved_total_idr` for a bounded page of PurchaseOrder models in a single
+     * PK-scoped query (~2ms for 25 rows), avoiding full-table aggregation when the page query
+     * neither sorts nor filters by `total_idr`.
+     */
+    public static function hydrateResolvedTotalIdr(Collection $purchaseOrders): void
+    {
+        $poIds = $purchaseOrders
+            ->filter(static fn ($po): bool => $po instanceof self && ! array_key_exists('resolved_total_idr', $po->getAttributes()))
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($poIds === []) {
+            return;
+        }
+
+        $totalsByPoId = self::resolvedTotalIdrDerivedTable(poIds: $poIds)
+            ->get()
+            ->keyBy('po_id');
+
+        foreach ($purchaseOrders as $po) {
+            if (! $po instanceof self || array_key_exists('resolved_total_idr', $po->getAttributes())) {
+                continue;
+            }
+
+            $row = $totalsByPoId->get($po->id);
+            if ($row === null) {
+                $po->setAttribute('resolved_total_idr', '0');
+            } elseif ((int) ($row->has_missing_rate ?? 0) === 1) {
+                $po->setAttribute('resolved_total_idr', null);
+            } else {
+                $po->setAttribute('resolved_total_idr', $row->resolved_total_idr ?? '0');
+            }
+        }
+    }
+
+    /**
+     * Outer SQL expression over the `po_resolved_totals` LEFT JOIN preserving:
+     * - NULL when any foreign line lacks a positive snapshot rate (Q4C)
+     * - 0 when a PO has no active quotation lines
+     * - exact DECIMAL sum otherwise
+     */
+    public static function resolvedTotalIdrJoinExpression(): string
+    {
+        return 'CASE WHEN po_resolved_totals.has_missing_rate = 1 THEN NULL ELSE COALESCE(po_resolved_totals.resolved_total_idr, 0) END';
+    }
+
+    /**
+     * Reusable correlated SQL subquery kept for backward compatibility with direct callers.
+     */
+    public static function resolvedTotalIdrSubquery(): QueryBuilder
+    {
+        $sql = self::resolvedTotalIdrSqlExpressions();
+
         return DB::table('po_quotations as links')
             ->join('quotations as q', 'q.id', '=', 'links.quotation_id')
             ->join('quotation_items as qi', 'qi.quotation_id', '=', 'q.id')
@@ -389,15 +536,44 @@ class PurchaseOrder extends Model
                         ->whereColumn('po_awards.purchase_order_id', 'purchase_orders.id');
                 });
             })
-            ->selectRaw("CASE WHEN {$missingRateExpression} > 0 THEN NULL ELSE COALESCE(SUM(({$orderedAmountExpression}) * ({$rateExpression})), 0) END");
+            ->selectRaw("CASE WHEN {$sql['missing_rate']} > 0 THEN NULL ELSE COALESCE(SUM(({$sql['ordered_amount']}) * ({$sql['rate']})), 0) END");
     }
 
     /**
-     * Project the list total while preserving QuotationItem::resolved_amount semantics.
+     * Idempotently attach the single-pass `po_resolved_totals` LEFT JOIN.
      */
-    public function scopeWithResolvedTotalIdr(Builder $query): Builder
+    public function scopeJoinResolvedTotalIdr(Builder $query, ?int $supplierId = null): Builder
     {
-        return $query->selectSub(self::resolvedTotalIdrSubquery(), 'resolved_total_idr');
+        $grammar = $query->getGrammar();
+        foreach ($query->getQuery()->joins ?? [] as $join) {
+            $table = $join->table instanceof Expression
+                ? (string) $join->table->getValue($grammar)
+                : (string) $join->table;
+            if (str_contains($table, 'po_resolved_totals')) {
+                return $query;
+            }
+        }
+
+        return $query->leftJoinSub(
+            self::resolvedTotalIdrDerivedTable($supplierId),
+            'po_resolved_totals',
+            'po_resolved_totals.po_id',
+            '=',
+            'purchase_orders.id',
+        );
+    }
+
+    /**
+     * Project the list total via single-pass LEFT JOIN while preserving exact OrderedLine + Q4C semantics.
+     */
+    public function scopeWithResolvedTotalIdr(Builder $query, ?int $supplierId = null): Builder
+    {
+        $query->joinResolvedTotalIdr($supplierId);
+        if (empty($query->getQuery()->columns)) {
+            $query->select($this->qualifyColumn('*'));
+        }
+
+        return $query->selectRaw(self::resolvedTotalIdrJoinExpression().' as resolved_total_idr');
     }
 
     public function creator(): BelongsTo

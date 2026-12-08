@@ -264,8 +264,8 @@ class UserTableViewPolicyTest extends TestCase
                 ['col' => 'status', 'dir' => 'asc'],
                 ['col' => 'total_idr', 'dir' => 'desc'],
             ]]],
-            'ratio below 20' => ['state' => ['mmt_split_ratio' => 10]],
-            'ratio above 80' => ['state' => ['mmt_split_ratio' => 90]],
+            'ratio below 5' => ['state' => ['mmt_split_ratio' => 4]],
+            'ratio above 95' => ['state' => ['mmt_split_ratio' => 96]],
             'invalid orientation' => ['state' => ['mmt_orientation' => 'diagonal']],
             'null byte in filter' => ['state' => ['qbe_filters' => ['po_number' => ['op' => 'contains', 'val' => "PO\0bad"]]]],
             'disallowed operator for enum' => ['state' => ['qbe_filters' => ['status' => ['op' => 'gt', 'val' => 'active']]]],
@@ -284,6 +284,17 @@ class UserTableViewPolicyTest extends TestCase
             $this->actingAs($this->purchasingB)
                 ->postJson('/table-views/purchasing.purchase_orders', array_merge(['name' => 'Bad '.$case], $body))
                 ->assertUnprocessable();
+        }
+
+        // The widened MMT resize range (5..95%) is accepted at both edges and persisted as-is.
+        foreach ([UserTableView::MIN_MMT_SPLIT_RATIO, UserTableView::MAX_MMT_SPLIT_RATIO] as $ratio) {
+            $this->actingAs($this->purchasingB)
+                ->postJson('/table-views/purchasing.purchase_orders', [
+                    'name' => 'Split '.$ratio,
+                    'state' => ['mmt_split_ratio' => $ratio],
+                ])
+                ->assertCreated()
+                ->assertJsonPath('data.state.mmt_split_ratio', $ratio);
         }
     }
 

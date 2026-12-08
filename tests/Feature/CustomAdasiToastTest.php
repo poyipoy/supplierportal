@@ -30,7 +30,7 @@ class CustomAdasiToastTest extends TestCase
 
     public function test_public_api_exposes_all_required_toast_methods_and_accessibility_contracts(): void
     {
-        $runtime = file_get_contents(resource_path('js/app.js'));
+        $runtime = file_get_contents(resource_path('js/toast-center.js'));
 
         foreach ([
             'show',
@@ -145,7 +145,7 @@ class CustomAdasiToastTest extends TestCase
     public function test_async_export_dismissal_is_persisted_without_suppressing_terminal_result(): void
     {
         $runtime = file_get_contents(public_path('assets/js/async-export.js'));
-        $toastRuntime = file_get_contents(resource_path('js/app.js'));
+        $toastRuntime = file_get_contents(resource_path('js/toast-center.js'));
 
         $this->assertStringContainsString("new CustomEvent('adasi:toast-dismissed'", $toastRuntime);
         $this->assertStringContainsString("window.addEventListener('adasi:toast-dismissed', handleToastDismissed)", $runtime);
@@ -170,9 +170,11 @@ class CustomAdasiToastTest extends TestCase
     {
         $runtime = file_get_contents(public_path('assets/js/async-export.js'));
 
-        $this->assertStringContainsString('const dataTableSourceCount = (control) =>', $runtime);
+        $this->assertStringContainsString('const gridSourceCount = (control) =>', $runtime);
         $this->assertStringContainsString('control?.dataset?.exportCountTable', $runtime);
-        $this->assertStringContainsString('DataTable().page.info().recordsDisplay', $runtime);
+        $this->assertStringContainsString('window.AdasiAgGrid?.get', $runtime);
+        $this->assertStringContainsString('instance?.getQueryState?.()?.total', $runtime);
+        $this->assertStringNotContainsString('window.DataTable', $runtime);
         $this->assertStringNotContainsString('dataTable.tables(true)', $runtime);
         $this->assertStringNotContainsString('.page.info().recordsTotal', $runtime);
         $this->assertStringContainsString('sourceCount === null', $runtime);
@@ -208,7 +210,7 @@ class CustomAdasiToastTest extends TestCase
     public function test_async_export_toast_rehydrates_before_polling_with_scoped_view_transition(): void
     {
         $exportRuntime = file_get_contents(public_path('assets/js/async-export.js'));
-        $toastRuntime = file_get_contents(resource_path('js/app.js'));
+        $toastRuntime = file_get_contents(resource_path('js/toast-center.js'));
         $toastView = file_get_contents(resource_path('views/components/ui/toast-container.blade.php'));
         $styles = file_get_contents(resource_path('css/app.css'));
 

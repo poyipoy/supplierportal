@@ -401,14 +401,73 @@ export const bindSidebarSplitter = ({
 };
 
 export const MMT_DEFAULT_SPLIT_RATIO = 55;
-export const MMT_MIN_SPLIT_RATIO = 20;
-export const MMT_MAX_SPLIT_RATIO = 80;
+export const MMT_MIN_SPLIT_RATIO = 5;
+export const MMT_MAX_SPLIT_RATIO = 95;
+/**
+ * Vertical stack: master grid height in dvh per ratio point (mirrors `--ui-ag-grid-height` in app.css).
+ * Up to the default (55) one point = 0.78dvh, so existing heights are unchanged; above it each point adds
+ * a further 0.925dvh, which makes the tallest master pane 50% taller (95 → ~111dvh instead of ~74dvh).
+ */
+export const MMT_VERTICAL_DVH_PER_RATIO = 0.78;
+export const MMT_VERTICAL_BOOST_FROM_RATIO = 55;
+export const MMT_VERTICAL_BOOST_DVH_PER_RATIO = 0.925;
+
+/** Master grid height (dvh) for a vertical-stack ratio, before the CSS 8rem floor. */
+export const mmtVerticalHeightDvh = (ratio) => {
+    const r = Number(ratio) || 0;
+    return r * MMT_VERTICAL_DVH_PER_RATIO + Math.max(0, r - MMT_VERTICAL_BOOST_FROM_RATIO) * MMT_VERTICAL_BOOST_DVH_PER_RATIO;
+};
+
+/** Inverse of `mmtVerticalHeightDvh()` (unclamped ratio). */
+export const mmtRatioForVerticalHeightDvh = (dvh) => {
+    const h = Number(dvh) || 0;
+    const knee = MMT_VERTICAL_BOOST_FROM_RATIO * MMT_VERTICAL_DVH_PER_RATIO;
+    if (h <= knee) return h / MMT_VERTICAL_DVH_PER_RATIO;
+    return MMT_VERTICAL_BOOST_FROM_RATIO + (h - knee) / (MMT_VERTICAL_DVH_PER_RATIO + MMT_VERTICAL_BOOST_DVH_PER_RATIO);
+};
 export const MMT_HORIZONTAL_MIN_VIEWPORT = 1440;
+export const MMT_AUTOSCROLL_EDGE_PX = 56;
+export const MMT_AUTOSCROLL_MAX_STEP = 24;
+
+/**
+ * Pixels to scroll per frame for a pointer at `clientY` against the visible scroll area `{ top, bottom }`:
+ * 0 outside the edge zones, rising linearly to MMT_AUTOSCROLL_MAX_STEP at (or beyond) the edge.
+ */
+export const mmtAutoScrollStep = (clientY, { top, bottom }) => {
+    const y = Number(clientY);
+    if (!Number.isFinite(y) || !(bottom > top)) return 0;
+    const zone = Math.min(MMT_AUTOSCROLL_EDGE_PX, (bottom - top) / 4);
+    const speed = (depth) => Math.ceil(Math.min(1, depth / zone) * MMT_AUTOSCROLL_MAX_STEP);
+    if (y > bottom - zone) return speed(y - (bottom - zone));
+    if (y < top + zone) return -speed(top + zone - y);
+    return 0;
+};
+
+/** Nearest vertically scrollable ancestor of the MMT workspace, falling back to the document scroller. */
+export const findMmtScrollContainer = (el, windowRef) => {
+    const doc = windowRef?.document;
+    const getStyle = windowRef?.getComputedStyle?.bind(windowRef);
+    for (let node = el?.parentElement; node && node !== doc?.body && node !== doc?.documentElement; node = node.parentElement) {
+        const overflowY = getStyle?.(node)?.overflowY;
+        if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') && node.scrollHeight > node.clientHeight) {
+            return node;
+        }
+    }
+    return doc?.scrollingElement || null;
+};
+
+const scrollerViewportBounds = (scroller, windowRef) => {
+    if (scroller && scroller === windowRef?.document?.scrollingElement) {
+        return { top: 0, bottom: Number(windowRef.innerHeight) || scroller.clientHeight };
+    }
+    const rect = scroller?.getBoundingClientRect?.();
+    return rect ? { top: rect.top, bottom: rect.bottom } : { top: 0, bottom: 0 };
+};
 export const MMT_KEYBOARD_STEP = 5;
 export const MMT_KEYBOARD_LARGE_STEP = 10;
 
 /**
- * Clamp an MMT master-detail split ratio percentage to [20, 80].
+ * Clamp an MMT master-detail split ratio percentage to [5, 95].
  */
 export const clampMmtSplitRatio = (rawRatio, fallback = MMT_DEFAULT_SPLIT_RATIO) => {
     const numeric = Number(rawRatio);
@@ -568,6 +627,7 @@ export const bindMmtSplitter = ({
         if (!dragState) return;
         const activePointerId = dragState.pointerId;
         const finalRatio = dragState.latestRatio;
+        if (dragState.autoScrollFrame !== null) windowRef.cancelAnimationFrame?.(dragState.autoScrollFrame);
         dragState = null;
         windowRef.removeEventListener?.('pointerup', onPointerUp);
         windowRef.removeEventListener?.('pointercancel', onPointerCancel);
@@ -600,14 +660,22 @@ export const bindMmtSplitter = ({
 
         const eff = effectiveOrientation();
         const rect = workspaceEl.getBoundingClientRect?.() || { width: 1000, height: 700 };
+        // Vertical: the ratio drives the master grid height in dvh, so measure the drag against the
+        // viewport height (not the whole workspace incl. the detail pane) to keep the line under the cursor.
         const span = eff === 'horizontal'
             ? Math.max(320, rect.width || getViewportWidth())
-            : Math.max(320, rect.height || Number(windowRef.innerHeight) || 700);
+            : Math.max(200, Number(windowRef.innerHeight) || rect.height || 700);
 
+        const startClient = eff === 'horizontal' ? event.clientX : event.clientY;
+        const scroller = eff === 'vertical' ? findMmtScrollContainer(workspaceEl, windowRef) : null;
         dragState = {
             pointerId: event.pointerId,
             orientation: eff,
-            startClient: eff === 'horizontal' ? event.clientX : event.clientY,
+            startClient,
+            lastClient: startClient,
+            scroller,
+            startScroll: scroller ? scroller.scrollTop : 0,
+            autoScrollFrame: null,
             startRatio: ratio,
             span,
             latestRatio: ratio,
@@ -623,13 +691,50 @@ export const bindMmtSplitter = ({
         } catch {}
     };
 
+    // Vertical drags are measured in page coordinates (pointer + scroll offset), so the pane keeps
+    // following the cursor while the page auto-scrolls underneath it.
+    const applyDrag = () => {
+        if (!dragState) return;
+        const scrolled = dragState.scroller ? dragState.scroller.scrollTop - dragState.startScroll : 0;
+        const deltaPx = dragState.lastClient - dragState.startClient + scrolled;
+        const deltaPct = (deltaPx / dragState.span) * 100;
+        const target = dragState.orientation === 'horizontal'
+            ? dragState.startRatio + deltaPct
+            : mmtRatioForVerticalHeightDvh(mmtVerticalHeightDvh(dragState.startRatio) + deltaPct);
+        const next = commitRatio(target, { notify: false });
+        dragState.latestRatio = next;
+    };
+
+    // Edge auto-scroll: while the pointer sits within MMT_AUTOSCROLL_EDGE_PX of the top/bottom of the
+    // visible scroll area (or beyond it, under pointer capture), scroll the page and grow/shrink the pane.
+    const autoScrollTick = () => {
+        if (!dragState) return;
+        dragState.autoScrollFrame = null;
+        const { scroller } = dragState;
+        const step = mmtAutoScrollStep(dragState.lastClient, scrollerViewportBounds(scroller, windowRef));
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        const before = scroller.scrollTop;
+        if (step === 0) return;
+        // Stop once the pane can no longer grow (scrolling down) or shrink (scrolling up).
+        if ((step > 0 && dragState.latestRatio >= MMT_MAX_SPLIT_RATIO) || (step < 0 && dragState.latestRatio <= MMT_MIN_SPLIT_RATIO)) return;
+        scroller.scrollTop = Math.min(maxScroll, Math.max(0, before + step));
+        // Keep going only while the page actually moves; growing the pane re-extends the scroll range,
+        // so the loop ends naturally at the 5/95% bound or the document edge (pointermove restarts it).
+        if (scroller.scrollTop !== before) {
+            applyDrag();
+            scheduleAutoScroll();
+        }
+    };
+    const scheduleAutoScroll = () => {
+        if (!dragState?.scroller || dragState.autoScrollFrame !== null || typeof windowRef.requestAnimationFrame !== 'function') return;
+        dragState.autoScrollFrame = windowRef.requestAnimationFrame(autoScrollTick);
+    };
+
     const onPointerMove = (event) => {
         if (!dragState) return;
-        const currentClient = dragState.orientation === 'horizontal' ? event.clientX : event.clientY;
-        const deltaPx = currentClient - dragState.startClient;
-        const deltaPct = (deltaPx / dragState.span) * 100;
-        const next = commitRatio(dragState.startRatio + deltaPct, { notify: false });
-        dragState.latestRatio = next;
+        dragState.lastClient = dragState.orientation === 'horizontal' ? event.clientX : event.clientY;
+        applyDrag();
+        scheduleAutoScroll();
     };
 
     const onDblClick = () => {

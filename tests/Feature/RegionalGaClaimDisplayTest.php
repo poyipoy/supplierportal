@@ -198,7 +198,7 @@ class RegionalGaClaimDisplayTest extends TestCase
         $this->assertSame($this->forms($baseline), $this->forms($regional));
         $this->assertStringContainsString($this->claim->claim_number, $regional);
         $this->assertStringNotContainsString($other->claim_number, $regional);
-        $this->assertStringContainsString(route('finance.ga-claims.show', $this->claim), $regional);
+        $this->assertStringContainsString(route('finance.ga-claims.show', $this->claim, false), $regional);
     }
 
     public function test_preference_query_count_stays_one_for_single_and_multiple_claim_rows_and_details(): void

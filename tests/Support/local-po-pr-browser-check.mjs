@@ -23,7 +23,7 @@ const server=createServer(async(req,res)=>{
         const send=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
         if(url.pathname.endsWith('/imports'))return send([{kind:'PO',filename:'PR.xlsx',status:'READY',status_url:'/fixture/status',validation_attempt:1,processed_rows:1,summary}]);
         if(url.pathname==='/fixture/status')return send(payload());
-        if(url.pathname.endsWith('/goods-receipts/data'))return send({draw:Number(url.searchParams.get('draw')||1),recordsTotal:0,recordsFiltered:0,data:[]});
+        if(url.pathname.endsWith('/goods-receipts/grid-data'))return send({data:[],pagination:{page:1,per_page:25,total:0,last_page:1,from:null,to:null},totals:{},meta:{version:1,mode:'paginated',sort:[],active_filters:{}}});
         if(url.pathname.endsWith('unread-count'))return send({count:0});
         if(url.pathname.startsWith('/fixtures/')){
             const name=path.basename(url.pathname);
@@ -72,9 +72,6 @@ try{
             vendor.set(url,{body,type:url.includes('.css')?'text/css':'application/javascript'});
         }
     }
-    const core=await readFile(path.join(root,'storage/framework/testing/dataTables-3.1.5.min.js'));
-    assert.equal('sha384-'+createHash('sha384').update(core).digest('base64'),'sha384-RhzIACKRVYIyijzmm7bA1mSofISYiTQ/KsnClfUSGSHu6ZeRsTQVWL4LqPHTrJcT');
-    vendor.set('https://cdn.datatables.net/3.1.5/js/dataTables.min.js',{body:core,type:'application/javascript'});
     let port;
     for(let n=0;n<100;n++){try{port=Number((await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break;}catch{await delay(100);}}
     assert.ok(port);

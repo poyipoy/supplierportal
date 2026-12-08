@@ -186,6 +186,13 @@ test('AdasiModal guards Escape cancel on closedby="none", Swal, higher dialogs, 
     assert.equal(cancelWithCal.defaultPrevented, true);
 
     doc._register('.ui-calendar-panel:not([hidden]), .ui-time-panel:not([hidden])', null);
+    const innerAgPopup = createMockNode('DIV', { parentElement: anyDialog });
+    doc._register('.ag-popup-child', innerAgPopup);
+    const cancelWithAgPopup = new Event('cancel', { cancelable: true });
+    anyDialog.dispatchEvent(cancelWithAgPopup);
+    assert.equal(cancelWithAgPopup.defaultPrevented, true, 'open AG Grid popup inside dialog must block dialog Escape dismissal');
+
+    doc._register('.ag-popup-child', null);
     doc._register('.swal2-container, [data-session-expired-modal][open]', createMockNode('DIV'));
     const cancelWithSwal = new Event('cancel', { cancelable: true });
     anyDialog.dispatchEvent(cancelWithSwal);

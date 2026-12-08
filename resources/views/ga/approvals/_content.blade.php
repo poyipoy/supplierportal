@@ -1,8 +1,7 @@
-{{-- Swapped by server tabs: filters, mobile cards, queue table, pagination, and empty state. --}}
+{{-- Swapped by server tabs: filters, AG Grid queue table, and empty state. --}}
 @php
     use App\Http\Controllers\Ga\GaApprovalController;
     use App\Models\GaClaim;
-    use App\Support\StatusHelper;
 
     $activeTab = ($tab ?? 'pending') === 'history' ? 'history' : 'pending';
     $isHistory = $activeTab === 'history';
@@ -35,42 +34,33 @@
         $activeChips[] = ['key' => 'type', 'label' => __('ga.ga_approval.filters.type'), 'value' => $typeOptions[$filters['type']] ?? (string) $filters['type'], 'removeUrl' => $buildRemoveUrl(['type'])];
     }
 
-    // One row model for cards and table: what GA decides (claim or settlement), its amount, status and decision.
-    $rowFor = static function (GaClaim $claim) {
-        $settlement = $claim->advanceSettlement;
-        // Advance requests are never GA-gated themselves, so an advance row is always its settlement.
-        $isSettlement = $claim->isAdvanceRequest() && $settlement !== null;
-        $settlementStatus = $isSettlement ? $settlement->statusEnum() : null;
-
-        $decidedBy = null;
-        $decidedAt = null;
-        $rejected = false;
-        if ($claim->ga_approved_at) {
-            [$decidedBy, $decidedAt] = [$claim->gaApprover?->name, $claim->ga_approved_at];
-        } elseif ($claim->ga_rejected_at) {
-            [$decidedBy, $decidedAt, $rejected] = [$claim->gaRejector?->name, $claim->ga_rejected_at, true];
-        } elseif ($isSettlement && $settlement->ga_approved_at) {
-            [$decidedBy, $decidedAt] = [$settlement->gaApprover?->name, $settlement->ga_approved_at];
-        }
-
-        return [
-            'is_settlement' => $isSettlement,
-            'amount' => $isSettlement ? $settlement->realization_amount : $claim->amount,
-            'status_tone' => $settlementStatus?->tone() ?? StatusHelper::gaClaimTone($claim->status),
-            'status_label' => $settlementStatus?->label() ?? StatusHelper::gaClaimLabel($claim->status),
-            'submitted_at' => $isSettlement ? $settlement->submitted_at : $claim->submitted_at,
-            'decided_by' => $decidedBy,
-            'decided_at' => $decidedAt,
-            'rejected' => $rejected,
-        ];
-    };
+    $gaaInitialExtraParams = array_filter([
+        'tab' => $activeTab,
+        'type' => $filters['type'] ?? null,
+    ], static fn ($value) => $value !== null && $value !== '');
 @endphp
 
-<x-ui.data-table
+<x-ui.ag-grid
+    id="gaApprovalsGrid"
     :title="$isHistory ? __('ga.ga_approval.table.history_title') : __('ga.ga_approval.table.title')"
     :description="__('ga.ga_approval.table.summary', ['count' => $regionalFormatter->number((string) $claims->total())])"
-    :empty="$claims->isEmpty()"
-    :scrollLabel="__('ga.ga_approval.table.scroll_label')"
+    variant="index"
+    mode="paginated"
+    table-key="ga.approvals"
+    :data-url="route('ga.approvals.grid-data')"
+    filter-bar-selector="#gaApprovalsFilterForm"
+    :columns="$gridColumns"
+    :initial-rows="$gridInitialRows"
+    :initial-pagination="$gridInitialPagination"
+    :initial-totals="$gridInitialTotals"
+    :initial-search="(string) ($filters['q'] ?? '')"
+    :initial-extra-params="$gaaInitialExtraParams"
+    :page-size="$gridPageSize"
+    :views-endpoint="$tableViewPayload['views_endpoint']"
+    :initial-view="$tableViewPayload['initial_view']"
+    :saved-views="$tableViewPayload['saved_views']"
+    :can-share-team-views="$tableViewPayload['can_share_team_views']"
+    :empty-title="$isHistory ? __('ga.ga_approval.table.empty_history') : __('ga.ga_approval.table.empty_pending')"
 >
     <x-slot:filters>
         <x-ui.filter-bar
@@ -120,121 +110,4 @@
             @endif
         </x-ui.filter-bar>
     </x-slot:filters>
-
-    <x-slot:emptyState>
-        <x-ui.empty-state
-            icon="clipboard-check"
-            :title="$isHistory ? __('ga.ga_approval.table.empty_history') : __('ga.ga_approval.table.empty_pending')"
-        >
-            @if(count($activeChips) > 0)
-                <x-ui.button :href="$baseIndexUrl" variant="outline" size="sm" class="tw:mt-5" data-server-tabs-reset>
-                    <x-slot:leading><x-ui.icon name="rotate-ccw" size="sm" /></x-slot:leading>
-                    {{ __('payment_voucher.actions.reset_filters') }}
-                </x-ui.button>
-            @endif
-        </x-ui.empty-state>
-    </x-slot:emptyState>
-
-    <x-slot:cards>
-        @foreach($claims as $claim)
-            @php $row = $rowFor($claim); @endphp
-            <article class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-3.5 tw:grid tw:gap-2.5">
-                <div class="tw:flex tw:items-start tw:justify-between tw:gap-2">
-                    <div class="tw:min-w-0">
-                        <a href="{{ route('ga.approvals.show', $claim) }}" class="ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-on-surface tw:no-underline tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-ui-xs">
-                            {{ $claim->claim_number }}
-                        </a>
-                        <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">{{ $claim->paymentVoucher?->voucher_number ?? '-' }}</div>
-                    </div>
-                    <div class="tw:flex tw:flex-wrap tw:justify-end tw:gap-1.5">
-                        @if($row['is_settlement'])
-                            <x-ui.status-chip tone="info">{{ __('ga.ga_approval.badges.settlement') }}</x-ui.status-chip>
-                        @endif
-                        <x-ui.status-chip :tone="$row['status_tone']">{{ $row['status_label'] }}</x-ui.status-chip>
-                    </div>
-                </div>
-                <div class="tw:text-ui-xs tw:text-on-surface">
-                    <strong>{{ $claim->employee?->name ?? '-' }}</strong>
-                    <span class="tw:text-on-surface-variant">· {{ $claim->resolvedDepartmentName() ?? '-' }}</span>
-                </div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $claim->typeDisplay() }}</div>
-                <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-t tw:border-outline-variant tw:pt-2.5">
-                    <strong class="ui-tabular-nums tw:text-ui-sm tw:text-primary">Rp {{ $regionalFormatter->money($row['amount'], 2) }}</strong>
-                    <x-ui.row-action
-                        :href="route('ga.approvals.show', $claim)"
-                        :label="__('ga.ga_approval.table.review')"
-                        :aria-label="__('ga.ga_approval.table.review').' '.$claim->claim_number"
-                    />
-                </div>
-            </article>
-        @endforeach
-    </x-slot:cards>
-
-    <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-        <thead>
-            <tr>
-                <th scope="col">{{ __('ga.ga_approval.table.claim_voucher') }}</th>
-                <th scope="col">{{ __('ga.ga_approval.table.employee_dept') }}</th>
-                <th scope="col">{{ __('ga.ga_approval.table.type') }}</th>
-                <th scope="col" class="tw:text-right">{{ __('ga.ga_approval.table.amount') }}</th>
-                <th scope="col">{{ __('ga.ga_approval.table.status') }}</th>
-                <th scope="col">{{ $isHistory ? __('ga.ga_approval.table.decision') : __('ga.ga_approval.table.submitted') }}</th>
-                <th scope="col" class="tw:text-right">{{ __('ga.ga_approval.table.actions') }}</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($claims as $claim)
-                @php $row = $rowFor($claim); @endphp
-                <tr>
-                    <td>
-                        <a href="{{ route('ga.approvals.show', $claim) }}" class="ui-tabular-nums tw:font-bold tw:text-on-surface tw:no-underline tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-ui-xs">
-                            {{ $claim->claim_number }}
-                        </a>
-                        <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">{{ $claim->paymentVoucher?->voucher_number ?? '-' }}</div>
-                    </td>
-                    <td>
-                        <div class="tw:font-semibold tw:text-on-surface">{{ $claim->employee?->name ?? '-' }}</div>
-                        <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $claim->resolvedDepartmentName() ?? '-' }}</div>
-                    </td>
-                    <td class="tw:max-w-xs">
-                        <div class="tw:font-semibold tw:text-ui-xs tw:text-on-surface">{{ $claim->typeDisplay() }}</div>
-                        @if($row['is_settlement'])
-                            <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.ga_approval.badges.settlement') }}</div>
-                        @endif
-                    </td>
-                    <td class="tw:text-right ui-tabular-nums tw:font-semibold tw:text-on-surface tw:whitespace-nowrap">
-                        Rp {{ $regionalFormatter->money($row['amount'], 2) }}
-                    </td>
-                    <td>
-                        <x-ui.status-chip :tone="$row['status_tone']">{{ $row['status_label'] }}</x-ui.status-chip>
-                    </td>
-                    <td class="tw:text-ui-xs tw:text-on-surface-variant tw:whitespace-nowrap">
-                        @if($isHistory)
-                            @if($row['decided_at'])
-                                <div class="tw:font-semibold {{ $row['rejected'] ? 'tw:text-error' : 'tw:text-on-surface' }}">{{ $row['decided_by'] ?? '-' }}</div>
-                                <div class="ui-tabular-nums">{{ $regionalFormatter->timestamp($row['decided_at'], 'short_datetime') }}</div>
-                            @else
-                                -
-                            @endif
-                        @else
-                            <span class="ui-tabular-nums">{{ $row['submitted_at'] ? $regionalFormatter->timestamp($row['submitted_at'], 'short_datetime') : '-' }}</span>
-                        @endif
-                    </td>
-                    <td class="tw:text-right tw:whitespace-nowrap">
-                        <x-ui.row-action
-                            :href="route('ga.approvals.show', $claim)"
-                            :label="__('ga.ga_approval.table.review')"
-                            :aria-label="__('ga.ga_approval.table.review').' '.$claim->claim_number"
-                        />
-                    </td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
-    @if($claims->hasPages())
-        <x-slot:pagination>
-            {{ $claims->links() }}
-        </x-slot:pagination>
-    @endif
-</x-ui.data-table>
+</x-ui.ag-grid>

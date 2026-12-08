@@ -29,6 +29,55 @@
             $reopenEmployeeModalId = '#editEmployeeModal-'.substr($oldEmpModal, 5);
         }
     }
+
+    $employeesResetUrl = route($resolvedPrefix.'.index');
+    $employeesRemoveUrl = static function (array $dropKeys) use ($employeesResetUrl): string {
+        $query = request()->query();
+        foreach ($dropKeys as $key) {
+            unset($query[$key]);
+        }
+
+        return $query === [] ? $employeesResetUrl : $employeesResetUrl.'?'.http_build_query($query);
+    };
+
+    $searchFilter = is_string(request('search')) ? trim(request('search')) : '';
+    $rawStatusFilter = request('status');
+    $statusFilter = is_string($rawStatusFilter) && in_array($rawStatusFilter, ['active', 'inactive'], true)
+        ? $rawStatusFilter
+        : '';
+
+    $employeesChips = [];
+    if ($searchFilter !== '') {
+        $employeesChips[] = [
+            'key' => 'search',
+            'label' => __('local_invoice.actions.search'),
+            'value' => $searchFilter,
+            'removeUrl' => $employeesRemoveUrl(['search']),
+        ];
+    }
+    if ($statusFilter !== '') {
+        $employeesChips[] = [
+            'key' => 'status',
+            'label' => __('ga.labels.employee_status'),
+            'value' => $statusFilter === 'active' ? __('local_invoice.labels.active') : __('common.labels_review.inactive'),
+            'removeUrl' => $employeesRemoveUrl(['status']),
+        ];
+    }
+    if (isset($selectedDepartment) && $selectedDepartment) {
+        $employeesChips[] = [
+            'key' => 'department',
+            'label' => __('departments.filters.department_label'),
+            'value' => $selectedDepartment->name,
+            'removeUrl' => $employeesRemoveUrl(['department']),
+        ];
+    }
+
+    $employeesInitialExtraParams = array_filter([
+        'status' => $statusFilter,
+        'department' => isset($selectedDepartment) && $selectedDepartment ? $selectedDepartment->hash : null,
+    ], static fn ($value) => $value !== null && $value !== '');
+
+    $firstEmployeeForToggle = $employees->first();
 @endphp
 
 <div class="tw:grid tw:gap-6"@if($reopenEmployeeModalId) data-reopen-employee-modal="{{ $reopenEmployeeModalId }}"@endif>
@@ -67,229 +116,105 @@
         </x-ui.alert>
     @endif
 
-    {{-- Filter Bar --}}
-    @php
-        $employeesResetUrl = route($resolvedPrefix.'.index');
-        $employeesRemoveUrl = static function (array $dropKeys) use ($employeesResetUrl): string {
-            $query = request()->query();
-            foreach ($dropKeys as $key) {
-                unset($query[$key]);
-            }
-
-            return $query === [] ? $employeesResetUrl : $employeesResetUrl.'?'.http_build_query($query);
-        };
-
-        $searchFilter = is_string(request('search')) ? trim(request('search')) : '';
-        $rawStatusFilter = request('status');
-        $statusFilter = is_string($rawStatusFilter) && in_array($rawStatusFilter, ['active', 'inactive'], true)
-            ? $rawStatusFilter
-            : '';
-
-        $employeesChips = [];
-        if ($searchFilter !== '') {
-            $employeesChips[] = [
-                'key' => 'search',
-                'label' => __('local_invoice.actions.search'),
-                'value' => $searchFilter,
-                'removeUrl' => $employeesRemoveUrl(['search']),
-            ];
-        }
-        if ($statusFilter !== '') {
-            $employeesChips[] = [
-                'key' => 'status',
-                'label' => __('ga.labels.employee_status'),
-                'value' => $statusFilter === 'active' ? __('local_invoice.labels.active') : __('common.labels_review.inactive'),
-                'removeUrl' => $employeesRemoveUrl(['status']),
-            ];
-        }
-        if (isset($selectedDepartment) && $selectedDepartment) {
-            $employeesChips[] = [
-                'key' => 'department',
-                'label' => __('departments.filters.department_label'),
-                'value' => $selectedDepartment->name,
-                'removeUrl' => $employeesRemoveUrl(['department']),
-            ];
-        }
-    @endphp
-
-    <x-ui.filter-bar
-        id="gaEmployeesFilterForm"
-        :action="$employeesResetUrl"
-        :has-active-filters="count($employeesChips) > 0"
-        :reset-url="$employeesResetUrl"
-        :reset-label="__('common.actions.reset')"
-        :submit-label="__('local_invoice.actions.search')"
-    >
-        <x-slot:search>
-            <label for="ga-employee-search" class="tw:sr-only">{{ __('local_invoice.actions.search') }}</label>
-            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-            <input
-                type="search"
-                id="ga-employee-search"
-                name="search"
-                class="ui-input ui-input--sm ui-filter-bar__search-input"
-                placeholder="{{ __('ga.filters.employee_search') }}"
-                value="{{ $searchFilter }}"
-                autocomplete="off"
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-                enterkeyhint="search"
-            >
-        </x-slot:search>
-
-        <x-slot:filters>
-            <label for="employee-department-filter" class="tw:sr-only">{{ __('departments.filters.department_label') }}</label>
-            <select id="employee-department-filter" name="department" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-52">
-                <option value="">{{ __('departments.filters.all_departments') }}</option>
-                @foreach(($filterDepartments ?? collect()) as $deptOption)
-                    <option value="{{ $deptOption->hash }}" @selected(isset($selectedDepartment) && $selectedDepartment && (int) $selectedDepartment->id === (int) $deptOption->id)>
-                        {{ $deptOption->name }}@if(! $deptOption->is_active) ({{ __('departments.status.inactive') }})@endif
-                    </option>
-                @endforeach
-            </select>
-
-            <label for="employee-status-filter" class="tw:sr-only">{{ __('ga.labels.employee_status') }}</label>
-            <select id="employee-status-filter" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44">
-                <option value="">{{ __('local_invoice.labels.all_statuses') }}</option>
-                <option value="active" @selected($statusFilter === 'active')>{{ __('local_invoice.labels.active') }}</option>
-                <option value="inactive" @selected($statusFilter === 'inactive')>{{ __('common.labels_review.inactive') }}</option>
-            </select>
-        </x-slot:filters>
-
-        <x-slot:chips>
-            <x-ui.filter-chips :items="$employeesChips" :clear-url="$employeesResetUrl" />
-        </x-slot:chips>
-    </x-ui.filter-bar>
-
-    {{-- Data Table --}}
-    <x-ui.data-table
+    <x-ui.ag-grid
+        id="gaEmployeesGrid"
         :title="__('ga.labels.employee_register')"
         :description="__('ga.labels.bank_help')"
+        variant="index"
+        mode="paginated"
+        table-key="ga.employees"
+        :data-url="route($resolvedPrefix.'.grid-data')"
+        filter-bar-selector="#gaEmployeesFilterForm"
+        :columns="$gridColumns"
+        :initial-rows="$gridInitialRows"
+        :initial-pagination="$gridInitialPagination"
+        :initial-search="$searchFilter"
+        :initial-extra-params="$employeesInitialExtraParams"
+        :page-size="$gridPageSize"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="$tableViewPayload['can_share_team_views']"
+        :empty-description="__('ga.empty.employees')"
     >
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-            <thead>
-                <tr>
-                    <th scope="col">{{ __('ga.labels.employee_name') }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.department') }}</th>
-                    <th scope="col">{{ __('ga.account.column_header') }}</th>
-                    <th scope="col">{{ __('common.labels_review.bank') }}</th>
-                    <th scope="col">{{ __('ga.detail.bank_number') }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.account_name') }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.status') }}</th>
-                    <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('local_invoice.labels.actions') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($employees as $emp)
-                    @php
-                        $activeBanksCount = (int) ($emp->active_bank_accounts_count ?? $emp->bankAccounts->where('is_active', true)->count());
-                    @endphp
-                    <tr>
-                        <td>
-                            <a href="{{ route($resolvedPrefix.'.show', $emp) }}" class="tw:font-bold tw:text-ui-sm tw:text-on-surface tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-xs">
-                                {{ $emp->name }}
-                            </a>
-                            @if(filled($emp->npk))
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">
-                                    {{ __('ga.employees.npk') }}: {{ $emp->npk }}
-                                </div>
-                            @endif
-                        </td>
-                        <td><span class="tw:font-semibold">{{ $emp->departmentRef?->name ?? $emp->department }}</span></td>
-                        <td>
-                            @if($emp->user)
-                                <div class="tw:grid tw:gap-0.5">
-                                    <span class="tw:font-semibold tw:text-on-surface">{{ $emp->user->email }}</span>
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ strtoupper($emp->user->role) }}</span>
-                                </div>
-                            @else
-                                <span class="tw:text-on-surface-variant">{{ __('ga.account.not_linked') }}</span>
-                            @endif
-                        </td>
-                        <td>
-                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1">
-                                <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-bold {{ $emp->isBca() ? 'tw:bg-primary/10 tw:text-primary' : 'tw:bg-surface-container tw:text-on-surface' }}">
-                                    {{ $emp->bank_name }}
-                                </span>
-                                @if($activeBanksCount > 1)
-                                    <a href="{{ route($resolvedPrefix.'.show', $emp) }}" class="tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-info/10 tw:text-info tw:hover:underline ui-focus-ring">
-                                        +{{ $activeBanksCount - 1 }}
-                                    </a>
-                                @endif
-                            </div>
-                        </td>
-                        <td><span class="ui-tabular-nums tw:text-ui-sm">{{ $emp->account_number }}</span></td>
-                        <td>{{ $emp->account_holder_name }}</td>
-                        <td>
-                            <x-ui.status-chip :tone="$emp->is_active ? 'success' : 'neutral'">
-                                {{ __($emp->is_active ? 'ga.employee_status.active' : 'ga.employee_status.inactive') }}
-                            </x-ui.status-chip>
-                        </td>
-                        <td class="tw:text-end tw:whitespace-nowrap">
-                            <div class="tw:inline-flex tw:items-center tw:justify-end tw:gap-1.5">
-                                <a
-                                    href="{{ route($resolvedPrefix.'.show', $emp) }}"
-                                    class="ui-data-action ui-data-action--neutral ui-motion ui-focus-ring tw:gap-1.5 tw:active:scale-[0.98]"
-                                    aria-label="{{ __('ga.bank_accounts.manage_aria', ['name' => $emp->name]) }}"
-                                >
-                                    <x-ui.icon name="credit-card" size="sm" class="tw:shrink-0" />
-                                    <span>{{ __('ga.bank_accounts.manage_short') }}</span>
-                                </a>
-                                <button
-                                    type="button"
-                                    class="ui-data-action ui-data-action--primary ui-motion ui-focus-ring tw:gap-1.5 tw:active:scale-[0.98]"
-                                    data-ui-modal-open="#editEmployeeModal-{{ $emp->id }}"
-                                    aria-label="{{ __('ga.review.edit_employee', ['name' => $emp->name]) }}"
-                                >
-                                    <x-ui.icon name="pencil" size="sm" class="tw:shrink-0" />
-                                    <span>{{ __('common.final_copy.edit') }}</span>
-                                </button>
-                                <form
-                                    method="POST"
-                                    action="{{ route($resolvedPrefix.'.toggle-status', $emp) }}"
-                                    class="tw:inline"
-                                    data-track-unsaved="false"
-                                >
-                                    @csrf
-                                    <input type="hidden" name="target_active" value="{{ $emp->is_active ? '0' : '1' }}">
-                                    <button
-                                        type="submit"
-                                        class="ui-data-action {{ $emp->is_active ? 'ui-data-action--danger' : 'ui-data-action--success' }} ui-motion ui-focus-ring tw:gap-1.5 tw:active:scale-[0.98]"
-                                        aria-label="{{ __($emp->is_active ? 'ga.review.deactivate_employee' : 'ga.review.activate_employee', ['name' => $emp->name]) }}"
-                                        data-employee-toggle-confirm
-                                        data-confirm-danger="{{ $emp->is_active ? '1' : '0' }}"
-                                        data-confirm-title="{{ __($emp->is_active ? 'ga.closure.deactivate_title' : 'ga.closure.activate_title') }}"
-                                        data-confirm-text="{{ __($emp->is_active ? 'ga.closure.deactivate_help' : 'ga.closure.activate_help', ['name' => $emp->name]) }}"
-                                        data-confirm-label="{{ __($emp->is_active ? 'ga.closure.deactivate_confirm' : 'ga.closure.activate_confirm') }}"
-                                        data-confirm-cancel="{{ __('common.actions.cancel') }}"
-                                    >
-                                        <x-ui.icon name="{{ $emp->is_active ? 'user-x' : 'user-check' }}" size="sm" class="tw:shrink-0" />
-                                        <span>{{ __($emp->is_active ? 'ga.employee_action.deactivate' : 'ga.employee_action.activate') }}</span>
-                                    </button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="8" class="tw:text-center tw:py-8 tw:text-on-surface-variant">
-                            {{ __('ga.empty.employees') }}
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
+        <x-slot:filters>
+            <x-ui.filter-bar
+                id="gaEmployeesFilterForm"
+                :action="$employeesResetUrl"
+                variant="embedded"
+                :has-active-filters="count($employeesChips) > 0"
+                :reset-url="$employeesResetUrl"
+                :reset-label="__('common.actions.reset')"
+                :submit-label="__('local_invoice.actions.search')"
+            >
+                <x-slot:search>
+                    <label for="ga-employee-search" class="tw:sr-only">{{ __('local_invoice.actions.search') }}</label>
+                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
+                    <input
+                        type="search"
+                        id="ga-employee-search"
+                        name="search"
+                        class="ui-input ui-input--sm ui-filter-bar__search-input"
+                        placeholder="{{ __('ga.filters.employee_search') }}"
+                        value="{{ $searchFilter }}"
+                        autocomplete="off"
+                        autocorrect="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        enterkeyhint="search"
+                    >
+                </x-slot:search>
 
-        @if($employees->hasPages())
-            <x-slot:pagination>
-                {{ $employees->onEachSide(1)->links() }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+                <x-slot:filters>
+                    <label for="employee-department-filter" class="tw:sr-only">{{ __('departments.filters.department_label') }}</label>
+                    <select id="employee-department-filter" name="department" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-52">
+                        <option value="">{{ __('departments.filters.all_departments') }}</option>
+                        @foreach(($filterDepartments ?? collect()) as $deptOption)
+                            <option value="{{ $deptOption->hash }}" @selected(isset($selectedDepartment) && $selectedDepartment && (int) $selectedDepartment->id === (int) $deptOption->id)>
+                                {{ $deptOption->name }}@if(! $deptOption->is_active) ({{ __('departments.status.inactive') }})@endif
+                            </option>
+                        @endforeach
+                    </select>
+
+                    <label for="employee-status-filter" class="tw:sr-only">{{ __('ga.labels.employee_status') }}</label>
+                    <select id="employee-status-filter" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44">
+                        <option value="">{{ __('local_invoice.labels.all_statuses') }}</option>
+                        <option value="active" @selected($statusFilter === 'active')>{{ __('local_invoice.labels.active') }}</option>
+                        <option value="inactive" @selected($statusFilter === 'inactive')>{{ __('common.labels_review.inactive') }}</option>
+                    </select>
+                </x-slot:filters>
+
+                <x-slot:chips>
+                    <x-ui.filter-chips :items="$employeesChips" :clear-url="$employeesResetUrl" />
+                </x-slot:chips>
+            </x-ui.filter-bar>
+        </x-slot:filters>
+    </x-ui.ag-grid>
+
+    {{-- Reusable accessible toggle-status form hydrated by AG Grid row actions across all pages --}}
+    <form
+        id="employeeToggleStatusForm"
+        method="POST"
+        action="{{ $firstEmployeeForToggle ? route($resolvedPrefix.'.toggle-status', $firstEmployeeForToggle) : '' }}"
+        class="tw:hidden"
+        data-track-unsaved="false"
+    >
+        @csrf
+        <input type="hidden" id="employeeToggleTargetActive" name="target_active" value="{{ ($firstEmployeeForToggle?->is_active ?? true) ? '0' : '1' }}">
+        <button
+            type="submit"
+            id="employeeToggleSubmitBtn"
+            data-employee-toggle-confirm
+            data-confirm-danger="{{ ($firstEmployeeForToggle?->is_active ?? true) ? '1' : '0' }}"
+            data-confirm-title="{{ __(($firstEmployeeForToggle?->is_active ?? true) ? 'ga.closure.deactivate_title' : 'ga.closure.activate_title') }}"
+            data-confirm-text="{{ __(($firstEmployeeForToggle?->is_active ?? true) ? 'ga.closure.deactivate_help' : 'ga.closure.activate_help', ['name' => $firstEmployeeForToggle?->name ?? '']) }}"
+            data-confirm-label="{{ __(($firstEmployeeForToggle?->is_active ?? true) ? 'ga.closure.deactivate_confirm' : 'ga.closure.activate_confirm') }}"
+            data-confirm-cancel="{{ __('common.actions.cancel') }}"
+        >{{ __('ga.employee_action.deactivate') }}</button>
+    </form>
 </div>
 
-{{-- Edit Employee Modals --}}
+{{-- Edit Employee Modals (SSR Page 1 rows + accessible validation reopen) --}}
 @foreach($employees as $emp)
     @php
         $isEditModalOld = old('_employee_modal') === 'edit_'.$emp->id;
@@ -312,7 +237,7 @@
         $editLinkedUserVal = $isEditModalOld ? (int) old('linked_user_id', (int) $emp->user_id) : (int) $emp->user_id;
         $editActiveBankCount = (int) ($emp->active_bank_accounts_count ?? $emp->bankAccounts->where('is_active', true)->count());
     @endphp
-    <dialog class="ui-native-dialog ui-density-modal" id="editEmployeeModal-{{ $emp->id }}" aria-labelledby="editEmployeeModalTitle-{{ $emp->id }}" closedby="any">
+    <dialog class="ui-native-dialog ui-density-modal" id="editEmployeeModal-{{ $emp->id }}" data-employee-hash="{{ $emp->hash }}" aria-labelledby="editEmployeeModalTitle-{{ $emp->id }}" closedby="any">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <form method="POST" action="{{ route($resolvedPrefix.'.update', $emp) }}" x-data="{ accountMode: @js($editAccountMode) }">
                 @csrf
@@ -435,6 +360,105 @@
     </dialog>
 @endforeach
 
+{{-- Reusable Dynamic Edit Employee Modal (hydrates Page 2+ / sorted / QBE rows via pure DOM textContent) --}}
+<dialog class="ui-native-dialog ui-density-modal" id="editEmployeeModalDynamic" aria-labelledby="editEmployeeModalDynamicTitle" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="editEmployeeDynamicForm" method="POST" action="">
+            @csrf
+            @method('PUT')
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="editEmployeeModalDynamicTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.actions.edit_employee') }}</h2>
+                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                </div>
+                <div class="modal-body tw:space-y-3 tw:text-ui-xs">
+                    <div>
+                        <label for="dyn-emp-name" class="ui-label tw:mb-1 tw:font-semibold">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+                        <input id="dyn-emp-name" type="text" name="name" maxlength="150" class="ui-input ui-input--sm" required>
+                    </div>
+                    <div>
+                        <label for="dyn-emp-npk" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.employees.npk') }}</label>
+                        <input id="dyn-emp-npk" type="text" name="npk" maxlength="40" class="ui-input ui-input--sm ui-tabular-nums" placeholder="{{ __('ga.employees.npk_placeholder') }}">
+                    </div>
+                    <div>
+                        <label for="dyn-emp-dept" class="ui-label tw:mb-1 tw:font-semibold">{{ __('local_invoice.labels.department') }}</label>
+                        <select id="dyn-emp-dept" name="department_id" class="ui-select ui-select--sm" @disabled(! $canChangeDepartment) @required($canChangeDepartment) data-native-select="true">
+                            @foreach(($activeDepartments ?? collect()) as $deptOpt)
+                                <option value="{{ $deptOpt->hash }}">{{ $deptOpt->name }}</option>
+                            @endforeach
+                        </select>
+                        @if(! $canChangeDepartment)
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.employee_form.department_locked_ga_hint') }}</p>
+                        @endif
+                    </div>
+                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+                        <div class="tw:min-w-0">
+                            <span class="tw:block tw:font-semibold tw:text-on-surface">{{ __('ga.bank_accounts.primary_summary_title') }}</span>
+                            <span id="dyn-emp-bank-summary" class="tw:block tw:text-on-surface-variant ui-tabular-nums"></span>
+                        </div>
+                        <a id="dyn-emp-manage-banks" href="#" class="ui-button ui-button--outline ui-button--sm ui-motion ui-focus-ring">
+                            <x-ui.icon name="credit-card" size="sm" />
+                            <span>{{ __('ga.bank_accounts.manage_button') }}</span>
+                        </a>
+                    </div>
+                    <div>
+                        <label for="dyn-emp-active" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.labels.employee_status') }}</label>
+                        <select id="dyn-emp-active" name="is_active" class="ui-select ui-select--sm" data-native-select="true">
+                            <option value="1">{{ __('ga.labels.active_claims') }}</option>
+                            <option value="0">{{ __('common.labels_review.inactive') }}</option>
+                        </select>
+                    </div>
+                    <div class="tw:border-t tw:border-outline-variant tw:pt-3 tw:grid tw:gap-2.5">
+                        <label for="dyn-emp-acc-mode" class="ui-label tw:mb-0.5 tw:font-semibold">{{ __('ga.account.section_title') }}</label>
+                        <div id="dyn-emp-linked-info" class="tw:hidden tw:rounded-ui-sm tw:bg-surface-container tw:p-2.5 tw:text-ui-xs" hidden></div>
+                        <select id="dyn-emp-acc-mode" name="account_mode" class="ui-select ui-select--sm" data-native-select="true">
+                            <option value="keep">{{ __('ga.account.mode_keep') }}</option>
+                            <option value="create_new">{{ __('ga.account.mode_create_new') }}</option>
+                            <option value="link_existing">{{ __('ga.account.mode_link_existing') }}</option>
+                            <option id="dyn-emp-unlink-opt" value="unlink" hidden disabled>{{ __('ga.account.mode_unlink') }}</option>
+                        </select>
+                        <div id="dyn-emp-create-fields" class="tw:hidden tw:grid tw:gap-2" hidden>
+                            <div>
+                                <label for="dyn-emp-email" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                                <input id="dyn-emp-email" type="email" name="account_email" maxlength="255" disabled autocomplete="off" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
+                            </div>
+                            <div>
+                                <label for="dyn-emp-pass" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                                <input id="dyn-emp-pass" type="password" name="account_password" disabled minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
+                            </div>
+                            <div>
+                                <label for="dyn-emp-pass-confirm" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                                <input id="dyn-emp-pass-confirm" type="password" name="account_password_confirmation" disabled minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
+                            </div>
+                        </div>
+                        <div id="dyn-emp-link-fields" class="tw:hidden" hidden>
+                            <label for="dyn-emp-link" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
+                            <select id="dyn-emp-link" name="linked_user_id" disabled class="ui-select ui-select--sm" data-native-select="true">
+                                <option value="">{{ __('ga.account.select_existing_placeholder') }}</option>
+                                @foreach($linkablePool as $staffUser)
+                                    <option
+                                        value="{{ $staffUser->id }}"
+                                        data-user-email="{{ $staffUser->email }}"
+                                        data-user-taken="{{ $staffUser->employee ? '1' : '0' }}"
+                                    >{{ $staffUser->name }} ({{ $staffUser->email }} · {{ strtoupper($staffUser->role) }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer tw:gap-2">
+                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
+                        <span>{{ __('local_invoice.actions.cancel') }}</span>
+                    </x-ui.button>
+                    <x-ui.button type="submit" variant="primary" size="sm">
+                        <span>{{ __('local_invoice.actions.save_changes') }}</span>
+                    </x-ui.button>
+                </div>
+            </div>
+        </form>
+    </div>
+</dialog>
+
 {{-- Add Employee Modal --}}
 @php
     $isAddModalOld = old('_employee_modal') === 'add';
@@ -556,6 +580,172 @@
     (function () {
         if (window.__adasiEmployeeToggleBound) return;
         window.__adasiEmployeeToggleBound = true;
+
+        const linkedTemplate = @json(__('ga.account.currently_linked', ['email' => ':email', 'role' => ':role']));
+        const inactiveLabel = @json(__('departments.status.inactive'));
+
+        function openNativeDialog(dialog) {
+            if (!dialog) return;
+            if (window.AdasiModal && typeof window.AdasiModal.open === 'function') {
+                window.AdasiModal.open(dialog);
+            } else if (typeof dialog.showModal === 'function' && !dialog.open) {
+                dialog.showModal();
+            }
+        }
+
+        function syncDynamicAccountMode() {
+            const modeSelect = document.getElementById('dyn-emp-acc-mode');
+            const createBox = document.getElementById('dyn-emp-create-fields');
+            const linkBox = document.getElementById('dyn-emp-link-fields');
+            if (!modeSelect || !createBox || !linkBox) return;
+
+            const mode = modeSelect.value;
+            const isCreate = mode === 'create_new';
+            const isLink = mode === 'link_existing';
+
+            createBox.hidden = !isCreate;
+            createBox.classList.toggle('tw:hidden', !isCreate);
+            ['dyn-emp-email', 'dyn-emp-pass', 'dyn-emp-pass-confirm'].forEach(function (id) {
+                const input = document.getElementById(id);
+                if (input) {
+                    input.disabled = !isCreate;
+                    input.required = isCreate;
+                }
+            });
+
+            linkBox.hidden = !isLink;
+            linkBox.classList.toggle('tw:hidden', !isLink);
+            const linkSelect = document.getElementById('dyn-emp-link');
+            if (linkSelect) {
+                linkSelect.disabled = !isLink;
+                linkSelect.required = isLink;
+            }
+        }
+
+        function hydrateAndOpenDynamicEdit(payload) {
+            const dialog = document.getElementById('editEmployeeModalDynamic');
+            const form = document.getElementById('editEmployeeDynamicForm');
+            if (!dialog || !form || !payload) return;
+
+            form.setAttribute('action', String(payload.update_url || ''));
+            const nameInput = document.getElementById('dyn-emp-name');
+            const npkInput = document.getElementById('dyn-emp-npk');
+            const deptSelect = document.getElementById('dyn-emp-dept');
+            const bankSummary = document.getElementById('dyn-emp-bank-summary');
+            const manageLink = document.getElementById('dyn-emp-manage-banks');
+            const activeSelect = document.getElementById('dyn-emp-active');
+            const linkedInfo = document.getElementById('dyn-emp-linked-info');
+            const modeSelect = document.getElementById('dyn-emp-acc-mode');
+            const unlinkOpt = document.getElementById('dyn-emp-unlink-opt');
+            const linkSelect = document.getElementById('dyn-emp-link');
+
+            if (nameInput) nameInput.value = String(payload.name || '');
+            if (npkInput) npkInput.value = String(payload.npk || '');
+            if (deptSelect) {
+                Array.from(deptSelect.querySelectorAll('option[data-dynamic-inactive="1"]')).forEach(function (o) { o.remove(); });
+                const deptHash = String(payload.department_hash || '');
+                if (deptHash && !Array.from(deptSelect.options).some(function (o) { return o.value === deptHash; })) {
+                    const extra = document.createElement('option');
+                    extra.value = deptHash;
+                    extra.dataset.dynamicInactive = '1';
+                    extra.textContent = String(payload.department_name || '') + (payload.department_inactive ? ' (' + inactiveLabel + ')' : '');
+                    deptSelect.insertBefore(extra, deptSelect.firstChild);
+                }
+                deptSelect.value = deptHash;
+            }
+            if (bankSummary) {
+                const count = Number(payload.active_bank_count || 0);
+                const suffix = count > 1 ? ' (+' + (count - 1) + ')' : '';
+                bankSummary.textContent = String(payload.bank_name || '') + ' · ' + String(payload.account_number || '') + suffix;
+            }
+            if (manageLink) manageLink.setAttribute('href', String(payload.show_url || '#'));
+            if (activeSelect) activeSelect.value = payload.is_active ? '1' : '0';
+
+            const hasLinked = Boolean(payload.linked_email);
+            if (linkedInfo) {
+                linkedInfo.hidden = !hasLinked;
+                linkedInfo.classList.toggle('tw:hidden', !hasLinked);
+                linkedInfo.textContent = hasLinked
+                    ? linkedTemplate.replace(':email', String(payload.linked_email)).replace(':role', String(payload.linked_role || ''))
+                    : '';
+            }
+            if (unlinkOpt) {
+                unlinkOpt.hidden = !hasLinked;
+                unlinkOpt.disabled = !hasLinked;
+            }
+            if (linkSelect) {
+                let matchedVal = '';
+                Array.from(linkSelect.options).forEach(function (opt) {
+                    if (!opt.value) return;
+                    const email = opt.dataset.userEmail || '';
+                    const taken = opt.dataset.userTaken === '1';
+                    const isCurrent = hasLinked && email === String(payload.linked_email);
+                    opt.hidden = taken && !isCurrent;
+                    opt.disabled = taken && !isCurrent;
+                    if (isCurrent) matchedVal = opt.value;
+                });
+                linkSelect.value = matchedVal;
+            }
+            if (modeSelect) modeSelect.value = 'keep';
+            ['dyn-emp-email', 'dyn-emp-pass', 'dyn-emp-pass-confirm'].forEach(function (id) {
+                const input = document.getElementById(id);
+                if (input) input.value = '';
+            });
+            syncDynamicAccountMode();
+            openNativeDialog(dialog);
+        }
+
+        document.addEventListener('change', function (event) {
+            if (event.target && event.target.id === 'dyn-emp-acc-mode') {
+                syncDynamicAccountMode();
+            }
+        });
+
+        document.addEventListener('adasi:ag-grid:action', function (event) {
+            const detail = event.detail || {};
+            if (detail.gridId !== 'gaEmployeesGrid') return;
+            const actionKey = detail.action?.key;
+            const rowData = detail.rowData || {};
+
+            if (actionKey === 'edit') {
+                event.preventDefault();
+                const rowId = String(rowData.id || '');
+                let ssrDialog = null;
+                document.querySelectorAll('dialog[data-employee-hash]').forEach(function (el) {
+                    if (el.getAttribute('data-employee-hash') === rowId) {
+                        ssrDialog = el;
+                    }
+                });
+                if (ssrDialog) {
+                    openNativeDialog(ssrDialog);
+                    return;
+                }
+                hydrateAndOpenDynamicEdit(rowData.meta?.edit_payload || null);
+                return;
+            }
+
+            if (actionKey === 'toggle_status') {
+                event.preventDefault();
+                const payload = rowData.meta?.toggle_payload;
+                const form = document.getElementById('employeeToggleStatusForm');
+                const targetInput = document.getElementById('employeeToggleTargetActive');
+                const submitBtn = document.getElementById('employeeToggleSubmitBtn');
+                if (!payload || !form || !targetInput || !submitBtn) return;
+
+                form.setAttribute('action', String(payload.toggle_url || detail.action?.url || ''));
+                targetInput.value = String(payload.target_active || '0');
+                submitBtn.dataset.confirmDanger = String(payload.confirm_danger || '0');
+                submitBtn.dataset.confirmTitle = String(payload.confirm_title || '');
+                submitBtn.dataset.confirmText = String(payload.confirm_text || '');
+                submitBtn.dataset.confirmLabel = String(payload.confirm_label || '');
+                submitBtn.dataset.confirmCancel = String(payload.confirm_cancel || '');
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit(submitBtn);
+                } else {
+                    form.submit();
+                }
+            }
+        });
 
         function resolveTrigger(event, form) {
             if (event.submitter instanceof HTMLElement && event.submitter.hasAttribute('data-employee-toggle-confirm')) {

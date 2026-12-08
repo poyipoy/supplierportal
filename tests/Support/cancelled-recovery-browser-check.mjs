@@ -17,11 +17,10 @@ let locale = 'en';
 const server = createServer(async (request, response) => {
     try {
         const url = new URL(request.url, 'http://127.0.0.1');
-        if (url.pathname.endsWith('/goods-receipts/data')) {
+        if (url.pathname.endsWith('/goods-receipts/grid-data')) {
             const feed = JSON.parse(await readFile(path.join(fixtures, `${locale}-feed.json`), 'utf8'));
             response.setHeader('Content-Type', 'application/json');
-            response.end(JSON.stringify({ ...feed, draw: Number(url.searchParams.get('draw') || 0),
-                data: feed.data.map(row => ({ ...row, actions: row.actions.replace(/https?:\/\/[^/]+/g, origin) })) })); return;
+            response.end(JSON.stringify(feed)); return;
         }
         if (url.pathname.startsWith('/fixtures/')) {
             response.setHeader('Content-Type', 'text/html');
@@ -49,9 +48,7 @@ const errors = [];
 let sequence = 0;
 const pending = new Map();
 const findings = [];
-const core = await readFile(path.join(project, 'storage/framework/testing/dataTables-3.1.5.min.js'));
-assert.equal('sha384-' + createHash('sha384').update(core).digest('base64'), 'sha384-RhzIACKRVYIyijzmm7bA1mSofISYiTQ/KsnClfUSGSHu6ZeRsTQVWL4LqPHTrJcT');
-const vendor = new Map([['https://cdn.datatables.net/3.1.5/js/dataTables.min.js', {body:core,type:'application/javascript'}]]);
+const vendor = new Map();
 function command(method, params = {}) {
     return new Promise((resolve, reject) => {
         const id = ++sequence; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params }));
@@ -65,7 +62,7 @@ async function evaluate(expression) {
 async function until(expression) {
     const deadline = Date.now() + 25000;
     while (Date.now() < deadline) { if (await evaluate(expression)) return; await sleep(100); }
-    console.log(await evaluate("JSON.stringify({ready:document.readyState,url:location.href,modal:typeof window.AdasiModal,dt:typeof window.DataTable,table:document.querySelector('[data-gr-table]')?.dataset,resources:performance.getEntriesByType('resource').map(r=>r.name)})"));
+    console.log(await evaluate("JSON.stringify({ready:document.readyState,url:location.href,modal:typeof window.AdasiModal,grid:typeof window.AdasiAgGrid,table:document.querySelector('[data-gr-table]')?.dataset,resources:performance.getEntriesByType('resource').map(r=>r.name)})"));
     throw new Error(`Timed out: ${expression}; ${JSON.stringify(errors)}`);
 }
 async function key(name, code) {

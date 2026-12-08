@@ -38,7 +38,6 @@ use App\Support\PortalPath;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\PurchasingNavigation;
 use App\Support\SpreadsheetImportReader;
-use App\Support\Ui\RowAction;
 use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -51,7 +50,6 @@ use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use Throwable;
-use Yajra\DataTables\Facades\DataTables;
 
 class PurchaseRequisitionController extends Controller
 {
@@ -66,106 +64,7 @@ class PurchaseRequisitionController extends Controller
      */
     public function index(Request $request, UserPreferenceService $preferences)
     {
-        $filters = RequisitionExportFilters::validated($request);
-        if ($request->ajax()) {
-            $query = $this->buildIndexQuery($filters);
-
-            $payload = DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query->orderBy('purchase_requisitions.created_at', 'desc'))
-                ->filter(fn ($query) => null)
-                ->setRowId(fn (PurchaseRequisition $pr): string => $pr->getRouteKey())
-                ->addIndexColumn()
-                ->addColumn('pr_number_display', fn ($pr) => $pr->pr_number ?? '-')
-                ->addColumn('period_name', fn ($pr) => $pr->period->display_label ?? '-')
-                ->addColumn('creator_name', fn ($pr) => $pr->creator->name ?? '-')
-                ->addColumn('item_count', fn ($pr) => trans_choice('purchasing.copy.item_count', (int) $pr->items_count, ['count' => (int) $pr->items_count]))
-                ->orderColumn('item_count', 'items_count $1')
-                ->editColumn('total_kg', fn ($pr) => NumberFormat::maxDecimals($pr->total_kg).' kg')
-                ->addColumn('supplier_count', fn ($pr) => $pr->invited_suppliers_count)
-                ->addColumn('status_badge', function ($pr) {
-                    $tone = match ($pr->status) {
-                        'draft' => 'neutral',
-                        'submitted' => 'info',
-                        'rejected', 'cancelled' => 'error',
-                        'bidding' => 'warning',
-                        'completed' => 'success',
-                        default => 'neutral'
-                    };
-                    $statusLabel = match ($pr->status) {
-                        'draft' => __('purchasing.copy.draft'),
-                        'submitted' => __('purchasing.copy.submitted'),
-                        'rejected' => __('purchasing.copy.rejected'),
-                        'bidding' => __('purchasing.copy.bidding'),
-                        'completed' => __('purchasing.copy.completed'),
-                        'cancelled' => __('status.pr.cancelled'),
-                        default => __('purchasing.copy.unknown_status'),
-                    };
-
-                    $responseChip = '';
-                    if ($pr->status === 'bidding') {
-                        $count = (int) ($pr->submitted_supplier_count ?? 0);
-                        $responseChip = ' <span class="ui-status-chip ui-status-chip--neutral ui-tabular-nums tw:ms-1" title="'.e(__('purchasing.a11y.quotation_count', ['count' => $count])).'" aria-label="'.e(__('purchasing.a11y.quotation_count', ['count' => $count])).'">'.$count.'</span>';
-                    }
-
-                    return '<span class="ui-status-chip ui-status-chip--'.$tone.'">'.e($statusLabel).'</span>'.$responseChip;
-                })
-                ->addColumn('created_date', fn ($pr) => BusinessTime::format($pr->created_at, 'd M Y, H:i'))
-                ->addColumn('action', function ($pr) {
-                    $viewUrl = PurchasingNavigation::toRoute('purchasing.requisitions.show', $pr);
-                    $editUrl = PurchasingNavigation::toRoute('purchasing.requisitions.edit', $pr);
-                    $canEdit = $pr->created_by === auth()->id() && in_array($pr->status, ['draft', 'rejected'], true);
-                    $secondaryActions = [];
-
-                    if ($pr->created_by === auth()->id() && $pr->status === 'draft') {
-                        $primaryAction = '<form action="'.route('purchasing.requisitions.submit', $pr).'" method="POST" class="draft-submit-form tw:m-0">'
-                            .csrf_field()
-                            .method_field('PUT')
-                            .'<button type="button" class="ui-data-action ui-data-action--primary ui-focus-ring btn-submit-draft" aria-label="'.e(__('purchasing.action_names.submit_draft', ['name' => $pr->pr_number])).'">'
-                            .__('purchasing.copy.submit')
-                            .'</button></form>';
-                        $secondaryActions[] = '<li><a href="'.$viewUrl.'" class="dropdown-item">'.e(__('purchasing.copy.view_details')).'</a></li>';
-                        $secondaryActions[] = '<li><a href="'.$editUrl.'" class="dropdown-item">'.e(__('purchasing.copy.edit_draft')).'</a></li>';
-                    } elseif ($canEdit) {
-                        $primaryAction = RowAction::link($editUrl, __('purchasing.copy.edit'), 'primary', $pr->pr_number, [
-                            'aria-label' => __('purchasing.copy.edit').' - '.__('purchasing.action_names.edit', ['name' => $pr->pr_number]),
-                        ]);
-                        $secondaryActions[] = '<li><a href="'.$viewUrl.'" class="dropdown-item">'.e(__('purchasing.copy.view_details')).'</a></li>';
-                    } else {
-                        $primaryAction = RowAction::detail($viewUrl, $pr->pr_number);
-                    }
-
-                    if ($canEdit) {
-                        $secondaryActions[] = '<li><form action="'.route('purchasing.requisitions.destroy', $pr).'" method="POST" class="delete-form">'.csrf_field().method_field('DELETE').'<button type="button" class="dropdown-item tw:text-error btn-delete">'.e(__('purchasing.copy.delete_requisition')).'</button></form></li>';
-                    }
-
-                    if ($secondaryActions === []) {
-                        return '<div class="tw:inline-flex tw:justify-end">'.$primaryAction.'</div>';
-                    }
-
-                    return '<div class="tw:inline-flex tw:items-center tw:justify-end tw:gap-1">'.$primaryAction
-                        .'<div class="dropdown"><button type="button" class="ui-data-action ui-focus-ring dropdown-toggle" data-ui-dropdown-trigger popovertarget="dd-pr-'.e($pr->hash).'" aria-controls="dd-pr-'.e($pr->hash).'" aria-haspopup="menu" aria-expanded="false" aria-label="'.e(__('purchasing.action_names.more_actions_for', ['name' => $pr->pr_number])).'">'.e(__('purchasing.copy.more')).'</button>'
-                        .'<ul id="dd-pr-'.e($pr->hash).'" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-end">'.implode('', $secondaryActions).'</ul></div></div>';
-                })
-                ->rawColumns(['status_badge', 'action'])
-                ->ignoreSelectsInCountQuery()
-                ->only([
-                    'DT_RowIndex',
-                    'pr_number_display',
-                    'period_name',
-                    'creator_name',
-                    'supplier_count',
-                    'item_count',
-                    'total_kg',
-                    'status_badge',
-                    'created_date',
-                    'action',
-                ])
-                ->toArray();
-
-            PurchasingNavigation::rememberRecordWindowFromDataTable('purchasing.requisitions.index', $payload, $request);
-
-            return response()->json($payload);
-        }
+        RequisitionExportFilters::validated($request);
 
         $periods = Period::orderByDesc('year')->orderByRaw('month IS NULL DESC')->orderByDesc('month')->get();
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];

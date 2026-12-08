@@ -5,6 +5,8 @@ namespace App\Http\Requests\Export\Filters;
 use App\Models\Department;
 use App\Models\GaAdvanceSettlement;
 use App\Models\GaClaim;
+use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridQueryApplier;
 use App\Support\HashidCodec;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -99,11 +101,11 @@ final class AdvanceMonitoringFilters
         }
 
         if (filled($filters['q'] ?? null)) {
-            $search = '%'.addcslashes(trim((string) $filters['q']), '\\%_').'%';
-            $query->where(function (Builder $sub) use ($search): void {
-                $sub->where($sub->qualifyColumn('claim_number'), 'like', $search)
-                    ->orWhereHas('paymentVoucher', fn (Builder $voucher) => $voucher->where('voucher_number', 'like', $search))
-                    ->orWhereHas('employee', fn (Builder $employee) => $employee->where('name', 'like', $search));
+            $term = trim((string) $filters['q']);
+            $query->where(function (Builder $sub) use ($term): void {
+                GridQueryApplier::applyLike($sub, $sub->qualifyColumn('claim_number'), $term, GridFilterCriterion::OP_CONTAINS, false, 'or');
+                $sub->orWhereHas('paymentVoucher', fn (Builder $voucher) => GridQueryApplier::applyLike($voucher, 'payment_vouchers.voucher_number', $term, GridFilterCriterion::OP_CONTAINS))
+                    ->orWhereHas('employee', fn (Builder $employee) => GridQueryApplier::applyLike($employee, 'employees.name', $term, GridFilterCriterion::OP_CONTAINS));
             });
         }
 

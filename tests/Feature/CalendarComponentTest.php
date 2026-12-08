@@ -165,8 +165,8 @@ BLADE);
         $this->assertStringContainsString('min-width: max-content;', $styles);
         $this->assertStringContainsString('padding-inline-end: 1.75rem;', $styles);
         $this->assertStringContainsString('padding-inline-start: 1.75rem;', $styles);
-        $this->assertStringContainsString('.dt-orderable-none', $styles);
-        $this->assertMatchesRegularExpression('/\.dt-orderable-none\)\s*\{\s*min-width:\s*max-content;\s*position:\s*relative;\s*\}/', $styles);
+        $this->assertStringNotContainsString('.dt-orderable-none', $styles);
+        $this->assertStringContainsString('.ui-ag-grid', $styles);
         // Quotation paired-row table styles live in app.css (no inline <style> in the view).
         $this->assertStringContainsString('--q-col-weight: 145px;', $styles);
         $this->assertStringContainsString('--q-col-total-weight: 130px;', $styles);

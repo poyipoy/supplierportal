@@ -715,7 +715,7 @@ class GaClaim extends Model
      *
      * @return array{0: string, 1: list<mixed>}
      */
-    private static function disbursedOnSql(): array
+    public static function disbursedOnSql(): array
     {
         $transferDate = DB::table('payment_groups')
             ->select('payment_groups.transfer_date')

@@ -40,8 +40,8 @@ class SupplierAuditServerTabsTest extends SupplierAuditTestCase
         $response->assertOk()->assertJsonStructure(['html', 'nav', 'tab', 'url']);
         $this->assertSame('late', $response->json('tab'));
         $this->assertSame($url, $response->json('url'));
-        $this->assertStringContainsString(route('purchasing.supplier-audits.show', $late), $response->json('html'));
-        $this->assertStringNotContainsString(route('purchasing.supplier-audits.show', $onTime), $response->json('html'));
+        $this->assertStringContainsString(route('purchasing.supplier-audits.show', $late, false), $response->json('html'));
+        $this->assertStringNotContainsString(route('purchasing.supplier-audits.show', $onTime, false), $response->json('html'));
         $this->assertStringContainsString('data-server-tabs-form', $response->json('html'));
         $this->assertStringNotContainsString('<html', $response->json('html'));
         $this->assertMatchesRegularExpression('/aria-current="page"\s+data-queue-tab="late"/', $response->json('nav'));

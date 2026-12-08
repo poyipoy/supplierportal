@@ -47,7 +47,7 @@
                     <span class="ui-status-chip ui-status-chip--warning">{{ __('registration.statuses.pending') }}</span>
                 </div>
                 <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface-variant">
-                    {{ __('registration.submitted_on', ['date' => $latestAttempt?->submitted_at?->format('d M Y, H:i') ?? '-']) }}
+                    {{ __('registration.submitted_on', ['date' => $latestAttempt?->submitted_at ? \App\Support\BusinessTime::format($latestAttempt->submitted_at, 'd M Y, H:i') : '-']) }}
                     {{ __('registration.under_review') }}
                 </p>
             </div>
@@ -206,7 +206,7 @@
                 <div class="tw:flex tw:items-center tw:justify-between tw:text-ui-xs tw:p-2 tw:rounded-ui-xs {{ $item->id === $latestAttempt?->id ? 'tw:bg-primary/5 tw:border tw:border-primary/20' : 'tw:bg-surface' }}">
                     <div class="tw:flex tw:items-center tw:gap-2">
                         <span class="tw:font-semibold">{{ __('registration.attempt', ['number' => $item->attempt_number]) }}</span>
-                        <span class="tw:text-on-surface-variant">{{ $item->submitted_at?->format('d M Y, H:i') }}</span>
+                        <span class="tw:text-on-surface-variant">{{ $item->submitted_at ? \App\Support\BusinessTime::format($item->submitted_at, 'd M Y, H:i') : '' }}</span>
                     </div>
                     <div>
                         <span class="ui-status-chip {{ match($item->status) {

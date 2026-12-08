@@ -273,20 +273,18 @@ class SupplierPriceHistoryBuilderTest extends TestCase
         });
 
         $response = $this->actingAs($this->supplier)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'])
-            ->getJson(route('supplier.price-history.index', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 25,
+            ->getJson(route('supplier.price-history.grid-data', [
+                'page' => 1,
+                'per_page' => 25,
             ]))
             ->assertOk()
-            ->assertJsonPath('recordsTotal', 2);
+            ->assertJsonPath('pagination.total', 2);
 
         $this->assertTrue(collect($overviewSql)->every(fn (string $sql) => ! str_contains(strtoupper($sql), 'GROUP_CONCAT')));
         $overviewRows = collect($response->json('data'));
-        $this->assertSame(['IDR', 'USD'], $overviewRows->pluck('currency')->sort()->values()->all());
-        $this->assertTrue($overviewRows->every(fn ($row) => ! str_contains($row['price_info'], 'Rp ')));
-        $this->assertTrue($overviewRows->every(fn ($row) => str_contains($row['action'], 'currency=')));
+        $this->assertSame(['IDR', 'USD'], $overviewRows->map(fn (array $row): string => (string) ($row['cells']['currency']['raw'] ?? ''))->sort()->values()->all());
+        $this->assertTrue($overviewRows->every(fn (array $row): bool => ! str_contains((string) ($row['cells']['latest_price']['formatted'] ?? ''), 'Rp ')));
+        $this->assertTrue($overviewRows->every(fn (array $row): bool => str_contains(json_encode($row['actions'], JSON_THROW_ON_ERROR), 'currency=')));
     }
 
     public function test_vs_best_price_uses_po_backed_history_without_sql_alias_errors(): void
@@ -295,18 +293,16 @@ class SupplierPriceHistoryBuilderTest extends TestCase
         $this->createQuotedItem($this->supplier, 12, '2026-02-15 09:00:00', 2.5, 1000);
 
         $response = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'])
-            ->getJson(route('purchasing.comparison.vs-best.data', [
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', [
                 'date_from' => '2025-01',
                 'date_to' => '2026-12',
-                'draw' => 1,
-                'start' => 0,
-                'length' => 10,
+                'page' => 1,
+                'per_page' => 10,
             ]))
             ->assertOk();
 
-        $this->assertGreaterThan(0, $response->json('recordsTotal'));
-        $this->assertSame(160000.0, (float) $response->json('data.0.best_price_idr'));
+        $this->assertGreaterThan(0, $response->json('pagination.total'));
+        $this->assertSame(160000.0, (float) $response->json('data.0.cells.best_price.raw'));
     }
 
     private function createQuotedItem(

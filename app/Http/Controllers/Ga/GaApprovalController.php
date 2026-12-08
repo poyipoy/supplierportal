@@ -9,9 +9,10 @@ use App\Services\Ga\GaApprovalEditService;
 use App\Services\Ga\GaApprovalService;
 use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\BusinessTime;
+use App\Support\Grid\GaApprovalGridBuilder;
+use App\Support\Grid\GridResponse;
 use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,7 @@ class GaApprovalController extends Controller
     /** Filter value for advances whose settlement waits for GA (not a claim type). */
     public const FILTER_SETTLEMENT = 'advance_settlement';
 
-    public function index(Request $request, GaApprovalService $service): View|JsonResponse
+    public function index(Request $request, GaApprovalService $service, GaApprovalGridBuilder $grid): View|JsonResponse
     {
         Gate::authorize('viewGaApprovalQueue', GaClaim::class);
 
@@ -41,41 +42,11 @@ class GaApprovalController extends Controller
 
         $pendingCount = $service->scopedQueueQuery($user, 'pending')->count();
         $historyCount = $service->scopedQueueQuery($user, 'history')->count();
-
-        $query = $service->scopedQueueQuery($user, $tab)->with([
-            'employee:id,user_id,name,department,department_id',
-            'department:id,name',
-            'paymentVoucher:id,ga_claim_id,voucher_number,status,net_amount',
-            'advanceSettlement:id,advance_claim_id,status,outcome,realization_amount,difference_amount,submitted_at,ga_approved_by,ga_approved_at,revision_number',
-            'advanceSettlement.gaApprover:id,name',
-            'gaApprover:id,name',
-            'gaRejector:id,name',
-        ]);
-
-        if (filled($filters['q'] ?? null)) {
-            $search = '%'.addcslashes(trim((string) $filters['q']), '\\%_').'%';
-            $query->where(function (Builder $sub) use ($search): void {
-                $sub->where('claim_number', 'like', $search)
-                    ->orWhere('description', 'like', $search)
-                    ->orWhereHas('paymentVoucher', fn (Builder $pv) => $pv->where('voucher_number', 'like', $search))
-                    ->orWhereHas('employee', fn (Builder $emp) => $emp->where('name', 'like', $search));
-            });
-        }
-
-        $type = $filters['type'] ?? null;
-        if ($type === self::FILTER_SETTLEMENT) {
-            $query->advanceRequests()->where('advance_category', GaClaim::ADVANCE_ENTERTAINMENT);
-        } elseif (filled($type)) {
-            $query->where('claim_type', $type)->whereNull('advance_claim_id');
-        }
-
-        $claims = $tab === 'pending'
-            ? $query->oldest('updated_at')->oldest('id')->paginate(20)->withQueryString()
-            : $query->latest('updated_at')->latest('id')->paginate(20)->withQueryString();
+        $ssr = $grid->ssrPayload($request, $tab, $filters);
 
         $viewData = [
+            ...$ssr,
             'tab' => $tab,
-            'claims' => $claims,
             'filters' => $filters,
             'pendingCount' => $pendingCount,
             'historyCount' => $historyCount,
@@ -91,6 +62,19 @@ class GaApprovalController extends Controller
         }
 
         return view('ga.approvals.index', $viewData);
+    }
+
+    public function gridData(Request $request, GaApprovalGridBuilder $grid): GridResponse
+    {
+        Gate::authorize('viewGaApprovalQueue', GaClaim::class);
+
+        $tab = $request->query('tab') === 'history' ? 'history' : 'pending';
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'type' => ['nullable', Rule::in([...GaClaim::GA_APPROVAL_CLAIM_TYPES, self::FILTER_SETTLEMENT])],
+        ]);
+
+        return $grid->gridResponse($request, $tab, $filters);
     }
 
     public function show(Request $request, GaClaim $claim, GaApprovalService $service): View

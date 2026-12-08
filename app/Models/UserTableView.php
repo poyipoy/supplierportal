@@ -31,9 +31,9 @@ class UserTableView extends Model
 
     public const MAX_PINNED_LEFT = 2;
 
-    public const MIN_MMT_SPLIT_RATIO = 20;
+    public const MIN_MMT_SPLIT_RATIO = 5;
 
-    public const MAX_MMT_SPLIT_RATIO = 80;
+    public const MAX_MMT_SPLIT_RATIO = 95;
 
     /** @var list<string> */
     public const MMT_ORIENTATIONS = ['vertical', 'horizontal'];

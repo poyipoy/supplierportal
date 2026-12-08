@@ -86,6 +86,8 @@ class ExchangeRate extends Model
         static::created(function (ExchangeRate $rate) {
             static::clearLatestRateCache($rate->currency);
         });
+        static::saved(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+        static::deleted(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
     }
 
     // ─── Relationships ───

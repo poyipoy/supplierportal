@@ -114,18 +114,16 @@ class ProcurementRevisionTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.requisitions.index', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 10,
+            ->getJson(route('purchasing.requisitions.grid-data', [
+                'page' => 1,
+                'per_page' => 10,
             ]))
             ->assertOk();
 
-        $statusBadge = $response->json('data.0.status_badge');
-        $this->assertStringContainsString('>3</span>', $statusBadge);
-        $this->assertStringContainsString('3 supplier quotations submitted', $statusBadge);
-        $this->assertSame('20 kg', $response->json('data.0.total_kg'));
+        $statusCell = $response->json('data.0.cells.status');
+        $this->assertStringContainsString('(3)', (string) ($statusCell['label'] ?? ''));
+        $this->assertSame('3 supplier quotations submitted', $statusCell['tooltip'] ?? null);
+        $this->assertSame('20 kg', $response->json('data.0.cells.total_kg.formatted'));
 
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.requisitions.show', $pr))
@@ -158,17 +156,15 @@ class ProcurementRevisionTest extends TestCase
             'submitted_at' => now(),
         ]);
 
-        $statusBadge = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.requisitions.index', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 10,
+        $statusCell = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.requisitions.grid-data', [
+                'page' => 1,
+                'per_page' => 10,
             ]))
             ->assertOk()
-            ->json('data.0.status_badge');
+            ->json('data.0.cells.status');
 
-        $this->assertStringContainsString('>Submitted</span>', $statusBadge);
-        $this->assertStringNotContainsString('supplier quotations submitted', $statusBadge);
+        $this->assertSame('Submitted', $statusCell['label'] ?? null);
+        $this->assertNull($statusCell['tooltip'] ?? null);
     }
 }

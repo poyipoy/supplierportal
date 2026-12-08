@@ -1434,17 +1434,19 @@ class ShipmentDocumentsAndQcIntegrationTest extends TestCase
         $shipment = $this->createShipment($po, $qItem, 20.0, true);
 
         $response = $this->actingAs($this->qcUser)
-            ->getJson(route('qc.inspections.data-waiting'));
+            ->getJson(route('qc.inspections.waiting.grid-data'));
 
         $response->assertOk();
         $this->assertNull($response->json('error'));
         $data = $response->json('data');
         $this->assertNotEmpty($data);
 
-        $matchingRow = collect($data)->first(fn ($row) => str_contains($row['po_number_display'] ?? '', $po->po_number));
+        $matchingRow = collect($data)->first(fn (array $row): bool => ($row['cells']['po_number']['raw'] ?? null) === $po->po_number);
         $this->assertNotNull($matchingRow, 'Expected arrived PO was not found in QC waiting data.');
-        $this->assertStringContainsString('Start Inspection', $matchingRow['action']);
-        $this->assertStringContainsString($shipment->hash, $matchingRow['action']);
+        $startAction = collect($matchingRow['actions'])->firstWhere('key', 'start_inspection');
+        $this->assertNotNull($startAction);
+        $this->assertSame('Start Inspection', $startAction['label'] ?? null);
+        $this->assertStringContainsString($shipment->hash, (string) ($startAction['url'] ?? ''));
     }
 
     public function test_qc_inspection_create_without_shipment_id_auto_resolves_single_arrived_shipment(): void

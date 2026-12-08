@@ -2026,7 +2026,7 @@ export function bootWorkspaceShell() {
         };
     });
 
-    // Keep safety ceiling generous enough for slow initial DataTables draws while letting emergency watchdog recover hung pages.
+    // Keep safety ceiling generous enough for slow initial grid loads while letting emergency watchdog recover hung pages.
     window.setTimeout(() => initialReadyResolve?.(), 60000);
 
     const resolveModuleForUrl = (url, preferredKey = null) => {
@@ -3570,29 +3570,6 @@ export function bootWorkspaceShell() {
         if (!iframe || !frame) {
             if (frame && !frame.hibernated) ensureFrameMounted(frame);
             return;
-        }
-
-        try {
-            const win = iframe.contentWindow;
-            if (win?.DataTable) {
-                const api = win.DataTable;
-                const tables = api.tables ? api.tables({ api: true }) : null;
-                if (tables && typeof tables.count === 'function' && tables.count() > 0 && typeof tables.ajax?.url === 'function' && tables.ajax.url()) {
-                    frame.loading = true;
-                    syncTabDom();
-                    tables.ajax.reload(() => {
-                        const current = store.getFrame(frame.frameId);
-                        if (current) {
-                            current.loading = false;
-                            store.markFresh(frame.frameId);
-                            syncTabDom();
-                        }
-                    }, false);
-                    return;
-                }
-            }
-        } catch {
-            // Fall through cleanly to full iframe reload.
         }
 
         frame.loading = true;

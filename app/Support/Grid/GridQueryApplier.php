@@ -40,12 +40,13 @@ final class GridQueryApplier
         GridColumnMap $columns,
         ?callable $defaultOrder = null,
         ?callable $tieBreaker = null,
+        ?int $precomputedTotal = null,
     ): GridPageResult {
         $filtered = self::applySearchAndFilters($query, $request, $columns);
         $working = $filtered['query'];
         $appliedFilters = $filtered['applied_filters'];
 
-        $total = self::countTotal($working);
+        $total = $precomputedTotal !== null ? max(0, $precomputedTotal) : self::countTotal($working);
         $appliedSort = self::resolveAppliedSort($request, $columns);
 
         $offset = $request->offset();

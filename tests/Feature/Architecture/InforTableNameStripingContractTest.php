@@ -25,8 +25,9 @@ class InforTableNameStripingContractTest extends TestCase
             $this->assertStringContainsString($token.':', $css);
         }
 
-        $this->assertStringContainsString(':where(.ui-data-table table, .ui-table):where(:not(.ui-quotation-readonly):not(.ui-table--striped):not(:has(.ui-col-data-name))) > tbody > tr:where(:not(:has(> td[colspan]:only-child)):not(:has(> td.dt-empty))):nth-of-type(even) > :is(td, th)', $css);
-        $this->assertStringContainsString(':where(.ui-data-table table, .ui-table) > tbody > tr:where(:not(:has(> td[colspan]:only-child)):not(:has(> td.dt-empty))) > :is(td, th).ui-col-data-name', $css);
+        $this->assertStringContainsString(':where(.ui-data-table table, .ui-table):where(:not(.ui-quotation-readonly):not(.ui-table--striped):not(:has(.ui-col-data-name))) > tbody > tr:where(:not(:has(> td[colspan]:only-child))):nth-of-type(even) > :is(td, th)', $css);
+        $this->assertStringContainsString(':where(.ui-data-table table, .ui-table) > tbody > tr:where(:not(:has(> td[colspan]:only-child))) > :is(td, th).ui-col-data-name', $css);
+        $this->assertStringNotContainsString('td.dt-empty', $css);
         $this->assertStringContainsString('background-color: var(--ui-table-cell-bg, var(--md-surface));', $css);
         $this->assertMatchesRegularExpression('/@media print\s*\{[^}]*--ui-table-row-stripe-bg:\s*var\(--md-surface\);[^}]*--ui-table-col-name-bg:\s*var\(--md-surface\);/s', $css);
     }
@@ -46,21 +47,29 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/admin/auth-audit-logs/index.blade.php',
             'resources/views/admin/material-hs-code/_script.blade.php',
             'resources/views/purchasing/quotations/index.blade.php',
+            'resources/views/purchasing/reference-prices/_content.blade.php',
             'resources/views/purchasing/conversations/index.blade.php',
             'resources/views/purchasing/dashboard.blade.php',
             'resources/views/purchasing/local-vendors/index.blade.php',
             'resources/views/purchasing/import-suppliers/_queue_content.blade.php',
             'resources/views/purchasing/supplier-audits/_queue_content.blade.php',
+            'resources/views/purchasing/drp/supplier.blade.php',
+            'resources/views/purchasing/drp/ga.blade.php',
+            'resources/views/purchasing/drp/_paid_table_content.blade.php',
             'resources/views/local-invoices/table.blade.php',
             'resources/views/accounting/invoices/index.blade.php',
             'resources/views/finance/invoices/index.blade.php',
             'resources/views/finance/master-invoices/_content.blade.php',
             'resources/views/local-supplier/invoices/index.blade.php',
             'resources/views/payment-vouchers/index.blade.php',
+            'resources/views/payment-vouchers/_content.blade.php',
             'resources/views/finance/local-procurement/index.blade.php',
             'resources/views/finance/vendors/index.blade.php',
             'resources/views/finance/overpayments/index.blade.php',
             'resources/views/finance/ga-claims/index.blade.php',
+            'resources/views/finance/ga-claims/advances/_content.blade.php',
+            'resources/views/dept-head/approvals/_content.blade.php',
+            'resources/views/ga/approvals/_content.blade.php',
             'resources/views/finance/drp/ga.blade.php',
             'resources/views/finance/drp/supplier.blade.php',
             'resources/views/finance/drp/_paid_table_content.blade.php',
@@ -234,6 +243,24 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/finance/drp/ga.blade.php',
             'resources/views/finance/drp/_paid_table_content.blade.php',
             'resources/views/purchasing/po/consolidate-awards.blade.php',
+            'resources/views/purchasing/quotations/index.blade.php',
+            'resources/views/purchasing/reference-prices/_content.blade.php',
+            'resources/views/shared/outstanding-materials/_table.blade.php',
+            'resources/views/payment-vouchers/_content.blade.php',
+            'resources/views/purchasing/local-vendors/index.blade.php',
+            'resources/views/purchasing/supplier-audits/_queue_content.blade.php',
+            'resources/views/purchasing/drp/supplier.blade.php',
+            'resources/views/purchasing/drp/ga.blade.php',
+            'resources/views/purchasing/drp/_paid_table_content.blade.php',
+            'resources/views/finance/ga-claims/index.blade.php',
+            'resources/views/finance/ga-claims/advances/_content.blade.php',
+            'resources/views/dept-head/approvals/_content.blade.php',
+            'resources/views/ga/approvals/_content.blade.php',
+            'resources/views/employee/claims/index.blade.php',
+            'resources/views/ga/employees/index.blade.php',
+            'resources/views/finance/overpayments/index.blade.php',
+            'resources/views/finance/vendors/index.blade.php',
+            'resources/views/supplier-registrations/_attempts_content.blade.php',
         ] as $pr09IndexGridView) {
             $blade = file_get_contents(base_path($pr09IndexGridView)) ?: '';
             $this->assertStringContainsString('<x-ui.ag-grid', $blade, "Expected <x-ui.ag-grid> in [$pr09IndexGridView]");

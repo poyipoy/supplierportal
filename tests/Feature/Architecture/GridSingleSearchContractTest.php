@@ -91,6 +91,21 @@ BLADE);
             'resources/views/finance/drp/ga.blade.php' => '#drpGaCandidateFilterForm',
             'resources/views/finance/drp/_paid_table_content.blade.php' => '#drpPaidFilterForm',
             'resources/views/purchasing/po/consolidate-awards.blade.php' => '#consolidateAwardsFilterForm',
+            'resources/views/purchasing/quotations/index.blade.php' => '#quotationFilterForm',
+            'resources/views/purchasing/reference-prices/_content.blade.php' => '#benchmarkRefFilterForm',
+            'resources/views/payment-vouchers/_content.blade.php' => '#pvFilterForm',
+            'resources/views/purchasing/local-vendors/index.blade.php' => '#localVendorFilterForm',
+            'resources/views/purchasing/supplier-audits/_queue_content.blade.php' => '#supplierAuditFilterForm',
+            'resources/views/purchasing/drp/_paid_table_content.blade.php' => '#drpPaidFilterForm',
+            'resources/views/finance/ga-claims/index.blade.php' => '#gaClaimsFilterForm',
+            'resources/views/finance/ga-claims/advances/_content.blade.php' => '#advanceMonitoringFilterForm',
+            'resources/views/dept-head/approvals/_content.blade.php' => '#deptHeadApprovalsFilterForm',
+            'resources/views/ga/approvals/_content.blade.php' => '#gaApprovalsFilterForm',
+            'resources/views/employee/claims/index.blade.php' => '#selfServiceClaimsFilter',
+            'resources/views/ga/employees/index.blade.php' => '#gaEmployeesFilterForm',
+            'resources/views/finance/overpayments/index.blade.php' => '#overpaymentFilterForm',
+            'resources/views/finance/vendors/index.blade.php' => '#financeVendorFilterForm',
+            'resources/views/supplier-registrations/_attempts_content.blade.php' => '#registrationAttemptsFilterForm',
         ] as $viewPath => $expectedFilterBar) {
             $source = file_get_contents(base_path($viewPath)) ?: '';
             $this->assertStringContainsString('filter-bar-selector="'.$expectedFilterBar.'"', $source, "Expected [$viewPath] to bind to external filter bar [$expectedFilterBar]");
@@ -135,7 +150,7 @@ BLADE);
 
     public function test_ag_grid_i18n_stays_isolated_per_page_and_outside_global_js_translations(): void
     {
-        $allowedPrefixes = ['js.', 'datatables.', 'purchasing.js.', 'supplier.js.', 'shipments.js.'];
+        $allowedPrefixes = ['js.', 'purchasing.js.', 'supplier.js.', 'shipments.js.'];
 
         foreach (['en', 'id'] as $locale) {
             app()->setLocale($locale);

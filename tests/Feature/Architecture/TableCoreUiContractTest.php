@@ -36,16 +36,22 @@ class TableCoreUiContractTest extends TestCase
         $this->assertSame(10, $totalChecked);
     }
 
-    public function test_datatables_defaults_standardize_search_delay_error_handling_and_scroll_promotion(): void
+    public function test_ag_grid_defaults_replace_legacy_datatables_globals_and_helpers(): void
     {
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
         $this->assertNotFalse($layout);
 
-        $this->assertStringContainsString('searchDelay: 300', $layout);
-        $this->assertStringContainsString('lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]]', $layout);
-        $this->assertStringContainsString("errorMessage: @js(__('common.states.load_failed'))", $layout);
-        $this->assertStringContainsString('window.AdasiDataTables?.promoteScrollRegion?.(wrapper)', $layout);
-        $this->assertStringContainsString('window.AdasiDataTables?.restoreScrollRegion?.(wrapper, tableNode)', $layout);
+        $this->assertStringNotContainsString('window.AdasiDataTable', $layout);
+        $this->assertStringNotContainsString('cdn.datatables.net', $layout);
+        $this->assertStringNotContainsString('AdasiDataTables?.promoteScrollRegion', $layout);
+        $this->assertStringNotContainsString('AdasiDataTables?.restoreScrollRegion', $layout);
+        $this->assertStringNotContainsString("dom: 'rtip'", $layout);
+
+        $agGridComponent = file_get_contents(resource_path('views/components/ui/ag-grid.blade.php'));
+        $this->assertNotFalse($agGridComponent);
+        $this->assertStringContainsString('[10, 25, 50, 100]', $agGridComponent);
+        $this->assertStringContainsString("__('table.states.error_title')", $agGridComponent);
+        $this->assertStringContainsString("__('table.states.error_message')", $agGridComponent);
 
         $grTableJs = file_get_contents(resource_path('js/local-po-gr-table.js'));
         $this->assertNotFalse($grTableJs);
@@ -90,12 +96,14 @@ class TableCoreUiContractTest extends TestCase
         $this->assertStringContainsString('id="authAuditTable"', $blade);
     }
 
-    public function test_design_md_documents_datatables_3_layout_instead_of_legacy_dom_rtip(): void
+    public function test_design_md_documents_ag_grid_architecture_without_legacy_datatables_instructions(): void
     {
         $design = file_get_contents(base_path('DESIGN.md'));
         $this->assertNotFalse($design);
 
         $this->assertStringNotContainsString("dom: 'rtip'", $design);
-        $this->assertStringContainsString("layout: { topStart: null, topEnd: null, bottomStart: ['pageLength', 'info'], bottomEnd: 'paging' }", $design);
+        $this->assertStringNotContainsString('cdn.datatables.net', $design);
+        $this->assertStringContainsString('<x-ui.ag-grid>', $design);
+        $this->assertStringContainsString('App\\Support\\Grid', $design);
     }
 }

@@ -11,6 +11,8 @@ use App\Models\LocalInvoiceVoucher;
 use App\Models\PaymentBatch;
 use App\Models\SupplierOverpaymentRefund;
 use App\Services\Payment\PaymentVoucherService;
+use App\Support\Grid\FinanceDrpGridBuilder;
+use App\Support\Grid\GridResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
@@ -19,24 +21,24 @@ use Symfony\Component\HttpFoundation\Response;
 
 class PurchasingDrpController extends Controller
 {
-    public function indexSupplier(Request $request): View
+    public function indexSupplier(Request $request, FinanceDrpGridBuilder $gridBuilder): View
     {
-        $batches = PaymentBatch::where('batch_type', PaymentBatch::TYPE_SUPPLIER)
-            ->withCount('groups')
-            ->latest('id')
-            ->paginate(15);
-
-        return view('purchasing.drp.supplier', compact('batches'));
+        return view('purchasing.drp.supplier', $gridBuilder->supplierBatchesSsr($request, readOnly: true));
     }
 
-    public function indexGa(Request $request): View
+    public function supplierGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
     {
-        $batches = PaymentBatch::where('batch_type', PaymentBatch::TYPE_GA)
-            ->withCount('groups')
-            ->latest('id')
-            ->paginate(15);
+        return $gridBuilder->supplierBatchesGridResponse($request, readOnly: true);
+    }
 
-        return view('purchasing.drp.ga', compact('batches'));
+    public function indexGa(Request $request, FinanceDrpGridBuilder $gridBuilder): View
+    {
+        return view('purchasing.drp.ga', $gridBuilder->gaBatchesSsr($request, readOnly: true));
+    }
+
+    public function gaGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gaBatchesGridResponse($request, readOnly: true);
     }
 
     public function show(PaymentBatch $batch, PaymentVoucherService $voucherService): View
@@ -59,14 +61,16 @@ class PurchasingDrpController extends Controller
         ]);
     }
 
-    public function indexPaid(Request $request): View|JsonResponse
+    public function indexPaid(Request $request, FinanceDrpGridBuilder $gridBuilder): View|JsonResponse
     {
-        $tab = (string) $request->query('tab', 'unpaid');
-        $type = (string) $request->query('type', '');
-        $q = trim((string) $request->query('q', ''));
-        $dateFrom = $request->query('date_from');
-        $dateTo = $request->query('date_to');
-        $overpaymentStatus = (string) $request->query('overpayment_status', '');
+        $ssr = $gridBuilder->paidSsr($request, readOnly: true);
+        $paidFilters = $ssr['paidFilters'];
+        $tab = $paidFilters['tab'];
+        $type = $paidFilters['type'] ?? '';
+        $q = $paidFilters['q'];
+        $dateFrom = $paidFilters['date_from'];
+        $dateTo = $paidFilters['date_to'];
+        $overpaymentStatus = $paidFilters['overpayment_status'] ?? '';
 
         // Metrics calculations
         $unpaidStatuses = [
@@ -96,96 +100,7 @@ class PurchasingDrpController extends Controller
 
         $openOverpaymentsCount = (int) SupplierOverpaymentRefund::where('status', SupplierOverpaymentRefund::STATUS_OPEN)->count();
 
-        $query = PaymentBatch::with([
-            'creator',
-            'finalizer',
-            'groups.items.localInvoiceVoucher',
-            'groups.items.localInvoicePayment.overpayment',
-            'groups.items.payable',
-        ])
-            ->withCount('groups')
-            ->where('status', '!=', PaymentBatch::STATUS_CANCELLED);
-
-        // Status tab filtering
-        if ($tab === 'paid') {
-            $query->where('status', PaymentBatch::STATUS_PAID);
-        } elseif ($tab === 'unpaid') {
-            $query->whereIn('status', $unpaidStatuses)
-                ->where('total_net_amount', '>', 0);
-        } else {
-            // tab === 'all'
-            $query->where(function ($sub) use ($unpaidStatuses) {
-                $sub->where('status', PaymentBatch::STATUS_PAID)
-                    ->orWhere(function ($active) use ($unpaidStatuses) {
-                        $active->whereIn('status', $unpaidStatuses)
-                            ->where('total_net_amount', '>', 0);
-                    });
-            });
-        }
-
-        // Search by batch number, payee, or reference
-        if ($q !== '') {
-            $query->where(function ($sub) use ($q) {
-                $sub->where('batch_number', 'like', "%{$q}%")
-                    ->orWhereHas('groups', function ($g) use ($q) {
-                        $g->where('payee_name', 'like', "%{$q}%")
-                            ->orWhere('transfer_reference', 'like', "%{$q}%");
-                    });
-            });
-        }
-
-        // Filter by batch type
-        if ($type !== '') {
-            $query->where('batch_type', strtoupper($type));
-        }
-
-        // Filter by overpayment status
-        if ($overpaymentStatus !== '' && $overpaymentStatus !== 'all') {
-            $os = strtolower(trim($overpaymentStatus));
-            if ($os === 'has_overpayment') {
-                $query->whereHas('groups.items.localInvoicePayment.overpayment');
-            } elseif ($os === 'open') {
-                $query->whereHas('groups.items.localInvoicePayment.overpayment', function ($op) {
-                    $op->where('status', SupplierOverpaymentRefund::STATUS_OPEN);
-                });
-            } elseif ($os === 'settled') {
-                $query->whereHas('groups.items.localInvoicePayment.overpayment', function ($op) {
-                    $op->where('status', SupplierOverpaymentRefund::STATUS_SETTLED);
-                })->whereDoesntHave('groups.items.localInvoicePayment.overpayment', function ($op) {
-                    $op->where('status', SupplierOverpaymentRefund::STATUS_OPEN);
-                });
-            }
-        }
-
-        // Date range filters
-        if (! empty($dateFrom)) {
-            $query->whereDate('created_at', '>=', $dateFrom);
-        }
-        if (! empty($dateTo)) {
-            $query->whereDate('created_at', '<=', $dateTo);
-        }
-
-        // Whitelist tab input
-        if (! in_array($tab, ['unpaid', 'paid', 'all'], true)) {
-            $tab = 'unpaid';
-        }
-
-        $batches = $query->latest('id')->paginate(15)->withQueryString();
-
-        // AJAX: return JSON with rendered HTML fragment + metrics
-        if ($request->ajax()) {
-            return response()->json([
-                'success' => true,
-                'html' => view('purchasing.drp._paid_table_content', compact('batches'))->render(),
-                'metrics' => $metrics,
-                'tab' => $tab,
-                'openOverpaymentsCount' => $openOverpaymentsCount,
-                'url' => $request->fullUrl(),
-            ]);
-        }
-
-        return view('purchasing.drp.paid', compact(
-            'batches',
+        $viewData = array_merge($ssr, compact(
             'tab',
             'type',
             'q',
@@ -193,8 +108,27 @@ class PurchasingDrpController extends Controller
             'dateTo',
             'metrics',
             'overpaymentStatus',
-            'openOverpaymentsCount'
+            'openOverpaymentsCount',
         ));
+
+        // AJAX: return JSON with rendered HTML fragment + metrics
+        if ($request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'html' => view('purchasing.drp._paid_table_content', $viewData)->render(),
+                'metrics' => $metrics,
+                'tab' => $tab,
+                'openOverpaymentsCount' => $openOverpaymentsCount,
+                'url' => $request->fullUrl(),
+            ]);
+        }
+
+        return view('purchasing.drp.paid', $viewData);
+    }
+
+    public function paidGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->paidGridResponse($request, readOnly: true);
     }
 
     public function printVoucher(

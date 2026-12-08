@@ -1,4 +1,4 @@
-const SCROLL_SELECTOR = '.ui-data-table__scroll:not([data-dt-scroll-host="true"]), .ui-table-sticky:not([data-dt-scroll-host="true"])';
+const SCROLL_SELECTOR = '.ui-data-table__scroll, .ui-table-sticky';
 const EDGE_TOLERANCE_PX = 1;
 const FOCUS_CLEARANCE_PX = 4;
 
@@ -18,19 +18,12 @@ function getDirectChildren(el) {
     return [];
 }
 
-function isOuterDataTableHost(el) {
-    if (!el || el.dataset?.dtScrollHost === 'true') {
-        return true;
-    }
-    return getDirectChildren(el).some((child) => child.classList?.contains?.('dt-container'));
-}
-
 function resolveScrollFrame(el) {
     const parent = el?.parentElement;
     if (!parent?.classList) {
         return null;
     }
-    if (parent.classList.contains('ui-data-table__scroll-frame') || parent.classList.contains('dt-layout-table')) {
+    if (parent.classList.contains('ui-data-table__scroll-frame')) {
         return parent;
     }
     return null;
@@ -80,7 +73,7 @@ function measureHeight(el) {
 }
 
 export function syncTableScrollState(scrollEl) {
-    if (!scrollEl || isOuterDataTableHost(scrollEl)) {
+    if (!scrollEl) {
         return { canScrollLeft: false, canScrollRight: false };
     }
 
@@ -106,7 +99,7 @@ export function syncTableScrollState(scrollEl) {
 
 export function syncStickyColumnOffsets(scrollEl) {
     const empty = { leftWidth: 0, rightWidth: 0, offsets: [] };
-    if (!scrollEl || isOuterDataTableHost(scrollEl)) {
+    if (!scrollEl) {
         return empty;
     }
 
@@ -179,7 +172,7 @@ export function syncStickyColumnOffsets(scrollEl) {
 }
 
 export function syncStickyScrollPadding(scrollEl, geometry = null) {
-    if (!scrollEl || isOuterDataTableHost(scrollEl)) {
+    if (!scrollEl) {
         return;
     }
 
@@ -209,7 +202,7 @@ export function syncStickyScrollPadding(scrollEl, geometry = null) {
 }
 
 export function syncTableScrollElement(scrollEl) {
-    if (!scrollEl || isOuterDataTableHost(scrollEl)) {
+    if (!scrollEl) {
         return null;
     }
 
@@ -259,7 +252,7 @@ function getSharedResizeObserver(win) {
 }
 
 export function observeTableScrollRegion(scrollEl) {
-    if (!scrollEl || isOuterDataTableHost(scrollEl)) {
+    if (!scrollEl) {
         return false;
     }
 

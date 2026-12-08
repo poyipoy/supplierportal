@@ -12,7 +12,7 @@ import {
 } from './adasi-ag-dom.js';
 import { normalizeGridVariant } from './adasi-ag-theme.js';
 import { createAgCellRendererClass, resolveCellPayload } from './adasi-ag-renderers.js';
-import { createAdasiSelectFloatingFilterClass } from './adasi-ag-qbe.js';
+import { createAdasiSelectFloatingFilterClass, resolveColumnFilterType } from './adasi-ag-qbe.js';
 
 export function readGridI18n(container, doc = typeof document !== 'undefined' ? document : null) {
     const localScript = container?.querySelector?.('script[data-adasi-grid-i18n]');
@@ -141,12 +141,17 @@ export function suppressGridTabTrap(params) {
 
     const target = event.target;
     if (target && typeof target.closest === 'function') {
-        try {
-            if (target.closest('[popover]:popover-open')) {
-                return POPOVER_PASSTHROUGH_KEYS.has(event.key);
+        const isOpenPopover = (() => {
+            try {
+                if (target.closest('[popover]:popover-open')) return true;
+            } catch {
+                // Older environments without :popover-open selector support.
             }
-        } catch {
-            // Older environments without :popover-open selector support.
+            return Boolean(target.closest('[data-adasi-select-popover][data-ui-select-open="true"]'));
+        })();
+
+        if (isOpenPopover) {
+            return POPOVER_PASSTHROUGH_KEYS.has(event.key);
         }
 
         if (
@@ -214,14 +219,70 @@ export function suppressGridTabTrap(params) {
     return true;
 }
 
-function buildFilterDefForColumn(col, { i18n, doc, mode = 'paginated' }) {
-    if (!col.filter) return { filter: false, floatingFilter: false };
+/**
+ * Prevent AG Grid header/floating-filter key navigation (`AbstractHeaderCellCtrl`) from intercepting
+ * combobox/listbox navigation keys inside QBE `AdasiSelect` triggers and open popovers.
+ * `Tab` still falls through to AG Grid so horizontal stepping between QBE columns works seamlessly.
+ */
+export function suppressGridHeaderKeyboardEvent(params) {
+    const event = params?.event;
+    if (!event) return false;
+
+    const target = event.target;
+    if (!target || typeof target.closest !== 'function') return false;
+
+    const isOpenPopover = (() => {
+        try {
+            if (target.closest('[popover]:popover-open')) return true;
+        } catch {
+            // Older environments without :popover-open selector support.
+        }
+        return Boolean(target.closest('[data-adasi-select-popover][data-ui-select-open="true"]'));
+    })();
+
+    const selectTrigger = target.closest('.ui-custom-select__trigger');
+    const isOpenSelectTrigger = Boolean(selectTrigger?.getAttribute?.('data-ui-select-open') === 'true');
+    const isPrintable = typeof event.key === 'string' && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+
+    if (isOpenPopover || isOpenSelectTrigger) {
+        if (event.key === 'Tab') return false;
+        return POPOVER_PASSTHROUGH_KEYS.has(event.key) || isPrintable;
+    }
+
+    if (selectTrigger) {
+        if (
+            event.key === 'ArrowDown'
+            || event.key === 'ArrowUp'
+            || event.key === 'Home'
+            || event.key === 'End'
+            || event.key === 'Enter'
+            || event.key === ' '
+        ) {
+            return true;
+        }
+        return isPrintable;
+    }
+
+    return false;
+}
+
+export const MIN_DATE_QBE_WIDTH = 196;
+export const MIN_QBE_INPUT_WIDTH = 140;
+
+/**
+ * Text/number QBE filters commit on Enter (AG Grid applies a floating filter only on Enter when the
+ * parent filter has an Apply button) or on blur (`bindQbeCommitOnBlur` in adasi-ag-grid.js), never
+ * while the user is still typing. Date filters keep committing when a date is picked.
+ */
+export const QBE_COMMIT_BUTTONS = Object.freeze(['apply', 'reset']);
+
+function buildFilterDefForColumn(col, { hostEl, i18n, doc, mode = 'paginated' }) {
+    const filterType = resolveColumnFilterType(col);
+    if (!filterType) return { filter: false, floatingFilter: false };
 
     const debounceMs = mode === 'infinite' ? 300 : 0;
-    const filterType = col.filter === true
-        ? (col.type === 'number' || col.type === 'money' ? 'number'
-            : (col.type === 'date' || col.type === 'datetime' ? 'date' : 'text'))
-        : String(col.filter).toLowerCase();
+    const textPlaceholder = i18n?.qbe?.text_placeholder || i18n?.locale?.filterOoo || 'Filter...';
+    const numberPlaceholder = i18n?.qbe?.number_placeholder || i18n?.locale?.filterOoo || 'Filter...';
 
     if (filterType === 'select') {
         const options = Array.isArray(col.filterOptions) ? col.filterOptions : [];
@@ -230,9 +291,10 @@ function buildFilterDefForColumn(col, { i18n, doc, mode = 'paginated' }) {
                 component: 'agTextColumnFilter',
                 doesFilterPass: () => true,
             },
-            floatingFilterComponent: createAdasiSelectFloatingFilterClass({ i18n, doc }),
+            suppressFloatingFilterButton: true,
+            suppressHeaderFilterButton: true,
+            floatingFilterComponent: createAdasiSelectFloatingFilterClass({ hostEl, i18n, doc }),
             floatingFilterComponentParams: {
-                suppressFilterButton: true,
                 filterParams: { options },
             },
             filterParams: {
@@ -249,10 +311,13 @@ function buildFilterDefForColumn(col, { i18n, doc, mode = 'paginated' }) {
                 component: 'agNumberColumnFilter',
                 doesFilterPass: () => true,
             },
+            floatingFilterComponentParams: {
+                filterPlaceholder: numberPlaceholder,
+            },
             filterParams: {
-                debounceMs,
                 maxNumConditions: 1,
-                buttons: ['reset'],
+                buttons: [...QBE_COMMIT_BUTTONS],
+                closeOnApply: true,
                 filterOptions: ['equals', 'notEqual', 'greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual', 'inRange', 'blank', 'notBlank'],
             },
         };
@@ -268,7 +333,7 @@ function buildFilterDefForColumn(col, { i18n, doc, mode = 'paginated' }) {
                 debounceMs,
                 maxNumConditions: 1,
                 buttons: ['reset'],
-                includeTime: col.type === 'datetime',
+                includeTime: false,
                 filterOptions: ['equals', 'notEqual', 'lessThan', 'greaterThan', 'inRange', 'blank', 'notBlank'],
             },
         };
@@ -279,10 +344,13 @@ function buildFilterDefForColumn(col, { i18n, doc, mode = 'paginated' }) {
             component: 'agTextColumnFilter',
             doesFilterPass: () => true,
         },
+        floatingFilterComponentParams: {
+            filterPlaceholder: textPlaceholder,
+        },
         filterParams: {
-            debounceMs,
             maxNumConditions: 1,
-            buttons: ['reset'],
+            buttons: [...QBE_COMMIT_BUTTONS],
+            closeOnApply: true,
             filterOptions: ['contains', 'notContains', 'equals', 'notEqual', 'startsWith', 'endsWith', 'blank', 'notBlank'],
         },
     };
@@ -315,6 +383,31 @@ export function buildColumnDefs(columns = [], {
         });
     }
 
+    const isAutoFlexCandidate = (col) => {
+        if (!col || typeof col !== 'object') return false;
+        const field = String(col.field || col.colId || '');
+        const type = String(col.type || 'text').toLowerCase();
+        if (col.hide === true || col.pinned || col.lockPinned) return false;
+        if (type === 'actions' || field === 'actions' || type === 'order_qty') return false;
+        return true;
+    };
+
+    const hasExplicitFlex = list.some((col) => isAutoFlexCandidate(col) && Number.isFinite(Number(col.flex)) && Number(col.flex) > 0);
+    let autoFlexColId = null;
+    if (!hasExplicitFlex) {
+        const candidates = list.filter(isAutoFlexCandidate);
+        const preferred = candidates.find((col) => col.nameColumn === true)
+            || candidates.find((col) => {
+                const type = String(col.type || 'text').toLowerCase();
+                return type === 'text' || type === 'link';
+            })
+            || candidates[0]
+            || null;
+        if (preferred) {
+            autoFlexColId = String(preferred.colId || preferred.field || '');
+        }
+    }
+
     return list.map((col) => {
         const field = String(col.field || col.colId || '');
         const colId = String(col.colId || field);
@@ -322,6 +415,7 @@ export function buildColumnDefs(columns = [], {
         const isNumeric = type === 'money' || type === 'number' || col.align === 'right' || col.align === 'end';
         const isActions = type === 'actions' || field === 'actions';
         const isOrderQty = type === 'order_qty';
+        const promoteAutoFlex = Boolean(autoFlexColId && colId === autoFlexColId);
 
         const cellClasses = [];
         if (resolvedVariant === 'detail' && col.nameColumn === true) {
@@ -342,8 +436,24 @@ export function buildColumnDefs(columns = [], {
             headerClasses.push(col.headerClass.trim());
         }
 
-        const filterConfig = (isActions || isOrderQty) ? { filter: false, floatingFilter: false } : buildFilterDefForColumn(col, { i18n, doc, mode });
+        const isFilterable = !isActions && !isOrderQty && Boolean(col.filter);
+        const resolvedFilterType = isFilterable ? resolveColumnFilterType(col) : null;
+        const isDateQbe = resolvedFilterType === 'date';
+        const isInputQbe = resolvedFilterType === 'text' || resolvedFilterType === 'number';
+        const qbeMinFloor = isDateQbe ? MIN_DATE_QBE_WIDTH : (isInputQbe ? MIN_QBE_INPUT_WIDTH : 0);
+        const filterConfig = (isActions || isOrderQty) ? { filter: false, floatingFilter: false } : buildFilterDefForColumn(col, { hostEl, i18n, doc, mode });
         const initSort = (!isActions && !isOrderQty) ? (sortByCol.get(colId) || sortByCol.get(field) || null) : null;
+        const explicitWidth = Number.isFinite(Number(col.width)) ? Number(col.width) : undefined;
+        const explicitMinWidth = Number.isFinite(Number(col.minWidth)) ? Number(col.minWidth) : undefined;
+        const baseMinWidth = explicitMinWidth
+            ?? (promoteAutoFlex ? (explicitWidth ?? 140) : (isActions ? 132 : (isOrderQty ? 176 : 96)));
+        const resolvedMinWidth = qbeMinFloor > 0 ? Math.max(baseMinWidth, qbeMinFloor) : baseMinWidth;
+        const resolvedWidth = promoteAutoFlex
+            ? undefined
+            : (explicitWidth !== undefined ? (qbeMinFloor > 0 ? Math.max(explicitWidth, qbeMinFloor) : explicitWidth) : undefined);
+        const resolvedFlex = Number.isFinite(Number(col.flex))
+            ? Number(col.flex)
+            : (promoteAutoFlex ? 1 : undefined);
 
         return {
             colId,
@@ -360,10 +470,10 @@ export function buildColumnDefs(columns = [], {
             pinned: col.pinned || (isActions ? 'right' : undefined),
             hide: Boolean(col.hide),
             ...(col.autoHeight === true || isOrderQty ? { autoHeight: true } : {}),
-            width: Number.isFinite(Number(col.width)) ? Number(col.width) : undefined,
-            minWidth: Number.isFinite(Number(col.minWidth)) ? Number(col.minWidth) : (isActions ? 132 : (isOrderQty ? 176 : 96)),
+            width: resolvedWidth,
+            minWidth: resolvedMinWidth,
             maxWidth: Number.isFinite(Number(col.maxWidth)) ? Number(col.maxWidth) : undefined,
-            flex: Number.isFinite(Number(col.flex)) ? Number(col.flex) : undefined,
+            flex: resolvedFlex,
             cellClass: cellClasses.length ? cellClasses.join(' ') : undefined,
             headerClass: headerClasses.length ? headerClasses.join(' ') : undefined,
             valueGetter: isActions
@@ -385,7 +495,7 @@ export function buildColumnDefs(columns = [], {
                 fetchImpl,
             }),
             ...filterConfig,
-            floatingFilter: Boolean(qbeVisible && !isActions && !isOrderQty && col.filter),
+            ...(!isFilterable ? { floatingFilter: false } : {}),
         };
     });
 }

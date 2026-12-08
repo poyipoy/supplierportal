@@ -544,4 +544,246 @@ final class GridEloquentFilters
 
         $query->whereIn('material_claims.id', $ids);
     }
+
+    /**
+     * Apply a parameterized QBE text filter against a safe SQL expression or correlated subquery.
+     * Always uses explicit ESCAPE '!' for MySQL 8.0 / MariaDB 11.4 compatibility.
+     *
+     * @param  list<mixed>  $bindings
+     */
+    public static function applySubqueryText(
+        Builder $query,
+        string $subSql,
+        GridFilterCriterion $criterion,
+        array $bindings = [],
+    ): void {
+        $op = $criterion->op;
+        if ($op === GridFilterCriterion::OP_EMPTY) {
+            $query->whereRaw("COALESCE(({$subSql}), '') = ''", $bindings);
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_NOT_EMPTY) {
+            $query->whereRaw("COALESCE(({$subSql}), '') != ''", $bindings);
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_IN) {
+            if ($criterion->values === []) {
+                return;
+            }
+            $placeholders = implode(', ', array_fill(0, count($criterion->values), '?'));
+            $query->whereRaw("({$subSql}) IN ({$placeholders})", array_merge($bindings, $criterion->values));
+
+            return;
+        }
+
+        $val = $criterion->val;
+        if ($val === null || $val === '') {
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_EQ) {
+            $query->whereRaw("({$subSql}) = ?", array_merge($bindings, [$val]));
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_NEQ) {
+            $query->whereRaw("({$subSql}) != ?", array_merge($bindings, [$val]));
+
+            return;
+        }
+
+        $escaped = GridQueryApplier::escapeLike((string) $val, '!');
+        $pattern = match ($op) {
+            GridFilterCriterion::OP_STARTS => $escaped.'%',
+            GridFilterCriterion::OP_ENDS => '%'.$escaped,
+            default => '%'.$escaped.'%',
+        };
+        $operator = $op === GridFilterCriterion::OP_NOT_CONTAINS ? 'NOT LIKE' : 'LIKE';
+        $query->whereRaw("({$subSql}) {$operator} ? ESCAPE '!'", array_merge($bindings, [$pattern]));
+    }
+
+    /**
+     * Apply a parameterized QBE enum filter against a safe SQL expression or correlated subquery.
+     *
+     * @param  list<mixed>  $bindings
+     */
+    public static function applySubqueryEnum(
+        Builder $query,
+        string $subSql,
+        GridFilterCriterion $criterion,
+        array $bindings = [],
+    ): void {
+        $op = $criterion->op;
+        if ($op === GridFilterCriterion::OP_EMPTY) {
+            $query->whereRaw("({$subSql}) IS NULL", $bindings);
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_NOT_EMPTY) {
+            $query->whereRaw("({$subSql}) IS NOT NULL", $bindings);
+
+            return;
+        }
+
+        $values = $op === GridFilterCriterion::OP_IN
+            ? $criterion->values
+            : ($criterion->val !== null ? [$criterion->val] : []);
+        if ($values === []) {
+            return;
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($values), '?'));
+        $sqlOp = $op === GridFilterCriterion::OP_NEQ ? 'NOT IN' : 'IN';
+        $query->whereRaw("({$subSql}) {$sqlOp} ({$placeholders})", array_merge($bindings, $values));
+    }
+
+    /**
+     * Apply a parameterized calendar-date QBE filter against a derived Y-m-d SQL expression.
+     *
+     * @param  list<mixed>  $bindings
+     */
+    public static function applySubqueryDate(
+        Builder $query,
+        string $subSql,
+        array $bindings,
+        GridFilterCriterion $criterion,
+    ): void {
+        $op = $criterion->op;
+        if ($op === GridFilterCriterion::OP_EMPTY) {
+            $query->whereRaw("({$subSql}) IS NULL", $bindings);
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_NOT_EMPTY) {
+            $query->whereRaw("({$subSql}) IS NOT NULL", $bindings);
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_BETWEEN) {
+            $from = $criterion->val !== null ? GridCriterionNormalizer::parseStrictDate($criterion->val) : null;
+            $to = $criterion->valTo !== null ? GridCriterionNormalizer::parseStrictDate($criterion->valTo) : null;
+            if ($from === null && $to === null) {
+                return;
+            }
+            $query->where(static function (Builder $sub) use ($subSql, $bindings, $from, $to): void {
+                if ($from !== null) {
+                    $sub->whereRaw("({$subSql}) >= ?", array_merge($bindings, [$from]));
+                }
+                if ($to !== null) {
+                    $sub->whereRaw("({$subSql}) <= ?", array_merge($bindings, [$to]));
+                }
+            });
+
+            return;
+        }
+
+        $date = $criterion->val !== null ? GridCriterionNormalizer::parseStrictDate($criterion->val) : null;
+        if ($date === null) {
+            return;
+        }
+
+        $sqlOp = match ($op) {
+            GridFilterCriterion::OP_EQ => '=',
+            GridFilterCriterion::OP_NEQ => '!=',
+            GridFilterCriterion::OP_GT => '>',
+            GridFilterCriterion::OP_GTE => '>=',
+            GridFilterCriterion::OP_LT => '<',
+            GridFilterCriterion::OP_LTE => '<=',
+            default => null,
+        };
+        if ($sqlOp !== null) {
+            $query->whereRaw("({$subSql}) {$sqlOp} ?", array_merge($bindings, [$date]));
+        }
+    }
+
+    /**
+     * Apply a BusinessTime-aligned UTC timestamp QBE filter against a derived SQL datetime expression.
+     *
+     * @param  list<mixed>  $bindings
+     */
+    public static function applySubqueryDateTime(
+        Builder $query,
+        string $subSql,
+        array $bindings,
+        GridFilterCriterion $criterion,
+    ): void {
+        $op = $criterion->op;
+        if ($op === GridFilterCriterion::OP_EMPTY) {
+            $query->whereRaw("({$subSql}) IS NULL", $bindings);
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_NOT_EMPTY) {
+            $query->whereRaw("({$subSql}) IS NOT NULL", $bindings);
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_BETWEEN) {
+            $from = $criterion->val !== null ? GridCriterionNormalizer::parseDateTimeInput($criterion->val) : null;
+            $to = $criterion->valTo !== null ? GridCriterionNormalizer::parseDateTimeInput($criterion->valTo) : null;
+            if ($from === null && $to === null) {
+                return;
+            }
+            $query->where(static function (Builder $sub) use ($subSql, $bindings, $from, $to): void {
+                if ($from !== null) {
+                    $sub->whereRaw("({$subSql}) >= ?", array_merge($bindings, [$from['start_utc']]));
+                }
+                if ($to !== null) {
+                    if ($to['is_day']) {
+                        $sub->whereRaw("({$subSql}) < ?", array_merge($bindings, [$to['next_start_utc']]));
+                    } else {
+                        $sub->whereRaw("({$subSql}) <= ?", array_merge($bindings, [$to['start_utc']]));
+                    }
+                }
+            });
+
+            return;
+        }
+
+        if ($criterion->val === null) {
+            return;
+        }
+        $parsed = GridCriterionNormalizer::parseDateTimeInput($criterion->val);
+        if ($parsed === null) {
+            return;
+        }
+
+        if ($parsed['is_day']) {
+            $startUtc = $parsed['start_utc'];
+            $nextStartUtc = $parsed['next_start_utc'];
+
+            match ($op) {
+                GridFilterCriterion::OP_EQ => $query->where(static function (Builder $group) use ($subSql, $bindings, $startUtc, $nextStartUtc): void {
+                    $group->whereRaw("({$subSql}) >= ?", array_merge($bindings, [$startUtc]))
+                        ->whereRaw("({$subSql}) < ?", array_merge($bindings, [$nextStartUtc]));
+                }),
+                GridFilterCriterion::OP_NEQ => $query->where(static function (Builder $group) use ($subSql, $bindings, $startUtc, $nextStartUtc): void {
+                    $group->whereRaw("({$subSql}) < ?", array_merge($bindings, [$startUtc]))
+                        ->orWhereRaw("({$subSql}) >= ?", array_merge($bindings, [$nextStartUtc]));
+                }),
+                GridFilterCriterion::OP_GT => $query->whereRaw("({$subSql}) >= ?", array_merge($bindings, [$nextStartUtc])),
+                GridFilterCriterion::OP_GTE => $query->whereRaw("({$subSql}) >= ?", array_merge($bindings, [$startUtc])),
+                GridFilterCriterion::OP_LT => $query->whereRaw("({$subSql}) < ?", array_merge($bindings, [$startUtc])),
+                GridFilterCriterion::OP_LTE => $query->whereRaw("({$subSql}) < ?", array_merge($bindings, [$nextStartUtc])),
+                default => null,
+            };
+
+            return;
+        }
+
+        $instantUtc = $parsed['start_utc'];
+        $sqlOp = match ($op) {
+            GridFilterCriterion::OP_EQ => '=',
+            GridFilterCriterion::OP_NEQ => '!=',
+            GridFilterCriterion::OP_GT => '>',
+            GridFilterCriterion::OP_GTE => '>=',
+            GridFilterCriterion::OP_LT => '<',
+            GridFilterCriterion::OP_LTE => '<=',
+            default => null,
+        };
+        if ($sqlOp !== null) {
+            $query->whereRaw("({$subSql}) {$sqlOp} ?", array_merge($bindings, [$instantUtc]));
+        }
+    }
 }

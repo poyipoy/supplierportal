@@ -117,10 +117,6 @@ export function bootWorkspaceEmbedBridge() {
     document.addEventListener('adasi:server-tabs:updated', (event) => {
         projectAnchorLinks(event?.target instanceof Element ? event.target : document);
     });
-    window.AdasiDataTableEvents?.on?.('draw', (event) => {
-        const tableEl = event?.target instanceof Element ? event.target : document;
-        projectAnchorLinks(tableEl);
-    });
     if (typeof MutationObserver === 'function' && document.body) {
         const linkProjectionObserver = new MutationObserver((mutations) => {
             const contextLinks = getParentContextLinks();
@@ -262,7 +258,7 @@ export function bootWorkspaceEmbedBridge() {
         window.AdasiLightbox?.open?.(href, trigger.getAttribute('title') || trigger.dataset.title || img?.getAttribute('alt') || '', href, gallery, idx >= 0 ? idx : 0);
     }, true);
 
-    // Classify internal navigation clicks (bubble phase so AJAX/ServerTabs/DataTables run first).
+    // Classify internal navigation clicks (bubble phase so AJAX/ServerTabs/AG Grid handlers run first).
     document.addEventListener('click', (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
             return;
@@ -507,7 +503,7 @@ export function bootWorkspaceEmbedBridge() {
     // Disarm the parent's destructive load timeout as soon as the embed bridge initializes.
     shell.notifyEmbedBooted?.(window);
 
-    // Inform outer shell only once DOM, DataTables initial draws, and boot fetches have settled.
+    // Inform outer shell only once DOM, AG Grid module loads, and boot fetches have settled.
     if (window.AdasiEmbedReadiness?.whenReady) {
         window.AdasiEmbedReadiness.whenReady().then(() => {
             shell.notifyEmbedReady(window);

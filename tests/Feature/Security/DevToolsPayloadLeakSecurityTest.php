@@ -240,60 +240,58 @@ class DevToolsPayloadLeakSecurityTest extends TestCase
             'submitted_at' => now(),
         ]);
 
-        // 1. QC Waiting & History DataTables must never leak commercial quotations or user auth state
+        // 1. QC Waiting & History grids must never leak commercial quotations or user auth state
         $qcWaiting = $this->actingAs($qc)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('qc.inspections.data-waiting'));
+            ->getJson(route('qc.inspections.waiting.grid-data'));
         $qcWaiting->assertOk();
         $qcWaitingRow = $qcWaiting->json('data.0');
         $this->assertSame(
-            ['po_number_display', 'supplier_name', 'arrival_date', 'item_count', 'action'],
-            array_keys($qcWaitingRow),
+            ['po_number', 'supplier_name', 'actual_arrival', 'item_count'],
+            array_keys($qcWaitingRow['cells']),
         );
         $this->assertStringNotContainsString('CONFIDENTIAL-NET-90-TERMS', $qcWaiting->getContent());
         $this->assertStringNotContainsString('INTERNAL-BUYER-CONFIDENTIAL-NOTE', $qcWaiting->getContent());
 
         $qcHistory = $this->actingAs($qc)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('qc.inspections.data-history'));
+            ->getJson(route('qc.inspections.history.grid-data'));
         $qcHistory->assertOk();
         $this->assertSame(
-            ['po_number', 'supplier_name', 'inspected_date', 'status_badge', 'inspector_name', 'action'],
-            array_keys($qcHistory->json('data.0')),
+            ['po_number', 'supplier_name', 'inspected_at', 'status', 'inspector_name'],
+            array_keys($qcHistory->json('data.0.cells')),
         );
+        $this->assertStringNotContainsString('CONFIDENTIAL-NET-90-TERMS', $qcHistory->getContent());
+        $this->assertStringNotContainsString('INTERNAL-BUYER-CONFIDENTIAL-NOTE', $qcHistory->getContent());
 
-        // 2. External Supplier Claims & Shipments DataTables must never leak internal contract notes or private file paths
+        // 2. External Supplier Claims & Shipments grids must never leak internal contract notes or private file paths
         $supplierClaims = $this->actingAs($supplier)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('supplier.claims.index'));
+            ->getJson(route('supplier.claims.grid-data'));
         $supplierClaims->assertOk();
         $this->assertSame(
-            ['id', 'claim_id', 'po_number', 'created_date', 'deadline_display', 'status_badge', 'action'],
-            array_keys($supplierClaims->json('data.0')),
+            ['claim_number', 'po_number', 'created_at', 'deadline', 'status'],
+            array_keys($supplierClaims->json('data.0.cells')),
         );
         $this->assertStringNotContainsString('INTERNAL-SALES-CONTRACT-SECRET', $supplierClaims->getContent());
         $this->assertArrayNotHasKey('submitted_by', $supplierClaims->json('data.0'));
+        $this->assertArrayNotHasKey('submitted_by', $supplierClaims->json('data.0.cells'));
 
         $supplierShipments = $this->actingAs($supplier)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('supplier.shipments.index'));
+            ->getJson(route('supplier.shipments.grid-data'));
         $supplierShipments->assertOk();
         $this->assertStringNotContainsString('confidential-invoice-path.pdf', $supplierShipments->getContent());
         $this->assertArrayNotHasKey('documents', $supplierShipments->json('data.0'));
+        $this->assertArrayNotHasKey('documents', $supplierShipments->json('data.0.cells'));
 
-        // 3. Supplier Registration Review & Admin Users DataTables must never leak token_hash, snapshots, or MFA step counters
+        // 3. Supplier Registration Review & Admin Users grids must never leak token_hash, snapshots, or MFA step counters
         $this->flushSession();
         $regFeed = $this->actingAs($admin)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('supplier-registrations.index'));
+            ->getJson(route('supplier-registrations.grid-data'));
         $regFeed->assertOk();
         $this->assertStringNotContainsString('reg-access-token-hash-sentinel-secret', $regFeed->getContent());
         $this->assertStringNotContainsString('secret-nib.pdf', $regFeed->getContent());
         $this->assertStringNotContainsString('snapshot-checksum-sentinel', $regFeed->getContent());
 
         $usersFeed = $this->actingAs($admin)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('admin.users.index'));
+            ->getJson(route('admin.users.grid-data'));
         $usersFeed->assertOk();
         $this->assertStringNotContainsString('58999123', $usersFeed->getContent());
         $this->assertStringNotContainsString('nib-hmac-fingerprint-sentinel', $usersFeed->getContent());

@@ -11,11 +11,11 @@ class ServerTabsResponseTest extends TestCase
     public function test_only_requests_sent_by_the_server_tabs_controller_are_fragment_requests(): void
     {
         $fragment = Request::create('/list', 'GET', server: ['HTTP_X_ADASI_SERVER_TABS' => '1']);
-        $dataTables = Request::create('/list', 'GET', server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json']);
+        $xhrJson = Request::create('/list', 'GET', server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json']);
         $plain = Request::create('/list', 'GET');
 
         $this->assertTrue(ServerTabsResponse::wants($fragment));
-        $this->assertFalse(ServerTabsResponse::wants($dataTables), 'a bare XHR must keep reaching the existing DataTables branches');
+        $this->assertFalse(ServerTabsResponse::wants($xhrJson), 'a bare XHR without X-Adasi-Server-Tabs must not be treated as a server-tabs fragment request');
         $this->assertFalse(ServerTabsResponse::wants($plain));
     }
 

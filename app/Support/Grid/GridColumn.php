@@ -2,7 +2,6 @@
 
 namespace App\Support\Grid;
 
-use App\Support\DataTables\SafeQueryDataTable;
 use BackedEnum;
 use Closure;
 use InvalidArgumentException;
@@ -11,10 +10,36 @@ use InvalidArgumentException;
  * Immutable allowlist definition for a single server-side grid column.
  *
  * Enforces strict identifier syntax and unconditionally rejects any security-sensitive
- * column name from SafeQueryDataTable::SENSITIVE_COLUMNS at construction time.
+ * column name from self::SENSITIVE_COLUMNS at construction time.
  */
 final readonly class GridColumn
 {
+    /**
+     * Security-sensitive columns that must never be exposed to client-controlled
+     * grid search, filter, or ordering clauses.
+     *
+     * @var list<string>
+     */
+    public const SENSITIVE_COLUMNS = [
+        'password',
+        'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
+        'two_factor_last_used_step',
+        'token_hash',
+        'jti_hash',
+        'device_hash',
+        'auth_session_version',
+        'secret',
+        'access_token',
+        'refresh_token',
+        'api_token',
+        'client_secret',
+        'verification_token',
+        'private_key',
+    ];
+
     public const TYPE_TEXT = 'text';
 
     public const TYPE_NUMBER = 'number';
@@ -351,7 +376,7 @@ final readonly class GridColumn
     public static function isSensitiveIdentifier(string $identifier): bool
     {
         foreach (explode('.', $identifier) as $segment) {
-            if (in_array(strtolower($segment), SafeQueryDataTable::SENSITIVE_COLUMNS, true)) {
+            if (in_array(strtolower($segment), self::SENSITIVE_COLUMNS, true)) {
                 return true;
             }
         }

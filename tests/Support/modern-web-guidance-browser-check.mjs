@@ -773,7 +773,7 @@ echo json_encode([
     });
 
     // -------------------------------------------------------------------------
-    // 4. Standalone Dashboard, Sortable Table (/finance/drp-supplier), and DataTables (/admin/users) + axe-core
+    // 4. Standalone Dashboard, Sortable Table (/finance/drp-supplier), and AG Grid (/admin/users) + axe-core
     // -------------------------------------------------------------------------
     await navigate(routes.dashboard + '?_mwg_shell=off');
     await until('Boolean(document.querySelector("#main-content")) && Boolean(window.Alpine)');
@@ -803,7 +803,7 @@ echo json_encode([
     assert.equal(drpCheck.missingScope, 0);
     recordPass('drp-supplier-sortable-headers-scope-and-axe', { ...drpCheck, axePasses: drpAxe.passes });
 
-    // Sign in as disposable admin user to audit live DataTables 3 page (/admin/users).
+    // Sign in as disposable admin user to audit live AG Grid page (/admin/users).
     await command('Network.clearBrowserCookies');
     await navigate(routes.login);
     await until('Boolean(document.querySelector("#email"))');
@@ -815,29 +815,21 @@ echo json_encode([
     await until('location.pathname !== ' + JSON.stringify(routes.login) + ' && Boolean(document.querySelector("#main-content"))', 25000);
 
     await navigate(routes.adminUsers + '?_mwg_shell=off');
-    await until('Boolean(document.querySelector("#main-content")) && Boolean(window.DataTable) && document.querySelectorAll(".dt-container").length > 0', 25000);
+    await until('Boolean(document.querySelector("#main-content")) && document.querySelectorAll("[data-adasi-ag-grid]").length > 0 && document.querySelectorAll(".ag-root-wrapper").length > 0', 25000);
     await sleep(500);
-    const dtAxe = await runAxeAudit('admin-users-datatables');
-    const dtCheck = await evaluate(`(() => {
+    const gridAxe = await runAxeAudit('admin-users-ag-grid');
+    const gridCheck = await evaluate(`(() => {
         const ariaSortNone = document.querySelectorAll('th[aria-sort="none"]').length;
-        const allScrollContainers = document.querySelectorAll('.ui-data-table__scroll').length;
-        const scrollRegions = Array.from(document.querySelectorAll('.ui-data-table > .ui-data-table__scroll')).map((el) => ({
-            role: el.getAttribute('role'),
-            tabindex: el.getAttribute('tabindex'),
-            label: el.getAttribute('aria-label'),
-        }));
-        const hasDtWrapper = document.querySelectorAll('.dt-container').length > 0;
+        const hasAgGrid = document.querySelectorAll('[data-adasi-ag-grid]').length > 0 && document.querySelectorAll('.ag-root-wrapper').length > 0;
         document.documentElement.style.fontSize = '200%';
         const overflow = document.documentElement.scrollWidth - window.innerWidth;
         document.documentElement.style.fontSize = '';
-        return { hasDtWrapper, ariaSortNone, allScrollContainers, scrollRegions, overflow };
+        return { hasAgGrid, ariaSortNone, overflow };
     })()`);
-    assert.equal(dtCheck.hasDtWrapper, true);
-    assert.equal(dtCheck.ariaSortNone, 0);
-    assert.equal(dtCheck.allScrollContainers, 1, 'admin/users must have exactly 1 .ui-data-table__scroll wrapper (no nested scroll duplication)');
-    assert.ok(dtCheck.scrollRegions.length === 1 && dtCheck.scrollRegions[0].role === 'region' && dtCheck.scrollRegions[0].tabindex === '0' && dtCheck.scrollRegions[0].label);
-    assert.ok(dtCheck.overflow <= 2);
-    recordPass('datatables-aria-sort-single-scroll-region-200scale-and-axe', { ...dtCheck, axePasses: dtAxe.passes });
+    assert.equal(gridCheck.hasAgGrid, true);
+    assert.equal(gridCheck.ariaSortNone, 0);
+    assert.ok(gridCheck.overflow <= 2);
+    recordPass('ag-grid-aria-sort-200scale-and-axe', { ...gridCheck, axePasses: gridAxe.passes });
 
     // Final axe-core WCAG 2.2 AA, CSP & runtime exception gate.
     const blockingAxe = axeReports

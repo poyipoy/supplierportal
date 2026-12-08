@@ -161,29 +161,28 @@
         return Number.isInteger(count) && count >= 0 ? count : null;
     };
 
-    const dataTableSourceCount = (control) => {
+    const gridSourceCount = (control) => {
         const tableSelector = control?.dataset?.exportCountTable;
-        if (!tableSelector || typeof window.DataTable?.isDataTable !== 'function') {
+        if (!tableSelector || typeof window.AdasiAgGrid?.get !== 'function') {
             return null;
         }
 
-        let table;
+        let target = null;
         try {
-            table = document.querySelector(tableSelector);
+            target = document.querySelector(tableSelector);
         } catch (error) {
             return null;
         }
 
-        if (!table || !window.DataTable.isDataTable(table)) {
-            return null;
-        }
-
-        const count = Number(new window.DataTable(table, { retrieve: true }).page.info().recordsDisplay);
+        const instance = (target ? window.AdasiAgGrid.get(target) : null)
+            || window.AdasiAgGrid.get(tableSelector);
+        const total = instance?.getQueryState?.()?.total;
+        const count = total === null || total === undefined ? NaN : Number(total);
 
         return Number.isInteger(count) && count >= 0 ? count : null;
     };
 
-    const sourceCountFor = (control) => explicitSourceCount(control) ?? dataTableSourceCount(control);
+    const sourceCountFor = (control) => explicitSourceCount(control) ?? gridSourceCount(control);
 
     const rowUnitFor = (rowLabel, totalRows) => totalRows === 1
         ? rowLabel.replace(/\brows$/i, 'row')
@@ -705,6 +704,8 @@
         ? control.querySelector('button[type="submit"], input[type="submit"]')
         : control;
 
+    const busyOriginalNodes = typeof WeakMap === 'function' ? new WeakMap() : null;
+
     const setBusy = (control, busy) => {
         const element = busyElementFor(control);
         if (!element) {
@@ -712,8 +713,8 @@
         }
 
         if (busy) {
-            if (element.dataset.asyncExportOriginalHtml === undefined && element instanceof HTMLButtonElement) {
-                element.dataset.asyncExportOriginalHtml = element.innerHTML;
+            if (element instanceof HTMLButtonElement && busyOriginalNodes && !busyOriginalNodes.has(element)) {
+                busyOriginalNodes.set(element, [...(element.childNodes || [])].map((node) => node.cloneNode(true)));
             }
             if (element.dataset.asyncExportOriginalText === undefined && element instanceof HTMLInputElement) {
                 element.dataset.asyncExportOriginalText = element.value;
@@ -725,9 +726,18 @@
                 element.disabled = true;
             }
 
-            if (element instanceof HTMLButtonElement) {
-                element.innerHTML = '<span class="ui-spinner tw:mr-1.5" aria-hidden="true"></span>';
-                element.appendChild(document.createTextNode(t('js.export.preparing')));
+            if (element instanceof HTMLButtonElement && typeof document.createElement === 'function') {
+                const spinner = document.createElement('span');
+                spinner.className = 'ui-spinner tw:mr-1.5';
+                spinner.setAttribute('aria-hidden', 'true');
+                const labelNode = document.createTextNode(t('js.export.preparing'));
+                if (typeof element.replaceChildren === 'function') {
+                    element.replaceChildren(spinner, labelNode);
+                } else {
+                    element.textContent = '';
+                    element.appendChild(spinner);
+                    element.appendChild(labelNode);
+                }
             } else if (element instanceof HTMLInputElement) {
                 element.value = t('js.export.preparing');
             }
@@ -741,9 +751,15 @@
             element.disabled = false;
         }
 
-        if (element instanceof HTMLButtonElement && element.dataset.asyncExportOriginalHtml !== undefined) {
-            element.innerHTML = element.dataset.asyncExportOriginalHtml;
-            delete element.dataset.asyncExportOriginalHtml;
+        if (element instanceof HTMLButtonElement && busyOriginalNodes?.has(element)) {
+            const saved = busyOriginalNodes.get(element);
+            busyOriginalNodes.delete(element);
+            if (typeof element.replaceChildren === 'function') {
+                element.replaceChildren(...saved);
+            } else {
+                element.textContent = '';
+                saved.forEach((node) => element.appendChild(node));
+            }
         } else if (element instanceof HTMLInputElement && element.dataset.asyncExportOriginalText !== undefined) {
             element.value = element.dataset.asyncExportOriginalText;
             delete element.dataset.asyncExportOriginalText;

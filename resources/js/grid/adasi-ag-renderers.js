@@ -393,6 +393,23 @@ export function renderTypedCellElement({
         return createOrderQtyCellElement({ cell, rowData, hostEl, gridId, doc, win });
     }
 
+    if (isPinnedTotals) {
+        if (!cell) {
+            const emptyTotals = doc.createElement('div');
+            emptyTotals.className = 'ui-ag-cell ui-ag-cell--totals-empty';
+            return { el: emptyTotals, cleanup: () => {} };
+        }
+        if (
+            (resolvedType === 'status' && !cell.raw && (!cell.label || cell.label === '—') && (!cell.formatted || cell.formatted === '—'))
+            || ((resolvedType === 'badge_list' || resolvedType === 'badgelist') && (!Array.isArray(cell.items) || cell.items.length === 0))
+            || (resolvedType === 'boolean' && (cell.raw === null || cell.raw === undefined))
+        ) {
+            const emptyTotals = doc.createElement('div');
+            emptyTotals.className = 'ui-ag-cell ui-ag-cell--totals-empty';
+            return { el: emptyTotals, cleanup: () => {} };
+        }
+    }
+
     let el;
     switch (resolvedType) {
         case 'link':

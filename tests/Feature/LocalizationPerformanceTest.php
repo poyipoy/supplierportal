@@ -44,7 +44,7 @@ class LocalizationPerformanceTest extends TestCase
             $this->assertSame($locale, $payload['locale']);
             $this->assertNotEmpty($payload['messages']);
             foreach ($payload['messages'] as $key => $value) {
-                $this->assertMatchesRegularExpression('/^(js\.|datatables\.|(?:purchasing|supplier|shipments)\.js\.)/', $key);
+                $this->assertMatchesRegularExpression('/^(js\.|(?:purchasing|supplier|shipments)\.js\.)/', $key);
                 $this->assertTrue(is_string($value) || is_array($value));
             }
             $this->assertArrayNotHasKey('user_id', $payload);

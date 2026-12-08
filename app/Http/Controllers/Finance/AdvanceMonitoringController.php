@@ -11,6 +11,8 @@ use App\Models\GaClaim;
 use App\Support\Export\ExportOptionsResolver;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
+use App\Support\Grid\AdvanceMonitoringGridBuilder;
+use App\Support\Grid\GridResponse;
 use App\Support\PortalPath;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +30,7 @@ class AdvanceMonitoringController extends Controller
     /** Export key fixed by the controller (audience `finance`), never taken from the request. */
     public const EXPORT_KEY = 'finance.ga-advances';
 
-    public function index(Request $request): View|JsonResponse
+    public function index(Request $request, AdvanceMonitoringGridBuilder $grid): View|JsonResponse
     {
         Gate::authorize('monitorAdvances', GaClaim::class);
 
@@ -40,18 +42,13 @@ class AdvanceMonitoringController extends Controller
             $queueCounts[$key] = AdvanceMonitoringFilters::apply(GaClaim::query(), ['queue' => $key] + $filters)->count();
         }
 
-        $listQuery = AdvanceMonitoringFilters::apply(GaClaim::query()->withDisbursedOn(), $filters)
-            ->with(AdvanceMonitoringFilters::eagerLoads());
-        $advances = AdvanceMonitoringFilters::applyOrder($listQuery, $queue)->paginate(20)->withQueryString();
-
-        $totalAmount = (string) (AdvanceMonitoringFilters::apply(GaClaim::query(), $filters)->toBase()->sum('ga_claims.amount') ?? '0');
+        $ssr = $grid->ssrPayload($request, $filters);
         $departmentId = AdvanceMonitoringFilters::departmentId($filters);
 
         $viewData = [
+            ...$ssr,
             'queue' => $queue,
             'queueCounts' => $queueCounts,
-            'advances' => $advances,
-            'totalAmount' => $totalAmount,
             'filters' => $filters,
             'filterDepartments' => Department::query()->orderBy('name')->get(['id', 'name', 'is_active']),
             'selectedDepartment' => $departmentId !== null ? Department::query()->find($departmentId, ['id', 'name']) : null,
@@ -68,6 +65,15 @@ class AdvanceMonitoringController extends Controller
         }
 
         return view('finance.ga-claims.advances.index', $viewData);
+    }
+
+    public function gridData(Request $request, AdvanceMonitoringGridBuilder $grid): GridResponse
+    {
+        Gate::authorize('monitorAdvances', GaClaim::class);
+
+        $filters = AdvanceMonitoringFilters::validated($request);
+
+        return $grid->gridResponse($request, $filters);
     }
 
     /** GET shows the confirmation; POST queues the export with the page's queue and filters. */

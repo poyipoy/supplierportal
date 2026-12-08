@@ -23,6 +23,12 @@ class QuotationItem extends Model
         self::OFFER_WEIGHT_SOURCE_ESTIMATED,
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+        static::deleted(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+    }
+
     /**
      * Calculate the amount represented by the persisted PR request.
      *

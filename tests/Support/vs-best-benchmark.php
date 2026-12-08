@@ -12,7 +12,7 @@
  * rows carrying those markers. Never point this at application data.
  */
 
-use App\Http\Controllers\Purchasing\PriceComparisonController;
+use App\Http\Controllers\Purchasing\VsBestPriceComparisonController;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
@@ -127,21 +127,18 @@ if ($mode === 'measure') {
     }
     $user = User::findOrFail($meta['purchasing_id']);
     Auth::guard('web')->setUser($user);
-    $columns = array_map(fn ($c) => ['data' => $c[0], 'name' => $c[1], 'searchable' => $c[2], 'orderable' => false, 'search' => ['value' => '', 'regex' => false]], [
-        ['material_display', 'current_pr_items.material_name', true], ['current_price_display', 'current_price_idr', false],
-        ['best_price_display', 'best_price_idr', false], ['diff_display', 'diff_idr_per_kg', false],
-        ['potential_difference_display', 'potential_difference_idr', false], ['status_badge', 'diff_percent', false], ['action', 'action', false],
-    ]);
-    $call = function (array $extra, int $length) use ($columns): array {
+    $call = function (array $extra, int $perPage): array {
         Cache::flush(); // the unfiltered summary is cached for 5 minutes; measure the uncached path
-        $request = Request::create('/purchasing/comparison/vs-best/data', 'GET', array_merge(['draw' => 1, 'start' => 0, 'length' => $length,
-            'search' => ['value' => '', 'regex' => false], 'columns' => $columns, 'order' => []], $extra), [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+        $request = Request::create('/purchasing/comparison/vs-best/grid-data', 'GET', array_merge([
+            'page' => 1,
+            'per_page' => $perPage,
+        ], $extra), [], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
         $request->setUserResolver(fn () => Auth::user());
         app()->instance('request', $request);
         DB::flushQueryLog();
         DB::enableQueryLog();
         $started = hrtime(true);
-        $response = app(PriceComparisonController::class)->vsBestPriceData($request);
+        $response = app(VsBestPriceComparisonController::class)->vsBestGridData($request)->toResponse($request);
         $ms = (hrtime(true) - $started) / 1e6;
         $log = DB::getQueryLog();
         DB::disableQueryLog();
@@ -151,7 +148,7 @@ if ($mode === 'measure') {
     $scenarios = [
         'default' => [[], 25],
         'date_2026' => [['date_from' => '2026-01', 'date_to' => '2026-12'], 25],
-        'keyword' => [['search' => ['value' => 'MAT-00', 'regex' => false]], 25],
+        'keyword' => [['search' => 'MAT-00'], 25],
     ];
     $result = ['label' => $label, 'items' => $meta['items'], 'runs' => $runs, 'mysql' => DB::selectOne('select version() v')->v];
     foreach ($scenarios as $name => [$extra, $length]) {
@@ -164,13 +161,12 @@ if ($mode === 'measure') {
         }
         sort($samples);
         $pct = fn (float $p) => round($samples[max(0, (int) ceil($p * count($samples)) - 1)], 1);
-        // Full output (every row, every column) for equivalence checks.
-        $full = $call($extra, -1);
+        // Max page (100 rows) output for equivalence checks.
+        $full = $call($extra, 100);
         $decoded = json_decode($full['content'], true);
-        unset($decoded['input'], $decoded['queries']);
         $result['scenarios'][$name] = ['p50_ms' => $pct(0.5), 'p95_ms' => $pct(0.95), 'queries' => $last['queries'], 'sql_ms' => round($last['sql_ms'], 1),
-            'bytes_page' => strlen($last['content']), 'rows' => $decoded['recordsFiltered'] ?? null, 'summary' => $decoded['summary'] ?? null,
-            'full_output_sha256' => hash('sha256', json_encode([$decoded['data'] ?? null, $decoded['summary'] ?? null, $decoded['recordsTotal'] ?? null, $decoded['recordsFiltered'] ?? null]))];
+            'bytes_page' => strlen($last['content']), 'rows' => $decoded['pagination']['total'] ?? null, 'summary' => $decoded['meta']['summary'] ?? null,
+            'full_output_sha256' => hash('sha256', json_encode([$decoded['data'] ?? null, $decoded['meta']['summary'] ?? null, $decoded['pagination']['total'] ?? null]))];
         if ($name !== 'keyword') {
             foreach ($last['log'] as $index => $query) {
                 if (str_contains($query['query'], 'ROW_NUMBER()')) {

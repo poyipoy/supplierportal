@@ -44,8 +44,6 @@ class MasterDataAccessTest extends TestCase
             ->assertSee(str_replace('/', '\/', route($prefix.'.material-masters.destroy', 0)), false);
         $this->getJson(route($prefix.'.material-masters.grid-data'))->assertOk();
         $this->getJson(route($prefix.'.hs-code-rules.grid-data'))->assertOk();
-        $this->getJson(route($prefix.'.material-masters.data'))->assertOk();
-        $this->getJson(route($prefix.'.hs-code-rules.data'))->assertOk();
 
         $this->post(route($prefix.'.material-masters.store'), $this->materialPayload())
             ->assertRedirect(route($prefix.'.material-hs-code.index').'#materials');

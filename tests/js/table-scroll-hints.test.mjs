@@ -86,16 +86,6 @@ test('syncTableScrollState toggles data-scroll-left and data-scroll-right on scr
     assert.equal(frame.getAttribute('data-scroll-right'), null);
 });
 
-test('syncTableScrollElement ignores outer DataTables scroll hosts', () => {
-    const outer = makeNode('div', { classes: ['ui-data-table__scroll'] });
-    outer.dataset.dtScrollHost = 'true';
-    outer.clientWidth = 500;
-    outer.scrollWidth = 1200;
-
-    assert.equal(syncTableScrollElement(outer), null);
-    assert.equal(outer.getAttribute('data-scroll-right'), null);
-});
-
 test('syncStickyColumnOffsets and syncStickyScrollPadding compute exact offsets and WCAG 2.4.11 scroll-padding', () => {
     const thNo = makeNode('th', { classes: ['ui-sticky-col'], width: 44 });
     const thMaterial = makeNode('th', { classes: ['ui-sticky-col'], width: 196 });
@@ -191,7 +181,7 @@ test('syncStickyScrollPadding applies horizontal clearance on non-vertical-stick
     assert.equal(scrollEl.style.getPropertyValue('--ui-table-sticky-scroll-pad-end'), '124px');
 });
 
-test('app.css enforces WCAG 2.4.11 scroll-padding, scroll-state shadows, compact density, and DT3 footer isolation', () => {
+test('app.css enforces WCAG 2.4.11 scroll-padding, scroll-state shadows, compact density, and zero legacy DT3 selectors', () => {
     // Light & dark scroll shadow tokens (scrim-based shadow, not opaque fade).
     const lightBlock = css.slice(css.indexOf(':root {'), css.indexOf(':root[data-theme="dark"] {'));
     const darkStart = css.indexOf(':root[data-theme="dark"] {');
@@ -205,10 +195,6 @@ test('app.css enforces WCAG 2.4.11 scroll-padding, scroll-state shadows, compact
     assert.match(stickyBody, /scroll-padding-top:/);
     assert.match(stickyBody, /scroll-padding-inline-start:/);
     assert.match(stickyBody, /scroll-padding-inline-end:/);
-
-    // DataTables 3.1.5 sticky & scrollport neutralization.
-    assert.match(css, /\.ui-data-table__scroll\[data-dt-scroll-host="true"\]/);
-    assert.match(css, /\.ui-table-sticky:has\(>\s*\.dt-container\)\s*>\s*\.dt-container\s*>\s*\.dt-layout-table\s*>\s*\.dt-layout-full/);
 
     // Progressive @container scroll-state(scrollable) + reduced motion + no transition:all / will-change:all.
     assert.match(css, /@supports\s*\(container-type:\s*scroll-state\)/);
@@ -226,9 +212,9 @@ test('app.css enforces WCAG 2.4.11 scroll-padding, scroll-state shadows, compact
     // Genuine .ui-table--compact CSS rules that never loosen user "dense" density.
     assert.match(css, /:root:not\(\[data-density="dense"\]\)\s*:is\(\.ui-data-table\.ui-table--compact,\s*\.ui-table\.ui-table--compact\)\s*\{[^}]*--ui-table-cell-block:\s*0\.375rem;[^}]*--ui-density-row-min:\s*2rem;/s);
 
-    // DataTables top control row does not override footer row when pageLength sits in bottomStart.
-    assert.match(css, /\.dt-container\s*>\s*\.dt-layout-row:has\(\.dt-length,\s*\.dt-search\):not\(:has\(\.dt-info,\s*\.dt-paging\)\)/);
-    assert.match(css, /\.dt-container\s*>\s*\.dt-layout-row:has\(\.dt-info,\s*\.dt-paging\)\s*:is\(\.dt-info,\s*\.dt-paging,\s*\.dt-length\)/);
+    // Legacy DataTables 3.x scroll host and layout-row selectors are removed.
+    assert.doesNotMatch(css, /\.dt-container\b/);
+    assert.doesNotMatch(css, /data-dt-scroll-host/);
 
     // Sticky scroll shadows compose through CSS custom properties so hover and later base rules never clobber them.
     assert.match(css, /var\(--ui-sticky-scroll-shadow-left,\s*0 0 0 transparent\)/);

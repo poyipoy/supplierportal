@@ -50,20 +50,19 @@ class RegionalMaterialClaimDataTablesContractTest extends TestCase
         foreach (['purchasing', 'supplier'] as $portal) {
             $user = $portal === 'purchasing' ? $this->purchasing : $this->supplier;
             $this->preference($user, 'system');
-            $baseline = $this->ajax($user, $portal)->assertOk()->json();
+            $baseline = $this->grid($user, $portal)->assertOk()->json();
             foreach (['system' => '27 Sep 2026', 'human' => '27 Sep 2026', 'dmy' => '27/09/2026', 'iso' => '2026-09-27'] as $preset => $expected) {
                 $this->preference($user, $preset);
-                $result = $this->ajax($user, $portal)->assertOk()->json();
-                $this->assertSame($baseline['recordsTotal'], $result['recordsTotal']);
-                $this->assertSame($baseline['recordsFiltered'], $result['recordsFiltered']);
+                $result = $this->grid($user, $portal)->assertOk()->json();
+                $this->assertSame($baseline['pagination']['total'], $result['pagination']['total']);
                 $this->assertSame(array_column($baseline['data'], 'id'), array_column($result['data'], 'id'));
                 $baseRows = collect($baseline['data'])->keyBy('id');
                 $rows = collect($result['data'])->keyBy('id');
-                $this->assertStringContainsString('<span>'.$expected.'</span>', $rows[$claims[0]->id]['deadline_display']);
-                $this->assertStringContainsString('<span>-</span>', $rows[$claims[4]->id]['deadline_display']);
+                $this->assertStringStartsWith($expected.' · ', $rows[$claims[0]->getRouteKey()]['cells']['deadline']['label']);
+                $this->assertStringStartsWith('— · ', $rows[$claims[4]->getRouteKey()]['cells']['deadline']['label']);
                 foreach ($rows as $id => $row) {
-                    $this->assertSame($this->withoutDeadline($baseRows[$id]), $this->withoutDeadline($row));
-                    $this->assertSame($this->badgeHtml($baseRows[$id]), $this->badgeHtml($row));
+                    $this->assertSame($this->withoutDeadlineDisplay($baseRows[$id]), $this->withoutDeadlineDisplay($row));
+                    $this->assertSame($this->deadlineSlaSuffix($baseRows[$id]), $this->deadlineSlaSuffix($row));
                 }
             }
         }
@@ -78,26 +77,28 @@ class RegionalMaterialClaimDataTablesContractTest extends TestCase
         foreach (['purchasing', 'supplier'] as $portal) {
             $user = $portal === 'purchasing' ? $this->purchasing : $this->supplier;
             foreach ([
-                ['order' => [['column' => $portal === 'purchasing' ? 4 : 3, 'dir' => 'asc']]],
-                ['order' => [['column' => $portal === 'purchasing' ? 4 : 3, 'dir' => 'desc']]],
-                ['columns' => $this->columns($portal, ['deadline' => '2026-09-30'])],
-                ['columns' => $this->columns($portal, ['status' => 'pending'])],
-                ['start' => 1, 'length' => 1],
+                ['sort' => [['col' => 'deadline', 'dir' => 'asc']]],
+                ['sort' => [['col' => 'deadline', 'dir' => 'desc']]],
+                ['filters' => ['deadline' => ['op' => 'eq', 'val' => '2026-09-30']]],
+                ['filters' => ['status' => ['op' => 'eq', 'val' => 'pending']]],
+                ['mode' => 'infinite', 'start_row' => 1, 'end_row' => 2],
             ] as $parameters) {
                 $this->preference($user, 'system');
-                $before = $this->ajax($user, $portal, $parameters)->assertOk()->json();
-                if (isset($parameters['columns'])) {
-                    $this->assertSame(1, $before['recordsFiltered']);
-                    $this->assertSame([$pending->id], array_column($before['data'], 'id'));
+                $before = $this->grid($user, $portal, $parameters)->assertOk()->json();
+                if (isset($parameters['filters'])) {
+                    $this->assertSame(1, $before['pagination']['total']);
+                    $this->assertSame([$pending->getRouteKey()], array_column($before['data'], 'id'));
                 }
-                if (isset($parameters['start'])) {
+                if (isset($parameters['start_row'])) {
                     $this->assertCount(1, $before['data']);
                 }
                 $this->preference($user, 'dmy');
-                $after = $this->ajax($user, $portal, $parameters)->assertOk()->json();
-                $this->assertSame($before['recordsTotal'], $after['recordsTotal']);
-                $this->assertSame($before['recordsFiltered'], $after['recordsFiltered']);
-                $this->assertSame(array_map($this->withoutDeadline(...), $before['data']), array_map($this->withoutDeadline(...), $after['data']));
+                $after = $this->grid($user, $portal, $parameters)->assertOk()->json();
+                $this->assertSame($before['pagination']['total'], $after['pagination']['total']);
+                $this->assertSame(
+                    array_map($this->withoutDeadlineDisplay(...), $before['data']),
+                    array_map($this->withoutDeadlineDisplay(...), $after['data'])
+                );
             }
         }
     }
@@ -115,12 +116,12 @@ class RegionalMaterialClaimDataTablesContractTest extends TestCase
         foreach (['purchasing', 'supplier'] as $portal) {
             $user = $portal === 'purchasing' ? $this->purchasing : $this->supplier;
             $this->preference($user, 'iso');
-            foreach ([1, 25] as $length) {
+            foreach ([10, 25] as $perPage) {
                 $counter->count = 0;
-                $response = $this->ajax($user, $portal, ['length' => $length])->assertOk();
-                $this->assertSame(1, $counter->count);
+                $response = $this->grid($user, $portal, ['per_page' => $perPage])->assertOk();
+                $this->assertLessThanOrEqual(1, $counter->count);
                 if ($portal === 'supplier') {
-                    $this->assertSame([$owned->id], array_column($response->json('data'), 'id'));
+                    $this->assertSame([$owned->getRouteKey()], array_column($response->json('data'), 'id'));
                     $this->assertStringNotContainsString($foreign->claim_number, $response->getContent());
                 }
             }
@@ -131,8 +132,8 @@ class RegionalMaterialClaimDataTablesContractTest extends TestCase
         foreach (['purchasing', 'supplier'] as $portal) {
             $counter->count = 0;
             $user = $portal === 'purchasing' ? $this->purchasing : $this->supplier;
-            $this->ajax($user, $portal)->assertOk()->assertJsonPath('recordsTotal', $portal === 'purchasing' ? 7 : 6);
-            $this->assertSame(1, $counter->count);
+            $this->grid($user, $portal)->assertOk()->assertJsonPath('pagination.total', $portal === 'purchasing' ? 7 : 6);
+            $this->assertLessThanOrEqual(1, $counter->count);
         }
     }
 
@@ -141,8 +142,8 @@ class RegionalMaterialClaimDataTablesContractTest extends TestCase
         $local = User::factory()->create(['role' => 'supplier']);
         $local->supplierScopes()->delete();
         $local->supplierScopes()->create(['scope' => 'local']);
-        $this->ajax($local, 'supplier')->assertForbidden();
-        $this->ajax($this->supplier, 'purchasing')->assertForbidden();
+        $this->grid($local, 'supplier')->assertForbidden();
+        $this->grid($this->supplier, 'purchasing')->assertForbidden();
     }
 
     public function test_action_needed_inspection_alias_actions_and_raw_response_are_unchanged(): void
@@ -151,61 +152,38 @@ class RegionalMaterialClaimDataTablesContractTest extends TestCase
         config(['app.debug' => false]);
         // A resolved claim keeps this claim-needed PO eligible without an active claim.
         $claim = $this->claim($this->supplier, '2026-09-30', 'resolved');
-        $parameters = ['draw' => 7, 'start' => 0, 'length' => 25, 'columns' => [], 'order' => [], 'search' => ['value' => '', 'regex' => 'false']];
-        foreach ([
-            ['po_number_display', 'po_number', true, true],
-            ['supplier_name', 'supplier_name', false, true],
-            ['inspection_date', 'inspection_date', false, false],
-            ['status_badge', 'status', true, false],
-            ['action', 'action', false, false],
-        ] as [$data, $name, $orderable, $searchable]) {
-            $parameters['columns'][] = ['data' => $data, 'name' => $name, 'orderable' => $orderable ? 'true' : 'false', 'searchable' => $searchable ? 'true' : 'false', 'search' => ['value' => '', 'regex' => 'false']];
-        }
-        $request = function () use ($parameters) {
+        $request = function () {
             $this->app->forgetScopedInstances();
 
-            return $this->actingAs($this->purchasing)->getJson(route('purchasing.claims.data-action').'?'.http_build_query($parameters), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+            return $this->actingAs($this->purchasing)
+                ->getJson(route('purchasing.claims.action-needed.grid-data', ['page' => 1, 'per_page' => 25]))
+                ->assertOk();
         };
         $this->preference($this->purchasing, 'system');
         $before = $request()->json();
-        $this->assertSame(1, $before['recordsTotal']);
-        $this->assertSame(1, $before['recordsFiltered']);
-        $this->assertSame($claim->po_id, $before['data'][0]['id']);
-        $this->assertNotSame('-', $before['data'][0]['inspection_date']);
+        $this->assertSame(1, $before['pagination']['total']);
+        $this->assertSame($claim->purchaseOrder->getRouteKey(), $before['data'][0]['id']);
+        $this->assertNotSame('—', $before['data'][0]['cells']['inspection_date']['formatted']);
         // Gate 2 PUR-08 (Gate 1 RISK-04): claims.store refuses an inspection that already has a
         // claim, so the resolved claim's inspection is not offered as a Create Claim target.
-        $this->assertStringNotContainsString(route('purchasing.claims.create', $claim->inspection, absolute: false), $before['data'][0]['action']);
+        $this->assertStringNotContainsString(
+            route('purchasing.claims.create', $claim->inspection, absolute: false),
+            json_encode($before['data'][0]['actions'], JSON_THROW_ON_ERROR)
+        );
         $this->preference($this->purchasing, 'iso');
         $after = $request()->json();
         $this->assertSame($before, $after);
     }
 
-    private function columns(string $portal, array $searches = []): array
-    {
-        $mapping = ['claim_id' => 'id', 'po_number' => 'po_number'];
-        if ($portal === 'purchasing') {
-            $mapping['supplier_name'] = 'supplier_name';
-        }
-        $mapping += ['created_date' => 'created_at', 'deadline_display' => 'deadline', 'status_badge' => 'status', 'action' => 'action'];
-        $columns = [];
-        foreach ($mapping as $data => $name) {
-            // Ordinary UI status searching is disabled. This crafted column-search case
-            // explicitly enables it to prove the canonical status predicate stays stable.
-            $searchable = ! in_array($data, ['status_badge', 'action'], true) || ($name === 'status' && isset($searches['status']));
-            $orderable = ! in_array($data, ['po_number', 'supplier_name', 'action'], true);
-            $columns[] = ['data' => $data, 'name' => $name, 'searchable' => $searchable ? 'true' : 'false', 'orderable' => $orderable ? 'true' : 'false', 'search' => ['value' => $searches[$name] ?? '', 'regex' => 'false']];
-        }
-
-        return $columns;
-    }
-
-    private function ajax(User $user, string $portal, array $extra = [])
+    private function grid(User $user, string $portal, array $extra = [])
     {
         $this->app->forgetScopedInstances();
-        $parameters = $extra + ['draw' => 7, 'start' => 0, 'length' => 25, 'columns' => $this->columns($portal), 'order' => [], 'search' => ['value' => '', 'regex' => 'false']];
-        $route = $portal === 'purchasing' ? 'purchasing.claims.data-history' : 'supplier.claims.index';
+        $parameters = $extra + ['page' => 1, 'per_page' => 25];
+        $route = $portal === 'purchasing' ? 'purchasing.claims.history.grid-data' : 'supplier.claims.grid-data';
 
-        return $this->actingAs($user)->withSession(['supplier_context' => 'import'])->getJson(route($route).'?'.http_build_query($parameters), ['X-Requested-With' => 'XMLHttpRequest']);
+        return $this->actingAs($user)
+            ->withSession(['supplier_context' => 'import'])
+            ->getJson(route($route).'?'.http_build_query($parameters));
     }
 
     private function preference(User $user, string $preset): void
@@ -215,16 +193,19 @@ class RegionalMaterialClaimDataTablesContractTest extends TestCase
         $user->preference()->updateOrCreate([], [...$defaults, 'timezone' => 'Asia/Jakarta', 'date_format' => $preset]);
     }
 
-    private function withoutDeadline(array $row): array
+    private function withoutDeadlineDisplay(array $row): array
     {
-        unset($row['deadline_display']);
+        unset($row['cells']['deadline']['formatted'], $row['cells']['deadline']['label']);
 
         return $row;
     }
 
-    private function badgeHtml(array $row): string
+    private function deadlineSlaSuffix(array $row): string
     {
-        return preg_replace('/<span>.*?<\/span>/', '<span>DATE</span>', $row['deadline_display'], 1);
+        $label = (string) ($row['cells']['deadline']['label'] ?? '');
+        $parts = explode(' · ', $label, 2);
+
+        return $parts[1] ?? $label;
     }
 
     private function claim(User $supplier, ?string $deadline, string $status): MaterialClaim

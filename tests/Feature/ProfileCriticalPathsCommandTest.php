@@ -33,7 +33,7 @@ class ProfileCriticalPathsCommandTest extends TestCase
 
         $this->assertSame(0, $exitCode, (string) $profiles->where('status', 'error')->pluck('error', 'path'));
         $this->assertCount(20, $profiles);
-        foreach (['purchasing.dashboard', 'supplier.dashboard', 'purchasing.purchase-orders.data', 'purchasing.claims.data-history',
+        foreach (['purchasing.dashboard', 'supplier.dashboard', 'purchasing.purchase-orders.grid-data', 'purchasing.claims.history.grid-data',
             'finance.dashboard', 'finance.invoices.index', 'local-supplier.invoices.index', 'notifications.summary'] as $path) {
             $this->assertSame('ok', $profiles[$path]['status'], $path.': '.$profiles[$path]['error']);
             $this->assertSame(200, $profiles[$path]['http_status']);

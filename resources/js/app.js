@@ -1,6 +1,4 @@
 import './debug-logger.js';
-import { onDataTableEvent, offDataTableEvent } from './datatables-events.js';
-import { applyAdasiDataTablesSkin, AdasiDataTables } from './datatables-skin.js';
 import { bootTableScrollHints, refreshTableScrollHints, syncTableScrollElement } from './table-scroll-hints.js';
 import { AdasiModal, bootAdasiModals } from './adasi-modal.js';
 import { AdasiDropdown, bootAdasiDropdowns } from './adasi-dropdown.js';
@@ -36,9 +34,6 @@ import { registerToastCenter } from './toast-center';
 import { toInternalPortalUrl } from './portal-link-resolver.js';
 
 window.Alpine = Alpine;
-applyAdasiDataTablesSkin(window.DataTable);
-window.AdasiDataTables = AdasiDataTables;
-window.AdasiDataTableEvents = Object.freeze({ on: onDataTableEvent, off: offDataTableEvent });
 window.AdasiTableScroll = Object.freeze({
     refresh: refreshTableScrollHints,
     syncElement: syncTableScrollElement,

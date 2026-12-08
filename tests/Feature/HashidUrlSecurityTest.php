@@ -227,21 +227,21 @@ class HashidUrlSecurityTest extends TestCase
         }
 
         $this->actingAs($this->admin)
-            ->getJson(route('admin.auth-audit-logs.data', ['user_id' => $this->supplier]))
+            ->getJson(route('admin.auth-audit-logs.grid-data', ['user_id' => $this->supplier]))
             ->assertOk();
         $this->actingAs($this->admin)
-            ->getJson(route('admin.auth-audit-logs.data', ['user_id' => $this->supplier->id]))
+            ->getJson(route('admin.auth-audit-logs.grid-data', ['user_id' => $this->supplier->id]))
             ->assertNotFound();
         $this->actingAs($this->admin)
-            ->getJson(route('admin.auth-audit-logs.data', ['user_id' => 'invalid-hash']))
+            ->getJson(route('admin.auth-audit-logs.grid-data', ['user_id' => 'invalid-hash']))
             ->assertNotFound();
 
         $this->assertFalse(PurchasingNavigation::isSafeUrl('/purchasing/quotations/'.$this->quotation->id));
         $this->assertTrue(PurchasingNavigation::isSafeUrl('/purchasing/quotations/'.$this->quotation->getRouteKey()));
         $this->assertFalse(PurchasingNavigation::isSafeUrl('/purchasing/quotations?supplier_id='.$this->supplier->id));
         $this->assertTrue(PurchasingNavigation::isSafeUrl('/purchasing/quotations?supplier_id='.$this->supplier->getRouteKey()));
-        $this->assertFalse(PurchasingNavigation::isSafeUrl('/purchasing/claims/data-action'));
-        $this->assertFalse(PurchasingNavigation::isSafeUrl('/purchasing/claims/data-history'));
+        $this->assertFalse(PurchasingNavigation::isSafeUrl('/purchasing/claims/action-needed/grid-data'));
+        $this->assertFalse(PurchasingNavigation::isSafeUrl('/purchasing/claims/history/grid-data'));
         $this->assertTrue(PurchasingNavigation::isSafeUrl('/purchasing/claims'));
     }
 
@@ -277,16 +277,19 @@ class HashidUrlSecurityTest extends TestCase
             ->assertSee('value="'.$this->supplier->getRouteKey().'" selected', false);
 
         $ajaxFiltered = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.shipments.index', [
+            ->getJson(route('purchasing.shipments.grid-data', [
                 'supplier_id' => $this->supplier->getRouteKey(),
                 'status' => Shipment::STATUS_DRAFT,
-            ]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ]))
             ->assertOk()
-            ->assertJsonPath('recordsFiltered', 1);
+            ->assertJsonPath('pagination.total', 1);
 
-        $shipmentDisplays = array_column($ajaxFiltered->json('data') ?? [], 'shipment_number_display');
+        $shipmentDisplays = array_map(
+            static fn (array $row): string => (string) ($row['cells']['shipment_number']['raw'] ?? ''),
+            $ajaxFiltered->json('data') ?? []
+        );
         $this->assertCount(1, $shipmentDisplays);
-        $this->assertStringContainsString($supplierShipment->shipment_number, (string) $shipmentDisplays[0]);
+        $this->assertSame($supplierShipment->shipment_number, $shipmentDisplays[0]);
         $this->assertStringNotContainsString($otherSupplierShipment->shipment_number, implode("\n", $shipmentDisplays));
 
         $this->actingAs($this->purchasing)

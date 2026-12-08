@@ -116,12 +116,14 @@ class OrderedQuantityReadPathTest extends TestCase
         $this->assertNull((new PurchaseOrdersExport)->map($po->fresh())[6]);
         $this->assertNull((new PurchaseOrderDetailExport($po->id))->collection()->first()[12]);
 
-        $row = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.purchase-orders.index').'?draw=1&start=0&length=10', ['X-Requested-With' => 'XMLHttpRequest'])
+        $totalCell = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.purchase-orders.grid-data', ['page' => 1, 'per_page' => 10]))
             ->assertOk()
-            ->json('data.0.total_idr');
-        $this->assertStringContainsString('—', $row);
-        $this->assertStringContainsString(__('purchasing.copy.exchange_rate_unavailable'), $row);
+            ->json('data.0.cells.total_idr');
+        $this->assertNull($totalCell['raw']);
+        $this->assertTrue((bool) ($totalCell['unavailable'] ?? false));
+        $this->assertStringContainsString('—', (string) ($totalCell['formatted'] ?? ''));
+        $this->assertStringContainsString(__('purchasing.copy.exchange_rate_unavailable'), (string) ($totalCell['formatted'] ?? ''));
     }
 
     public function test_idr_documents_use_the_identity_rate(): void

@@ -312,3 +312,40 @@ test('AdasiTooltip adds tabindex="0" to truncated non-interactive elements, remo
     assert.equal(spanLabel.getAttribute('data-ui-overflow-tabindex'), null);
     assert.equal(AdasiTooltip.getElement(doc).hidden, true);
 });
+
+test('AdasiTooltip skips virtualized AG Grid cells during refresh sweeps to avoid scroll reflow storms', () => {
+    const { doc, body } = makeDoc();
+    let gridCellReadCount = 0;
+    const gridCellSpan = makeNode('SPAN', {
+        attrs: {
+            'data-ui-tooltip': 'Long Supplier Name Inside Virtualized Cell',
+            'data-ui-tooltip-when': 'overflow',
+        },
+        parentElement: body,
+    });
+    gridCellSpan.ownerDocument = doc;
+    Object.defineProperty(gridCellSpan, 'scrollWidth', {
+        get() {
+            gridCellReadCount += 1;
+            return 300;
+        },
+    });
+    gridCellSpan.clientWidth = 120;
+    gridCellSpan.closest = (sel) => {
+        if (sel.includes('.ag-cell')) return {};
+        if (sel.includes('data-ui-tooltip')) return gridCellSpan;
+        return null;
+    };
+
+    doc.querySelectorAll = () => [gridCellSpan];
+    bootAdasiTooltips(doc);
+    AdasiTooltip.refresh(doc);
+
+    assert.equal(gridCellReadCount, 0, 'eager overflow sweeps must never measure scrollWidth inside .ui-ag-grid .ag-cell');
+    assert.equal(gridCellSpan.getAttribute('tabindex'), null);
+
+    // Lazy hover/focus still evaluates overflow on demand
+    doc.dispatchEvent({ type: 'focusin', target: gridCellSpan });
+    assert.ok(gridCellReadCount >= 1, 'lazy focusin must still evaluate truncation on demand');
+    assert.equal(AdasiTooltip.getElement(doc).hidden, false);
+});

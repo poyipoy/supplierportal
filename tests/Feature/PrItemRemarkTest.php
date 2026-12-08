@@ -132,9 +132,13 @@ class PrItemRemarkTest extends TestCase
         $this->assertNotNull($creatorRow);
         $creatorActions = collect($creatorRow['actions'])->keyBy('key');
         $this->assertSame('PUT', $creatorActions->get('submit_draft')['method'] ?? null);
+        $this->assertSame(route('purchasing.requisitions.submit', $pr, absolute: false), $creatorActions->get('submit_draft')['url'] ?? null);
         $this->assertTrue((bool) ($creatorActions->get('submit_draft')['primary'] ?? false));
+        $this->assertSame(1, $creatorActions->filter(fn (array $a) => (bool) ($a['primary'] ?? false))->count());
         $this->assertTrue($creatorActions->has('detail'));
+        $this->assertStringStartsWith(route('purchasing.requisitions.show', $pr, absolute: false), (string) ($creatorActions->get('detail')['url'] ?? ''));
         $this->assertTrue($creatorActions->has('edit_draft'));
+        $this->assertStringStartsWith(route('purchasing.requisitions.edit', $pr, absolute: false), (string) ($creatorActions->get('edit_draft')['url'] ?? ''));
         $this->assertSame('DELETE', $creatorActions->get('delete')['method'] ?? null);
 
         $otherGrid = $this->actingAs($otherPurchasing)
@@ -145,26 +149,6 @@ class PrItemRemarkTest extends TestCase
         $otherActions = collect($otherRow['actions'])->keyBy('key');
         $this->assertFalse($otherActions->has('submit_draft'));
         $this->assertFalse($otherActions->has('delete'));
-
-        $dataResponse = $this->actingAs($this->purchasing)
-            ->get(route('purchasing.requisitions.index'), [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ])
-            ->assertOk();
-        $action = collect($dataResponse->json('data'))
-            ->first(fn (array $row) => str_contains(
-                $row['action'],
-                route('purchasing.requisitions.submit', $pr)
-            ))['action'];
-
-        $this->assertStringContainsString('btn-submit-draft', $action);
-        $this->assertStringContainsString('Submit', $action);
-        $this->assertStringContainsString('ui-data-action--primary', $action);
-        $this->assertSame(1, substr_count($action, 'ui-data-action--primary'));
-        $this->assertStringContainsString('dropdown-menu', $action);
-        $this->assertStringContainsString('View details', $action);
-        $this->assertStringContainsString('Edit draft', $action);
-        $this->assertStringContainsString('Delete requisition', $action);
 
         $this->actingAs($otherPurchasing)
             ->put(route('purchasing.requisitions.submit', $pr))

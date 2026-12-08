@@ -6,7 +6,6 @@ use BladeUI\Icons\BladeIconsServiceProvider;
 use Maatwebsite\Excel\ExcelServiceProvider;
 use Technikermathe\LucideIcons\BladeLucideIconsServiceProvider;
 use Vinkla\Hashids\HashidsServiceProvider;
-use Yajra\DataTables\DataTablesServiceProvider;
 
 return [
     AppServiceProvider::class,
@@ -14,6 +13,5 @@ return [
     BladeIconsServiceProvider::class,
     BladeLucideIconsServiceProvider::class,
     HashidsServiceProvider::class,
-    DataTablesServiceProvider::class,
     ExcelServiceProvider::class,
 ];

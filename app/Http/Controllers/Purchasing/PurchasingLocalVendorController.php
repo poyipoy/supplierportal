@@ -8,18 +8,16 @@ use App\Models\SupplierChangeRequest;
 use App\Models\SupplierMasterDocument;
 use App\Models\User;
 use App\Services\VendorMaster\VendorChangeRequestService;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\PurchasingLocalVendorGridBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class PurchasingLocalVendorController extends Controller
 {
-    public function index()
+    public function index(Request $request, PurchasingLocalVendorGridBuilder $gridBuilder)
     {
-        $vendors = User::where('role', 'supplier')
-            ->whereHas('supplierScopes', fn ($q) => $q->where('scope', 'local'))
-            ->with(['supplier.bankAccounts', 'supplier.activeBankAccount'])
-            ->latest('id')
-            ->paginate(20);
+        $ssr = $gridBuilder->ssrPayload($request);
 
         $pendingRequests = SupplierChangeRequest::where('status', SupplierChangeRequest::STATUS_PENDING)
             ->excludingContact()
@@ -30,7 +28,12 @@ class PurchasingLocalVendorController extends Controller
             ->where('document_type', SupplierMasterDocument::TYPE_SURAT_PERNYATAAN_REKENING)
             ->select(['id', 'supplier_id', 'document_type', 'original_filename'])]);
 
-        return view('purchasing.local-vendors.index', compact('vendors', 'pendingRequests'));
+        return view('purchasing.local-vendors.index', array_merge($ssr, compact('pendingRequests')));
+    }
+
+    public function gridData(Request $request, PurchasingLocalVendorGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse($request);
     }
 
     public function show(User $vendor)

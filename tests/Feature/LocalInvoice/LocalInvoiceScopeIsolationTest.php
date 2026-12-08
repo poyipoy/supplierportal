@@ -289,14 +289,16 @@ class LocalInvoiceScopeIsolationTest extends TestCase
         $response->assertSee('Finance');
     }
 
-    public function test_admin_datatables_returns_accounting_role_badge(): void
+    public function test_admin_users_grid_returns_finance_role_badge(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         User::factory()->create(['role' => 'finance', 'name' => 'Fin User']);
 
         $response = $this->actingAs($admin)->withSession(['auth.password_confirmed_at' => now()->timestamp])
-            ->getJson(route('admin.users.index').'?draw=1&start=0&length=25&search%5Bvalue%5D=Fin+User');
-        $response->assertOk();
+            ->getJson(route('admin.users.grid-data', ['page' => 1, 'per_page' => 25, 'search' => 'Fin User']));
+        $response->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('data.0.cells.role.raw', 'finance');
         $response->assertSee('Finance');
     }
 

@@ -175,7 +175,7 @@ final class LocalInvoiceGridBuilder
         $supplierColumn = ['field' => 'supplier_name', 'headerName' => __('local_invoice.labels.supplier'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'width' => 210, 'minWidth' => 160];
         $submittedColumn = ['field' => 'submitted_at', 'headerName' => __('ga.labels.submission_date'), 'type' => 'datetime', 'filter' => 'date', 'sortable' => true, 'width' => 145, 'minWidth' => 125];
         $amountColumn = ['field' => 'invoice_amount', 'headerName' => __('local_invoice.table.amount_ppn'), 'type' => 'money', 'filter' => 'number', 'sortable' => true, 'align' => 'right', 'width' => 175, 'minWidth' => 145];
-        $termColumn = ['field' => 'payment_term', 'headerName' => __('local_invoice.labels.term_days'), 'type' => 'text', 'filter' => 'number', 'sortable' => true, 'width' => 125, 'minWidth' => 105];
+        $termColumn = ['field' => 'payment_term', 'headerName' => __('local_invoice.labels.term_days'), 'type' => 'text', 'filter' => 'number', 'sortable' => true, 'width' => 176, 'minWidth' => 156];
         $dueDateColumn = ['field' => 'due_date', 'headerName' => __('local_invoice.labels.due_date'), 'type' => 'date', 'filter' => 'date', 'sortable' => true, 'width' => 165, 'minWidth' => 140];
         $paymentDateColumn = ['field' => 'scheduled_payment_date', 'headerName' => __('local_invoice.labels.payment_date'), 'type' => 'date', 'filter' => 'date', 'sortable' => true, 'width' => 150, 'minWidth' => 130];
         $actionsColumn = ['field' => 'actions', 'headerName' => __('common.table.action'), 'type' => 'actions', 'sortable' => false, 'filter' => false, 'pinned' => 'right', 'lockPinned' => true, 'lockVisible' => true, 'width' => 135, 'minWidth' => 115, 'align' => 'right'];

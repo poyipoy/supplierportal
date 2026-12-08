@@ -68,9 +68,12 @@ class PriceComparisonVsBestEligibilityTest extends TestCase
 
     public function test_historical_best_uses_only_eligible_lines_per_material_and_shape(): void
     {
-        $rows = collect($this->vsBest()->json('data'))->filter(fn (array $row) => str_contains($row['material_display'], 'REQ/CUR/'));
+        $rows = collect($this->vsBest()->json('data'))
+            ->filter(fn (array $row): bool => str_contains((string) ($row['cells']['material_name']['tooltip'] ?? ''), 'REQ/CUR/'));
         $this->assertCount(2, $rows);
-        $byShape = $rows->mapWithKeys(fn (array $row) => [str_contains($row['material_display'], 'REQ/CUR/Flat') ? 'Flat' : 'Round' => (float) $row['best_price_idr']]);
+        $byShape = $rows->mapWithKeys(fn (array $row): array => [
+            str_contains((string) ($row['cells']['material_name']['tooltip'] ?? ''), 'REQ/CUR/Flat') ? 'Flat' : 'Round' => (float) $row['cells']['best_price']['raw'],
+        ]);
 
         // Oracle: the authoritative history service under the same currency and evaluation date.
         $service = app(PurchaseHistoryPriceService::class);
@@ -85,22 +88,26 @@ class PriceComparisonVsBestEligibilityTest extends TestCase
 
     public function test_material_filter_restricts_rows_to_the_material_and_shape(): void
     {
-        $all = $this->vsBest()->json('recordsFiltered');
+        $all = $this->vsBest()->json('pagination.total');
         $flat = $this->vsBest(['material_name' => 'SCM440', 'shape' => 'Flat']);
-        $this->assertGreaterThan($flat->json('recordsFiltered'), $all);
+        $this->assertGreaterThan($flat->json('pagination.total'), $all);
         $this->assertNotEmpty($flat->json('data'));
         foreach ($flat->json('data') as $row) {
-            $this->assertStringNotContainsString('REQ/CUR/Round', $row['material_display']);
+            $this->assertStringNotContainsString('REQ/CUR/Round', (string) ($row['cells']['material_name']['tooltip'] ?? ''));
         }
-        $this->assertSame($flat->json('recordsFiltered'), $flat->json('summary.total_rows'), 'Summary follows the material filter.');
-        $this->assertSame(0, $this->vsBest(['material_name' => 'Unknown Material'])->json('recordsFiltered'));
+        $this->assertSame($flat->json('pagination.total'), $flat->json('meta.summary.total_rows'), 'Summary follows the material filter.');
+        $this->assertSame(0, $this->vsBest(['material_name' => 'Unknown Material'])->json('pagination.total'));
     }
 
     private function vsBest(array $filters = [])
     {
         return $this->actingAs($this->purchasing)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.comparison.vs-best.data').'?'.http_build_query(['draw' => 1, 'start' => 0, 'length' => 50, 'currency' => 'USD', 'search' => ['value' => '', 'regex' => 'false'], ...$filters]))
+            ->getJson(route('purchasing.comparison.vs-best.grid-data').'?'.http_build_query([
+                'page' => 1,
+                'per_page' => 50,
+                'currency' => 'USD',
+                ...$filters,
+            ]))
             ->assertOk();
     }
 

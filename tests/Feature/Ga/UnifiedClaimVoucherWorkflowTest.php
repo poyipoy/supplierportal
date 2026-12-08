@@ -369,7 +369,14 @@ class UnifiedClaimVoucherWorkflowTest extends TestCase
         $this->actingAs($this->finance)
             ->get(route('finance.drp.ga'))
             ->assertOk()
-            ->assertDontSee('class="ui-check claim-batch-checkbox" value="'.$claimBatch->hash.'"', false);
+            ->assertSee('data-adasi-ag-grid', false);
+
+        $draftBatchRow = collect($this->actingAs($this->finance)
+            ->getJson(route('finance.drp.ga.batches.grid-data'))
+            ->assertOk()
+            ->json('data'))->firstWhere('id', $claimBatch->hash);
+        $this->assertNotNull($draftBatchRow);
+        $this->assertFalse((bool) ($draftBatchRow['meta']['selectable'] ?? false));
 
         // 6. Finalize DRP Claim batch
         $this->actingAs($this->finance)
@@ -380,16 +387,28 @@ class UnifiedClaimVoucherWorkflowTest extends TestCase
         $claimBatch->refresh();
         $this->assertSame(PaymentBatch::STATUS_FINALIZED, $claimBatch->status);
 
-        // Checkbox now enabled on DRP Claim, DRP Paid, and single export button visible on DRP Show
+        // Selection now enabled on DRP Claim, DRP Paid, and single export button visible on DRP Show
         $this->actingAs($this->finance)
             ->get(route('finance.drp.ga'))
             ->assertOk()
-            ->assertSee('value="'.$claimBatch->hash.'"', false);
+            ->assertSee('data-adasi-ag-grid', false);
+        $finalizedGaRow = collect($this->actingAs($this->finance)
+            ->getJson(route('finance.drp.ga.batches.grid-data'))
+            ->assertOk()
+            ->json('data'))->firstWhere('id', $claimBatch->hash);
+        $this->assertNotNull($finalizedGaRow);
+        $this->assertTrue((bool) ($finalizedGaRow['meta']['selectable'] ?? false));
 
         $this->actingAs($this->finance)
             ->get(route('finance.drp.paid.index'))
             ->assertOk()
-            ->assertSee('value="'.$claimBatch->hash.'"', false);
+            ->assertSee('data-adasi-ag-grid', false);
+        $finalizedPaidRow = collect($this->actingAs($this->finance)
+            ->getJson(route('finance.drp.paid.grid-data'))
+            ->assertOk()
+            ->json('data'))->firstWhere('id', $claimBatch->hash);
+        $this->assertNotNull($finalizedPaidRow);
+        $this->assertTrue((bool) ($finalizedPaidRow['meta']['selectable'] ?? false));
 
         $this->actingAs($this->finance)
             ->get(route('finance.drp.show', $claimBatch))

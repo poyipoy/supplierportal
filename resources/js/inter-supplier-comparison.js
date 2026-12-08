@@ -251,6 +251,10 @@ function initInterSupplierComparison(document, configEl, config) {
     configEl.dataset.interSupplierReady = 'true';
 
     const eligiblePrOptions = config.eligiblePrOptions || [];
+    const eligiblePrHasMore = Boolean(config.eligiblePrHasMore);
+    const eligiblePrSearchUrl = typeof config.eligiblePrSearchUrl === 'string' && config.eligiblePrSearchUrl.startsWith('/')
+        ? config.eligiblePrSearchUrl
+        : '';
     const comparisonChartData = config.chartData;
     const comparisonMaterialIds = config.chartMaterialIds || [];
     const comparisonCopy = config.i18n || {};
@@ -335,21 +339,29 @@ function initInterSupplierComparison(document, configEl, config) {
         comparisonFilterForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     };
 
-    const renderComparisonPrSuggestions = () => {
-        if (!comparisonPrSuggestions) return;
-        const keyword = normalizeComparisonKeyword(comparisonPrSearch.value);
-        const matches = (keyword === ''
-            ? eligiblePrOptions
-            : eligiblePrOptions.filter((option) => option.search && option.search.includes(keyword))
-        ).slice(0, 8);
+    let remotePrAbortController = null;
+    let remotePrTimer = null;
+    let remotePrSeq = 0;
+    if (typeof signal !== 'undefined' && signal && typeof signal.addEventListener === 'function') {
+        signal.addEventListener('abort', () => {
+            if (remotePrTimer) {
+                clearTimeout(remotePrTimer);
+                remotePrTimer = null;
+            }
+            remotePrAbortController?.abort();
+        }, { once: true });
+    }
 
+    const paintComparisonPrSuggestions = (matches) => {
+        if (!comparisonPrSuggestions) return;
+        const sliced = Array.isArray(matches) ? matches.slice(0, 8) : [];
         comparisonPrSuggestions.replaceChildren();
-        comparisonPrMatches = matches;
+        comparisonPrMatches = sliced;
         comparisonPrOptionButtons = [];
         setComparisonPrActive(-1);
         if (comparisonPrStatus) comparisonPrStatus.textContent = '';
 
-        if (matches.length === 0) {
+        if (sliced.length === 0) {
             const empty = document.createElement('div');
             empty.setAttribute('role', 'option');
             empty.setAttribute('aria-disabled', 'true');
@@ -362,7 +374,7 @@ function initInterSupplierComparison(document, configEl, config) {
             return;
         }
 
-        matches.forEach((option, index) => {
+        sliced.forEach((option, index) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.id = `comparisonPrOption-${index}`;
@@ -402,6 +414,59 @@ function initInterSupplierComparison(document, configEl, config) {
         });
 
         showComparisonPrSuggestions();
+    };
+
+    const renderComparisonPrSuggestions = () => {
+        if (!comparisonPrSuggestions) return;
+        const keyword = normalizeComparisonKeyword(comparisonPrSearch.value);
+        const localMatches = keyword === ''
+            ? eligiblePrOptions
+            : eligiblePrOptions.filter((option) => option.search && option.search.includes(keyword));
+        const hasRemoteSearch = typeof eligiblePrHasMore !== 'undefined' && eligiblePrHasMore
+            && typeof eligiblePrSearchUrl !== 'undefined' && eligiblePrSearchUrl !== '';
+
+        if (!hasRemoteSearch || keyword === '') {
+            if (remotePrTimer) {
+                clearTimeout(remotePrTimer);
+                remotePrTimer = null;
+            }
+            remotePrAbortController?.abort();
+            paintComparisonPrSuggestions(localMatches);
+            return;
+        }
+
+        if (localMatches.length > 0) {
+            paintComparisonPrSuggestions(localMatches);
+        }
+
+        if (remotePrTimer) clearTimeout(remotePrTimer);
+        remotePrTimer = setTimeout(async () => {
+            remotePrTimer = null;
+            remotePrAbortController?.abort();
+            const reqController = typeof AbortController === 'function' ? new AbortController() : null;
+            remotePrAbortController = reqController;
+            const seq = ++remotePrSeq;
+            try {
+                const sep = eligiblePrSearchUrl.includes('?') ? '&' : '?';
+                const res = await fetch(`${eligiblePrSearchUrl}${sep}q=${encodeURIComponent(keyword)}&limit=8`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    ...(reqController ? { signal: reqController.signal } : {}),
+                });
+                const disposed = typeof signal !== 'undefined' && Boolean(signal?.aborted);
+                if (disposed || seq !== remotePrSeq || reqController?.signal?.aborted) return;
+                if (res.status === 401 || res.status === 419) {
+                    window.AdasiSessionSync?.handleActionResponse?.(res);
+                    return;
+                }
+                if (!res.ok) return;
+                const payload = await res.json();
+                if (disposed || seq !== remotePrSeq || reqController?.signal?.aborted) return;
+                paintComparisonPrSuggestions(Array.isArray(payload?.data) ? payload.data : localMatches);
+            } catch {
+                // Keep local matches rendered on transient network abort/failure.
+            }
+        }, 180);
     };
 
     comparisonPrSearch.addEventListener('focus', renderComparisonPrSuggestions);

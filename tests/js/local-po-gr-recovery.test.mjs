@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../../resources/js/local-po-gr-table.js', import.meta.url), 'utf8').replace('export function', 'function');
 
-function boot({ dataTable = false, focusables = [] } = {}) {
+function boot({ focusables = [] } = {}) {
     const listeners = new Map();
     const modalListeners = new Map();
     const formListeners = new Map();
@@ -45,12 +45,9 @@ function boot({ dataTable = false, focusables = [] } = {}) {
         addEventListener: (name, handler) => listeners.set(name, handler),
     };
     let showCount = 0;
-    const table = { ajax: { reload() {} }, on() {} };
-    const DataTable = Object.assign(function FakeDataTable() { return table; }, { ext: {} });
     const window = {
         location: { origin: 'https://portal.example', reload() {} },
         AdasiModal: { getOrCreateInstance: () => ({ show() { showCount++; } }) },
-        ...(dataTable ? { DataTable } : {}),
     };
     vm.runInNewContext(`${source}\nbootLocalPoGrTable(document);`, { document: root, window, URL });
     function click(url = '/finance/goods-receipts/hashed/restore') {
@@ -66,7 +63,7 @@ function boot({ dataTable = false, focusables = [] } = {}) {
         shows: () => showCount };
 }
 
-test('GR recovery works from the server-rendered fallback without DataTables', () => {
+test('GR recovery works from the server-rendered trigger markup', () => {
     const app = boot();
     app.click();
     assert.equal(app.shows(), 1);
@@ -78,7 +75,7 @@ test('GR recovery works from the server-rendered fallback without DataTables', (
 });
 
 test('GR recovery rejects foreign and script actions', () => {
-    const app = boot({ dataTable: true });
+    const app = boot();
     app.click('https://foreign.example/restore');
     app.click('javascript:alert(1)');
     assert.equal(app.shows(), 0);

@@ -43,7 +43,7 @@ class RecordWindowNavigationTest extends TestCase
         SupplierScope::query()->create(['supplier_id' => $this->localSupplier->id, 'scope' => 'local']);
     }
 
-    public function test_datatables_ajax_populates_po_record_window_and_po_show_renders_prev_next_controls(): void
+    public function test_grid_data_populates_po_record_window_and_po_show_renders_prev_next_controls(): void
     {
         $pos = collect([1, 2, 3])->map(function (int $i) {
             return PurchaseOrder::create([
@@ -55,21 +55,19 @@ class RecordWindowNavigationTest extends TestCase
             ]);
         });
 
-        $ajax = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.purchase-orders.index'));
+        $grid = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.purchase-orders.grid-data'));
 
-        $ajax->assertOk();
-        $rowIds = collect($ajax->json('data'))->pluck('DT_RowId')->values()->all();
+        $grid->assertOk();
+        $rowIds = collect($grid->json('data'))->pluck('id')->values()->all();
         $this->assertCount(3, $rowIds);
 
         // Prefetch must NOT overwrite the existing record window.
         $this->actingAs($this->purchasing)
             ->withHeaders([
-                'X-Requested-With' => 'XMLHttpRequest',
                 'X-Adasi-Prefetch' => '1',
             ])
-            ->getJson(route('purchasing.purchase-orders.index', ['po_number' => 'NON-EXISTENT-FILTER']))
+            ->getJson(route('purchasing.purchase-orders.grid-data', ['po_number' => 'NON-EXISTENT-FILTER']))
             ->assertOk();
 
         $middle = $pos->first(fn (PurchaseOrder $po) => $po->getRouteKey() === $rowIds[1]);
@@ -128,10 +126,9 @@ class RecordWindowNavigationTest extends TestCase
             'weight_needed' => 10,
         ]));
 
-        // PR DataTables -> Show Prev/Next
+        // PR Grid -> Show Prev/Next
         $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.requisitions.index'))
+            ->getJson(route('purchasing.requisitions.grid-data'))
             ->assertOk();
         $prWindow = PurchasingNavigation::recordWindowNavigation(
             'purchasing.requisitions.index',
@@ -161,7 +158,7 @@ class RecordWindowNavigationTest extends TestCase
             ->assertSee('data-record-nav-bar', false)
             ->assertSee('2', false);
 
-        // Shipment DataTables -> Show Prev/Next
+        // Shipment Grid -> Show Prev/Next
         collect([1, 2])->map(fn (int $i) => Shipment::create([
             'shipment_number' => "SHP/WIN/00{$i}",
             'supplier_id' => $this->importSupplier->id,
@@ -170,11 +167,10 @@ class RecordWindowNavigationTest extends TestCase
             'estimated_arrival_date' => BusinessTime::today()->addDays(5)->toDateString(),
             'created_by' => $this->importSupplier->id,
         ]));
-        $shipmentAjax = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.shipments.index'))
+        $shipmentGrid = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.shipments.grid-data'))
             ->assertOk();
-        $firstShipmentHash = $shipmentAjax->json('data.0.DT_RowId');
+        $firstShipmentHash = $shipmentGrid->json('data.0.id');
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.shipments.show', $firstShipmentHash))
             ->assertOk()

@@ -35,7 +35,7 @@ class LocalImportUiFixtureTest extends TestCase
                 $this->actingAs($actor);
                 $prefix = $role === 'supplier' ? 'local-supplier.purchase-orders' : $role.'.local-procurement';
                 $detail = $this->get(route($prefix.'.show', $po))->assertOk()->assertSee('poGoodsReceiptsTable');
-                $feed = $this->getJson(route($prefix.'.goods-receipts.data', $po).'?length=100')->assertOk();
+                $feed = $this->getJson(route($prefix.'.goods-receipts.grid-data', $po).'?per_page=100')->assertOk();
                 if (getenv('LOCAL_IMPORT_UI_FIXTURES') !== '1') {
                     continue;
                 }

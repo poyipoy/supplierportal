@@ -401,9 +401,9 @@ final class FinanceDrpGridBuilder
         ];
     }
 
-    public function supplierBatchesGridResponse(Request $request): GridResponse
+    public function supplierBatchesGridResponse(Request $request, bool $readOnly = false): GridResponse
     {
-        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_SUPPLIER);
+        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_SUPPLIER, null, $readOnly);
 
         return new GridResponse(page: $resolved['page'], rows: $resolved['rows'], totals: $resolved['totals']);
     }
@@ -411,11 +411,11 @@ final class FinanceDrpGridBuilder
     /**
      * @return array<string, mixed>
      */
-    public function supplierBatchesSsr(Request $request): array
+    public function supplierBatchesSsr(Request $request, bool $readOnly = false): array
     {
         $pageSize = $this->resolvedPageSize($request);
-        $tableKey = 'finance.drp.supplier_batches';
-        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_SUPPLIER, $pageSize);
+        $tableKey = $readOnly ? 'purchasing.drp.supplier' : 'finance.drp.supplier_batches';
+        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_SUPPLIER, $pageSize, $readOnly);
 
         /** @var GridPageResult $page */
         $page = $resolved['page'];
@@ -465,7 +465,7 @@ final class FinanceDrpGridBuilder
     {
         $rawType = $request->query('claim_type');
         $filters = [
-            'q' => trim((string) $request->query('q', '')),
+            'q' => GridRequest::queryString($request, 'q'),
             'claim_type' => is_string($rawType) && in_array($rawType, GaClaim::CLAIM_TYPES, true) ? $rawType : null,
         ];
         $resolved = $this->executeGaCandidates($request, $filters);
@@ -683,9 +683,9 @@ final class FinanceDrpGridBuilder
         ];
     }
 
-    public function gaBatchesGridResponse(Request $request): GridResponse
+    public function gaBatchesGridResponse(Request $request, bool $readOnly = false): GridResponse
     {
-        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_GA);
+        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_GA, null, $readOnly);
 
         return new GridResponse(page: $resolved['page'], rows: $resolved['rows'], totals: $resolved['totals']);
     }
@@ -693,11 +693,11 @@ final class FinanceDrpGridBuilder
     /**
      * @return array<string, mixed>
      */
-    public function gaBatchesSsr(Request $request): array
+    public function gaBatchesSsr(Request $request, bool $readOnly = false): array
     {
         $pageSize = $this->resolvedPageSize($request);
-        $tableKey = 'finance.drp.ga_batches';
-        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_GA, $pageSize);
+        $tableKey = $readOnly ? 'purchasing.drp.ga' : 'finance.drp.ga_batches';
+        $resolved = $this->executeBatches($request, PaymentBatch::TYPE_GA, $pageSize, $readOnly);
 
         /** @var GridPageResult $page */
         $page = $resolved['page'];
@@ -723,7 +723,7 @@ final class FinanceDrpGridBuilder
     /**
      * @return array{page: GridPageResult, rows: list<array<string, mixed>>, totals: array<string, array<string, mixed>>}
      */
-    private function executeBatches(Request $request, string $batchType, ?int $defaultPerPage = null): array
+    private function executeBatches(Request $request, string $batchType, ?int $defaultPerPage = null, bool $readOnly = false): array
     {
         $gridRequest = GridRequest::fromHttpRequest($request, $defaultPerPage);
         $query = PaymentBatch::query()
@@ -792,13 +792,16 @@ final class FinanceDrpGridBuilder
 
         $rows = [];
         foreach ($page->rows as $batch) {
-            $showUrl = PortalPath::routePath('finance.drp.show', $batch, $request);
+            $showRouteName = $readOnly ? 'purchasing.drp.show' : 'finance.drp.show';
+            $showUrl = PortalPath::routePath($showRouteName, $batch, $request);
             $subtotalExact = Money::normalize($batch->total_subtotal ?? '0', 2);
             $feeExact = Money::normalize($batch->total_bank_fee ?? '0', 2);
             $statusVal = (string) $batch->status;
-            $selectable = $isSupplier
-                ? $statusVal !== PaymentBatch::STATUS_CANCELLED
-                : in_array($statusVal, PaymentTransferGuard::ELIGIBLE_STATUSES, true);
+            $selectable = $readOnly
+                ? false
+                : ($isSupplier
+                    ? $statusVal !== PaymentBatch::STATUS_CANCELLED
+                    : in_array($statusVal, PaymentTransferGuard::ELIGIBLE_STATUSES, true));
 
             $cells = [
                 'batch_number' => GridCells::link(
@@ -842,7 +845,7 @@ final class FinanceDrpGridBuilder
                 actions: [
                     GridAction::make(
                         key: 'detail',
-                        label: $isSupplier ? __('common.actions.details') : __('finance.drp.review_pay'),
+                        label: ($readOnly || $isSupplier) ? __('common.actions.details') : __('finance.drp.review_pay'),
                         url: $showUrl,
                         primary: true,
                         icon: 'eye',
@@ -888,10 +891,10 @@ final class FinanceDrpGridBuilder
         ];
     }
 
-    public function paidGridResponse(Request $request): GridResponse
+    public function paidGridResponse(Request $request, bool $readOnly = false): GridResponse
     {
         $filters = $this->extractPaidFilters($request);
-        $resolved = $this->executePaid($request, $filters);
+        $resolved = $this->executePaid($request, $filters, null, $readOnly);
 
         return new GridResponse(page: $resolved['page'], rows: $resolved['rows'], totals: $resolved['totals']);
     }
@@ -899,12 +902,12 @@ final class FinanceDrpGridBuilder
     /**
      * @return array<string, mixed>
      */
-    public function paidSsr(Request $request): array
+    public function paidSsr(Request $request, bool $readOnly = false): array
     {
         $filters = $this->extractPaidFilters($request);
         $pageSize = $this->resolvedPageSize($request);
-        $tableKey = 'finance.drp.paid';
-        $resolved = $this->executePaid($request, $filters, $pageSize);
+        $tableKey = $readOnly ? 'purchasing.drp.paid' : 'finance.drp.paid';
+        $resolved = $this->executePaid($request, $filters, $pageSize, $readOnly);
 
         /** @var GridPageResult $page */
         $page = $resolved['page'];
@@ -933,17 +936,17 @@ final class FinanceDrpGridBuilder
      */
     public function extractPaidFilters(Request $request): array
     {
-        $rawTab = strtolower(trim((string) $request->query('tab', 'unpaid')));
+        $rawTab = strtolower(GridRequest::queryString($request, 'tab', 'unpaid'));
         $tab = in_array($rawTab, ['unpaid', 'paid', 'all'], true) ? $rawTab : 'unpaid';
-        $rawType = strtoupper(trim((string) $request->query('type', '')));
+        $rawType = strtoupper(GridRequest::queryString($request, 'type'));
         $type = in_array($rawType, [PaymentBatch::TYPE_SUPPLIER, PaymentBatch::TYPE_GA], true) ? $rawType : null;
-        $rawOp = strtolower(trim((string) $request->query('overpayment_status', '')));
+        $rawOp = strtolower(GridRequest::queryString($request, 'overpayment_status'));
         $overpaymentStatus = in_array($rawOp, ['all', 'has_overpayment', 'open', 'settled'], true) ? $rawOp : null;
 
         return [
             'tab' => $tab,
             'type' => $type,
-            'q' => trim((string) $request->query('q', '')),
+            'q' => GridRequest::queryString($request, 'q'),
             'date_from' => self::safeCalendarDate($request->query('date_from')),
             'date_to' => self::safeCalendarDate($request->query('date_to')),
             'overpayment_status' => $overpaymentStatus,
@@ -954,7 +957,7 @@ final class FinanceDrpGridBuilder
      * @param  array{tab: string, type: ?string, q: string, date_from: ?string, date_to: ?string, overpayment_status: ?string}  $filters
      * @return array{page: GridPageResult, rows: list<array<string, mixed>>, totals: array<string, array<string, mixed>>}
      */
-    private function executePaid(Request $request, array $filters, ?int $defaultPerPage = null): array
+    private function executePaid(Request $request, array $filters, ?int $defaultPerPage = null, bool $readOnly = false): array
     {
         $gridRequest = GridRequest::fromHttpRequest($request, $defaultPerPage);
         $unpaidStatuses = [
@@ -1099,7 +1102,7 @@ final class FinanceDrpGridBuilder
 
         $rows = [];
         foreach ($page->rows as $batch) {
-            $rows[] = $this->mapPaidRow($batch, $request);
+            $rows[] = $this->mapPaidRow($batch, $request, $readOnly);
         }
 
         return ['page' => $page, 'rows' => $rows, 'totals' => $totals];
@@ -1108,14 +1111,16 @@ final class FinanceDrpGridBuilder
     /**
      * @return array<string, mixed>
      */
-    private function mapPaidRow(PaymentBatch $batch, Request $request): array
+    private function mapPaidRow(PaymentBatch $batch, Request $request, bool $readOnly = false): array
     {
-        $showUrl = PortalPath::routePath('finance.drp.show', $batch, $request);
+        $showUrl = PortalPath::routePath($readOnly ? 'purchasing.drp.show' : 'finance.drp.show', $batch, $request);
         $netExact = Money::normalize($batch->total_net_amount ?? '0', 2);
         $statusVal = (string) $batch->status;
         $typeVal = (string) $batch->batch_type;
-        $selectable = in_array($typeVal, PaymentTransferGuard::ELIGIBLE_BATCH_TYPES, true)
-            && in_array($statusVal, PaymentTransferGuard::ELIGIBLE_STATUSES, true);
+        $selectable = $readOnly
+            ? false
+            : (in_array($typeVal, PaymentTransferGuard::ELIGIBLE_BATCH_TYPES, true)
+                && in_array($statusVal, PaymentTransferGuard::ELIGIBLE_STATUSES, true));
 
         $dateStr = $this->formatter->date($batch->created_at, 'human') ?? '—';
         $actorStr = __('ga.detail.actor', ['name' => $batch->creator?->name ?? __('ga.detail.system')]);
@@ -1132,9 +1137,9 @@ final class FinanceDrpGridBuilder
             ]);
         }
 
-        $paymentInfoCell = $this->buildPaidPaymentInfoCell($batch, $request);
+        $paymentInfoCell = $this->buildPaidPaymentInfoCell($batch, $request, $readOnly);
 
-        $canShowMarkPaid = in_array($statusVal, [PaymentBatch::STATUS_FINALIZED, PaymentBatch::STATUS_PARTIALLY_PAID], true);
+        $canShowMarkPaid = ! $readOnly && in_array($statusVal, [PaymentBatch::STATUS_FINALIZED, PaymentBatch::STATUS_PARTIALLY_PAID], true);
         $unvoucheredCount = $canShowMarkPaid ? $batch->unvoucheredSupplierItemsCount() : 0;
         $canOpenModal = $canShowMarkPaid && $unvoucheredCount === 0;
 
@@ -1210,10 +1215,10 @@ final class FinanceDrpGridBuilder
     /**
      * @return array<string, mixed>
      */
-    private function buildPaidPaymentInfoCell(PaymentBatch $batch, Request $request): array
+    private function buildPaidPaymentInfoCell(PaymentBatch $batch, Request $request, bool $readOnly = false): array
     {
         $statusVal = (string) $batch->status;
-        $overpaymentUrl = PortalPath::routePath('finance.overpayments.index', ['q' => $batch->batch_number], $request);
+        $overpaymentUrl = $readOnly ? null : PortalPath::routePath('finance.overpayments.index', ['q' => $batch->batch_number], $request);
 
         if ($statusVal === PaymentBatch::STATUS_PAID) {
             $sampleGroup = $batch->groups->firstWhere('status', PaymentGroup::STATUS_PAID);
@@ -1227,6 +1232,17 @@ final class FinanceDrpGridBuilder
                 $opLabel = $batch->hasOpenOverpayment()
                     ? __('finance.paid_ui.overpayment', ['amount' => $opAmount])
                     : __('finance.paid_ui.overpayment_settled', ['amount' => $opAmount]);
+
+                if ($readOnly) {
+                    return GridCells::status(
+                        raw: $batch->hasOpenOverpayment() ? 'overpayment_open' : 'overpayment_settled',
+                        label: $opLabel,
+                        tone: $batch->hasOpenOverpayment() ? 'warning' : 'success',
+                        icon: $batch->hasOpenOverpayment() ? 'triangle-alert' : 'circle-check',
+                        subtitle: $refText ? "{$paidDateText} · {$refText}" : $paidDateText,
+                        subtitleTone: 'success',
+                    );
+                }
 
                 return GridCells::link(
                     raw: $opLabel,
@@ -1257,6 +1273,16 @@ final class FinanceDrpGridBuilder
                 $opLabel = $batch->hasOpenOverpayment()
                     ? __('finance.paid_ui.overpayment', ['amount' => $opAmount])
                     : __('finance.paid_ui.overpayment_settled', ['amount' => $opAmount]);
+
+                if ($readOnly) {
+                    return GridCells::status(
+                        raw: $batch->hasOpenOverpayment() ? 'overpayment_open' : 'overpayment_settled',
+                        label: $opLabel,
+                        tone: $batch->hasOpenOverpayment() ? 'warning' : 'success',
+                        subtitle: $summary,
+                        subtitleTone: 'warning',
+                    );
+                }
 
                 return GridCells::link(
                     raw: $opLabel,

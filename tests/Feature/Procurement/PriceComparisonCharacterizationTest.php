@@ -62,23 +62,22 @@ class PriceComparisonCharacterizationTest extends TestCase
         $current->forceFill(['currency' => 'IDR', 'exchange_rate_id' => null])->save();
 
         $response = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.comparison.vs-best.data').'?'.http_build_query([
-                'draw' => 1, 'start' => 0, 'length' => 50, 'currency' => 'IDR',
+            ->getJson(route('purchasing.comparison.vs-best.grid-data').'?'.http_build_query([
+                'page' => 1, 'per_page' => 50, 'currency' => 'IDR',
                 'material_name' => self::MATERIAL, 'shape' => 'Flat',
-                'search' => ['value' => '', 'regex' => 'false'],
             ]))
             ->assertOk();
 
-        $rows = collect($response->json('data'))->keyBy(fn (array $row) => 'p'.(int) $row['current_price']);
+        $rows = collect($response->json('data'))->keyBy(fn (array $row): string => 'p'.(int) ($row['cells']['current_price']['raw'] ?? 0));
         $this->assertSame(['p55000', 'p50000'], $rows->keys()->all(), 'The current offer and the awarded history quotation are both current rows.');
 
         $offer = $rows['p55000'];
-        $this->assertEqualsWithDelta(50000, (float) $offer['best_price'], 0.0001);
-        $this->assertEqualsWithDelta(5000, (float) $offer['diff_idr_per_kg'], 0.0001);
-        $this->assertEqualsWithDelta(10, (float) $offer['diff_percent'], 0.0001);
+        $this->assertEqualsWithDelta(50000, (float) $offer['cells']['best_price']['raw'], 0.0001);
+        $this->assertEqualsWithDelta(5000, (float) $offer['cells']['diff_per_kg']['raw'], 0.0001);
+        $this->assertStringContainsString('+10%', (string) ($offer['cells']['diff_per_kg']['subtitle'] ?? ''));
         // GREATEST(0, 5,000) x (2 kg x 10) = 100,000.
-        $this->assertEqualsWithDelta(100000, (float) $offer['potential_difference_idr'], 0.0001);
-        $this->assertEqualsWithDelta(0, (float) $rows['p50000']['diff_percent'], 0.0001);
+        $this->assertEqualsWithDelta(100000, (float) $offer['cells']['potential_difference']['raw'], 0.0001);
+        $this->assertEqualsWithDelta(0, (float) $rows['p50000']['cells']['diff_per_kg']['raw'], 0.0001);
 
         $this->assertSame([
             'total_rows' => 2,
@@ -86,7 +85,7 @@ class PriceComparisonCharacterizationTest extends TestCase
             'above_count' => 1,
             'total_potential_difference_idr' => 100000,
             'average_diff_idr_per_kg' => 2500,
-        ], $response->json('summary'));
+        ], $response->json('meta.summary'));
     }
 
     public function test_award_selection_form_inputs_are_unchanged(): void

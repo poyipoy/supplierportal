@@ -28,7 +28,6 @@ use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +35,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
-use Yajra\DataTables\Facades\DataTables;
 
 class UserController extends Controller
 {
@@ -45,61 +43,6 @@ class UserController extends Controller
      */
     public function index(Request $request, UserPreferenceService $preferences)
     {
-        if ($request->ajax()) {
-            $query = User::with('supplier:id,user_id,company_name');
-
-            return DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query->orderBy('created_at', 'desc'))
-                ->whitelist(['name', 'email', 'role', 'is_active', 'created_at'])
-                ->addIndexColumn()
-                ->addColumn('name_display', function ($user) {
-                    $html = '<div class="tw:font-semibold tw:text-on-surface">'.e($user->name).'</div>';
-                    if ($user->role === 'supplier' && $user->supplier) {
-                        $html .= '<div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">'.e($user->supplier->company_name).'</div>';
-                    }
-
-                    return $html;
-                })
-                ->addColumn('role_badge', function ($user) {
-                    return match ($user->role) {
-                        'admin' => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.admin')).'</span>',
-                        'purchasing' => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.purchasing')).'</span>',
-                        'supplier' => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.supplier')).'</span>',
-                        'qc' => '<span class="ui-status-chip ui-status-chip--neutral">QC</span>',
-                        'accounting' => '<span class="ui-status-chip ui-status-chip--info">'.e(__('navigation.roles.accounting')).'</span>',
-                        'finance' => '<span class="ui-status-chip ui-status-chip--info">'.e(__('admin.copy.finance')).'</span>',
-                        'ga' => '<span class="ui-status-chip ui-status-chip--info">'.e(__('admin.copy.general_affairs')).'</span>',
-                        'employee' => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.employee')).'</span>',
-                        default => '<span class="ui-status-chip ui-status-chip--neutral">'.e($user->role).'</span>',
-                    };
-                })
-                ->addColumn('status_badge', fn ($user) => $user->is_active
-                    ? '<span class="ui-status-chip ui-status-chip--success">'.e(__('admin.copy.active')).'</span>'
-                    : '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.inactive')).'</span>')
-                ->addColumn('mfa_badge', fn ($user) => $user->hasTwoFactorAuthentication()
-                    ? '<span class="ui-status-chip ui-status-chip--success">'.e(__('admin.copy.enabled')).'</span>'
-                    : '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.not_enabled')).'</span>')
-                ->addColumn('created_date', fn ($user) => BusinessTime::format($user->created_at, 'd M Y', false))
-                ->addColumn('action', function ($user) {
-                    $html = '<div class="tw:inline-flex tw:items-center tw:gap-1">'
-                        .RowAction::link(route('admin.users.edit', $user), __('admin.copy.edit'), 'primary', $user->name, [
-                            'aria-label' => __('admin.copy.edit').' - '.__('purchasing.action_names.edit', ['name' => $user->name]),
-                        ]);
-                    if ($user->id !== auth()->id()) {
-                        $html .= '<div class="dropdown">'
-                            .'<button type="button" class="ui-data-action ui-focus-ring dropdown-toggle" data-ui-dropdown-trigger popovertarget="dd-user-'.e($user->hash).'" aria-controls="dd-user-'.e($user->hash).'" aria-haspopup="menu" aria-expanded="false" aria-label="'.e(__('purchasing.action_names.more_actions_for', ['name' => $user->name])).'">'.e(__('admin.copy.more')).'</button>'
-                            .'<ul id="dd-user-'.e($user->hash).'" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-end">'
-                            .'<li><form action="'.route('admin.users.destroy', $user).'" method="POST" class="delete-form">'.csrf_field().method_field('DELETE').'<button type="button" class="dropdown-item tw:text-error btn-delete">'.e(__('admin.copy.delete_user')).'</button></form></li>'
-                            .'</ul></div>';
-                    }
-
-                    return $html.'</div>';
-                })
-                ->rawColumns(['name_display', 'role_badge', 'status_badge', 'mfa_badge', 'action'])
-                ->only(['DT_RowIndex', 'name_display', 'email', 'role_badge', 'status_badge', 'mfa_badge', 'created_date', 'action'])
-                ->make(true);
-        }
-
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'admin.users', $request);

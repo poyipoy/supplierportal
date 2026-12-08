@@ -148,6 +148,7 @@ export function shouldIgnoreGridShortcut(event, doc = typeof document !== 'undef
             // Older environments without :popover-open selector support.
         }
         if (doc.querySelector('[data-smart-panel]:not(.tw\\:hidden):not([hidden])')) return true;
+        if (doc.querySelector('.ui-calendar-panel:not([hidden]), .ag-popup-child, [data-adasi-select-popover][data-ui-select-open="true"]')) return true;
     }
 
     return false;
@@ -513,7 +514,7 @@ export async function bootGridPersonalization({
     const mod = await import('./adasi-ag-personalize.js');
     if (state.destroyed) return null;
 
-    const defaultPageSize = Number(config.pageSize) || 25;
+    const defaultPageSize = Number(config.pageSize || win?.AdasiPreferences?.pageSize) || 25;
     const defaultSort = Array.isArray(config.initialSort) ? config.initialSort.slice(0, 3) : [];
 
     const applyViewState = (viewState = {}, { triggerReload = true } = {}) => {
@@ -542,6 +543,15 @@ export async function bootGridPersonalization({
                 state.filters = {};
                 api?.setFilterModel?.(null);
                 syncQbeChips();
+            }
+
+            if (state.userResizedCols instanceof Set) {
+                state.userResizedCols.clear();
+                if (safeView.columns_widths && typeof safeView.columns_widths === 'object') {
+                    for (const colKey of Object.keys(safeView.columns_widths)) {
+                        state.userResizedCols.add(colKey);
+                    }
+                }
             }
 
             if (api && typeof api.applyColumnState === 'function') {
@@ -576,13 +586,13 @@ export async function bootGridPersonalization({
             }
             state.sort = defaultSort.map((entry) => ({ ...entry }));
             state.filters = {};
+            state.userResizedCols?.clear?.();
             api?.setFilterModel?.(null);
             syncQbeChips();
+            api?.resetColumnState?.();
             const defaultColState = mod.buildAgColumnStateFromViewState({ sort: state.sort }, columns);
             if (defaultColState.length > 0 && typeof api?.applyColumnState === 'function') {
                 api.applyColumnState({ state: defaultColState, applyOrder: true });
-            } else {
-                api?.resetColumnState?.();
             }
             mmtSplitter?.setState?.({ ratio: 55, orientation: 'vertical' }, { notify: false });
         } finally {
@@ -629,6 +639,7 @@ export async function bootGridPersonalization({
             columns,
             queryState: { perPage: state.perPage, sort: state.sort, filters: state.filters },
             mmtState: mmtSplitter?.getState?.() || null,
+            userResizedCols: state.userResizedCols instanceof Set ? state.userResizedCols : null,
         }),
         announce,
     });

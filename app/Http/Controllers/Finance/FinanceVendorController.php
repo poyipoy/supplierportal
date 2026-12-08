@@ -10,16 +10,15 @@ use App\Models\SupplierMasterDocument;
 use App\Models\User;
 use App\Services\VendorMaster\VendorChangeRequestService;
 use App\Services\VendorMaster\VendorMasterService;
+use App\Support\Grid\FinanceVendorGridBuilder;
+use App\Support\Grid\GridResponse;
 use Illuminate\Http\Request;
 
 class FinanceVendorController extends Controller
 {
-    public function index()
+    public function index(Request $request, FinanceVendorGridBuilder $grid)
     {
-        $vendors = User::localEligible()
-            ->with(['supplier.bankAccounts', 'supplier.activeBankAccount'])
-            ->latest('id')
-            ->paginate(20);
+        $ssr = $grid->ssrPayload($request);
 
         $pendingRequests = SupplierChangeRequest::where('status', SupplierChangeRequest::STATUS_PENDING)
             ->excludingContact()
@@ -31,7 +30,15 @@ class FinanceVendorController extends Controller
             ->where('document_type', SupplierMasterDocument::TYPE_SURAT_PERNYATAAN_REKENING)
             ->select(['id', 'supplier_id', 'document_type', 'original_filename'])]);
 
-        return view('finance.vendors.index', compact('vendors', 'pendingRequests'));
+        return view('finance.vendors.index', [
+            ...$ssr,
+            'pendingRequests' => $pendingRequests,
+        ]);
+    }
+
+    public function gridData(Request $request, FinanceVendorGridBuilder $grid): GridResponse
+    {
+        return $grid->gridResponse($request);
     }
 
     public function show(User $vendor)

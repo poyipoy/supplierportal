@@ -191,7 +191,7 @@ class PresentationLayerTimezoneTest extends TestCase
         app()->setLocale('en');
     }
 
-    public function test_auth_audit_log_datatables_formats_created_at_in_business_timezone(): void
+    public function test_auth_audit_log_grid_formats_created_at_in_business_timezone(): void
     {
         $this->travelTo(Carbon::parse('2026-09-28 01:00:00', 'UTC')); // 08:00 WIB
 
@@ -206,11 +206,12 @@ class PresentationLayerTimezoneTest extends TestCase
         ]);
 
         $response = $this->actingAs($admin)
-            ->getJson(route('admin.auth-audit-logs.data'));
+            ->getJson(route('admin.auth-audit-logs.grid-data'));
 
         $response->assertOk();
         $json = $response->json();
         $this->assertNotEmpty($json['data']);
-        $this->assertSame('28 Sep 2026 08:00:00 WIB', $json['data'][0]['created_at']);
+        $this->assertSame('28 Sep 2026 08:00:00 WIB', $json['data'][0]['cells']['created_at']['formatted']);
+        $this->assertSame('WIB', $json['data'][0]['cells']['created_at']['tz']);
     }
 }

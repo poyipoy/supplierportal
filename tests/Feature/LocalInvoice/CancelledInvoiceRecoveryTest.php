@@ -191,8 +191,10 @@ class CancelledInvoiceRecoveryTest extends TestCase
             $this->app->forgetInstance(RegionalDisplayFormatter::class);
             $pages['invoice'] = $this->actingAs($this->supplier)->get(route('local-supplier.invoices.revision', $this->invoice))
                 ->assertOk()->assertSee('invoiceRecoveryReason')->assertSee('invoiceBusinessDocumentValid')->getContent();
-            $feed = $this->actingAs($this->finance)->getJson(route('finance.local-procurement.goods-receipts.data', $po))->assertOk();
-            $this->assertStringContainsString('data-gr-restore', $feed->json('data.0.actions'));
+            $feed = $this->actingAs($this->finance)->getJson(route('finance.local-procurement.goods-receipts.grid-data', $po))->assertOk();
+            $restoreAction = collect($feed->json('data.0.actions'))->firstWhere('key', 'restore_gr');
+            $this->assertNotNull($restoreAction);
+            $this->assertNotEmpty($feed->json('data.0.meta.restore_url'));
             $pages['gr'] = $this->get(route('finance.local-procurement.show', $po))->assertOk()->assertSee('restorePoGrModal')->getContent();
             $po->update(['status' => 'CANCELLED']);
             $pages['po'] = $this->get(route('finance.local-procurement.show', $po))->assertOk()->assertSee('data-ui-modal-open="#restorePoModal"', false)->getContent();

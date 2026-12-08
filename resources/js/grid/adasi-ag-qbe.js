@@ -6,6 +6,9 @@
  * Strictly aligned with PR-03 `App\Support\Grid\GridRequest` & `GridFilterCriterion`.
  */
 
+import { formatGridIsoDate, formatTriggerAriaLabel } from './adasi-ag-calendar-dom.js';
+export { createAdasiSelectFloatingFilterClass } from './adasi-ag-select-filter.js';
+
 export const MAX_SORT_COLUMNS = 3;
 export const MAX_FILTERS = 25;
 export const MAX_SEARCH_LENGTH = 200;
@@ -41,6 +44,116 @@ export const AG_TO_GRID_OP = Object.freeze({
     not_empty: 'not_empty',
 });
 
+/**
+ * Operator glyph per `GridFilterCriterion` operator, modelled on the Infor LN QBE operator menu
+ * (`[A]` contains, `[A` starts with, `A]` ends with, `⊘` is empty, ...). The single source for the
+ * AG Grid operator menu, the floating-filter operator button, and the QBE chips.
+ */
+export const QBE_OPERATOR_SYMBOLS = Object.freeze({
+    contains: '[A]',
+    not_contains: '[×]',
+    eq: '=',
+    neq: '≠',
+    starts: '[A',
+    ends: 'A]',
+    gt: '>',
+    gte: '≥',
+    lt: '<',
+    lte: '≤',
+    between: '[…]',
+    in: '{ı}',
+    empty: '⊘',
+    not_empty: '◎',
+});
+
+/** Chip notation for the text operators: ERP wildcard syntax around the value (`*S45C*`, `PT*`). */
+const QBE_WILDCARD_PATTERNS = Object.freeze({
+    contains: '*:v*',
+    not_contains: '!*:v*',
+    starts: ':v*',
+    ends: '*:v',
+});
+
+/** AG Grid localeText keys that name a filter operator (`before`/`after` are the date variants of lt/gt). */
+const AG_OPERATOR_LOCALE_KEYS = Object.freeze({
+    contains: 'contains',
+    notContains: 'not_contains',
+    equals: 'eq',
+    notEqual: 'neq',
+    startsWith: 'starts',
+    endsWith: 'ends',
+    greaterThan: 'gt',
+    greaterThanOrEqual: 'gte',
+    lessThan: 'lt',
+    lessThanOrEqual: 'lte',
+    inRange: 'between',
+    blank: 'empty',
+    notBlank: 'not_empty',
+    before: 'lt',
+    after: 'gt',
+});
+
+const GRID_OP_TO_LOCALE_KEY = Object.freeze({
+    contains: 'contains',
+    not_contains: 'notContains',
+    eq: 'equals',
+    neq: 'notEqual',
+    starts: 'startsWith',
+    ends: 'endsWith',
+    gt: 'greaterThan',
+    gte: 'greaterThanOrEqual',
+    lt: 'lessThan',
+    lte: 'lessThanOrEqual',
+    between: 'inRange',
+    empty: 'blank',
+    not_empty: 'notBlank',
+});
+
+/** First entry of each filter type's `filterOptions` in `adasi-ag-columns.js` (AG Grid's default operator). */
+const DEFAULT_OP_BY_FILTER_TYPE = Object.freeze({
+    text: 'contains',
+    number: 'eq',
+    date: 'eq',
+    select: 'eq',
+});
+
+/**
+ * Resolve the QBE filter type of a declarative column (`text|number|date|select`), or null when not filterable.
+ */
+export function resolveColumnFilterType(col = {}) {
+    if (!col || !col.filter) return null;
+    if (col.filter === true) {
+        if (col.type === 'number' || col.type === 'money') return 'number';
+        if (col.type === 'date' || col.type === 'datetime') return 'date';
+        return 'text';
+    }
+    return String(col.filter).toLowerCase();
+}
+
+/**
+ * Return a copy of AG Grid `localeText` whose operator labels carry their symbol (`≥ Greater than or equal to`).
+ */
+export function withOperatorSymbols(localeText) {
+    if (!localeText || typeof localeText !== 'object' || Array.isArray(localeText)) return localeText;
+    const output = { ...localeText };
+    for (const [agKey, gridOp] of Object.entries(AG_OPERATOR_LOCALE_KEYS)) {
+        const label = output[agKey];
+        const symbol = QBE_OPERATOR_SYMBOLS[gridOp];
+        if (typeof label !== 'string' || !label || !symbol || label.startsWith(`${symbol} `)) continue;
+        output[agKey] = `${symbol}  ${label}`;
+    }
+    return output;
+}
+
+function operatorWordLabel(op, i18n = {}) {
+    const localeKey = GRID_OP_TO_LOCALE_KEY[op];
+    const fromLocale = localeKey ? i18n?.locale?.[localeKey] : null;
+    const word = String(fromLocale || i18n?.qbe?.operators?.[op] || op);
+    // Accept an already symbol-prefixed localeText (withOperatorSymbols) without repeating the symbol.
+    const symbol = QBE_OPERATOR_SYMBOLS[op];
+    return symbol && word.startsWith(`${symbol} `) ? word.slice(symbol.length).trim() : word;
+}
+
 const COL_KEY_RE = /^[A-Za-z0-9_]{1,64}$/;
 
 function formatTemplate(template, replacements = {}) {
@@ -70,6 +183,9 @@ function normalizeDateFilterValue(raw, keepTime = false) {
     if (!keepTime) {
         const match = cleaned.match(/^(\d{4}-\d{2}-\d{2})/);
         if (match) return match[1];
+    } else {
+        const midnightMatch = cleaned.match(/^(\d{4}-\d{2}-\d{2})(?:[ T]00:00:00(?:\.0+)?)?$/);
+        if (midnightMatch) return midnightMatch[1];
     }
     return cleaned;
 }
@@ -270,7 +386,11 @@ export function serializeGridQueryParams({
  * Ensure every AG Grid floating filter input carries a descriptive `aria-label` tied to its column
  * header name (never placeholder-only — WCAG 1.3.1 / 3.3.2 / 4.1.2).
  */
-export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, template = 'Filter :column') {
+export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, template = 'Filter :column', {
+    activeFilters = {},
+    columnMetaMap = null,
+    i18n = {},
+} = {}) {
     if (!gridRootEl || typeof gridRootEl.querySelectorAll !== 'function') return;
 
     const floatingCells = gridRootEl.querySelectorAll('.ag-header-row-filter .ag-header-cell, .ag-header-row-column-filter .ag-header-cell');
@@ -279,10 +399,73 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
         const colName = columnLabels[colId] || colId;
         if (!colName) return;
 
-        const label = formatTemplate(template, { column: colName });
-        const inputs = cell.querySelectorAll('input:not([type="hidden"]), select');
-        inputs.forEach((input) => {
-            input.setAttribute('aria-label', label);
+        // Operator symbol on the floating-filter (operator menu) button: the applied operator, else the
+        // column's default operator. It replaces the button's filter icon; the popup lists every operator.
+        let op = null;
+        if (columnMetaMap) {
+            const activeOp = activeFilters?.[colId]?.op;
+            const filterType = resolveColumnFilterType(columnMetaMap[colId]);
+            op = QBE_OPERATOR_SYMBOLS[activeOp] ? activeOp : (filterType ? DEFAULT_OP_BY_FILTER_TYPE[filterType] || null : null);
+            const button = cell.querySelector('.ag-floating-filter-button-button');
+            if (button) {
+                if (!button.hasAttribute('data-qbe-base-label')) {
+                    button.setAttribute('data-qbe-base-label', button.getAttribute('aria-label') || '');
+                }
+                const baseButtonLabel = button.getAttribute('data-qbe-base-label')
+                    || i18n?.locale?.ariaFilterMenuOpen
+                    || 'Open Filter Menu';
+                if (op) {
+                    const opWord = operatorWordLabel(op, i18n);
+                    button.setAttribute('data-qbe-op', op);
+                    button.setAttribute('data-qbe-op-symbol', QBE_OPERATOR_SYMBOLS[op]);
+                    button.setAttribute('aria-label', `${opWord}. ${baseButtonLabel}`);
+                    button.setAttribute('title', opWord);
+                } else {
+                    button.removeAttribute('data-qbe-op');
+                    button.removeAttribute('data-qbe-op-symbol');
+                    button.removeAttribute('title');
+                    button.setAttribute('aria-label', baseButtonLabel);
+                }
+            }
+        }
+
+        const activeCriterion = activeFilters?.[colId] || null;
+        const colFilterType = columnMetaMap ? resolveColumnFilterType(columnMetaMap[colId]) : null;
+        const baseLabel = formatTemplate(template, { column: colName });
+        const label = op ? `${baseLabel}, ${operatorWordLabel(op, i18n)}` : baseLabel;
+        const controls = cell.querySelectorAll('input:not([type="hidden"]):not(.ui-custom-select__search-input), select, .ui-ag-date-input__trigger, .ui-custom-select__trigger');
+        controls.forEach((control) => {
+            if (control.classList?.contains?.('ui-ag-date-input__trigger')) {
+                const valueEl = control.querySelector?.('.ui-ag-date-input__value');
+                const valText = valueEl?.textContent?.trim() || '';
+                control.setAttribute('data-adasi-base-label', label);
+                control.setAttribute('aria-label', formatTriggerAriaLabel(label, valText));
+                return;
+            }
+            if (control.classList?.contains?.('ui-custom-select__trigger')) {
+                const valueEl = control.querySelector?.('.ui-custom-select__value:not(.ui-custom-select__value--placeholder)');
+                const valText = valueEl?.textContent?.trim() || '';
+                control.setAttribute('aria-label', valText ? `${label}: ${valText}` : label);
+                return;
+            }
+            if (
+                control.disabled
+                && activeCriterion?.op === 'between'
+                && (colFilterType === 'date' || colFilterType === 'datetime')
+            ) {
+                const ownerDoc = control.ownerDocument || null;
+                const ownerWin = ownerDoc?.defaultView || null;
+                const fromFmt = formatGridIsoDate(activeCriterion.val, { doc: ownerDoc, win: ownerWin });
+                const toFmt = formatGridIsoDate(activeCriterion.val_to, { doc: ownerDoc, win: ownerWin });
+                if (fromFmt && toFmt) {
+                    const rangeText = `${fromFmt} – ${toFmt}`;
+                    if (control.value !== rangeText) control.value = rangeText;
+                    control.setAttribute('title', rangeText);
+                }
+            }
+            if (control.getAttribute?.('aria-label') !== label) {
+                control.setAttribute('aria-label', label);
+            }
         });
     });
 }
@@ -290,24 +473,27 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
 function formatCriterionSummary(criterion, i18n, valueLabelMap = {}) {
     const ops = i18n?.qbe?.operators || {};
     const opLabel = ops[criterion.op] || criterion.op;
+    const symbol = QBE_OPERATOR_SYMBOLS[criterion.op] || '';
 
     if (criterion.op === 'empty' || criterion.op === 'not_empty') {
-        return opLabel;
+        return `${symbol} ${opLabel}`.trim();
     }
     if (criterion.op === 'between') {
         const from = criterion.val ?? '…';
         const to = criterion.val_to ?? '…';
-        return `${from} – ${to}`;
+        return `${symbol} ${from} – ${to}`.trim();
     }
     if (criterion.op === 'in' && Array.isArray(criterion.values)) {
         const mapped = criterion.values.map((v) => valueLabelMap[v] || v);
-        return mapped.join(', ');
+        return `${symbol} ${mapped.join(', ')}`.trim();
     }
     const displayVal = valueLabelMap[criterion.val] || criterion.val || '';
-    if (criterion.op === 'contains' || criterion.op === 'eq') {
-        return String(displayVal);
+    // Wildcard operators wrap the value itself: contains "abc" → *abc*, starts → abc*, ends → *abc.
+    const wildcard = QBE_WILDCARD_PATTERNS[criterion.op];
+    if (wildcard) {
+        return wildcard.replace(':v', String(displayVal));
     }
-    return `${opLabel} ${displayVal}`.trim();
+    return `${symbol || opLabel} ${displayVal}`.trim();
 }
 
 /**
@@ -387,7 +573,10 @@ export function syncQbeFilterChips({
         const removeBtn = doc.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'ui-filter-chip__remove ui-focus-ring';
-        removeBtn.setAttribute('aria-label', formatTemplate(removeTemplate, { label: `${colLabel}: ${summaryText}` }));
+        // Spell the operator out for assistive tech; the symbol alone ("≥", "*a*") is not reliably voiced.
+        removeBtn.setAttribute('aria-label', formatTemplate(removeTemplate, {
+            label: `${colLabel}: ${operatorWordLabel(criterion.op, i18n)} (${summaryText})`,
+        }));
         removeBtn.textContent = '×';
         removeBtn.addEventListener('click', () => onRemoveFilter(colKey));
 
@@ -408,89 +597,123 @@ export function syncQbeFilterChips({
     }
 }
 
+const QBE_COMMIT_INPUT_SELECTOR = '.ag-floating-filter-input input:not([type="hidden"])';
+
+function isQbeCommitInput(target) {
+    if (!target || String(target.tagName || '').toUpperCase() !== 'INPUT') return false;
+    if (typeof target.closest !== 'function' || !target.closest('.ag-floating-filter-input')) return false;
+    // Date pickers and the select filter commit on pick; only typed text/number filters are deferred.
+    return !target.closest('.ui-ag-date-input, .ag-date-floating-filter, .ui-ag-select-filter');
+}
+
 /**
- * Pure DOM custom select floating filter for fixed-option columns (e.g., status).
- * Compatible with AG Grid v36 `enableFilterHandlers: true` (`FilterDisplay` + `IFloatingFilterComp`).
+ * Commit typed text/number QBE values on blur, complementing AG Grid's Enter-to-apply (parent filter
+ * `buttons: ['apply', …]`). A synthetic Enter, contained to the floating-filter input, reuses AG Grid's
+ * own commit path (model type, trimming, reactive handlers). The input's
+ * clear button is also committed, because AG Grid's apply mode would otherwise only clear the text.
  */
-export function createAdasiSelectFloatingFilterClass({ i18n = {}, doc = typeof document !== 'undefined' ? document : null } = {}) {
-    return class AdasiSelectFloatingFilter {
-        init(params) {
-            const ownerDoc = doc || params.eGridDiv?.ownerDocument || document;
-            const colName = params.column?.getColDef?.()?.headerName || params.column?.getColId?.() || '';
-            const filterLabel = formatTemplate(i18n?.qbe?.filter_column || 'Filter :column', { column: colName });
-            const allOptionLabel = i18n?.qbe?.all_option || 'All';
-            const options = Array.isArray(params.filterParams?.options) ? params.filterParams.options : [];
+export function bindQbeCommitOnBlur({ viewportEl, listen, win = typeof window !== 'undefined' ? window : null } = {}) {
+    if (!viewportEl || typeof listen !== 'function') return;
+    const pending = new WeakSet();
+    const KeyboardEventCtor = win?.KeyboardEvent || (typeof KeyboardEvent !== 'undefined' ? KeyboardEvent : null);
 
-            const wrap = ownerDoc.createElement('div');
-            wrap.className = 'ui-ag-select-filter';
-
-            const select = ownerDoc.createElement('select');
-            select.className = 'ui-ag-select-filter__input ui-focus-ring';
-            select.setAttribute('aria-label', filterLabel);
-            select.setAttribute('data-native-select', 'true');
-
-            const blankOpt = ownerDoc.createElement('option');
-            blankOpt.value = '';
-            blankOpt.textContent = allOptionLabel;
-            select.appendChild(blankOpt);
-
-            for (const opt of options) {
-                const value = typeof opt === 'string' ? opt : String(opt?.value ?? '');
-                const label = typeof opt === 'string' ? opt : String(opt?.label ?? value);
-                if (!value) continue;
-                const el = ownerDoc.createElement('option');
-                el.value = value;
-                el.textContent = label;
-                select.appendChild(el);
-            }
-
-            this.params = params;
-            this.select = select;
-            this.gui = wrap;
-            wrap.appendChild(select);
-
-            this.onChange = () => {
-                const nextVal = select.value;
-                const nextModel = nextVal ? { filterType: 'text', type: 'equals', filter: nextVal } : null;
-                if (typeof params.onModelChange === 'function') {
-                    params.onModelChange(nextModel);
-                } else if (typeof params.parentFilterInstance === 'function') {
-                    params.parentFilterInstance((instance) => {
-                        instance?.setModel?.(nextModel);
-                        params.api?.onFilterChanged?.();
-                    });
-                }
-            };
-            select.addEventListener('change', this.onChange);
-
-            this.syncFromModel(params.model);
+    const commit = (input) => {
+        pending.delete(input);
+        if (!KeyboardEventCtor || typeof input?.dispatchEvent !== 'function') return;
+        // AG Grid's listener sits on the input-field wrapper, so the Enter must bubble; stop it at the
+        // floating-filter boundary so header navigation and global grid shortcuts never see it.
+        const enter = new KeyboardEventCtor('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
+        const boundary = input.closest?.('.ag-floating-filter-input');
+        const stopAtBoundary = (event) => {
+            if (event === enter) event.stopPropagation();
+        };
+        boundary?.addEventListener?.('keydown', stopAtBoundary);
+        try {
+            input.dispatchEvent(enter);
+        } finally {
+            boundary?.removeEventListener?.('keydown', stopAtBoundary);
         }
+    };
 
-        syncFromModel(model) {
-            if (!this.select) return;
-            const nextVal = model && typeof model === 'object' ? String(model.filter ?? model.val ?? '') : '';
-            if (this.select.value !== nextVal) {
-                this.select.value = nextVal;
-            }
-        }
+    listen(viewportEl, 'input', (event) => {
+        if (isQbeCommitInput(event.target)) pending.add(event.target);
+    });
+    listen(viewportEl, 'keydown', (event) => {
+        if (event.key === 'Enter' && isQbeCommitInput(event.target)) pending.delete(event.target);
+    }, true);
+    listen(viewportEl, 'focusout', (event) => {
+        if (pending.has(event.target)) commit(event.target);
+    });
+    listen(viewportEl, 'click', (event) => {
+        const clearBtn = event.target?.closest?.('.ag-input-field-clear-button');
+        const input = clearBtn?.closest?.('.ag-floating-filter-input')?.querySelector?.(QBE_COMMIT_INPUT_SELECTOR);
+        if (input && isQbeCommitInput(input)) commit(input);
+    });
+}
 
-        onParentModelChanged(parentModel) {
-            this.syncFromModel(parentModel);
-        }
+const OPERATOR_LABEL_SEPARATOR = '  ';
+const OPERATOR_TEXT_SELECTOR = '.ag-list-item-text, .ag-picker-field-display';
+const KNOWN_OPERATOR_SYMBOLS = new Set(Object.values(QBE_OPERATOR_SYMBOLS));
 
-        refresh(newParams) {
-            this.params = newParams;
-            this.syncFromModel(newParams.model);
-        }
+/**
+ * Split a symbol-prefixed operator label (`withOperatorSymbols`) into an aria-hidden icon column
+ * plus the plain word, like the Infor operator menu. Idempotent; other selects are left untouched.
+ */
+export function decorateOperatorLabel(el) {
+    const doc = el?.ownerDocument;
+    if (!doc || el.querySelector?.('.ui-ag-op-icon')) return false;
+    const text = String(el.textContent || '');
+    const cut = text.indexOf(OPERATOR_LABEL_SEPARATOR);
+    if (cut <= 0) return false;
+    const symbol = text.slice(0, cut);
+    if (!KNOWN_OPERATOR_SYMBOLS.has(symbol)) return false;
+    const icon = doc.createElement('span');
+    icon.className = 'ui-ag-op-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = symbol;
+    const label = doc.createElement('span');
+    label.className = 'ui-ag-op-label';
+    label.textContent = text.slice(cut + OPERATOR_LABEL_SEPARATOR.length).trim();
+    el.replaceChildren(icon, label);
+    return true;
+}
 
-        getGui() {
-            return this.gui;
-        }
+function decorateOperatorLabelsIn(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    if (root.matches?.(OPERATOR_TEXT_SELECTOR)) decorateOperatorLabel(root);
+    root.querySelectorAll(OPERATOR_TEXT_SELECTOR).forEach((el) => decorateOperatorLabel(el));
+}
 
-        destroy() {
-            if (this.select && this.onChange) {
-                this.select.removeEventListener('change', this.onChange);
-            }
+/**
+ * Watch AG popups (filter menu, operator list) appended to `popupParent` and decorate their operator labels.
+ * Only direct children of the popup parent are observed; each open popup gets a short-lived subtree observer
+ * because AG rewrites `.ag-picker-field-display` text whenever the operator changes. Returns a cleanup function.
+ */
+export function bindOperatorIconDecorator({ popupParent, win } = {}) {
+    const Observer = win?.MutationObserver;
+    if (!popupParent || typeof Observer !== 'function') return () => {};
+    const popupObservers = new Map();
+    const watchPopup = (popup) => {
+        if (popupObservers.has(popup)) return;
+        decorateOperatorLabelsIn(popup);
+        const observer = new Observer(() => decorateOperatorLabelsIn(popup));
+        observer.observe(popup, { childList: true, subtree: true });
+        popupObservers.set(popup, observer);
+    };
+    const rootObserver = new Observer((records) => {
+        for (const record of records) {
+            record.addedNodes?.forEach?.((node) => { if (node.classList?.contains('ag-popup')) watchPopup(node); });
+            record.removedNodes?.forEach?.((node) => {
+                popupObservers.get(node)?.disconnect();
+                popupObservers.delete(node);
+            });
         }
+    });
+    rootObserver.observe(popupParent, { childList: true });
+    popupParent.querySelectorAll?.(':scope > .ag-popup').forEach((popup) => watchPopup(popup));
+    return () => {
+        rootObserver.disconnect();
+        popupObservers.forEach((observer) => observer.disconnect());
+        popupObservers.clear();
     };
 }

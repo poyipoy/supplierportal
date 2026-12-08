@@ -18,41 +18,48 @@
         </x-slot:meta>
     </x-ui.page-header>
 
-    <section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="export-table-title">
-        <header class="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:px-5 tw:py-3">
-            <div>
-                <h2 id="export-table-title" class="tw:m-0 tw:text-ui-sm tw:font-semibold">{{ __('common.export_history.generated') }}</h2>
-                <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __('common.export_history.status_help') }}</p>
-            </div>
-            <form method="GET" action="{{ route('exports.index') }}" class="tw:flex tw:flex-wrap tw:items-end tw:gap-2" aria-label="{{ __('common.filters.controls') }}">
-                <div>
-                    <label for="export-filter-status" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('common.export_history.filter_status') }}</label>
-                    <select id="export-filter-status" name="status" class="ui-select ui-select--sm">
+    @php
+        $exportHasFilters = ($statusFilter ?? null) !== null || ($formatFilter ?? null) !== null;
+    @endphp
+
+    <x-ui.data-table
+        :title="__('common.export_history.generated')"
+        :description="__('common.export_history.status_help')"
+        density="compact"
+        :sticky="true"
+    >
+        <x-slot:filters>
+            <x-ui.filter-bar
+                id="exportHistoryFilterForm"
+                :action="route('exports.index')"
+                variant="embedded"
+                :aria-label="__('common.filters.controls')"
+                :has-active-filters="$exportHasFilters"
+                :reset-url="route('exports.index')"
+                :reset-label="__('common.filters.reset')"
+                :submit-label="__('common.filters.apply')"
+            >
+                <x-slot:filters>
+                    <label for="export-filter-status" class="tw:sr-only">{{ __('common.export_history.filter_status') }}</label>
+                    <select id="export-filter-status" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44">
                         <option value="">{{ __('common.export_history.filter_all_statuses') }}</option>
                         @foreach(['queued', 'processing', 'completed', 'failed', 'cancelled'] as $statusOption)
                             <option value="{{ $statusOption }}" @selected(($statusFilter ?? null) === $statusOption)>{{ __('common.export_history.'.$statusOption) }}</option>
                         @endforeach
                     </select>
-                </div>
-                <div>
-                    <label for="export-filter-format" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('common.export_history.filter_format') }}</label>
-                    <select id="export-filter-format" name="format" class="ui-select ui-select--sm">
+
+                    <label for="export-filter-format" class="tw:sr-only">{{ __('common.export_history.filter_format') }}</label>
+                    <select id="export-filter-format" name="format" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-36">
                         <option value="">{{ __('common.export_history.filter_all_formats') }}</option>
                         <option value="xlsx" @selected(($formatFilter ?? null) === 'xlsx')>XLSX</option>
                         <option value="csv" @selected(($formatFilter ?? null) === 'csv')>CSV</option>
                     </select>
-                </div>
-                <div class="tw:flex tw:items-center tw:gap-1.5">
-                    <x-ui.button type="submit" size="sm" variant="primary">{{ __('common.filters.apply') }}</x-ui.button>
-                    @if(($statusFilter ?? null) !== null || ($formatFilter ?? null) !== null)
-                        <a href="{{ route('exports.index') }}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:items-center tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:no-underline tw:hover:bg-surface-container-high">{{ __('common.filters.reset') }}</a>
-                    @endif
-                </div>
-            </form>
-        </header>
+                </x-slot:filters>
+            </x-ui.filter-bar>
+        </x-slot:filters>
+
         <p id="exportCenterLiveStatus" class="tw:sr-only" role="status" aria-live="polite"></p>
-        <div class="ui-data-table__scroll tw:overflow-x-auto">
-            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:w-full tw:text-ui-sm">
+        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:w-full tw:text-ui-sm">
                 <thead>
                     <tr>
                         <th scope="col">{{ __('common.export_history.export') }}</th>
@@ -119,23 +126,23 @@
                             <td class="tw:text-end">
                                 <div class="tw:inline-flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-1.5">
                                     @if($item['download_url'])
-                                        <a href="{{ $item['download_url'] }}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-success/60 tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-success tw:no-underline tw:hover:bg-success/5">
-                                            <x-ui.icon name="download" />{{ __('common.actions.download') }}
+                                        <a href="{{ $item['download_url'] }}" class="ui-data-action ui-data-action--success ui-focus-ring">
+                                            <x-ui.icon name="download" size="xs" />{{ __('common.actions.download') }}
                                         </a>
                                     @endif
                                     @if(!empty($item['cancel_url']))
                                         <form method="POST" action="{{ $item['cancel_url'] }}" class="tw:inline" data-export-action-form="cancel">
                                             @csrf
-                                            <button type="submit" data-export-action="cancel" data-action-url="{{ $item['cancel_url'] }}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-error/60 tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-error tw:hover:bg-error/5 tw:disabled:cursor-not-allowed tw:disabled:opacity-60">
-                                                <x-ui.icon name="x" size="sm" />{{ __('common.export_history.cancel') }}
+                                            <button type="submit" data-export-action="cancel" data-action-url="{{ $item['cancel_url'] }}" class="ui-data-action ui-data-action--danger ui-focus-ring">
+                                                <x-ui.icon name="x" size="xs" />{{ __('common.export_history.cancel') }}
                                             </button>
                                         </form>
                                     @endif
                                     @if(!empty($item['rerun_url']))
                                         <form method="POST" action="{{ $item['rerun_url'] }}" class="tw:inline" data-export-action-form="rerun">
                                             @csrf
-                                            <button type="submit" data-export-action="rerun" data-action-url="{{ $item['rerun_url'] }}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container-high tw:disabled:cursor-not-allowed tw:disabled:opacity-60">
-                                                <x-ui.icon name="rotate-cw" size="sm" />{{ __('common.export_history.rerun') }}
+                                            <button type="submit" data-export-action="rerun" data-action-url="{{ $item['rerun_url'] }}" class="ui-data-action ui-focus-ring">
+                                                <x-ui.icon name="rotate-cw" size="xs" />{{ __('common.export_history.rerun') }}
                                             </button>
                                         </form>
                                     @endif
@@ -154,11 +161,18 @@
                     @endforelse
                 </tbody>
             </table>
-        </div>
         @if($jobs->hasPages())
-            <div class="tw:border-t tw:border-outline-variant tw:bg-surface-low tw:px-5 tw:py-3">{{ $jobs->links('pagination::bootstrap-5') }}</div>
+            <x-slot:pagination>
+                {{ $jobs->links() }}
+            </x-slot:pagination>
         @endif
-    </section>
+    </x-ui.data-table>
+
+    <template data-export-icon="download"><x-ui.icon name="download" size="xs" aria-hidden="true" /></template>
+    <template data-export-icon="x"><x-ui.icon name="x" size="xs" aria-hidden="true" /></template>
+    <template data-export-icon="rotate-cw"><x-ui.icon name="rotate-cw" size="xs" aria-hidden="true" /></template>
+    <template data-export-icon="inbox"><x-ui.icon name="inbox" class="tw:mb-2" aria-hidden="true" /></template>
+    <template data-export-icon="refresh-cw"><x-ui.icon name="refresh-cw" size="sm" aria-hidden="true" /></template>
 </div>
 @endsection
 
@@ -171,6 +185,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusUrl = @json(\App\Support\PortalPath::routePath('exports.index', request()->query()));
     let hasPending = @json($hasPending);
     let pollTimer = null;
+    let refreshAbortController = null;
+    let refreshSeq = 0;
+    const FETCH_TIMEOUT_MS = 15000;
     const copy = @js([
         'queued' => __('common.export_history.queued'),
         'processing' => __('common.export_history.processing'),
@@ -214,6 +231,75 @@ document.addEventListener('DOMContentLoaded', () => {
         const numeric = Math.max(0, Number(value) || 0);
         return new Intl.NumberFormat(document.documentElement?.lang === 'id' ? 'id-ID' : 'en-US').format(numeric);
     };
+    const isSafeExportUrl = (rawUrl) => {
+        if (typeof rawUrl !== 'string') return false;
+        const trimmed = rawUrl.trim();
+        if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return false;
+        if (trimmed.startsWith('//')) return false;
+        if (/^(?:javascript|data|vbscript|blob|file):/i.test(trimmed)) return false;
+        try {
+            const origin = window.location?.origin;
+            if (!origin) {
+                return trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed);
+            }
+            const parsed = new URL(trimmed, origin);
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+            return parsed.origin === origin;
+        } catch {
+            return false;
+        }
+    };
+    const supportsDom = typeof document.createElement === 'function' && typeof body.replaceChildren === 'function';
+    const cloneExportIcon = (name) => {
+        const tpl = document.querySelector?.(`template[data-export-icon="${name}"]`);
+        return tpl?.content ? tpl.content.cloneNode(true) : null;
+    };
+    const formatItemTimestamp = (value) => regionalTimestamp(value);
+    const formatItemDatedLabel = (key, value) => datedLabel(key, value);
+    const fetchWithTimeout = async (url, options = {}, externalSignal = null) => {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let timedOut = false;
+        let callerAborted = Boolean(externalSignal?.aborted);
+        const onExternalAbort = () => {
+            callerAborted = true;
+            controller?.abort();
+        };
+        if (externalSignal && controller) {
+            if (externalSignal.aborted) {
+                controller.abort();
+            } else if (typeof externalSignal.addEventListener === 'function') {
+                externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+            }
+        }
+        const timeoutId = controller
+            ? window.setTimeout?.(() => {
+                timedOut = true;
+                controller.abort();
+            }, FETCH_TIMEOUT_MS)
+            : null;
+        try {
+            const response = await fetch(url, {
+                ...options,
+                ...(controller ? { signal: controller.signal } : {}),
+            });
+            return { response, aborted: false, timedOut: false };
+        } catch (error) {
+            if (timedOut) {
+                throw new Error(copy.refresh_failed);
+            }
+            if (callerAborted || error?.name === 'AbortError' || externalSignal?.aborted) {
+                return { response: null, aborted: true, timedOut: false };
+            }
+            throw error;
+        } finally {
+            if (timeoutId !== null && timeoutId !== undefined) {
+                window.clearTimeout?.(timeoutId);
+            }
+            if (externalSignal && typeof externalSignal.removeEventListener === 'function') {
+                externalSignal.removeEventListener('abort', onExternalAbort);
+            }
+        }
+    };
     const csrfToken = () => document.querySelector?.('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const badgeClass = (status) => ({
         queued: 'ui-status-chip ui-status-chip--neutral',
@@ -242,6 +328,178 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    const buildStatusDetailDom = (item) => {
+        if (item.status === 'queued' || item.status === 'processing') {
+            const hasProgress = item.progress !== null && item.progress !== undefined && Number.isFinite(Number(item.progress));
+            const progress = hasProgress ? Math.max(0, Math.min(100, Math.round(Number(item.progress)))) : null;
+            const totalRows = Math.max(0, Number(item.total_rows) || 0);
+            const processedRows = Math.max(0, Number(item.processed_rows) || 0);
+
+            const block = document.createElement('div');
+            block.className = 'tw:mt-1.5 tw:grid tw:gap-1';
+            block.setAttribute('data-export-progress-block', '');
+
+            const progEl = document.createElement('progress');
+            progEl.className = 'ui-export-progress';
+            progEl.max = 100;
+            if (progress !== null) progEl.value = progress;
+            progEl.setAttribute('aria-label', copy.progress_label);
+            block.appendChild(progEl);
+
+            const meta = document.createElement('div');
+            meta.className = 'tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums';
+            if (progress !== null) {
+                const pct = document.createElement('span');
+                pct.textContent = `${progress}%`;
+                meta.appendChild(pct);
+            }
+            if (totalRows > 0) {
+                const rowsSpan = document.createElement('span');
+                rowsSpan.textContent = copy.rows_progress
+                    .replace(':processed', formatCount(processedRows))
+                    .replace(':total', formatCount(totalRows));
+                meta.appendChild(rowsSpan);
+            }
+            block.appendChild(meta);
+            return block;
+        }
+
+        if (item.status === 'failed' && item.failure_message) {
+            const msg = document.createElement('p');
+            msg.className = 'tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-error';
+            msg.textContent = String(item.failure_message);
+            return msg;
+        }
+
+        return null;
+    };
+
+    const buildActionsDom = (item) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'tw:inline-flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-1.5';
+        let count = 0;
+
+        if (item.download_url && isSafeExportUrl(item.download_url)) {
+            const link = document.createElement('a');
+            link.href = item.download_url;
+            link.className = 'ui-data-action ui-data-action--success ui-focus-ring';
+            const icon = cloneExportIcon('download');
+            if (icon) link.appendChild(icon);
+            link.appendChild(document.createTextNode(copy.download));
+            wrap.appendChild(link);
+            count += 1;
+        }
+        if (item.cancel_url && isSafeExportUrl(item.cancel_url)) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.exportAction = 'cancel';
+            btn.dataset.actionUrl = item.cancel_url;
+            btn.className = 'ui-data-action ui-data-action--danger ui-focus-ring';
+            const icon = cloneExportIcon('x');
+            if (icon) btn.appendChild(icon);
+            btn.appendChild(document.createTextNode(copy.cancel));
+            wrap.appendChild(btn);
+            count += 1;
+        }
+        if (item.rerun_url && isSafeExportUrl(item.rerun_url)) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.exportAction = 'rerun';
+            btn.dataset.actionUrl = item.rerun_url;
+            btn.className = 'ui-data-action ui-focus-ring';
+            const icon = cloneExportIcon('rotate-cw');
+            if (icon) btn.appendChild(icon);
+            btn.appendChild(document.createTextNode(copy.rerun));
+            wrap.appendChild(btn);
+            count += 1;
+        }
+
+        if (count === 0) {
+            const dash = document.createElement('span');
+            dash.className = 'tw:text-ui-xs tw:text-on-surface-variant';
+            dash.textContent = '-';
+            return dash;
+        }
+
+        return wrap;
+    };
+
+    const renderRowsDom = (items) => {
+        const frag = document.createDocumentFragment();
+        if (!items.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5;
+            td.className = 'tw:py-12 tw:text-center';
+            const box = document.createElement('div');
+            box.className = 'tw:text-on-surface-variant';
+            const icon = cloneExportIcon('inbox');
+            if (icon) box.appendChild(icon);
+            const label = document.createElement('div');
+            label.className = 'tw:text-ui-sm tw:font-semibold';
+            label.textContent = copy.empty;
+            box.appendChild(label);
+            td.appendChild(box);
+            tr.appendChild(td);
+            frag.appendChild(tr);
+            body.replaceChildren(frag);
+            return;
+        }
+
+        for (const item of items) {
+            const tr = document.createElement('tr');
+
+            const tdInfo = document.createElement('td');
+            const title = document.createElement('div');
+            title.className = 'tw:font-semibold';
+            title.textContent = String(item.label ?? '');
+            const fmt = document.createElement('span');
+            fmt.className = 'tw:text-ui-xs tw:font-semibold';
+            fmt.textContent = String(item.format || 'xlsx').toUpperCase();
+            const file = document.createElement('div');
+            file.className = 'tw:text-ui-xs tw:text-on-surface-variant tw:break-all';
+            file.textContent = String(item.file_name ?? '');
+            tdInfo.append(title, fmt, file);
+
+            const tdStatus = document.createElement('td');
+            const chip = document.createElement('span');
+            chip.className = badgeClass(item.status);
+            chip.textContent = statusLabel(item.status);
+            tdStatus.appendChild(chip);
+            const detail = buildStatusDetailDom(item);
+            if (detail) tdStatus.appendChild(detail);
+
+            const tdCreated = document.createElement('td');
+            tdCreated.className = 'tw:text-ui-xs tw:text-on-surface-variant tw:whitespace-nowrap';
+            tdCreated.textContent = formatItemTimestamp(item.created_at);
+
+            const tdDates = document.createElement('td');
+            tdDates.className = 'tw:text-ui-xs tw:text-on-surface-variant';
+            if (item.completed_at) {
+                const completedSpan = document.createElement('span');
+                completedSpan.textContent = formatItemDatedLabel('completed_at', item.completed_at);
+                tdDates.appendChild(completedSpan);
+                tdDates.appendChild(document.createElement('br'));
+            }
+            if (item.expires_at) {
+                const expirySpan = document.createElement('span');
+                expirySpan.textContent = formatItemDatedLabel('expires_at', item.expires_at);
+                tdDates.appendChild(expirySpan);
+            } else {
+                tdDates.appendChild(document.createTextNode('-'));
+            }
+
+            const tdActions = document.createElement('td');
+            tdActions.className = 'tw:text-end';
+            tdActions.appendChild(buildActionsDom(item));
+
+            tr.append(tdInfo, tdStatus, tdCreated, tdDates, tdActions);
+            frag.appendChild(tr);
+        }
+
+        body.replaceChildren(frag);
+    };
+
     const renderStatusDetail = (item) => {
         if (item.status === 'queued' || item.status === 'processing') {
             const hasProgress = item.progress !== null && item.progress !== undefined && Number.isFinite(Number(item.progress));
@@ -266,14 +524,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const renderActions = (item) => {
         const parts = [];
-        if (item.download_url) {
-            parts.push(`<a href="${escapeHtml(item.download_url)}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-success/60 tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-success tw:no-underline tw:hover:bg-success/5"><x-ui.icon name="download" />${escapeHtml(copy.download)}</a>`);
+        if (item.download_url && isSafeExportUrl(item.download_url)) {
+            parts.push(`<a href="${escapeHtml(item.download_url)}" class="ui-data-action ui-data-action--success ui-focus-ring"><x-ui.icon name="download" size="xs" />${escapeHtml(copy.download)}</a>`);
         }
-        if (item.cancel_url) {
-            parts.push(`<button type="button" data-export-action="cancel" data-action-url="${escapeHtml(item.cancel_url)}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-error/60 tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-error tw:hover:bg-error/5 tw:disabled:cursor-not-allowed tw:disabled:opacity-60"><x-ui.icon name="x" size="sm" />${escapeHtml(copy.cancel)}</button>`);
+        if (item.cancel_url && isSafeExportUrl(item.cancel_url)) {
+            parts.push(`<button type="button" data-export-action="cancel" data-action-url="${escapeHtml(item.cancel_url)}" class="ui-data-action ui-data-action--danger ui-focus-ring"><x-ui.icon name="x" size="xs" />${escapeHtml(copy.cancel)}</button>`);
         }
-        if (item.rerun_url) {
-            parts.push(`<button type="button" data-export-action="rerun" data-action-url="${escapeHtml(item.rerun_url)}" class="ui-focus-ring tw:inline-flex tw:h-8 tw:cursor-pointer tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container-high tw:disabled:cursor-not-allowed tw:disabled:opacity-60"><x-ui.icon name="rotate-cw" size="sm" />${escapeHtml(copy.rerun)}</button>`);
+        if (item.rerun_url && isSafeExportUrl(item.rerun_url)) {
+            parts.push(`<button type="button" data-export-action="rerun" data-action-url="${escapeHtml(item.rerun_url)}" class="ui-data-action ui-focus-ring"><x-ui.icon name="rotate-cw" size="xs" />${escapeHtml(copy.rerun)}</button>`);
         }
         if (!parts.length) {
             return '<span class="tw:text-ui-xs tw:text-on-surface-variant">-</span>';
@@ -283,6 +541,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const renderRows = (items) => {
+        if (supportsDom) {
+            renderRowsDom(items);
+            return;
+        }
         if (!items.length) {
             body.innerHTML = `<tr><td colspan="5" class="tw:py-12 tw:text-center"><div class="tw:text-on-surface-variant"><x-ui.icon name="inbox" class="tw:mb-2" /><div class="tw:text-ui-sm tw:font-semibold">${escapeHtml(copy.empty)}</div></div></td></tr>`;
             return;
@@ -304,6 +566,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
     };
 
+    const renderPollingState = (pending) => {
+        state.className = pending ? 'ui-status-chip ui-status-chip--info' : 'ui-status-chip ui-status-chip--neutral';
+        if (typeof state.replaceChildren === 'function' && typeof document.createTextNode === 'function') {
+            if (pending) {
+                const icon = cloneExportIcon('refresh-cw');
+                if (icon) {
+                    state.replaceChildren(icon, document.createTextNode(copy.refreshing));
+                } else {
+                    state.textContent = copy.refreshing;
+                }
+            } else {
+                state.textContent = copy.none_active;
+            }
+            return;
+        }
+        state.innerHTML = pending
+            ? `<x-ui.icon name="refresh-cw" size="sm" />${escapeHtml(copy.refreshing)}`
+            : copy.none_active;
+    };
+
     const schedulePoll = () => {
         if (pollTimer !== null) {
             window.clearTimeout?.(pollTimer);
@@ -318,46 +600,101 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!force && !hasPending) {
             return;
         }
+        if (!isSafeExportUrl(statusUrl)) {
+            return;
+        }
+
+        if (refreshAbortController) {
+            refreshAbortController.abort();
+        }
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        refreshAbortController = controller;
+        const seq = ++refreshSeq;
 
         try {
-            const response = await fetch(statusUrl, {
+            const { response, aborted } = await fetchWithTimeout(statusUrl, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 credentials: 'same-origin',
-            });
+            }, controller?.signal || null);
+
+            if (aborted || seq !== refreshSeq || controller?.signal?.aborted) {
+                return;
+            }
+
+            if (response.status === 401 || response.status === 419) {
+                hasPending = false;
+                window.AdasiSessionSync?.handleActionResponse?.(response);
+                return;
+            }
 
             if (!response.ok) {
                 throw new Error(copy.refresh_error);
             }
 
             const payload = await response.json();
+            if (seq !== refreshSeq || controller?.signal?.aborted) {
+                return;
+            }
             renderRows(payload.data || []);
             hasPending = Boolean(payload.has_pending);
-            state.className = hasPending ? 'ui-status-chip ui-status-chip--info' : 'ui-status-chip ui-status-chip--neutral';
-            state.innerHTML = hasPending
-                ? `<x-ui.icon name="refresh-cw" size="sm" />${escapeHtml(copy.refreshing)}`
-                : copy.none_active;
+            renderPollingState(hasPending);
         } catch (error) {
+            if (seq !== refreshSeq || controller?.signal?.aborted) {
+                return;
+            }
             state.className = 'ui-status-chip ui-status-chip--warning';
             state.textContent = copy.refresh_failed;
+        } finally {
+            if (refreshAbortController === controller) {
+                refreshAbortController = null;
+            }
         }
 
-        schedulePoll();
+        if (seq === refreshSeq) {
+            schedulePoll();
+        }
     };
 
     const poll = () => refreshTable(false);
 
+    const setButtonBusy = (button, actionType, busy, snapshot = null) => {
+        if (busy) {
+            const saved = supportsDom && typeof button.replaceChildren === 'function'
+                ? [...(button.childNodes || [])].map((n) => n.cloneNode(true))
+                : button.innerHTML;
+            button.disabled = true;
+            button.setAttribute('aria-busy', 'true');
+            const label = actionType === 'cancel' ? copy.cancelling : copy.rerunning;
+            if (supportsDom && typeof button.replaceChildren === 'function') {
+                const spinner = document.createElement('span');
+                spinner.className = 'ui-spinner';
+                spinner.setAttribute('aria-hidden', 'true');
+                button.replaceChildren(spinner, document.createTextNode(label));
+            } else {
+                button.innerHTML = `<span class="ui-spinner" aria-hidden="true"></span>${escapeHtml(label)}`;
+            }
+            return saved;
+        }
+
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        if (Array.isArray(snapshot) && typeof button.replaceChildren === 'function') {
+            button.replaceChildren(...snapshot);
+        } else if (typeof snapshot === 'string') {
+            button.innerHTML = snapshot;
+        }
+        return null;
+    };
+
     const runAction = async (button, actionType, url) => {
-        if (!button || button.disabled || !url) {
+        if (!button || button.disabled || !url || !isSafeExportUrl(url)) {
             return;
         }
 
-        const originalHtml = button.innerHTML;
-        button.disabled = true;
-        button.setAttribute('aria-busy', 'true');
-        button.innerHTML = `<span class="ui-spinner" aria-hidden="true"></span>${escapeHtml(actionType === 'cancel' ? copy.cancelling : copy.rerunning)}`;
+        const originalSnapshot = setButtonBusy(button, actionType, true);
 
         try {
-            const response = await fetch(url, {
+            const { response, aborted } = await fetchWithTimeout(url, {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
@@ -367,6 +704,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 credentials: 'same-origin',
                 cache: 'no-store',
             });
+
+            if (aborted || !response) {
+                setButtonBusy(button, actionType, false, originalSnapshot);
+                return;
+            }
+
+            if (response.status === 401 || response.status === 419) {
+                setButtonBusy(button, actionType, false, originalSnapshot);
+                window.AdasiSessionSync?.handleActionResponse?.(response);
+                return;
+            }
 
             let payload = null;
             try { payload = await response.json(); } catch {}
@@ -387,12 +735,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
             await refreshTable(true);
         } catch (error) {
-            button.disabled = false;
-            button.removeAttribute('aria-busy');
-            button.innerHTML = originalHtml;
+            setButtonBusy(button, actionType, false, originalSnapshot);
             notify('error', error instanceof Error ? error.message : (actionType === 'cancel' ? copy.cancel_failed : copy.rerun_failed));
         }
     };
+
+    window.AdasiExportCenter = Object.freeze({
+        refresh: (force = true) => refreshTable(Boolean(force)),
+        isSafeUrl: isSafeExportUrl,
+    });
 
     body.addEventListener?.('submit', (event) => {
         const form = event.target?.closest?.('[data-export-action-form]');

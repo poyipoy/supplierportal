@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { themeQuartz } from 'ag-grid-community';
 import {
     DENSITY_METRICS,
+    STACKED_ROW_HEIGHTS,
     buildAdasiThemeParams,
     createAdasiAgTheme,
     extractStyleNonce,
@@ -167,4 +168,29 @@ test('extractStyleNonce prefers meta[name="csp-nonce"] and falls back to script[
 
     const docEmpty = { querySelector: () => null };
     assert.equal(extractStyleNonce(docEmpty), undefined);
+});
+
+test('STACKED_ROW_HEIGHTS scales monotonically across all 5 density tiers without clipping two-line cells', () => {
+    const order = ['spacious', 'comfortable', 'balanced', 'compact', 'dense'];
+    const stackedHeights = order.map((tier) => STACKED_ROW_HEIGHTS[tier]);
+    assert.deepEqual(stackedHeights, [52, 48, 44, 40, 36]);
+
+    for (const tier of order) {
+        const single = resolveDensityMetrics(tier, { stacked: false });
+        const stacked = resolveDensityMetrics(tier, { stacked: true });
+        assert.equal(stacked.rowHeight, STACKED_ROW_HEIGHTS[tier]);
+        assert.equal(stacked.rowHeight - single.rowHeight, 8);
+        assert.equal(stacked.headerHeight, single.headerHeight);
+        assert.equal(stacked.spacing, single.spacing);
+    }
+
+    const calls = [];
+    const fakeApi = {
+        setGridOption: (k, v) => calls.push([k, v]),
+        resetRowHeights: () => calls.push(['resetRowHeights']),
+    };
+    const synced = syncGridDensity(fakeApi, 'dense', { stacked: true });
+    assert.equal(synced.rowHeight, 36);
+    assert.deepEqual(calls[0], ['rowHeight', 36]);
+    assert.equal(buildAdasiThemeParams({ density: 'compact', stacked: true }).rowHeight, 40);
 });

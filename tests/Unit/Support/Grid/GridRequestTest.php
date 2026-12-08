@@ -387,4 +387,26 @@ class GridRequestTest extends TestCase
             }
         }
     }
+
+    public function test_query_and_input_string_helpers_handle_arrays_nulls_booleans_and_scalars_safely(): void
+    {
+        $req = Request::create('/grid', 'GET', [
+            'q' => "  hello\0world  ",
+            'arr' => ['Alice', 'Bob'],
+            'nested' => ['a' => ['b']],
+            'flag' => true,
+            'num' => 42,
+            'bad_utf8' => "bad\xFF",
+        ]);
+
+        $this->assertSame('helloworld', GridRequest::queryString($req, 'q'));
+        $this->assertSame('fallback', GridRequest::queryString($req, 'arr', 'fallback'));
+        $this->assertSame('', GridRequest::queryString($req, 'nested'));
+        $this->assertSame('', GridRequest::queryString($req, 'flag'));
+        $this->assertSame('42', GridRequest::queryString($req, 'num'));
+        $this->assertSame('def', GridRequest::queryString($req, 'bad_utf8', 'def'));
+        $this->assertSame('def', GridRequest::queryString($req, 'missing', 'def'));
+        $this->assertSame('fallback', GridRequest::inputString($req, 'arr', 'fallback'));
+        $this->assertSame('helloworld', GridRequest::inputString($req, 'q'));
+    }
 }

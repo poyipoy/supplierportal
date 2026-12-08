@@ -261,6 +261,7 @@ function loadInlineScriptsForSubmitFlow(confirmImpl) {
     const employeeBlade = fs.readFileSync(path.join(rootDir, 'resources/views/ga/employees/index.blade.php'), 'utf8');
     const empMatch = employeeBlade.match(/@push\('scripts'\)\s*<script>([\s\S]*?)<\/script>\s*@endpush/);
     assert.ok(empMatch, 'employee index confirmation script block must exist');
+    const empScript = empMatch[1].replace(/@json\([^\n]*\)/g, '""');
 
     class SandboxElement extends FakeNode {
         hasAttribute(name) {
@@ -316,7 +317,7 @@ function loadInlineScriptsForSubmitFlow(confirmImpl) {
     });
 
     vm.runInContext(layoutMatch[1], context);
-    vm.runInContext(empMatch[1], context);
+    vm.runInContext(empScript, context);
     listeners.DOMContentLoaded.forEach((fn) => fn());
 
     function dispatchSubmit(form, submitter = null) {

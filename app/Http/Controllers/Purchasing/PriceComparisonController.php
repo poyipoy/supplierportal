@@ -76,14 +76,6 @@ class PriceComparisonController extends Controller
     }
 
     /**
-     * Vs-Best DataTables / JSON endpoint.
-     */
-    public function vsBestPriceData(Request $request)
-    {
-        return $this->vsBestController->vsBestPriceData($request);
-    }
-
-    /**
      * Save item-level awards and optionally generate purchase orders.
      */
     public function saveItemAwards(

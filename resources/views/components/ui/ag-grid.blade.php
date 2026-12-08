@@ -12,11 +12,11 @@
     'initialSort' => [],
     'initialSearch' => '',
     'initialExtraParams' => [],
-    'pageSize' => 25,
+    'pageSize' => null,
     'pageSizes' => [10, 25, 50, 100],
     'selectable' => false,
     'qbe' => true,
-    'qbeOpen' => false,
+    'qbeOpen' => true,
     'autoLoad' => true,
     'filterBarSelector' => null,
     'filterChipsSelector' => null,
@@ -36,7 +36,7 @@
     $resolvedId = $id ?: ($attributes->get('id') ?: 'ui-ag-grid-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6)));
     $resolvedVariant = strtolower((string) $variant) === 'detail' ? 'detail' : 'index';
     $resolvedMode = strtolower((string) $mode) === 'infinite' ? 'infinite' : 'paginated';
-    $resolvedPageSize = in_array((int) $pageSize, [10, 25, 50, 100], true) ? (int) $pageSize : 25;
+    $resolvedPageSize = $pageSize !== null && in_array((int) $pageSize, [10, 25, 50, 100], true) ? (int) $pageSize : null;
     $resolvedHeight = is_string($height) && trim($height) !== '' ? trim($height) : 'clamp(22rem, 62dvh, 46rem)';
     $titleId = $title ? $resolvedId.'-title' : null;
     $resolvedLabel = is_string($title) && trim($title) !== ''
@@ -244,6 +244,12 @@
     </div>
 
     <div
+        class="ui-ag-grid__viewport"
+        data-adasi-ag-grid-viewport
+        data-grid-variant="{{ $resolvedVariant }}"
+    ></div>
+
+    <div
         class="ui-ag-grid__empty tw:hidden tw:flex tw:flex-col tw:items-center tw:justify-center tw:gap-2 tw:px-4 tw:py-10 tw:text-center"
         data-adasi-grid-empty
         hidden
@@ -262,16 +268,11 @@
         </button>
     </div>
 
-    <div
-        class="ui-ag-grid__viewport"
-        data-adasi-ag-grid-viewport
-        data-grid-variant="{{ $resolvedVariant }}"
-    ></div>
-
+    @php($reserveFooter = $dataUrl !== '' && (bool) $autoLoad)
     <footer
-        class="ui-data-table__footer ui-ag-grid__footer tw:hidden tw:border-t tw:border-outline-variant tw:bg-surface-low"
+        class="ui-data-table__footer ui-ag-grid__footer {{ $reserveFooter ? '' : 'tw:hidden' }} tw:border-t tw:border-outline-variant tw:bg-surface-low"
         data-adasi-grid-footer
-        hidden
+        @unless($reserveFooter) hidden @endunless
     ></footer>
 
     <div
@@ -358,6 +359,8 @@
         <template data-adasi-grid-icon="more-vertical"><x-ui.icon name="more-vertical" size="xs" /></template>
         <template data-adasi-grid-icon="chevron-left"><x-ui.icon name="chevron-left" size="xs" /></template>
         <template data-adasi-grid-icon="chevron-right"><x-ui.icon name="chevron-right" size="xs" /></template>
+        <template data-adasi-grid-icon="chevron-down"><x-ui.icon name="chevron-down" size="xs" /></template>
+        <template data-adasi-grid-icon="calendar-days"><x-ui.icon name="calendar-days" size="xs" /></template>
         <template data-adasi-grid-icon="panel-right"><x-ui.icon name="panel-right" size="xs" /></template>
         <template data-adasi-grid-icon="external-link"><x-ui.icon name="external-link" size="xs" /></template>
         <template data-adasi-grid-icon="eye"><x-ui.icon name="eye" size="xs" /></template>
@@ -393,5 +396,12 @@
         <template data-adasi-grid-icon="chart-no-axes-combined"><x-ui.icon name="chart-no-axes-combined" size="xs" /></template>
         <template data-adasi-grid-icon="trending-up"><x-ui.icon name="trending-up" size="xs" /></template>
         <template data-adasi-grid-icon="badge-check"><x-ui.icon name="badge-check" size="xs" /></template>
+        <template data-adasi-grid-icon="eye-off"><x-ui.icon name="eye-off" size="xs" /></template>
+        <template data-adasi-grid-icon="refresh-cw"><x-ui.icon name="refresh-cw" size="xs" /></template>
+        <template data-adasi-grid-icon="lock"><x-ui.icon name="lock" size="xs" /></template>
+        <template data-adasi-grid-icon="hand-coins"><x-ui.icon name="hand-coins" size="xs" /></template>
+        <template data-adasi-grid-icon="credit-card"><x-ui.icon name="credit-card" size="xs" /></template>
+        <template data-adasi-grid-icon="user-x"><x-ui.icon name="user-x" size="xs" /></template>
+        <template data-adasi-grid-icon="user-check"><x-ui.icon name="user-check" size="xs" /></template>
     @endonce
 </section>

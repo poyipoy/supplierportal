@@ -43,7 +43,25 @@ export const DENSITY_METRICS = Object.freeze({
     }),
 });
 
+export const STACKED_ROW_HEIGHTS = Object.freeze({
+    spacious: 52,
+    comfortable: 48,
+    balanced: 44,
+    compact: 40,
+    dense: 36,
+});
+
+export const COARSE_FLOATING_FILTERS_HEIGHT = 48;
+
 export const VALID_VARIANTS = Object.freeze(['index', 'detail']);
+
+export function isCoarsePointer(win = typeof window !== 'undefined' ? window : null) {
+    try {
+        return Boolean(win?.matchMedia?.('(pointer: coarse)')?.matches);
+    } catch {
+        return false;
+    }
+}
 
 export function normalizeGridVariant(variant) {
     return String(variant || '').trim().toLowerCase() === 'detail' ? 'detail' : 'index';
@@ -59,12 +77,17 @@ export function resolveDensityKey(rootEl = typeof document !== 'undefined' ? doc
     return Object.prototype.hasOwnProperty.call(DENSITY_METRICS, raw) ? raw : DEFAULT_DENSITY;
 }
 
-export function resolveDensityMetrics(densityKey = DEFAULT_DENSITY) {
+export function resolveDensityMetrics(densityKey = DEFAULT_DENSITY, { stacked = false, coarsePointer = false } = {}) {
     const key = Object.prototype.hasOwnProperty.call(DENSITY_METRICS, densityKey)
         ? densityKey
         : DEFAULT_DENSITY;
 
-    return { ...DENSITY_METRICS[key] };
+    const base = DENSITY_METRICS[key];
+    return {
+        ...base,
+        ...(stacked ? { rowHeight: STACKED_ROW_HEIGHTS[key] } : {}),
+        ...(coarsePointer ? { floatingFiltersHeight: Math.max(base.floatingFiltersHeight, COARSE_FLOATING_FILTERS_HEIGHT) } : {}),
+    };
 }
 
 export function resolveThemeMode(rootEl = typeof document !== 'undefined' ? document.documentElement : null) {
@@ -114,9 +137,10 @@ export function buildAdasiThemeParams({
     variant = 'index',
     density = DEFAULT_DENSITY,
     mode = 'light',
+    stacked = false,
 } = {}) {
     const resolvedVariant = normalizeGridVariant(variant);
-    const metrics = resolveDensityMetrics(density);
+    const metrics = resolveDensityMetrics(density, { stacked });
     const isDark = mode === 'dark';
 
     return {
@@ -184,6 +208,7 @@ export function createAdasiAgTheme({
     themeBase,
     variant = 'index',
     rootEl = typeof document !== 'undefined' ? document.documentElement : null,
+    stacked = false,
 } = {}) {
     if (!themeBase || typeof themeBase.withParams !== 'function') {
         throw new TypeError('createAdasiAgTheme requires a valid AG Grid themeBase with withParams().');
@@ -191,19 +216,19 @@ export function createAdasiAgTheme({
 
     const density = resolveDensityKey(rootEl);
     const mode = resolveThemeMode(rootEl);
-    return themeBase.withParams(buildAdasiThemeParams({ variant, density, mode }));
+    return themeBase.withParams(buildAdasiThemeParams({ variant, density, mode, stacked }));
 }
 
 /**
  * Update live row/header/floating-filter geometry on an active AG Grid instance
  * when `:root[data-density]` changes, without destroying or recreating the grid.
  */
-export function syncGridDensity(gridApi, densityKey = DEFAULT_DENSITY) {
+export function syncGridDensity(gridApi, densityKey = DEFAULT_DENSITY, { stacked = false, coarsePointer = false } = {}) {
     if (!gridApi || typeof gridApi.setGridOption !== 'function') {
         return null;
     }
 
-    const metrics = resolveDensityMetrics(densityKey);
+    const metrics = resolveDensityMetrics(densityKey, { stacked, coarsePointer });
     gridApi.setGridOption('rowHeight', metrics.rowHeight);
     gridApi.setGridOption('headerHeight', metrics.headerHeight);
     gridApi.setGridOption('floatingFiltersHeight', metrics.floatingFiltersHeight);
@@ -272,8 +297,22 @@ export function observeRootThemeAndDensity({
         win.addEventListener('adasi:density-change', onDensityEvent);
     }
 
+    let coarseMql = null;
+    const onPointerChange = () => {
+        if (typeof onDensityChange === 'function') {
+            onDensityChange(currentDensity, resolveDensityMetrics(currentDensity, { coarsePointer: isCoarsePointer(win) }));
+        }
+    };
+    try {
+        coarseMql = typeof win?.matchMedia === 'function' ? win.matchMedia('(pointer: coarse)') : null;
+        coarseMql?.addEventListener?.('change', onPointerChange);
+    } catch {
+        coarseMql = null;
+    }
+
     return () => {
         observer?.disconnect?.();
+        coarseMql?.removeEventListener?.('change', onPointerChange);
         if (win && typeof win.removeEventListener === 'function') {
             win.removeEventListener('adasi:density-change', onDensityEvent);
         }

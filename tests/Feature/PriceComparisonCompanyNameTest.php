@@ -102,23 +102,25 @@ class PriceComparisonCompanyNameTest extends TestCase
     {
         $this->actingAs($this->purchasing);
         $data = $this->vsBest('');
-        $current = collect($data->json('data'))->pluck('current_price_display')->implode(' ');
-        $best = collect($data->json('data'))->pluck('best_price_display')->implode(' ');
+        $current = collect($data->json('data'))->map(fn (array $row): string => (string) ($row['cells']['current_price']['subtitle'] ?? ''))->implode(' ');
+        $best = collect($data->json('data'))->map(fn (array $row): string => (string) ($row['cells']['best_price']['subtitle'] ?? ''))->implode(' ');
         $this->assertStringContainsString('PT Alpha Baja', $current);
         $this->assertStringContainsString('login-beta', $current, 'A blank company name falls back to the login name.');
         $this->assertStringContainsString('PT Alpha Baja', $best);
         $this->assertStringNotContainsString('login-alpha', $current.$best);
 
         // The accepted history quotation is also a current row; Alpha is the best supplier on every row.
-        $this->assertSame($data->json('recordsFiltered'), $this->vsBest('Alpha Baja')->json('recordsFiltered'), 'Search matches the best supplier company on every row.');
-        $this->assertSame(1, $this->vsBest('login-beta')->json('recordsFiltered'));
-        $this->assertSame(0, $this->vsBest('login-alpha')->json('recordsFiltered'), 'The hidden login name is not searchable.');
+        $this->assertSame($data->json('pagination.total'), $this->vsBest('Alpha Baja')->json('pagination.total'), 'Search matches the best supplier company on every row.');
+        $this->assertSame(1, $this->vsBest('login-beta')->json('pagination.total'));
+        $this->assertSame(0, $this->vsBest('login-alpha')->json('pagination.total'), 'The hidden login name is not searchable.');
     }
 
     private function vsBest(string $search)
     {
-        return $this->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.comparison.vs-best.data').'?'.http_build_query(['draw' => 1, 'start' => 0, 'length' => 25, 'search' => ['value' => $search, 'regex' => 'false']]))
-            ->assertOk();
+        return $this->getJson(route('purchasing.comparison.vs-best.grid-data').'?'.http_build_query([
+            'page' => 1,
+            'per_page' => 25,
+            'search' => $search,
+        ]))->assertOk();
     }
 }

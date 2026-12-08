@@ -176,7 +176,7 @@ class AnnualExchangeRateTest extends TestCase
             ->assertOk()->assertJsonPath('summary.weighted_average', '178000.0000');
         $this->get(route('purchasing.comparison.inter-supplier', ['pr_id' => $pr->hash]))->assertOk()
             ->assertViewHas('evaluation', fn (array $evaluation) => ! isset($evaluation['rate_basis']) && $evaluation['rates']['USD']['rate'] === '17700.0000');
-        $this->getJson(route('purchasing.comparison.vs-best.data'))->assertOk();
+        $this->getJson(route('purchasing.comparison.vs-best.grid-data'))->assertOk();
     }
 
     public function test_missing_annual_rate_never_falls_back_to_a_document_snapshot(): void

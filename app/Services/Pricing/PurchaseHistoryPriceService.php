@@ -4,12 +4,14 @@ namespace App\Services\Pricing;
 
 use App\Models\ExchangeRate;
 use App\Models\MaterialReferencePrice;
+use App\Models\PrItem;
 use App\Models\ReferencePriceRule;
 use App\Support\BusinessTime;
 use App\Support\Money;
 use App\Support\Pricing\EvaluationContext;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -97,6 +99,198 @@ class PurchaseHistoryPriceService
             'total' => $this->combine($this->totals($rows->all()), $currency, $context),
             'rates' => $annualRates ? app(AnnualExchangeRateResolver::class)->metadata() : $this->ratesUsed($rows->pluck('currency')->unique()->push($currency)->all(), $context),
         ];
+    }
+
+    public static function prItemSummaryMemoKey(
+        PrItem $item,
+        string $currency,
+        EvaluationContext $context,
+        ?int $year = null,
+        ?int $month = null,
+    ): string {
+        $field = MaterialReferencePrice::DIMENSION_FIELD_BY_SHAPE[$item->shape] ?? null;
+        $key = $field !== null && $item->{$field} !== null ? Money::normalize((string) $item->{$field}, self::SCALE) : null;
+
+        return json_encode([
+            $item->material_master_id,
+            $item->material_name,
+            $item->shape,
+            $key,
+            strtoupper(trim($currency)),
+            $context->dateString(),
+            $year,
+            $month,
+        ], JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Batch-compute the `summarize(...)['total']` history indicator for every PR item in a single SQL pass,
+     * preserving exact BCMath parity and distinct PO counts while eliminating N+1 queries on Inter-Supplier.
+     *
+     * @param  Collection<int, PrItem>  $prItems
+     * @return array<string, array<string, mixed>>
+     */
+    public function summarizeForPrItems(
+        Collection $prItems,
+        string $currency,
+        EvaluationContext $context,
+        ?int $year = null,
+        ?int $month = null,
+    ): array {
+        $currency = $this->currency($currency);
+        if ($prItems->isEmpty()) {
+            return [];
+        }
+
+        $specs = [];
+        foreach ($prItems as $item) {
+            if (! $item instanceof PrItem) {
+                continue;
+            }
+            $memoKey = self::prItemSummaryMemoKey($item, $currency, $context, $year, $month);
+            if (isset($specs[$memoKey])) {
+                continue;
+            }
+            $field = MaterialReferencePrice::DIMENSION_FIELD_BY_SHAPE[$item->shape] ?? null;
+            $key = $field !== null && $item->{$field} !== null ? Money::normalize((string) $item->{$field}, self::SCALE) : null;
+            $specs[$memoKey] = [
+                'master_id' => $item->material_master_id ? (int) $item->material_master_id : null,
+                'name' => (string) ($item->material_name ?? ''),
+                'shape' => $item->shape !== null && $item->shape !== '' ? (string) $item->shape : null,
+                'field' => $field,
+                'key' => $key,
+            ];
+        }
+
+        if ($specs === []) {
+            return [];
+        }
+
+        $query = $this->eligibleLines([
+            'year' => $year,
+            'month' => $month,
+        ]);
+
+        $hasUnrestrictedSpec = false;
+        foreach ($specs as $spec) {
+            if ($spec['master_id'] === null && $spec['name'] === '' && $spec['shape'] === null) {
+                $hasUnrestrictedSpec = true;
+                break;
+            }
+        }
+
+        if (! $hasUnrestrictedSpec) {
+            $query->where(function ($outer) use ($specs): void {
+                foreach ($specs as $spec) {
+                    $outer->orWhere(function ($branch) use ($spec): void {
+                        if ($spec['master_id'] !== null || $spec['name'] !== '') {
+                            $branch->where(function ($material) use ($spec): void {
+                                if ($spec['master_id'] !== null) {
+                                    $material->orWhere('pi.material_master_id', $spec['master_id']);
+                                }
+                                if ($spec['name'] !== '') {
+                                    $material->orWhere('pi.material_name', $spec['name']);
+                                }
+                            });
+                        }
+                        if ($spec['shape'] !== null) {
+                            $branch->where('pi.shape', $spec['shape']);
+                            if ($spec['field'] !== null && $spec['key'] !== null) {
+                                $specSql = "COALESCE(qi.available_{$spec['field']}, pi.{$spec['field']})";
+                                $branch->whereRaw("{$specSql} >= ?", [$spec['key']])
+                                    ->whereRaw("{$specSql} <= ?", [$spec['key']]);
+                            }
+                        }
+                    });
+                }
+            });
+        }
+
+        $rows = $query
+            ->select([
+                'pi.material_master_id',
+                'pi.material_name',
+                'pi.shape',
+                'q.currency',
+                'po.id as po_id',
+            ])
+            ->selectRaw('COALESCE(qi.available_thickness, pi.thickness) as spec_thickness')
+            ->selectRaw('COALESCE(qi.available_d_outer, pi.d_outer) as spec_d_outer')
+            ->selectRaw(self::PRICE.' as price_per_kg')
+            ->selectRaw(self::KG.' as kg')
+            ->get();
+
+        $results = [];
+        foreach ($specs as $memoKey => $spec) {
+            $byCurrency = [];
+            foreach ($rows as $row) {
+                if ($spec['master_id'] !== null || $spec['name'] !== '') {
+                    $matchedMaterial = ($spec['master_id'] !== null && (int) ($row->material_master_id ?? 0) === $spec['master_id'])
+                        || ($spec['name'] !== '' && mb_strtolower((string) ($row->material_name ?? '')) === mb_strtolower($spec['name']));
+                    if (! $matchedMaterial) {
+                        continue;
+                    }
+                }
+                if ($spec['shape'] !== null) {
+                    if (mb_strtolower((string) ($row->shape ?? '')) !== mb_strtolower($spec['shape'])) {
+                        continue;
+                    }
+                    if ($spec['field'] !== null && $spec['key'] !== null) {
+                        $rawSpec = $spec['field'] === 'thickness' ? $row->spec_thickness : $row->spec_d_outer;
+                        if ($rawSpec === null || bccomp(Money::normalize((string) $rawSpec, self::SCALE), $spec['key'], self::SCALE) !== 0) {
+                            continue;
+                        }
+                    }
+                }
+
+                $curr = (string) $row->currency;
+                $price = Money::normalize((string) $row->price_per_kg, self::WORK);
+                $kg = Money::normalize((string) $row->kg, self::WORK);
+                $lineSum = bcmul($price, $kg, self::WORK);
+
+                if (! isset($byCurrency[$curr])) {
+                    $byCurrency[$curr] = [
+                        'currency' => $curr,
+                        'rate_year' => 0,
+                        's' => '0',
+                        'k' => '0',
+                        'n' => 0,
+                        'po_ids' => [],
+                        'mn' => null,
+                        'mx' => null,
+                    ];
+                }
+
+                $byCurrency[$curr]['s'] = bcadd($byCurrency[$curr]['s'], $lineSum, self::WORK);
+                $byCurrency[$curr]['k'] = bcadd($byCurrency[$curr]['k'], $kg, self::WORK);
+                $byCurrency[$curr]['n']++;
+                $byCurrency[$curr]['po_ids'][(int) $row->po_id] = true;
+                $byCurrency[$curr]['mn'] = $byCurrency[$curr]['mn'] === null || bccomp($price, $byCurrency[$curr]['mn'], self::WORK) < 0
+                    ? $price
+                    : $byCurrency[$curr]['mn'];
+                $byCurrency[$curr]['mx'] = $byCurrency[$curr]['mx'] === null || bccomp($price, $byCurrency[$curr]['mx'], self::WORK) > 0
+                    ? $price
+                    : $byCurrency[$curr]['mx'];
+            }
+
+            $currencyRows = [];
+            foreach ($byCurrency as $bucket) {
+                $currencyRows[] = (object) [
+                    'currency' => $bucket['currency'],
+                    'rate_year' => 0,
+                    's' => $bucket['s'],
+                    'k' => $bucket['k'],
+                    'n' => $bucket['n'],
+                    'pos' => count($bucket['po_ids']),
+                    'mn' => $bucket['mn'],
+                    'mx' => $bucket['mx'],
+                ];
+            }
+
+            $results[$memoKey] = $this->combine($currencyRows, $currency, $context);
+        }
+
+        return $results;
     }
 
     /**

@@ -49,7 +49,7 @@ class MmtWorkspaceTest extends TestCase
         SupplierScope::query()->create(['supplier_id' => $this->localSupplier->id, 'scope' => 'local']);
     }
 
-    public function test_purchasing_po_index_and_datatables_expose_mmt_workspace_and_row_attributes(): void
+    public function test_purchasing_po_index_and_grid_expose_mmt_workspace_and_row_metadata(): void
     {
         $rate = ExchangeRate::create([
             'currency' => 'USD',
@@ -79,18 +79,6 @@ class MmtWorkspaceTest extends TestCase
             ->assertSee('data-mmt-splitter', false)
             ->assertSee('data-mmt-orientation-toggle', false)
             ->assertDontSee('Ordered Items', false);
-
-        $ajaxResponse = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.purchase-orders.index'));
-
-        $ajaxResponse->assertOk();
-        $row = collect($ajaxResponse->json('data'))->firstWhere('DT_RowId', $po->getRouteKey());
-        $this->assertNotNull($row);
-        $this->assertSame(route('purchasing.purchase-orders.satellite', $po, false), $row['DT_RowAttr']['data-mmt-row-url'] ?? null);
-        $this->assertSame('PO/MMT/001', $row['DT_RowAttr']['data-mmt-row-ref'] ?? null);
-        $this->assertSame('0', $row['DT_RowAttr']['tabindex'] ?? null);
-        $this->assertSame('false', $row['DT_RowAttr']['aria-selected'] ?? null);
 
         $gridResponse = $this->actingAs($this->purchasing)
             ->getJson(route('purchasing.purchase-orders.grid-data'))

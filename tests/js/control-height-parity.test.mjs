@@ -17,7 +17,7 @@ test('fine-pointer non-table controls match --ui-control-height-sm and --ui-cont
 });
 
 test('coarse pointer and mobile breakpoint co-scale buttons and adjacent fields to 44px', () => {
-    const coarseMatch = css.match(/@media\s*\(\s*pointer:\s*coarse\s*\),\s*\(\s*max-width:\s*991\.98px\s*\)\s*\{\s*\.sidebar-menu\s+\.sidebar-link\s*\{\s*min-height:\s*44px;\s*\}([\s\S]*?)\n\s*\}\n\}/);
+    const coarseMatch = css.match(/@media\s*\(\s*pointer:\s*coarse\s*\),\s*\(\s*max-width:\s*991\.98px\s*\)\s*\{\s*\.sidebar-menu\s+\.sidebar-link[\s\S]*?\{\s*min-height:\s*44px;\s*\}([\s\S]*?)\n\s*\}\n\}/);
     assert.ok(coarseMatch, 'Expected @media (pointer: coarse), (max-width: 991.98px) content-area block');
     const block = coarseMatch[1];
 
@@ -25,7 +25,6 @@ test('coarse pointer and mobile breakpoint co-scale buttons and adjacent fields 
         '.ui-button',
         '.ui-icon-button',
         '.ui-data-action',
-        '.ui-dt-search-input',
         '.ui-dt-length-select',
         '.ui-input--sm',
         '.ui-select--sm',

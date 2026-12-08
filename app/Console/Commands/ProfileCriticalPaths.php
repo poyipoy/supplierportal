@@ -22,7 +22,7 @@ class ProfileCriticalPaths extends Command
 {
     protected $signature = 'performance:profile-critical
         {--json : Emit machine-readable JSON}
-        {--length=25 : DataTable page size}
+        {--length=25 : Grid page size}
         {--runs=1 : Measured runs per path after one warm-up run; P50/P95 are taken over these}
         {--only= : Comma-separated path names to profile}';
 
@@ -102,45 +102,15 @@ class ProfileCriticalPaths extends Command
     private function paths(array $users, int $length): array
     {
         $page = fn (string $route, array $parameters = [], array $query = []) => fn () => [route($route, $parameters), $query, false];
-        $table = fn (string $route, array $columns, array $query = [], array $parameters = []) => fn () => [route($route, $parameters), $this->dataTableQuery($columns, $length, $query), true];
+        $grid = fn (string $route, array $query = [], array $parameters = []) => fn () => [route($route, $parameters), $this->gridQuery($length, $query), true];
         $json = fn (string $route) => fn () => [route($route), [], true];
-        $vsBestColumns = [
-            ['data' => 'material_display', 'name' => 'current_pr_items.material_name'],
-            ['data' => 'current_price_display', 'name' => 'current_price_idr'],
-            ['data' => 'best_price_display', 'name' => 'best_price_idr'],
-            ['data' => 'diff_display', 'name' => 'diff_idr_per_kg'],
-            ['data' => 'potential_difference_display', 'name' => 'potential_difference_idr'],
-            ['data' => 'status_badge', 'name' => 'status_badge', 'searchable' => false],
-            ['data' => 'action', 'name' => 'action', 'searchable' => false, 'orderable' => false],
-        ];
         $vsBestRange = ['date_from' => '2020-01', 'date_to' => '2035-12'];
 
         return [
             'purchasing.dashboard' => ['purchasing', $page('purchasing.dashboard')],
             'supplier.dashboard' => ['supplier_import', $page('supplier.dashboard')],
-            'purchasing.requisitions.data' => ['purchasing', $table('purchasing.requisitions.index', [
-                ['data' => 'DT_RowIndex', 'name' => 'DT_RowIndex', 'searchable' => false, 'orderable' => false],
-                ['data' => 'pr_number_display', 'name' => 'pr_number'],
-                ['data' => 'period_name', 'name' => 'period.name'],
-                ['data' => 'creator_name', 'name' => 'creator.name'],
-                ['data' => 'supplier_count', 'name' => 'invited_suppliers_count', 'searchable' => false],
-                ['data' => 'item_count', 'name' => 'item_count', 'searchable' => false],
-                ['data' => 'total_kg', 'name' => 'total_kg', 'searchable' => false],
-                ['data' => 'status_badge', 'name' => 'status', 'searchable' => false],
-                ['data' => 'created_date', 'name' => 'created_at'],
-                ['data' => 'action', 'name' => 'action', 'searchable' => false, 'orderable' => false],
-            ])],
-            'purchasing.purchase-orders.data' => ['purchasing', $table('purchasing.purchase-orders.index', [
-                ['data' => 'po_number_display', 'name' => 'po_number'],
-                ['data' => 'supplier_name', 'name' => 'supplier_name', 'orderable' => false],
-                ['data' => 'period_name', 'name' => 'period_name', 'orderable' => false],
-                ['data' => 'pr_reference', 'name' => 'pr_reference', 'orderable' => false],
-                ['data' => 'remark_display', 'name' => 'remark_display', 'orderable' => false],
-                ['data' => 'total_idr', 'name' => 'total_idr', 'searchable' => false, 'orderable' => false],
-                ['data' => 'status_badge', 'name' => 'status'],
-                ['data' => 'estimated_date', 'name' => 'estimated_arrival'],
-                ['data' => 'action', 'name' => 'action', 'searchable' => false, 'orderable' => false],
-            ])],
+            'purchasing.requisitions.grid-data' => ['purchasing', $grid('purchasing.requisitions.grid-data')],
+            'purchasing.purchase-orders.grid-data' => ['purchasing', $grid('purchasing.purchase-orders.grid-data')],
             'purchasing.comparison.inter-supplier' => ['purchasing', $page('purchasing.comparison.inter-supplier')],
             'purchasing.comparison.historical' => ['purchasing', function () use ($users) {
                 $supplier = $users['supplier_import'];
@@ -160,41 +130,26 @@ class ProfileCriticalPaths extends Command
                     'range' => 'all',
                 ]), false];
             }],
-            'purchasing.comparison.vs-best.data' => ['purchasing', $table('purchasing.comparison.vs-best.data', $vsBestColumns, $vsBestRange)],
-            'purchasing.comparison.vs-best.data.keyword' => ['purchasing', function () use ($table, $vsBestColumns, $vsBestRange) {
+            'purchasing.comparison.vs-best.grid-data' => ['purchasing', $grid('purchasing.comparison.vs-best.grid-data', $vsBestRange)],
+            'purchasing.comparison.vs-best.grid-data.keyword' => ['purchasing', function () use ($grid, $vsBestRange) {
                 $material = (string) DB::table('pr_items')->whereNotNull('material_name')->orderBy('id')->value('material_name');
                 $keyword = mb_substr(trim($material), 0, 4);
 
                 return $keyword === ''
                     ? 'no material name to search for'
-                    : $table('purchasing.comparison.vs-best.data', $vsBestColumns, $vsBestRange + ['search' => ['value' => $keyword, 'regex' => false]])();
+                    : $grid('purchasing.comparison.vs-best.grid-data', $vsBestRange + ['search' => $keyword])();
             }],
             'purchasing.quotations.index' => ['purchasing', $page('purchasing.quotations.index')],
-            'qc.inspections.data-history' => ['qc', $table('qc.inspections.data-history', [
-                ['data' => 'po_number', 'name' => 'purchaseOrder.po_number'],
-                ['data' => 'supplier_name', 'name' => 'purchaseOrder.supplier.name'],
-                ['data' => 'inspected_date', 'name' => 'inspected_at'],
-                ['data' => 'status_badge', 'name' => 'status'],
-                ['data' => 'inspector_name', 'name' => 'inspector.name'],
-                ['data' => 'action', 'name' => 'action', 'searchable' => false, 'orderable' => false],
-            ])],
-            'purchasing.claims.data-history' => ['purchasing', $table('purchasing.claims.data-history', [
-                ['data' => 'claim_id', 'name' => 'id'],
-                ['data' => 'po_number', 'name' => 'purchaseOrder.po_number'],
-                ['data' => 'supplier_name', 'name' => 'purchaseOrder.supplier.name'],
-                ['data' => 'created_date', 'name' => 'created_at'],
-                ['data' => 'deadline_display', 'name' => 'deadline'],
-                ['data' => 'status_badge', 'name' => 'status'],
-                ['data' => 'action', 'name' => 'action', 'searchable' => false, 'orderable' => false],
-            ])],
+            'qc.inspections.history.grid-data' => ['qc', $grid('qc.inspections.history.grid-data')],
+            'purchasing.claims.history.grid-data' => ['purchasing', $grid('purchasing.claims.history.grid-data')],
             'finance.dashboard' => ['finance', $page('finance.dashboard')],
             'finance.invoices.index' => ['finance', $page('finance.invoices.index')],
             'finance.local-procurement.index' => ['finance', $page('finance.local-procurement.index')],
-            'finance.local-procurement.goods-receipts.data' => ['finance', function () {
+            'finance.local-procurement.goods-receipts.grid-data' => ['finance', function () use ($length) {
                 $purchaseOrder = LocalPurchaseOrder::query()->withCount('goodsReceipts')->orderByDesc('goods_receipts_count')->orderBy('id')->first();
 
                 return $purchaseOrder
-                    ? [route('finance.local-procurement.goods-receipts.data', $purchaseOrder), ['draw' => 1, 'start' => 0, 'length' => 25], true]
+                    ? [route('finance.local-procurement.goods-receipts.grid-data', $purchaseOrder), $this->gridQuery($length), true]
                     : 'no local purchase order';
             }],
             'local-supplier.invoices.index' => ['supplier_local', $page('local-supplier.invoices.index')],
@@ -312,21 +267,11 @@ class ProfileCriticalPaths extends Command
             ->first();
     }
 
-    private function dataTableQuery(array $columns, int $length, array $parameters = []): array
+    private function gridQuery(int $length, array $parameters = []): array
     {
         return array_merge([
-            'draw' => 1,
-            'start' => 0,
-            'length' => $length,
-            'search' => ['value' => '', 'regex' => false],
-            'columns' => array_map(fn (array $column): array => [
-                'data' => $column['data'],
-                'name' => $column['name'],
-                'searchable' => $column['searchable'] ?? true,
-                'orderable' => $column['orderable'] ?? true,
-                'search' => ['value' => '', 'regex' => false],
-            ], $columns),
-            'order' => [],
+            'page' => 1,
+            'per_page' => $length,
         ], $parameters);
     }
 

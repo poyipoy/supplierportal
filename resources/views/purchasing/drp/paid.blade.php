@@ -239,7 +239,7 @@
         </x-slot:advanced>
 
         <x-slot:chips>
-            <x-ui.filter-chips :items="$drpPaidChips" :clear-url="$drpPaidResetUrl" :server-tabs="true" />
+            <x-ui.filter-chips id="purchasingDrpPaidFilterChips" :items="$drpPaidChips" :clear-url="$drpPaidResetUrl" :server-tabs="true" />
         </x-slot:chips>
     </x-ui.filter-bar>
 

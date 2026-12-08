@@ -28,61 +28,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Yajra\DataTables\Facades\DataTables;
 
 class HsCodeRuleController extends Controller
 {
     use ResolvesMasterDataRoutes;
-
-    public function data(Request $request): JsonResponse
-    {
-        Gate::authorize('viewAny', HsCodeRule::class);
-        $query = HsCodeRule::query();
-        $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()));
-        $query->when($request->filled('category'), fn ($q) => $q->where('material_category', $request->string('category')->toString()));
-        $query->when($request->filled('shape'), fn ($q) => $q->where('shape', $request->string('shape')->toString()));
-
-        return DataTables::eloquent($query)
-            ->defaultOrder(fn ($q) => $q->orderBy('priority')->orderBy('id'))
-            ->addIndexColumn()
-            ->removeColumn('rule_key')
-            ->addColumn('material_category_label', fn (HsCodeRule $rule) => MaterialMaster::hsCategoryLabel($rule->material_category))
-            ->addColumn('shape_label', fn (HsCodeRule $rule) => PrItem::shapeLabel($rule->shape))
-            ->addColumn('conditions_display', fn (HsCodeRule $rule) => $this->conditionSummary($rule->conditions))
-            ->addColumn('status_badge', fn (HsCodeRule $rule) => match ($rule->status) {
-                HsCodeRule::STATUS_ACTIVE => '<span class="ui-status-chip ui-status-chip--success">'.e(__('admin.copy.active')).'</span>',
-                HsCodeRule::STATUS_CONFLICT => '<span class="ui-status-chip ui-status-chip--error">'.e(__('admin.copy.conflict')).'</span>',
-                default => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('admin.copy.inactive')).'</span>',
-            })
-            ->addColumn('source_display', fn (HsCodeRule $rule) => collect($rule->source_refs)
-                ->map(fn (array $ref) => basename($ref['file'] ?? __('admin.copy.admin')).' #'.implode(',', $ref['entries'] ?? []))
-                ->join('; ') ?: __('admin.copy.admin'))
-            ->addColumn('updated_date', fn (HsCodeRule $rule) => $rule->updated_at ? BusinessTime::format($rule->updated_at, 'd M Y', false) : '-')
-            ->addColumn('action', function (HsCodeRule $rule) {
-                $payload = e(json_encode([
-                    'id' => $rule->id,
-                    'hs_code' => $rule->hs_code,
-                    'material_category' => $rule->material_category,
-                    'shape' => $rule->shape,
-                    'conditions' => $rule->conditions,
-                    'priority' => $rule->priority,
-                    'status' => $rule->status,
-                    'notes' => $rule->notes,
-                ], JSON_THROW_ON_ERROR));
-
-                $stateLabel = $rule->status === HsCodeRule::STATUS_ACTIVE ? __('admin.copy.deactivate_rule') : __('admin.copy.activate_rule');
-
-                return '<div class="tw:inline-flex tw:items-center tw:gap-1">'
-                    .'<button type="button" class="ui-data-action ui-data-action--primary ui-focus-ring btn-edit-rule" data-rule="'.$payload.'" aria-label="'.e(__('purchasing.action_names.edit_hs_code_rule', ['name' => $rule->hs_code])).'">'.e(__('admin.copy.edit')).'</button>'
-                    .'<div class="dropdown"><button type="button" class="ui-data-action ui-focus-ring dropdown-toggle" data-ui-dropdown-trigger popovertarget="dd-hs-'.$rule->id.'" aria-controls="dd-hs-'.$rule->id.'" aria-haspopup="menu" aria-expanded="false" aria-label="'.e(__('purchasing.action_names.more_actions_for_hs_code', ['name' => $rule->hs_code])).'">'.e(__('admin.copy.more')).'</button>'
-                    .'<ul id="dd-hs-'.$rule->id.'" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-end"><li><button type="button" class="dropdown-item btn-toggle-rule" data-id="'.$rule->id.'" data-status="'.($rule->status === HsCodeRule::STATUS_ACTIVE ? 'inactive' : 'active').'">'.$stateLabel.'</button></li>'
-                    .'<li><button type="button" class="dropdown-item tw:text-error btn-delete-rule" data-id="'.$rule->id.'" data-name="'.e($rule->hs_code).'">'.e(__('materials.master_data.delete')).'</button></li></ul></div>'
-                    .'</div>';
-            })
-            ->rawColumns(['status_badge', 'action'])
-            ->only(['DT_RowIndex', 'hs_code', 'material_category', 'material_category_label', 'shape', 'shape_label', 'conditions_display', 'priority', 'status_badge', 'source_display', 'updated_date', 'action'])
-            ->toJson();
-    }
 
     /**
      * Structured, typed, zero-raw-HTML AG Grid endpoint for HS Code Rules.

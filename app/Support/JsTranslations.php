@@ -16,7 +16,7 @@ final class JsTranslations
         }
 
         $messages = [];
-        foreach (['js', 'datatables'] as $domain) {
+        foreach (['js'] as $domain) {
             $english = trans($domain, [], 'en');
             $current = trans($domain, [], $locale);
             if (is_array($english)) {

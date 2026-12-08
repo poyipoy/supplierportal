@@ -45,14 +45,26 @@ const server = createServer(async (request, response) => {
                 response.end(await readFile(file)); return;
             }
         }
-        if (url.pathname.endsWith('/goods-receipts/data')) {
+        if (url.pathname.endsWith('/goods-receipts/grid-data')) {
             const feed = JSON.parse(await readFile(path.join(fixtures, `${locale}-${audience}-feed.json`), 'utf8'));
             const filter = url.searchParams.get('status');
-            const start = Number(url.searchParams.get('start') || 0);
-            const length = Number(url.searchParams.get('length') || 25);
-            const rows = filter === 'CANCELLED' ? [] : feed.data;
-            json(response, { ...feed, draw: Number(url.searchParams.get('draw') || 0), recordsFiltered: rows.length,
-                data: rows.slice(start, start + length).map((row, index) => ({ ...row, DT_RowIndex: start + index + 1, edit_data: row.edit_data ? { ...row.edit_data, update_url: origin + new URL(row.edit_data.update_url).pathname, cancel_url: origin + new URL(row.edit_data.cancel_url).pathname } : null })) }); return;
+            const page = Math.max(1, Number(url.searchParams.get('page') || 1));
+            const perPage = Math.max(1, Number(url.searchParams.get('per_page') || 25));
+            const start = (page - 1) * perPage;
+            const rows = filter === 'CANCELLED' ? [] : (feed.data || []);
+            const slice = rows.slice(start, start + perPage);
+            json(response, {
+                ...feed,
+                data: slice,
+                pagination: {
+                    page,
+                    per_page: perPage,
+                    total: rows.length,
+                    last_page: Math.max(1, Math.ceil(rows.length / perPage)),
+                    from: slice.length ? start + 1 : null,
+                    to: slice.length ? start + slice.length : null,
+                },
+            }); return;
         }
         if (url.pathname.endsWith('/imports')) {
             json(response, [{ id: 'fixture', kind, filename: payload().filename, status, progress: progress(),
@@ -92,17 +104,7 @@ const browserErrors = [];
 let commandId = 0;
 const pending = new Map();
 const findings = [];
-const corePath = path.join(project, 'storage/framework/testing/dataTables-3.1.5.min.js');
-if (!existsSync(corePath)) {
-    const response = await fetch('https://cdn.datatables.net/3.1.5/js/dataTables.min.js', { signal: AbortSignal.timeout(15000) });
-    assert.equal(response.ok, true);
-    await writeFile(corePath, Buffer.from(await response.arrayBuffer()));
-}
-const dataTablesCore = await readFile(corePath);
-assert.equal('sha384-' + createHash('sha384').update(dataTablesCore).digest('base64'), 'sha384-RhzIACKRVYIyijzmm7bA1mSofISYiTQ/KsnClfUSGSHu6ZeRsTQVWL4LqPHTrJcT');
-const vendor = new Map([
-    ['https://cdn.datatables.net/3.1.5/js/dataTables.min.js', { body: dataTablesCore, type: 'application/javascript' }],
-]);
+const vendor = new Map();
 const vendorCache = path.join(fixtures, 'vendor');
 await mkdir(vendorCache, { recursive: true });
 for (const fixtureFile of ['en-imports.html', 'en-finance-detail.html']) {
@@ -252,9 +254,9 @@ try {
         for (audience of ['finance', 'purchasing', 'supplier']) {
             await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
             await command('Page.navigate', { url: `${origin}/fixtures/${locale}-${audience}-detail.html` });
-            await until("document.querySelector('[data-gr-table]')?.dataset.initialized === 'true' && Boolean(new window.DataTable('#poGoodsReceiptsTable').ajax.json()) && new window.DataTable('#poGoodsReceiptsTable').ready() && document.querySelector('#poGoodsReceiptsTable tbody tr td')?.textContent.trim() === '1'");
-            await evaluate("void new window.DataTable('#poGoodsReceiptsTable').page(1).draw('page')");
-            await until("document.querySelector('#poGoodsReceiptsTable tbody tr td')?.textContent.trim() === '26'");
+            await until("document.querySelector('[data-gr-table]')?.dataset.initialized === 'true' && document.querySelectorAll('#poGoodsReceiptsGrid .ag-center-cols-container .ag-row').length > 0");
+            await evaluate("document.querySelector('#poGoodsReceiptsGrid .ui-ag-pager .page-link[data-page=\"2\"]')?.click()");
+            await until("document.querySelector('#poGoodsReceiptsGrid .ui-ag-pager .page-item.active .page-link')?.textContent.trim() === '2'");
             if (audience !== 'supplier') {
                 await evaluate("document.querySelector('[data-gr-edit]').click()");
                 await until("document.getElementById('editPoGrModal').open");

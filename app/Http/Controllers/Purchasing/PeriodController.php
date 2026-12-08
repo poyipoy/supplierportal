@@ -18,7 +18,6 @@ use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Yajra\DataTables\Facades\DataTables;
 
 class PeriodController extends Controller
 {
@@ -27,34 +26,6 @@ class PeriodController extends Controller
      */
     public function index(Request $request, UserPreferenceService $preferences)
     {
-        if ($request->ajax()) {
-            $query = Period::with('creator:id,name');
-
-            return DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query
-                    ->orderByDesc('year')
-                    ->orderByRaw('month IS NULL DESC')
-                    ->orderByDesc('month'))
-                ->addColumn('name_display', fn ($p) => $p->name)
-                ->addColumn('month_display', fn ($p) => $p->is_annual ? __('purchasing.copy.annual') : date('F', mktime(0, 0, 0, $p->month, 1)).' ('.$p->month.')')
-                ->addColumn('year_display', fn ($p) => $p->year)
-                ->addColumn('status_badge', fn ($p) => $p->status === 'open'
-                    ? '<span class="ui-status-chip ui-status-chip--success">'.e(__('purchasing.copy.open')).'</span>'
-                    : '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('purchasing.copy.closed')).'</span>')
-                ->addColumn('creator_name', fn ($p) => $p->creator->name ?? '-')
-                ->addColumn('action', function ($p) {
-                    return '<button type="button" class="ui-data-action ui-data-action--primary ui-focus-ring btn-edit"
-                        data-id="'.$p->id.'"
-                        data-name="'.e($p->name).'"
-                        data-month="'.($p->month ?? '').'"
-                        data-year="'.$p->year.'"
-                        data-status="'.$p->status.'" aria-label="'.e(__('purchasing.action_names.edit_period', ['name' => $p->name])).'">'.e(__('purchasing.copy.edit')).'</button>';
-                })
-                ->rawColumns(['status_badge', 'action'])
-                ->only(['name_display', 'month_display', 'year_display', 'status_badge', 'creator_name', 'action'])
-                ->make(true);
-        }
-
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'purchasing.periods', $request);

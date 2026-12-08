@@ -28,127 +28,18 @@ use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\PortalPath;
 use App\Support\StatusHelper;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
-use Yajra\DataTables\Facades\DataTables;
+use Illuminate\Support\Facades\Cache;
 
 class SupplierPurchaseOrderController extends Controller
 {
     /**
      * Supplier: View accepted POs (read-only).
      */
-    public function index(Request $request, RegionalDisplayFormatter $regionalFormatter, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
-        $filters = PurchaseOrderExportFilters::validated($request, supplier: true, index: true);
-        $supplierId = (int) auth()->id();
-
-        if ($request->ajax()) {
-            $query = $this->buildIndexQuery($supplierId, $filters);
-
-            return DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query->orderBy('purchase_orders.created_at', 'desc'))
-                ->whitelist(['po_number', 'period_name', 'pr_reference', 'remark_display', 'status', 'estimated_arrival'])
-                ->orderColumn('period_name', false)
-                ->orderColumn('pr_reference', false)
-                ->orderColumn('remark_display', false)
-                ->filter(fn ($query) => null)
-                ->addColumn('po_number_display', fn ($po) => $po->po_number)
-                ->addColumn('period_name', function ($po) {
-                    $periods = $po->quotations->map(fn ($q) => $q->purchaseRequisition?->period?->display_label)->filter()->unique();
-
-                    return $periods->count() > 1
-                        ? $periods->first().' +'.($periods->count() - 1)
-                        : ($periods->first() ?? '-');
-                })
-                ->addColumn('pr_reference', fn ($po) => e($po->pr_reference))
-                ->addColumn('remark_display', function ($po) {
-                    $notes = trim((string) $po->notes);
-
-                    if ($notes === '') {
-                        return '-';
-                    }
-
-                    $preview = Str::limit((string) preg_replace('/\s+/u', ' ', $notes), 40);
-
-                    return '<span title="'.e($notes).'">'.e($preview).'</span>';
-                })
-                // Q4C: a foreign PO without a snapshot rate has no IDR total.
-                ->addColumn('total_idr', fn ($po) => $po->resolved_total_idr === null
-                    ? '— ('.__('purchasing.copy.exchange_rate_unavailable').')'
-                    : 'Rp '.$regionalFormatter->number(number_format((float) $po->resolved_total_idr, 0, ',', '.'), 'indonesian'))
-                ->addColumn('status_badge', function ($po) {
-                    return StatusHelper::poStatusChip(
-                        $po->status,
-                        $po->is_overdue,
-                        $po->has_active_shipments
-                    );
-                })
-                ->addColumn('outstanding_breakdown', function ($po) {
-                    $items = collect($po->fulfillmentProjection()['items'] ?? []);
-                    $activeQty = (int) $items->sum(fn ($item) => (int) ($item['remaining_qty'] ?? 0) + (int) ($item['in_transit_qty'] ?? 0));
-                    $waitingQcQty = (int) $items->sum(fn ($item) => (int) ($item['waiting_qc_qty'] ?? 0));
-
-                    $activeChip = '<span class="ui-status-chip ui-status-chip--info">'
-                        .e(__('supplier.copy.outstanding_active_pcs', ['qty' => number_format($activeQty)]))
-                        .'</span>';
-                    $waitingTone = $waitingQcQty > 0 ? 'warning' : 'neutral';
-                    $waitingChip = '<span class="ui-status-chip ui-status-chip--'.$waitingTone.'">'
-                        .e(__('supplier.copy.outstanding_waiting_qc_pcs', ['qty' => number_format($waitingQcQty)]))
-                        .'</span>';
-
-                    return '<div class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-1 ui-tabular-nums" title="'.e(__('supplier.copy.outstanding_breakdown_tooltip')).'">'
-                        .$activeChip.$waitingChip
-                        .'</div>';
-                })
-                ->addColumn('estimated_date', fn ($po) => $po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival, 'human') : '-')
-                ->addColumn('action', function ($po) {
-                    $html = '<div class="tw:inline-flex tw:gap-1 tw:justify-end tw:flex-wrap">';
-                    if ($po->pending_claim_id) {
-                        $html .= RowAction::link(
-                            route('supplier.claims.show', HashidCodec::encode((int) $po->pending_claim_id)),
-                            'Claim Response',
-                            'danger',
-                            $po->po_number
-                        );
-                    } elseif ($po->latest_claim_id) {
-                        $html .= RowAction::link(
-                            route('supplier.claims.show', HashidCodec::encode((int) $po->latest_claim_id)),
-                            'View Claim',
-                            'danger',
-                            $po->po_number
-                        );
-                    }
-                    $html .= RowAction::detail(route('supplier.purchase-orders.show', $po), $po->po_number);
-                    $html .= '</div>';
-
-                    return $html;
-                })
-                ->filterColumn('period_name', function ($query, $keyword) {
-                    $query->whereHas('quotations.purchaseRequisition.period', fn ($periodQuery) => $periodQuery->where('name', 'like', '%'.$keyword.'%'));
-                })
-                ->filterColumn('pr_reference', function ($query, $keyword) {
-                    $query->wherePrReferenceContains($keyword);
-                })
-                ->filterColumn('remark_display', function ($query, $keyword) {
-                    $query->where('notes', 'like', '%'.$keyword.'%');
-                })
-                ->rawColumns(['status_badge', 'outstanding_breakdown', 'remark_display', 'action'])
-                ->ignoreSelectsInCountQuery()
-                ->only([
-                    'po_number_display',
-                    'period_name',
-                    'pr_reference',
-                    'remark_display',
-                    'total_idr',
-                    'status_badge',
-                    'outstanding_breakdown',
-                    'estimated_date',
-                    'action',
-                ])
-                ->make(true);
-        }
+        PurchaseOrderExportFilters::validated($request, supplier: true, index: true);
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
@@ -170,10 +61,26 @@ class SupplierPurchaseOrderController extends Controller
         $filters = PurchaseOrderExportFilters::validated($request, supplier: true, index: true);
         $supplierId = (int) auth()->id();
         $gridRequest = GridRequest::fromHttpRequest($request);
-        $columnMap = $this->gridColumnMap();
+        $columnMap = $this->gridColumnMap($supplierId);
+
+        $filteredTotals = GridQueryApplier::applySearchAndFilters(
+            $this->buildBaseFilterQuery($supplierId, $filters),
+            $gridRequest,
+            $columnMap,
+        );
+        $totalsSnapshot = $this->resolveFilteredIdrTotalsSnapshot(
+            $filteredTotals['query'],
+            $supplierId,
+            $filters,
+            $gridRequest->search,
+            $filteredTotals['applied_filters'],
+        );
+
+        $needsTotalIdrJoin = isset($gridRequest->filters['total_idr'])
+            || collect($gridRequest->sort)->contains(static fn (array $entry): bool => ($entry['col'] ?? '') === 'total_idr');
 
         $page = GridQueryApplier::apply(
-            query: $this->buildIndexQuery($supplierId, $filters),
+            query: $this->buildIndexQuery($supplierId, $filters, $needsTotalIdrJoin),
             request: $gridRequest,
             columns: $columnMap,
             defaultOrder: static function (Builder $q): void {
@@ -182,15 +89,14 @@ class SupplierPurchaseOrderController extends Controller
             tieBreaker: static function (Builder $q): void {
                 $q->orderBy('purchase_orders.id', 'desc');
             },
+            precomputedTotal: $totalsSnapshot['total_rows'],
         );
 
-        $filteredTotalsQuery = GridQueryApplier::applySearchAndFilters(
-            $this->buildBaseFilterQuery($supplierId, $filters),
-            $gridRequest,
-            $columnMap,
-        )['query'];
+        if (! $needsTotalIdrJoin) {
+            PurchaseOrder::hydrateResolvedTotalIdr($page->rows);
+        }
 
-        $totals = $this->computeFilteredIdrTotals($filteredTotalsQuery, $page->total, $regionalFormatter);
+        $totals = $this->formatFilteredIdrTotals($totalsSnapshot, $regionalFormatter);
 
         $rows = $page->rows->map(static function (PurchaseOrder $po) use ($request, $regionalFormatter): array {
             $detailUrl = PortalPath::routePath('supplier.purchase-orders.show', $po, $request);
@@ -321,6 +227,7 @@ class SupplierPurchaseOrderController extends Controller
     {
         $query = PurchaseOrder::query()
             ->select(['purchase_orders.id'])
+            ->joinResolvedTotalIdr($supplierId)
             ->where('purchase_orders.supplier_id', $supplierId);
         PurchaseOrderExportFilters::apply($query, $filters);
 
@@ -330,7 +237,7 @@ class SupplierPurchaseOrderController extends Controller
     /**
      * @param  array<string, mixed>  $filters
      */
-    private function buildIndexQuery(int $supplierId, array $filters): Builder
+    private function buildIndexQuery(int $supplierId, array $filters, bool $includeTotalIdr = true): Builder
     {
         $query = PurchaseOrder::query()
             ->select([
@@ -342,9 +249,13 @@ class SupplierPurchaseOrderController extends Controller
                 'purchase_orders.actual_arrival',
                 'purchase_orders.notes',
                 'purchase_orders.created_at',
-            ])
-            ->withResolvedTotalIdr()
-            ->with([
+            ]);
+
+        if ($includeTotalIdr) {
+            $query->withResolvedTotalIdr($supplierId);
+        }
+
+        $query->with([
                 'awards.quotationItem',
                 'quotations:id,pr_id,currency,exchange_rate_id',
                 'quotations.items.prItem',
@@ -389,11 +300,9 @@ class SupplierPurchaseOrderController extends Controller
         return $query;
     }
 
-    private function gridColumnMap(): GridColumnMap
+    private function gridColumnMap(int $supplierId): GridColumnMap
     {
-        $totalIdrSub = PurchaseOrder::resolvedTotalIdrSubquery();
-        $totalIdrSql = $totalIdrSub->toSql();
-        $totalIdrBindings = $totalIdrSub->getBindings();
+        $totalIdrExpr = PurchaseOrder::resolvedTotalIdrJoinExpression();
 
         return GridColumnMap::make([
             GridColumn::text(
@@ -433,16 +342,15 @@ class SupplierPurchaseOrderController extends Controller
             GridColumn::number(
                 key: 'total_idr',
                 sortable: true,
-                sortUsing: static function (Builder $q, string $dir) use ($totalIdrSql, $totalIdrBindings): void {
+                sortUsing: static function (Builder $q, string $dir) use ($totalIdrExpr, $supplierId): void {
                     $direction = strtolower($dir) === 'asc' ? 'ASC' : 'DESC';
-                    $q->orderByRaw(
-                        "(({$totalIdrSql}) IS NULL) ASC, ({$totalIdrSql}) {$direction}",
-                        array_merge($totalIdrBindings, $totalIdrBindings),
-                    );
+                    $q->joinResolvedTotalIdr($supplierId);
+                    $q->orderByRaw("(({$totalIdrExpr}) IS NULL) ASC, ({$totalIdrExpr}) {$direction}");
                 },
                 filterable: true,
-                filterUsing: static function (Builder $q, GridFilterCriterion $criterion) use ($totalIdrSql, $totalIdrBindings): void {
-                    GridEloquentFilters::applySubqueryNumeric($q, $totalIdrSql, $totalIdrBindings, $criterion);
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion) use ($totalIdrExpr, $supplierId): void {
+                    $q->joinResolvedTotalIdr($supplierId);
+                    GridEloquentFilters::applySubqueryNumeric($q, $totalIdrExpr, [], $criterion);
                 },
             ),
             GridColumn::enum(
@@ -581,36 +489,62 @@ class SupplierPurchaseOrderController extends Controller
      *
      * @return array<string, array<string, mixed>>
      */
-    private function computeFilteredIdrTotals(
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, GridFilterCriterion>  $appliedFilters
+     * @return array{total_rows: int, sum_idr: string, available_count: int, unavailable_count: int}
+     */
+    private function resolveFilteredIdrTotalsSnapshot(
         Builder $filteredQuery,
-        int $totalRows,
+        int $supplierId,
+        array $filters,
+        string $search,
+        array $appliedFilters,
+    ): array {
+        $cacheKey = 'po:grid_totals:v1:supplier:'.$supplierId.':'.PurchaseOrder::totalsCacheVersion().':'.sha1(json_encode([
+            'filters' => $filters,
+            'search' => $search,
+            'qbe' => $appliedFilters,
+        ], JSON_THROW_ON_ERROR));
+
+        return Cache::remember($cacheKey, now()->addSeconds(60), static function () use ($filteredQuery, $supplierId): array {
+            $expr = PurchaseOrder::resolvedTotalIdrJoinExpression();
+            $aggQuery = (clone $filteredQuery)
+                ->reorder()
+                ->joinResolvedTotalIdr($supplierId)
+                ->toBase();
+            $aggQuery->columns = [];
+
+            $agg = $aggQuery
+                ->selectRaw('COUNT(*) AS total_rows')
+                ->selectRaw("COALESCE(SUM(CASE WHEN ({$expr}) IS NOT NULL THEN ({$expr}) ELSE 0 END), 0) AS sum_idr")
+                ->selectRaw("COALESCE(SUM(CASE WHEN ({$expr}) IS NOT NULL THEN 1 ELSE 0 END), 0) AS available_count")
+                ->selectRaw("COALESCE(SUM(CASE WHEN ({$expr}) IS NULL THEN 1 ELSE 0 END), 0) AS unavailable_count")
+                ->first();
+
+            return [
+                'total_rows' => (int) ($agg->total_rows ?? 0),
+                'sum_idr' => Money::normalize((string) ($agg->sum_idr ?? '0'), 4),
+                'available_count' => (int) ($agg->available_count ?? 0),
+                'unavailable_count' => (int) ($agg->unavailable_count ?? 0),
+            ];
+        });
+    }
+
+    /**
+     * @param  array{total_rows: int, sum_idr: string, available_count: int, unavailable_count: int}  $snapshot
+     * @return array<string, array<string, mixed>>
+     */
+    private function formatFilteredIdrTotals(
+        array $snapshot,
         RegionalDisplayFormatter $regionalFormatter,
     ): array {
-        if ($totalRows <= 0) {
+        if ($snapshot['total_rows'] <= 0) {
             return [];
         }
 
-        $sum = Money::zero(4);
-        $unavailableCount = 0;
-        $availableCount = 0;
-
-        (clone $filteredQuery)
-            ->reorder()
-            ->select(['purchase_orders.id'])
-            ->selectSub(PurchaseOrder::resolvedTotalIdrSubquery(), 'resolved_total_idr')
-            ->toBase()
-            ->chunkById(1000, static function ($rows) use (&$sum, &$unavailableCount, &$availableCount): void {
-                foreach ($rows as $row) {
-                    $value = $row->resolved_total_idr;
-                    if ($value === null || $value === '') {
-                        $unavailableCount++;
-
-                        continue;
-                    }
-                    $sum = Money::add($sum, Money::normalize((string) $value, 4), 4);
-                    $availableCount++;
-                }
-            }, 'purchase_orders.id', 'id');
+        $availableCount = $snapshot['available_count'];
+        $unavailableCount = $snapshot['unavailable_count'];
 
         if ($availableCount === 0 && $unavailableCount > 0) {
             $totalMoneyCell = GridCells::money(
@@ -622,7 +556,7 @@ class SupplierPurchaseOrderController extends Controller
                 unavailableLabel: __('purchasing.copy.exchange_rate_unavailable'),
             );
         } else {
-            $normalizedSum = Money::normalize($sum, 2);
+            $normalizedSum = Money::normalize($snapshot['sum_idr'], 2);
             $totalMoneyCell = GridCells::money(
                 raw: $normalizedSum,
                 formatted: 'Rp '.$regionalFormatter->money($normalizedSum, 0, 'indonesian'),

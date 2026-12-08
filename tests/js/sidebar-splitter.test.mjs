@@ -14,6 +14,10 @@ import {
     MMT_HORIZONTAL_MIN_VIEWPORT,
     MMT_MAX_SPLIT_RATIO,
     MMT_MIN_SPLIT_RATIO,
+    mmtRatioForVerticalHeightDvh,
+    mmtAutoScrollStep,
+    findMmtScrollContainer,
+    mmtVerticalHeightDvh,
     resolveMmtOrientation,
     resolveSidebarResizeTarget,
     syncSplitterGripY,
@@ -285,12 +289,100 @@ test('bindSidebarSplitter releases drag cleanly on window blur/pointerup and CSS
     assert.match(appCss, /\[data-ui-dropdown-menu\]\[popover\]\s*\{[^}]*min-width:\s*min\(11rem,\s*calc\(100vw\s*-\s*1rem\)\)/s);
     assert.match(wsCss, /@container sessionbar \(max-width: 24rem\)/);
     assert.match(wsCss, /\.workspace-session-menu\s*\{[^}]*min-width:\s*min\(13rem,\s*calc\(100vw\s*-\s*1rem\)\)/s);
-    assert.match(numberJs, /window\.scrollX\s*\+\s*window\.innerWidth\s*-\s*badgeWidth\s*-\s*12/);
+    assert.match(numberJs, /Math\.max\(minLeft,\s*vw\s*-\s*badgeWidth\s*-\s*VIEWPORT_PADDING\)/);
 });
 
-test('clampMmtSplitRatio and resolveMmtOrientation enforce 20..80% bounds and >=1440px horizontal threshold', () => {
-    assert.equal(clampMmtSplitRatio(5), MMT_MIN_SPLIT_RATIO);
-    assert.equal(clampMmtSplitRatio(95), MMT_MAX_SPLIT_RATIO);
+test('vertical MMT master height keeps the default and grows 50% taller at the maximum', () => {
+    assert.ok(Math.abs(mmtVerticalHeightDvh(55) - 42.9) < 1e-9, 'default height unchanged (55 x 0.78dvh)');
+    assert.ok(Math.abs(mmtVerticalHeightDvh(30) - 23.4) < 1e-9, 'below the default the slope is unchanged');
+    assert.ok(Math.abs(mmtVerticalHeightDvh(95) / (95 * 0.78) - 1.5) < 0.001, 'maximum is 50% taller than the linear mapping');
+    for (const r of [5, 30, 55, 70, 95]) {
+        assert.ok(Math.abs(mmtRatioForVerticalHeightDvh(mmtVerticalHeightDvh(r)) - r) < 1e-9, `inverse round-trips ${r}`);
+    }
+    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    assert.match(css, /--ui-ag-grid-height: max\(8rem, calc\(var\(--mmt-split-ratio, 55\) \* 0\.78dvh \+ max\(0, var\(--mmt-split-ratio, 55\) - 55\) \* 0\.925dvh\)\);/);
+});
+
+test('MMT edge auto-scroll speed ramps inside the edge zones and picks the nearest scrollable ancestor', () => {
+    const view = { top: 0, bottom: 900 };
+    assert.equal(mmtAutoScrollStep(450, view), 0, 'no scroll away from the edges');
+    assert.equal(mmtAutoScrollStep(844, view), 0, 'zone starts 56px from the bottom');
+    assert.ok(mmtAutoScrollStep(870, view) > 0 && mmtAutoScrollStep(870, view) < 24);
+    assert.equal(mmtAutoScrollStep(900, view), 24);
+    assert.equal(mmtAutoScrollStep(1400, view), 24, 'beyond the edge (pointer capture) stays at max speed');
+    assert.ok(mmtAutoScrollStep(20, view) < 0, 'near the top scrolls up');
+    assert.equal(mmtAutoScrollStep(-300, view), -24);
+    assert.equal(mmtAutoScrollStep(Number.NaN, view), 0);
+
+    const docScroller = { id: 'doc' };
+    const body = { id: 'body' };
+    const main = { overflowY: 'auto', scrollHeight: 3000, clientHeight: 800, parentElement: body };
+    const wrapper = { overflowY: 'visible', scrollHeight: 3000, clientHeight: 3000, parentElement: main };
+    const win = { document: { body, documentElement: {}, scrollingElement: docScroller }, getComputedStyle: (n) => ({ overflowY: n.overflowY }) };
+    assert.equal(findMmtScrollContainer({ parentElement: wrapper }, win), main);
+    main.overflowY = 'hidden';
+    assert.equal(findMmtScrollContainer({ parentElement: wrapper }, win), docScroller, 'falls back to the document scroller');
+});
+
+test('vertical MMT drag auto-scrolls the page at the viewport edge and keeps the pane under the cursor', () => {
+    const workspaceEl = createMockElement({ top: 0, height: 800, width: 1200 });
+    const splitterEl = createMockElement({ top: 440, height: 16, width: 1200 });
+    const scroller = { scrollTop: 0, clientHeight: 900, scrollHeight: 4000 };
+    const frames = [];
+    const cancelled = [];
+    const windowRef = {
+        innerWidth: 1200,
+        innerHeight: 900,
+        document: { scrollingElement: scroller },
+        requestAnimationFrame: (cb) => { frames.push(cb); return frames.length; },
+        cancelAnimationFrame: (id) => cancelled.push(id),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    };
+    const flush = () => { const cb = frames.shift(); cb?.(); return Boolean(cb); };
+    const controller = bindMmtSplitter({ workspaceEl, splitterEl, windowRef, initialRatio: 55, initialOrientation: 'vertical' });
+    frames.length = 0; // announcement/sync frames from binding
+
+    splitterEl.dispatch('pointerdown', { button: 0, pointerId: 4, clientX: 400, clientY: 440 });
+    splitterEl.dispatch('pointermove', { pointerId: 4, clientX: 400, clientY: 895 });
+    const before = Number(splitterEl.getAttribute('aria-valuenow'));
+    assert.equal(frames.length, 1, 'pointer in the bottom edge zone schedules auto-scroll');
+
+    flush();
+    assert.equal(scroller.scrollTop, 22, 'scrolls by the edge-depth speed');
+    const after = Number(splitterEl.getAttribute('aria-valuenow'));
+    assert.ok(after > before, 'page scroll grows the pane without moving the pointer');
+
+    // Keeps scrolling while held at the edge, then stops once the pane reaches the 95% bound.
+    let guard = 0;
+    while (flush() && guard++ < 500) {}
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '95');
+    assert.ok(guard < 500, 'loop terminates');
+    const settledScroll = scroller.scrollTop;
+    assert.ok(settledScroll > 22);
+
+    // Moving away from the edge stops auto-scroll.
+    splitterEl.dispatch('pointermove', { pointerId: 4, clientX: 400, clientY: 500 });
+    while (flush()) {}
+    assert.equal(scroller.scrollTop, settledScroll, 'no scroll away from the edges');
+    assert.equal(frames.length, 0, 'the loop does not reschedule itself');
+
+    // Pointer up while a frame is pending cancels it.
+    splitterEl.dispatch('pointermove', { pointerId: 4, clientX: 400, clientY: 10 });
+    assert.equal(frames.length, 1);
+    splitterEl.dispatch('pointerup', { pointerId: 4, clientX: 400, clientY: 10 });
+    assert.equal(cancelled.length, 1);
+    assert.equal(workspaceEl.dataset.mmtResizing, undefined);
+    controller.destroy();
+});
+
+test('clampMmtSplitRatio and resolveMmtOrientation enforce 5..95% bounds and >=1440px horizontal threshold', () => {
+    assert.equal(MMT_MIN_SPLIT_RATIO, 5);
+    assert.equal(MMT_MAX_SPLIT_RATIO, 95);
+    assert.equal(clampMmtSplitRatio(1), MMT_MIN_SPLIT_RATIO);
+    assert.equal(clampMmtSplitRatio(99), MMT_MAX_SPLIT_RATIO);
+    assert.equal(clampMmtSplitRatio(20), 20, 'the old 20% floor is now inside the range');
+    assert.equal(clampMmtSplitRatio(90), 90, 'the old 80% ceiling no longer caps the master pane');
     assert.equal(clampMmtSplitRatio(62.4), 62);
     assert.equal(clampMmtSplitRatio(Number.NaN), MMT_DEFAULT_SPLIT_RATIO);
 
@@ -344,9 +436,25 @@ test('bindMmtSplitter supports vertical and horizontal resizing, keyboard shortc
     splitterEl.dispatch('keydown', { key: 'ArrowUp', shiftKey: true });
     assert.equal(splitterEl.getAttribute('aria-valuenow'), '50');
     splitterEl.dispatch('keydown', { key: 'Home' });
-    assert.equal(splitterEl.getAttribute('aria-valuenow'), '20');
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '5');
+    assert.equal(splitterEl.getAttribute('aria-valuemin'), '5');
     splitterEl.dispatch('keydown', { key: 'End' });
-    assert.equal(splitterEl.getAttribute('aria-valuenow'), '80');
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '95');
+    assert.equal(splitterEl.getAttribute('aria-valuemax'), '95');
+    splitterEl.dispatch('keydown', { key: 'Enter' });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '55');
+
+    // Vertical drag tracks the cursor against the 900px viewport (not the 800px workspace incl. the
+    // detail pane). Above 55 one point = 0.78 + 0.925 = 1.705dvh = 15.345px: +153.45px => +10 points.
+    splitterEl.dispatch('pointerdown', { button: 0, pointerId: 2, clientX: 400, clientY: 440 });
+    splitterEl.dispatch('pointermove', { pointerId: 2, clientX: 400, clientY: 593.45 });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '65');
+    // Below the default the original 0.78dvh slope (7.02px per point) still applies: -70.2px => 45.
+    splitterEl.dispatch('pointermove', { pointerId: 2, clientX: 400, clientY: 369.8 });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '45');
+    splitterEl.dispatch('pointermove', { pointerId: 2, clientX: 400, clientY: 2000 });
+    assert.equal(splitterEl.getAttribute('aria-valuenow'), '95');
+    splitterEl.dispatch('pointerup', { pointerId: 2, clientX: 400, clientY: 900 });
     splitterEl.dispatch('keydown', { key: 'Enter' });
     assert.equal(splitterEl.getAttribute('aria-valuenow'), '55');
 

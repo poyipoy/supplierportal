@@ -33,13 +33,11 @@ use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\Procurement\ProcurementFeatures;
 use App\Support\StatusHelper;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
-use Yajra\DataTables\Facades\DataTables;
 
 class SupplierShipmentController extends Controller
 {
@@ -59,126 +57,9 @@ class SupplierShipmentController extends Controller
     /**
      * Display a listing of shipments for the authenticated supplier.
      */
-    public function index(Request $request, RegionalDisplayFormatter $regionalFormatter, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
         Gate::authorize('viewAny', Shipment::class);
-
-        if ($request->ajax()) {
-            $supplierId = auth()->id();
-
-            $query = Shipment::query()
-                ->where('shipments.supplier_id', $supplierId)
-                ->with(['items.purchaseOrder', 'documents.latestAttachment'])
-                ->withCount('mtcAttachments');
-
-            if ($request->filled('status')) {
-                $query->where('shipments.status', $request->query('status'));
-            }
-
-            if ($request->filled('date_from')) {
-                $query->whereDate('shipments.shipment_date', '>=', $request->date_from);
-            }
-
-            if ($request->filled('date_to')) {
-                $query->whereDate('shipments.shipment_date', '<=', $request->date_to);
-            }
-
-            if ($search = trim((string) $request->input('search.value', $request->input('search')))) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('shipments.shipment_number', 'like', "%{$search}%")
-                        ->orWhere('shipments.supplier_reference', 'like', "%{$search}%")
-                        ->orWhere('shipments.invoice_number', 'like', "%{$search}%")
-                        ->orWhere('shipments.notes', 'like', "%{$search}%")
-                        ->orWhereHas('items.purchaseOrder', fn ($po) => $po->where('po_number', 'like', "%{$search}%"));
-                });
-            }
-
-            $actualWeights = [];
-            $resolveActualWeight = static function (Shipment $shp) use (&$actualWeights): float {
-                return $actualWeights[$shp->id] ??= (float) $shp->items->sum('actual_weight_kg');
-            };
-
-            return DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query->latest('shipment_date'))
-                ->whitelist(['shipment_number', 'po_references', 'supplier_reference', 'shipment_date', 'estimated_arrival_date', 'status'])
-                ->orderColumn('po_references', false)
-                ->filter(fn ($query) => null)
-                ->filterColumn('po_references', function ($query, $keyword) {
-                    $query->whereHas('items.purchaseOrder', fn ($po) => $po->where('po_number', 'like', '%'.$keyword.'%'));
-                })
-                ->addColumn('shipment_number_display', function ($shp) {
-                    $url = route('supplier.shipments.show', $shp);
-
-                    return '<a href="'.e($url).'" class="tw:font-bold tw:text-primary tw:no-underline">'.e($shp->shipment_number).'</a>';
-                })
-                ->addColumn('po_references', function ($shp) {
-                    $pos = $shp->purchaseOrders();
-                    if ($pos->isEmpty()) {
-                        return '<span class="tw:text-on-surface-variant">-</span>';
-                    }
-
-                    return $pos->map(fn ($po) => '<span class="ui-status-chip ui-status-chip--neutral tw:me-1">'.e($po->po_number).'</span>')->implode('');
-                })
-                ->addColumn('supplier_reference_display', fn ($shp) => e($shp->supplier_reference ?: '-'))
-                ->addColumn('items_count', fn ($shp) => '<span class="ui-tabular-nums">'.e($regionalFormatter->number((string) $shp->items->count(), 'plain')).'</span>')
-                ->addColumn('total_qty', function ($shp) use ($regionalFormatter) {
-                    $total = (int) $shp->items->sum('shipped_qty');
-                    $text = number_format($total);
-
-                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.e($regionalFormatter->number($text, 'international')).' pcs</span>';
-                })
-                ->addColumn('actual_weight', function ($shp) use ($regionalFormatter, $resolveActualWeight) {
-                    $text = NumberFormat::maxDecimals($resolveActualWeight($shp));
-
-                    return '<span class="ui-tabular-nums">'.e($regionalFormatter->number($text, 'decimal')).' Kg</span>';
-                })
-                ->addColumn('total_weight', function ($shp) use ($resolveActualWeight) {
-                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.NumberFormat::maxDecimals($resolveActualWeight($shp)).' Kg</span>';
-                })
-                ->editColumn('shipment_date', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($shp->shipment_date->format('d M Y')).'</span>' : '-')
-                ->addColumn('shipment_date_display', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->shipment_date, 'human')).'</span>' : '-')
-                ->addColumn('estimated_arrival', fn ($shp) => $shp->estimated_arrival_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->estimated_arrival_date, 'human')).'</span>' : '-')
-                ->addColumn('missing_documents', fn ($shp) => StatusHelper::shipmentMissingDocumentsHtml($shp))
-                ->addColumn('status_badge', function ($shp) {
-                    return StatusHelper::badge(
-                        StatusHelper::shipmentBadge($shp->status),
-                        StatusHelper::shipmentLabel($shp->status)
-                    );
-                })
-                ->addColumn('action', function ($shp) {
-                    $viewUrl = route('supplier.shipments.show', $shp);
-                    $editUrl = route('supplier.shipments.edit', $shp);
-                    $isOwner = (int) $shp->supplier_id === (int) auth()->id();
-                    $secondaryActions = [];
-
-                    if ($isOwner && $shp->status === 'draft') {
-                        $invoiceDoc = $shp->documents->firstWhere('doc_type', ShipmentDocument::DOC_TYPE_INVOICE);
-                        $invoiceMissing = ProcurementFeatures::requireCommercialInvoiceForShipment()
-                            && ($invoiceDoc === null || $invoiceDoc->latestAttachment === null);
-                        $primaryAction = '<form action="'.route('supplier.shipments.submit', $shp).'" method="POST" class="draft-submit-form tw:m-0">'
-                            .csrf_field()
-                            .'<button type="button" class="ui-data-action ui-data-action--primary ui-focus-ring btn-submit-draft" data-invoice-missing="'.($invoiceMissing ? '1' : '0').'" aria-label="'.e(__('purchasing.action_names.submit_draft', ['name' => $shp->shipment_number])).'">'
-                            .__('shipments.copy.submit')
-                            .'</button></form>';
-                        $secondaryActions[] = '<li><a href="'.$viewUrl.'" class="dropdown-item">'.e(__('shipments.copy.view_details')).'</a></li>';
-                        $secondaryActions[] = '<li><a href="'.$editUrl.'" class="dropdown-item">'.e(__('shipments.copy.edit_draft')).'</a></li>';
-                        $secondaryActions[] = '<li><form action="'.route('supplier.shipments.cancel', $shp).'" method="POST" class="cancel-form">'.csrf_field().'<button type="button" class="dropdown-item tw:text-error btn-cancel-shipment btn-delete">'.e(__('shipments.copy.cancel_shipment')).'</button></form></li>';
-                    } else {
-                        $primaryAction = RowAction::detail($viewUrl, $shp->shipment_number);
-                    }
-
-                    if ($secondaryActions === []) {
-                        return '<div class="tw:inline-flex tw:justify-end">'.$primaryAction.'</div>';
-                    }
-
-                    return '<div class="tw:inline-flex tw:items-center tw:justify-end tw:gap-1">'.$primaryAction
-                        .'<div class="dropdown"><button type="button" class="ui-data-action ui-focus-ring dropdown-toggle" data-ui-dropdown-trigger popovertarget="dd-shp-'.e($shp->hash).'" aria-controls="dd-shp-'.e($shp->hash).'" aria-haspopup="menu" aria-expanded="false" aria-label="'.e(__('purchasing.action_names.more_actions_for', ['name' => $shp->shipment_number])).'">'.e(__('shipments.copy.more')).'</button>'
-                        .'<ul id="dd-shp-'.e($shp->hash).'" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-end">'.implode('', $secondaryActions).'</ul></div></div>';
-                })
-                ->rawColumns(['shipment_number_display', 'po_references', 'supplier_reference_display', 'items_count', 'total_qty', 'actual_weight', 'total_weight', 'shipment_date', 'shipment_date_display', 'estimated_arrival', 'missing_documents', 'status_badge', 'action'])
-                ->only(['shipment_number_display', 'po_references', 'supplier_reference_display', 'items_count', 'total_qty', 'actual_weight', 'total_weight', 'shipment_date', 'shipment_date_display', 'estimated_arrival', 'missing_documents', 'status_badge', 'action'])
-                ->toJson();
-        }
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);

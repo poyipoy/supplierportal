@@ -26,12 +26,10 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
 use App\Support\StatusHelper;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use Yajra\DataTables\Facades\DataTables;
 
 class QcInspectionController extends Controller
 {
@@ -61,66 +59,6 @@ class QcInspectionController extends Controller
             'historyTableViewPayload',
             'historyGridColumns',
         ));
-    }
-
-    public function dataWaiting(Request $request, RegionalDisplayFormatter $regionalFormatter)
-    {
-        $query = $this->waitingPurchaseOrdersQuery()->with([
-            'supplier:id,name',
-            'quotations' => fn ($query) => $query->withCount('items'),
-            'shipmentItems.shipment',
-            'qcInspections:id,po_id,shipment_id',
-        ]);
-
-        return DataTables::eloquent($query)
-            ->defaultOrder(fn ($query) => $query->orderBy('purchase_orders.actual_arrival', 'asc'))
-            ->addColumn('po_number_display', fn ($po) => $po->po_number)
-            ->addColumn('supplier_name', fn ($po) => $po->supplier->name ?? '-')
-            ->addColumn('arrival_date', fn ($po) => $po->actual_arrival ? $regionalFormatter->date($po->actual_arrival, 'human') : '-')
-            ->addColumn('item_count', function ($po) {
-                $count = (int) $po->quotations->sum('items_count');
-
-                return trans_choice('purchasing.copy.item_count', $count, ['count' => $count]);
-            })
-            ->addColumn('action', function ($po) {
-                $inspectedShipmentIds = $po->qcInspections
-                    ->whereNotNull('shipment_id')
-                    ->pluck('shipment_id')
-                    ->all();
-                $waitingShipment = $po->shipments()
-                    ->first(fn ($s) => $s->status === Shipment::STATUS_ARRIVED && ! in_array($s->id, $inspectedShipmentIds, true));
-
-                $url = $waitingShipment
-                    ? route('qc.inspections.create', ['po_id' => $po, 'shipment_id' => $waitingShipment])
-                    : route('qc.inspections.create', $po);
-
-                return RowAction::link($url, __('qc.copy.start_inspection'), 'primary', $po->po_number);
-            })
-            ->rawColumns(['action'])
-            ->only(['po_number_display', 'supplier_name', 'arrival_date', 'item_count', 'action'])
-            ->make(true);
-    }
-
-    public function dataHistory(Request $request)
-    {
-        $query = QcInspection::with(['purchaseOrder:id,po_number,supplier_id', 'purchaseOrder.supplier:id,name', 'shipment', 'inspector:id,name']);
-
-        InspectionExportFilters::apply($query, InspectionExportFilters::validated($request));
-
-        return DataTables::eloquent($query)
-            ->defaultOrder(fn ($query) => $query->orderBy('qc_inspections.inspected_at', 'desc'))
-            ->addColumn('po_number', fn ($i) => $i->purchaseOrder->po_number ?? '-')
-            ->addColumn('supplier_name', fn ($i) => $i->purchaseOrder->supplier->name ?? '-')
-            ->addColumn('inspected_date', fn ($i) => $i->inspected_at ? BusinessTime::format($i->inspected_at, 'd M Y, H:i') : '-')
-            ->addColumn('status_badge', fn ($i) => StatusHelper::badge(
-                StatusHelper::qcBadge($i->status),
-                StatusHelper::qcLabel($i->status)
-            ))
-            ->addColumn('inspector_name', fn ($i) => $i->inspector->name ?? '-')
-            ->addColumn('action', fn ($i) => RowAction::detail(route('qc.inspections.show', $i), $i->purchaseOrder->po_number ?? (string) $i->id))
-            ->rawColumns(['status_badge', 'action'])
-            ->only(['po_number', 'supplier_name', 'inspected_date', 'status_badge', 'inspector_name', 'action'])
-            ->make(true);
     }
 
     /**

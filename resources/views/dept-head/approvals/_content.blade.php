@@ -1,7 +1,6 @@
-{{-- Swapped by server tabs: filters, mobile cards, queue table, pagination, and empty state. --}}
+{{-- Swapped by server tabs: filters, AG Grid queue table, and empty state. --}}
 @php
     use App\Models\GaClaim;
-    use App\Support\StatusHelper;
 
     $activeTab = ($tab ?? 'pending') === 'history' ? 'history' : 'pending';
     $isHistory = $activeTab === 'history';
@@ -55,13 +54,36 @@
             'removeUrl' => $buildRemoveUrl(['category']),
         ];
     }
+
+    $dhInitialExtraParams = array_filter([
+        'tab' => $activeTab,
+        'department' => $selectedDepartment?->hash,
+        'claim_type' => $filters['claim_type'] ?? null,
+        'category' => $filters['category'] ?? null,
+    ], static fn ($value) => $value !== null && $value !== '');
 @endphp
 
-<x-ui.data-table
+<x-ui.ag-grid
+    id="deptHeadApprovalsGrid"
     :title="$isHistory ? __('ga.dept_head.table.history_title') : __('ga.dept_head.table.title')"
     :description="__('ga.dept_head.table.summary', ['count' => $claims->total()])"
-    :empty="$claims->isEmpty()"
-    :scrollLabel="__('ga.dept_head.table.scroll_label')"
+    variant="index"
+    mode="paginated"
+    table-key="dept_head.approvals"
+    :data-url="route('dept-head.approvals.grid-data')"
+    filter-bar-selector="#deptHeadApprovalsFilterForm"
+    :columns="$gridColumns"
+    :initial-rows="$gridInitialRows"
+    :initial-pagination="$gridInitialPagination"
+    :initial-totals="$gridInitialTotals"
+    :initial-search="(string) ($filters['q'] ?? '')"
+    :initial-extra-params="$dhInitialExtraParams"
+    :page-size="$gridPageSize"
+    :views-endpoint="$tableViewPayload['views_endpoint']"
+    :initial-view="$tableViewPayload['initial_view']"
+    :saved-views="$tableViewPayload['saved_views']"
+    :can-share-team-views="$tableViewPayload['can_share_team_views']"
+    :empty-title="$isHistory ? __('ga.dept_head.table.empty_history') : __('ga.dept_head.table.empty_pending')"
 >
     <x-slot:filters>
         <x-ui.filter-bar
@@ -147,147 +169,4 @@
             @endif
         </x-ui.filter-bar>
     </x-slot:filters>
-
-    <x-slot:emptyState>
-        <x-ui.empty-state
-            icon="user-check"
-            :title="$isHistory ? __('ga.dept_head.table.empty_history') : __('ga.dept_head.table.empty_pending')"
-        >
-            @if(count($activeChips) > 0)
-                <x-ui.button :href="$baseIndexUrl" variant="outline" size="sm" class="tw:mt-5" data-server-tabs-reset>
-                    <x-slot:leading><x-ui.icon name="rotate-ccw" size="sm" /></x-slot:leading>
-                    {{ __('payment_voucher.actions.reset_filters') }}
-                </x-ui.button>
-            @endif
-        </x-ui.empty-state>
-    </x-slot:emptyState>
-
-    <x-slot:cards>
-        @foreach($claims as $claim)
-            @php
-                $isEscalated = $claim->requiresDeptHeadEscalation($claim->department);
-            @endphp
-            <article class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-3.5 tw:grid tw:gap-2.5">
-                <div class="tw:flex tw:items-start tw:justify-between tw:gap-2">
-                    <div class="tw:min-w-0">
-                        <a href="{{ route('dept-head.approvals.show', $claim) }}" class="ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-on-surface tw:no-underline tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-ui-xs">
-                            {{ $claim->claim_number }}
-                        </a>
-                        <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">
-                            {{ $claim->paymentVoucher?->voucher_number ?? '-' }}
-                        </div>
-                    </div>
-                    <div class="tw:flex tw:flex-wrap tw:justify-end tw:gap-1.5">
-                        @if($isEscalated)
-                            <x-ui.status-chip tone="info">{{ __('ga.dept_head.badges.escalated') }}</x-ui.status-chip>
-                        @endif
-                        <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">
-                            {{ StatusHelper::gaClaimLabel($claim->status) }}
-                        </x-ui.status-chip>
-                    </div>
-                </div>
-
-                <div class="tw:text-ui-xs tw:text-on-surface">
-                    <strong>{{ $claim->employee?->name ?? '-' }}</strong>
-                    <span class="tw:text-on-surface-variant">· {{ $claim->resolvedDepartmentName() ?? '-' }}</span>
-                </div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant">
-                    {{ $claim->typeDisplay() }}@if($claim->description) · {{ \Illuminate\Support\Str::limit($claim->description, 90) }}@endif
-                </div>
-
-                <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-t tw:border-outline-variant tw:pt-2.5">
-                    <strong class="ui-tabular-nums tw:text-ui-sm tw:text-primary">
-                        Rp {{ $regionalFormatter->money($claim->amount, 2) }}
-                    </strong>
-                    <x-ui.row-action
-                        :href="route('dept-head.approvals.show', $claim)"
-                        :label="__('ga.dept_head.table.review')"
-                        :aria-label="__('ga.dept_head.table.review').' '.$claim->claim_number"
-                    />
-                </div>
-            </article>
-        @endforeach
-    </x-slot:cards>
-
-    <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-        <thead>
-            <tr>
-                <th scope="col">{{ __('ga.dept_head.table.claim_voucher') }}</th>
-                <th scope="col">{{ __('ga.dept_head.table.employee_dept') }}</th>
-                <th scope="col">{{ __('ga.dept_head.table.category_purpose') }}</th>
-                <th scope="col" class="tw:text-right">{{ __('ga.dept_head.table.amount') }}</th>
-                <th scope="col">{{ __('ga.dept_head.table.status') }}</th>
-                <th scope="col">{{ $isHistory ? __('ga.dept_head.table.decision') : __('ga.dept_head.table.submitted') }}</th>
-                <th scope="col" class="tw:text-right">{{ __('ga.dept_head.table.actions') }}</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($claims as $claim)
-                @php
-                    $isEscalated = $claim->requiresDeptHeadEscalation($claim->department);
-                @endphp
-                <tr>
-                    <td>
-                        <a href="{{ route('dept-head.approvals.show', $claim) }}" class="ui-tabular-nums tw:font-bold tw:text-on-surface tw:no-underline tw:hover:text-primary tw:hover:underline ui-focus-ring tw:rounded-ui-xs">
-                            {{ $claim->claim_number }}
-                        </a>
-                        <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">
-                            {{ $claim->paymentVoucher?->voucher_number ?? '-' }}
-                        </div>
-                    </td>
-                    <td>
-                        <div class="tw:font-semibold tw:text-on-surface">{{ $claim->employee?->name ?? '-' }}</div>
-                        <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $claim->resolvedDepartmentName() ?? '-' }}</div>
-                    </td>
-                    <td class="tw:max-w-xs">
-                        <div class="tw:font-semibold tw:text-ui-xs tw:text-on-surface">{{ $claim->typeDisplay() }}</div>
-                        <div class="tw:truncate tw:text-ui-xs tw:text-on-surface-variant" data-ui-tooltip="{{ $claim->description }}" data-ui-tooltip-when="overflow">
-                            {{ $claim->description ? \Illuminate\Support\Str::limit($claim->description, 70) : '-' }}
-                        </div>
-                    </td>
-                    <td class="tw:text-right ui-tabular-nums tw:font-semibold tw:text-on-surface tw:whitespace-nowrap">
-                        Rp {{ $regionalFormatter->money($claim->amount, 2) }}
-                    </td>
-                    <td>
-                        <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
-                            <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">
-                                {{ StatusHelper::gaClaimLabel($claim->status) }}
-                            </x-ui.status-chip>
-                            @if($isEscalated)
-                                <x-ui.status-chip tone="info">{{ __('ga.dept_head.badges.escalated') }}</x-ui.status-chip>
-                            @endif
-                        </div>
-                    </td>
-                    <td class="tw:text-ui-xs tw:text-on-surface-variant tw:whitespace-nowrap">
-                        @if($isHistory)
-                            @if($claim->dept_head_approved_at)
-                                <div class="tw:font-semibold tw:text-on-surface">{{ $claim->deptHeadApprover?->name ?? '-' }}</div>
-                                <div class="ui-tabular-nums">{{ $regionalFormatter->timestamp($claim->dept_head_approved_at, 'short_datetime') }}</div>
-                            @elseif($claim->dept_head_rejected_at)
-                                <div class="tw:font-semibold tw:text-error">{{ $claim->deptHeadRejector?->name ?? '-' }}</div>
-                                <div class="ui-tabular-nums">{{ $regionalFormatter->timestamp($claim->dept_head_rejected_at, 'short_datetime') }}</div>
-                            @else
-                                -
-                            @endif
-                        @else
-                            <span class="ui-tabular-nums">{{ $claim->submitted_at ? $regionalFormatter->timestamp($claim->submitted_at, 'short_datetime') : '-' }}</span>
-                        @endif
-                    </td>
-                    <td class="tw:text-right tw:whitespace-nowrap">
-                        <x-ui.row-action
-                            :href="route('dept-head.approvals.show', $claim)"
-                            :label="__('ga.dept_head.table.review')"
-                            :aria-label="__('ga.dept_head.table.review').' '.$claim->claim_number"
-                        />
-                    </td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
-    @if($claims->hasPages())
-        <x-slot:pagination>
-            {{ $claims->links() }}
-        </x-slot:pagination>
-    @endif
-</x-ui.data-table>
+</x-ui.ag-grid>

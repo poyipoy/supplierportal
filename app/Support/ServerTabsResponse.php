@@ -9,8 +9,8 @@ use Illuminate\Http\Request;
  * Server side of the AdasiServerTabs contract (resources/js/server-tabs.js).
  *
  * The browser asks for a tab/filter/page as a JSON fragment by sending the X-Adasi-Server-Tabs header. A bare
- * `X-Requested-With` is not enough: DataTables and other XHR share the same URLs, so controllers must test
- * wants() before any legacy `$request->ajax()` branch.
+ * `X-Requested-With` is not enough: other XHR requests can share the same URLs, so controllers must test
+ * wants() explicitly.
  */
 final class ServerTabsResponse
 {

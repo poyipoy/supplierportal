@@ -169,10 +169,10 @@ class MaterialClaimSecurityAndUiTitleTest extends TestCase
         $response->assertSee('Claim Particulars');
     }
 
-    public function test_supplier_claim_datatables_uses_claim_number_instead_of_raw_database_id(): void
+    public function test_supplier_claim_grid_uses_claim_number_instead_of_raw_database_id(): void
     {
         $response = $this->actingAs($this->supplier)
-            ->getJson(route('supplier.claims.index'), ['X-Requested-With' => 'XMLHttpRequest']);
+            ->getJson(route('supplier.claims.grid-data'));
 
         $response->assertOk();
 
@@ -180,14 +180,15 @@ class MaterialClaimSecurityAndUiTitleTest extends TestCase
         $this->assertNotEmpty($data);
 
         $firstRow = $data[0];
-        $this->assertEquals($this->claim->claim_number, $firstRow['claim_id']);
-        $this->assertStringNotContainsString('#'.$this->claim->id, $firstRow['claim_id']);
+        $this->assertEquals($this->claim->claim_number, $firstRow['cells']['claim_number']['raw']);
+        $this->assertEquals($this->claim->claim_number, $firstRow['cells']['claim_number']['formatted']);
+        $this->assertStringNotContainsString('#'.$this->claim->id, $firstRow['cells']['claim_number']['formatted']);
     }
 
-    public function test_purchasing_claim_datatables_history_uses_claim_number_instead_of_raw_database_id(): void
+    public function test_purchasing_claim_grid_history_uses_claim_number_instead_of_raw_database_id(): void
     {
         $response = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.claims.data-history'), ['X-Requested-With' => 'XMLHttpRequest']);
+            ->getJson(route('purchasing.claims.history.grid-data'));
 
         $response->assertOk();
 
@@ -195,7 +196,8 @@ class MaterialClaimSecurityAndUiTitleTest extends TestCase
         $this->assertNotEmpty($data);
 
         $firstRow = $data[0];
-        $this->assertEquals($this->claim->claim_number, $firstRow['claim_id']);
-        $this->assertStringNotContainsString('#'.$this->claim->id, $firstRow['claim_id']);
+        $this->assertEquals($this->claim->claim_number, $firstRow['cells']['claim_number']['raw']);
+        $this->assertEquals($this->claim->claim_number, $firstRow['cells']['claim_number']['formatted']);
+        $this->assertStringNotContainsString('#'.$this->claim->id, $firstRow['cells']['claim_number']['formatted']);
     }
 }

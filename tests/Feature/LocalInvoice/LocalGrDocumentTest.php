@@ -475,26 +475,32 @@ class LocalGrDocumentTest extends TestCase
         $this->actingAs($this->finance)->postJson(route('finance.local-procurement.goods-receipts.document', $withDocument), [
             'file' => $this->pdf('GR-FEED-001.pdf'),
         ])->assertOk();
-        $query = '?draw=1&start=0&length=25&order[0][column]=2&order[0][dir]=desc';
+        $query = '?page=1&per_page=25&sort[0][col]=gr_date&sort[0][dir]=desc';
 
         foreach ([[$this->finance, 'finance.local-procurement'], [$this->supplier, 'local-supplier.purchase-orders']] as [$actor, $prefix]) {
-            $rows = $this->actingAs($actor)->getJson(route($prefix.'.goods-receipts.data', $this->po).$query)->assertOk()->json('data');
-            $this->assertStringContainsString(route('attachments.show', $withDocument->attachments()->firstOrFail()), $rows[0]['document']);
-            $this->assertStringNotContainsString('/attachments/', $rows[1]['document']);
+            $rows = $this->actingAs($actor)->getJson(route($prefix.'.goods-receipts.grid-data', $this->po).$query)->assertOk()->json('data');
+            $this->assertSame('link', $rows[0]['cells']['document']['type']);
+            $this->assertStringContainsString(
+                route('attachments.show', $withDocument->attachments()->firstOrFail(), false),
+                (string) ($rows[0]['cells']['document']['href'] ?? '')
+            );
+            $this->assertSame('text', $rows[1]['cells']['document']['type']);
+            $this->assertArrayNotHasKey('href', $rows[1]['cells']['document']);
         }
     }
 
     public function test_row_upload_control_is_offered_to_operators_only(): void
     {
         $gr = $this->gr($this->po, 'GR-FEED-010');
-        $url = fn (string $prefix) => route($prefix.'.goods-receipts.data', $this->po).'?draw=1&start=0&length=25';
+        $url = fn (string $prefix) => route($prefix.'.goods-receipts.grid-data', $this->po).'?page=1&per_page=25';
 
-        $operator = $this->actingAs($this->finance)->getJson($url('finance.local-procurement'))->json('data.0.actions');
-        $this->assertStringContainsString('data-gr-document', $operator);
-        $this->assertStringContainsString(route('finance.local-procurement.goods-receipts.document', $gr), $operator);
+        $operatorRow = $this->actingAs($this->finance)->getJson($url('finance.local-procurement'))->assertOk()->json('data.0');
+        $uploadAction = collect($operatorRow['actions'])->firstWhere('key', 'upload_document');
+        $this->assertNotNull($uploadAction);
+        $this->assertStringContainsString(route('finance.local-procurement.goods-receipts.document', $gr, false), (string) ($uploadAction['url'] ?? ''));
 
         $this->actingAs($this->supplier);
-        $this->assertSame('', $this->getJson($url('local-supplier.purchase-orders'))->json('data.0.actions'));
+        $this->assertSame([], $this->getJson($url('local-supplier.purchase-orders'))->assertOk()->json('data.0.actions'));
     }
 
     private function localSupplier(): User

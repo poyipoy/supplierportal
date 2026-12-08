@@ -7,32 +7,17 @@ function readRepo(relativePath) {
     return readFileSync(resolve(process.cwd(), relativePath), 'utf8');
 }
 
-test('DataTables 3.x sorting styles match div.dt-column-order, enforce contrast >= 3:1, 24px targets, and focus-visible rings', () => {
+test('table sorting styles enforce accessible button targets, contrast tokens, and remove legacy DataTables sorting CSS', () => {
     const css = readRepo('resources/css/app.css');
-
-    assert.equal(css.includes('span.dt-column-order'), false, 'DataTables 3.x uses div.dt-column-order, not obsolete span.dt-column-order');
-    assert.match(css, /table\.dataTable\s+thead\s*>\s*tr\s*>\s*:is\(th,\s*td\)\s+\.dt-column-order\s*\{[^}]*inset:\s*0;[^}]*min-inline-size:\s*24px;[^}]*min-block-size:\s*24px;/);
-    assert.doesNotMatch(css, /\.dt-column-order\s*\{[^}]*pointer-events:\s*none/);
-    assert.doesNotMatch(css, /\.dt-column-order::(?:before|after)\s*\{[^}]*opacity:\s*0\.55/);
-    assert.doesNotMatch(css, /\.dt-column-order:focus-visible\s*\{[^}]*outline:\s*(?:none|0)/);
-    assert.match(css, /\.dt-column-order:focus-visible/);
-    assert.match(css, /@media\s*\(forced-colors:\s*active\)[\s\S]*?\.ui-table-sort-btn:focus-visible[\s\S]*?\.dt-column-order:focus-visible/);
-    assert.match(css, /\\\.tw\\:text-end\)\.dt-orderable-asc|tw\\:text-end\):is\(\.dt-orderable-asc/);
-    assert.match(css, /\.ui-table-sort-btn\s*\{[\s\S]*?text-decoration:\s*none;/);
-    assert.match(css, /\.ui-table-sort-icon--neutral\s*\{[\s\S]*?color:\s*var\(--md-outline-strong\);/);
-});
-
-test('DataTables global accessibility hook handles Space key activation, aria-sort="none" cleanup, and polite live announcements', () => {
     const layout = readRepo('resources/views/layouts/app.blade.php');
 
-    assert.match(layout, /wrapper\.querySelectorAll\('th\[aria-sort\]'\)\.forEach/);
-    assert.match(layout, /th\.getAttribute\('aria-sort'\)\s*===\s*'none'/);
-    assert.match(layout, /\.dt-column-order\[role="button"\]/);
-    assert.match(layout, /event\.key !== ' '/);
-    assert.match(layout, /data-adasi-dt-sort-status/);
-    assert.match(layout, /js\.tables\.sorted_status/);
-    assert.match(layout, /js\.tables\.sort_cleared/);
-    assert.match(layout, /on\('init\.dt'/);
+    assert.equal(css.includes('dt-column-order'), false, 'Legacy DataTables .dt-column-order styles must be removed from app.css');
+    assert.equal(layout.includes('init.dt'), false, 'Legacy DataTables init.dt hook must be removed from layouts/app.blade.php');
+    assert.equal(layout.includes('window.AdasiDataTable'), false, 'Legacy window.AdasiDataTable config must be removed from layouts/app.blade.php');
+    assert.match(css, /\.ui-table-sort-btn\s*\{[\s\S]*?min-block-size:\s*max\(var\(--ui-density-table-head-min,\s*2\.125rem\),\s*24px\);[\s\S]*?text-decoration:\s*none;/);
+    assert.match(css, /\.ui-table-sort-btn:focus-visible\s*\{[\s\S]*?outline:/);
+    assert.match(css, /\.ui-table-sort-icon--neutral\s*\{[\s\S]*?color:\s*var\(--md-outline-strong\);/);
+    assert.match(css, /@media\s*\(forced-colors:\s*active\)[\s\S]*?\.ui-table-sort-btn:focus-visible/);
 });
 
 test('Finance DRP Supplier table uses AG Grid multi-sort contract, polite ARIA live status, and no aria-sort="none"', () => {

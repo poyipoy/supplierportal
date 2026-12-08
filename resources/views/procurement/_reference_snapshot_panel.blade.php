@@ -14,7 +14,7 @@
     @if($snapshots->isEmpty())
         <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant" data-reference-not-captured>{{ __($rp.'.snapshot.not_captured') }}</p>
     @else
-        <p class="tw:mb-2 tw:text-ui-xs tw:text-on-surface-variant">{{ __($rp.'.snapshot.evaluation_date') }} {{ $snapshots->first()->evaluation_date->format('Y-m-d') }}</p>
+        <p class="tw:mb-2 tw:text-ui-xs tw:text-on-surface-variant">{{ __($rp.'.snapshot.evaluation_date') }} {{ $regionalFormatter->fixedDate($snapshots->first()->evaluation_date, 'Y-m-d') }}</p>
         <div class="ui-table-responsive" role="region" tabindex="0" aria-label="{{ __($rp.'.snapshot.title') }}">
             <table class="ui-table ui-table--sm tw:align-middle tw:mb-0 tw:text-ui-xs">
                 <caption class="tw:sr-only">{{ __($rp.'.snapshot.title') }}</caption>

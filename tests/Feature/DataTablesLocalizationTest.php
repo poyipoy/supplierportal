@@ -7,20 +7,21 @@ use Tests\TestCase;
 
 class DataTablesLocalizationTest extends TestCase
 {
-    public function test_both_locales_have_complete_control_chrome_and_machine_placeholders(): void
+    public function test_both_locales_keep_blade_processing_fallback_while_js_payload_omits_legacy_datatables_keys(): void
     {
-        foreach (['en' => ['Search:', 'Previous', 'Next'], 'id' => ['Cari:', 'Sebelumnya', 'Berikutnya']] as $locale => $labels) {
+        foreach (['en' => 'Processing...', 'id' => 'Memproses...'] as $locale => $processingLabel) {
             app()->setLocale($locale);
-            $dictionary = __('datatables');
-            $this->assertSame($labels[0], $dictionary['search']);
-            $this->assertSame($labels[1], $dictionary['paginate']['previous']);
-            $this->assertSame($labels[2], $dictionary['paginate']['next']);
-            foreach (['_MENU_', '_START_', '_END_', '_TOTAL_', '_MAX_'] as $placeholder) {
-                $this->assertStringContainsString($placeholder, json_encode($dictionary));
-            }
+            JsTranslations::resetCache();
+            $this->assertSame($processingLabel, __('datatables.processing'));
+
             $payload = JsTranslations::payload();
             $this->assertSame($locale, $payload['locale']);
-            $this->assertSame($labels[0], $payload['messages']['datatables.search']);
+            foreach (array_keys($payload['messages']) as $key) {
+                $this->assertFalse(
+                    str_starts_with($key, 'datatables.'),
+                    "Global JsTranslations payload must omit retired datatables.* key [{$key}]"
+                );
+            }
         }
     }
 
@@ -37,7 +38,7 @@ class DataTablesLocalizationTest extends TestCase
 
         $navbar = file_get_contents(resource_path('views/partials/navbar.blade.php'));
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
-        $this->assertStringContainsString('aria-hidden="true">{{ $initNotifCount }}</span>', $navbar);
+        $this->assertStringContainsString('aria-hidden="true" data-locale-ignore>{{ $initNotifCount }}</span>', $navbar);
         $this->assertStringContainsString("window.AdasiI18n.choice('js.notification.unread_count'", $layout);
     }
 
@@ -48,13 +49,10 @@ class DataTablesLocalizationTest extends TestCase
             $this->assertLessThan(strpos($source, '@vite'), strpos($source, "@include('partials.i18n-bootstrap')"));
         }
         $source = file_get_contents(resource_path('views/layouts/app.blade.php'));
-        $this->assertLessThan(strrpos($source, "@stack('scripts')"), strpos($source, 'window.AdasiDataTable = Object.freeze'));
-        $this->assertStringContainsString("language: @js(__('datatables'))", $source);
-        $this->assertStringContainsString('new MutationObserver((records)', $source);
-        $this->assertStringContainsString("node.querySelectorAll('.dt-search')", $source);
-        $this->assertStringContainsString('searchInput.id = `${tableId}-search`', $source);
-        $this->assertStringContainsString('searchInput.name = `${tableId}_search`', $source);
-        $this->assertStringContainsString("searchInput.setAttribute('aria-label', window.AdasiI18n.t('datatables.search'))", $source);
-        $this->assertStringContainsString('pageLength: window.AdasiPreferences?.pageSize || 25', $source);
+        $this->assertStringNotContainsString('window.AdasiDataTable', $source);
+        $this->assertStringNotContainsString('.dt-search', $source);
+        $this->assertStringNotContainsString('cdn.datatables.net', $source);
+        $this->assertStringContainsString('window.AdasiPreferences = Object.freeze({', $source);
+        $this->assertStringContainsString('pageSize: Number(preferences.pageSize)', $source);
     }
 }

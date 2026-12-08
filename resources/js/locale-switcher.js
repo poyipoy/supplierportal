@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 import { isSameOriginUrl } from './async-form-submit.js';
-import { onDataTableEvent, offDataTableEvent } from './datatables-events.js';
 
 /**
  * ADASI Portal Supplier — Server-Side No-Reload Locale Switcher
@@ -9,7 +8,7 @@ import { onDataTableEvent, offDataTableEvent } from './datatables-events.js';
  * triggering a full browser reload:
  * 1. Optimistically switches the header segmented control (`[ ID | EN ]`).
  * 2. Sends `POST /locale` with CSRF protection to persist user preference & session.
- * 3. Hot-swaps `window.AdasiI18n`, `window.AdasiDataTable`, and invalidates tab caches.
+ * 3. Hot-swaps `window.AdasiI18n` and invalidates tab caches.
  * 4. Fetches the server-rendered HTML of the current page and performs non-destructive
  *    DOM morphing (`morphDomTree`) so all server-translated labels/headings/menus update
  *    in place while preserving live form inputs, passwords, and `<input type="file">` files.
@@ -135,21 +134,6 @@ export function applySegmentedButtonState(root, activeLocale, busy = false) {
  * from `serverRoot` into `liveRoot` while preserving user-typed form values,
  * `<input type="file">` FileList objects, Alpine state, and event listeners.
  */
-function findDescendantByClass(node, className) {
-    if (!node || typeof node !== 'object') return null;
-    if (typeof node.querySelector === 'function') {
-        const found = node.querySelector(`.${className}`);
-        if (found) return found;
-    }
-    for (const child of Array.from(node.childNodes || [])) {
-        if (child?.nodeType !== 1) continue;
-        if (child.classList?.contains?.(className)) return child;
-        const nested = findDescendantByClass(child, className);
-        if (nested) return nested;
-    }
-    return null;
-}
-
 function morphChildNodes(liveParent, serverParent) {
     const liveChildren = Array.from(liveParent.childNodes || []);
     const serverChildren = Array.from(serverParent.childNodes || []);
@@ -170,19 +154,6 @@ function morphChildNodes(liveParent, serverParent) {
             continue;
         }
 
-        // DataTables wraps SSR <table> inside <div class="dt-container">; keep visible column headers translated.
-        if (
-            liveChild.nodeType === 1
-            && serverChild.nodeType === 1
-            && serverChild.tagName?.toUpperCase?.() === 'TABLE'
-            && liveChild.classList?.contains?.('dt-container')
-        ) {
-            syncDataTableWrapperHeaders(liveChild, serverChild);
-            li++;
-            si++;
-            continue;
-        }
-
         // Skip unmatched comment or whitespace text nodes on either side
         if (liveChild.nodeType !== 1 && serverChild.nodeType === 1) {
             li++;
@@ -196,29 +167,6 @@ function morphChildNodes(liveParent, serverParent) {
         li++;
         si++;
     }
-}
-
-function syncDataTableWrapperHeaders(liveWrapper, serverTable) {
-    const serverThead = serverTable.querySelector?.('thead');
-    if (!serverThead || typeof liveWrapper.querySelectorAll !== 'function') return;
-
-    const tableId = serverTable.getAttribute?.('id');
-    const allTables = Array.from(liveWrapper.querySelectorAll('table') || []);
-    const matchedTables = tableId
-        ? allTables.filter((table) => table.getAttribute?.('id') === tableId)
-        : allTables;
-    const scrollHeadTables = Array.from(liveWrapper.querySelectorAll('.dt-scroll-headInner table') || []);
-    const targetTables = new Set([
-        ...(matchedTables.length ? matchedTables : allTables),
-        ...scrollHeadTables,
-    ]);
-
-    targetTables.forEach((liveTable) => {
-        const liveThead = liveTable?.querySelector?.('thead');
-        if (liveThead) {
-            morphDomTree(liveThead, serverThead);
-        }
-    });
 }
 
 export function morphDomTree(liveRoot, serverRoot) {
@@ -294,161 +242,8 @@ export function morphDomTree(liveRoot, serverRoot) {
         return;
     }
 
-    if (tag === 'TH' || tag === 'TD') {
-        const liveTitle = findDescendantByClass(liveRoot, 'dt-column-title');
-        const serverTitle = findDescendantByClass(serverRoot, 'dt-column-title');
-        if (liveTitle && !serverTitle) {
-            if ((liveTitle.childNodes || []).length === 0 && serverRoot.textContent !== undefined) {
-                liveTitle.textContent = serverRoot.textContent;
-            } else {
-                morphChildNodes(liveTitle, serverRoot);
-            }
-            return;
-        }
-    }
-
     // 3. Walk child nodes with resilient alignment
     morphChildNodes(liveRoot, serverRoot);
-}
-
-function formatDataTableInfoText(settings, tableApi, lang) {
-    const info = tableApi?.page?.info?.();
-    if (!info || !lang || typeof lang !== 'object') return null;
-
-    const total = Number(info.recordsTotal ?? 0);
-    const display = Number(info.recordsDisplay ?? 0);
-    const start = display > 0 ? Number(info.start ?? 0) + 1 : 0;
-    const end = Number(info.end ?? 0);
-    const fmt = (n) => (typeof settings?.formatNumber === 'function' ? settings.formatNumber(n, settings) : String(n));
-
-    let template = display > 0 ? (lang.info || '') : (lang.infoEmpty || '');
-    if (!template) return null;
-    if (display !== total && lang.infoFiltered) {
-        template = `${template} ${lang.infoFiltered}`.trim();
-    }
-
-    return template
-        .replace(/_START_/g, fmt(start))
-        .replace(/_END_/g, fmt(end))
-        .replace(/_TOTAL_/g, fmt(display))
-        .replace(/_MAX_/g, fmt(total));
-}
-
-function syncDataTableChromeLabels(wrapper, dtLang, documentRef = wrapper?.ownerDocument) {
-    if (!wrapper || !dtLang || typeof dtLang !== 'object') return;
-
-    const searchInput = wrapper.querySelector('.dt-search input[type="search"]');
-    if (searchInput && dtLang.searchPlaceholder) {
-        searchInput.setAttribute('placeholder', dtLang.searchPlaceholder);
-    }
-    if (searchInput && dtLang.search) {
-        searchInput.setAttribute('aria-label', String(dtLang.search).replace(/:$/, '').trim());
-    }
-
-    const searchLabel = wrapper.querySelector('.dt-search label');
-    if (searchLabel && dtLang.search) {
-        const cleanSearch = String(dtLang.search).replace(/_INPUT_/g, '');
-        const textNode = Array.from(searchLabel.childNodes || []).find((node) => node.nodeType === 3);
-        if (textNode) {
-            textNode.nodeValue = cleanSearch;
-        } else if (!searchLabel.querySelector?.('input')) {
-            searchLabel.textContent = cleanSearch;
-        }
-    }
-
-    const lengthLabel = wrapper.querySelector('.dt-length label');
-    if (lengthLabel && dtLang.lengthMenu && String(dtLang.lengthMenu).includes('_MENU_')) {
-        const [prefix, suffix] = String(dtLang.lengthMenu).split('_MENU_');
-        const selectEl = lengthLabel.querySelector?.('select');
-        const textNodes = Array.from(lengthLabel.childNodes || []).filter((node) => node.nodeType === 3);
-        if (selectEl && textNodes.length >= 2) {
-            textNodes[0].nodeValue = prefix;
-            textNodes[textNodes.length - 1].nodeValue = suffix;
-        } else if (!selectEl && textNodes.length > 0) {
-            textNodes[0].nodeValue = `${prefix}${suffix}`.trim();
-        }
-    }
-
-    const paginationBase = documentRef?.documentElement?.dataset?.paginationLabel;
-    const pager = wrapper.querySelector('.dt-paging');
-    if (pager && paginationBase) {
-        const navTarget = pager.matches?.('nav') ? pager : pager.querySelector?.('nav');
-        const title = wrapper.closest?.('.ui-data-table')?.querySelector?.('.ui-data-table__header h2')?.textContent?.trim();
-        const label = title ? `${paginationBase}: ${title}` : paginationBase;
-        if (navTarget) {
-            navTarget.setAttribute('aria-label', label);
-        } else if (pager.getAttribute?.('role') === 'navigation') {
-            pager.setAttribute('aria-label', label);
-        }
-    }
-}
-
-function refreshDataTablesLanguage(windowRef, documentRef, dtLang) {
-    const dtCtor = windowRef.DataTable;
-    if (!dtCtor || !dtLang || typeof dtLang !== 'object') return;
-
-    if (typeof dtCtor.util?.object?.assignDeepObjects === 'function' && dtCtor.defaults) {
-        dtCtor.util.object.assignDeepObjects(dtCtor.defaults, { language: dtLang }, true);
-    } else if (dtCtor.defaults) {
-        dtCtor.defaults.language = { ...(dtCtor.defaults.language || {}), ...dtLang };
-    }
-
-    try {
-        const tables = typeof dtCtor.tables === 'function' ? dtCtor.tables({ api: true }) : null;
-        if (!tables || typeof tables.settings !== 'function') return;
-
-        const ApiCtor = dtCtor.Api;
-        const settingsList = tables.settings();
-        for (let i = 0; i < settingsList.length; i++) {
-            const settings = settingsList[i];
-            if (!settings) continue;
-
-            const targetLang = settings.language;
-            if (targetLang) {
-                if (typeof dtCtor.util?.object?.assignDeepObjects === 'function') {
-                    dtCtor.util.object.assignDeepObjects(targetLang, dtLang, true);
-                } else {
-                    Object.assign(targetLang, dtLang);
-                }
-            }
-
-            const tableApi = ApiCtor ? new ApiCtor(settings) : null;
-            const wrapper = tableApi?.table?.()?.container?.() || settings.tableWrapper;
-            const syncInfoElement = () => {
-                if (!wrapper) return;
-                const infoEl = wrapper.querySelector('.dt-info');
-                const formatted = formatDataTableInfoText(settings, tableApi, settings.language || dtLang);
-                if (infoEl && formatted !== null) {
-                    infoEl.textContent = formatted;
-                }
-            };
-            const syncLocaleDom = () => {
-                if (!wrapper) return;
-                syncDataTableChromeLabels(wrapper, settings.language || dtLang, documentRef);
-                syncInfoElement();
-            };
-
-            if (wrapper) {
-                syncLocaleDom();
-            }
-
-            // DataTables 3's info and pageLength features cache init-time language strings in closures;
-            // re-sync chrome labels and .dt-info after subsequent draws so live locale changes stick across reloads/paging.
-            const tableNode = settings.table;
-            if (tableNode) {
-                offDataTableEvent(tableNode, 'draw.dt.adasiLocaleInfo', undefined, windowRef);
-                onDataTableEvent(tableNode, 'draw.dt.adasiLocaleInfo', syncLocaleDom, windowRef);
-            }
-
-            if (settings.ajax && typeof tableApi?.ajax?.reload === 'function') {
-                tableApi.ajax.reload(null, false);
-            } else if (typeof tableApi?.draw === 'function') {
-                tableApi.draw('page');
-            }
-        }
-    } catch {
-        // Non-fatal if a table is mid-initialization.
-    }
 }
 
 export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = globalThis.document) {
@@ -515,16 +310,6 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
         }
         if (pagination_label) {
             setDocumentPaginationLabel(documentRef, pagination_label);
-        }
-        if (datatables && windowRef.DataTable?.defaults) {
-            if (typeof windowRef.DataTable.util?.object?.assignDeepObjects === 'function') {
-                windowRef.DataTable.util.object.assignDeepObjects(windowRef.DataTable.defaults, { language: datatables }, true);
-            } else {
-                windowRef.DataTable.defaults.language = {
-                    ...(windowRef.DataTable.defaults.language || {}),
-                    ...datatables,
-                };
-            }
         }
         windowRef.AdasiServerTabs?.invalidateCache?.();
     }
@@ -627,11 +412,6 @@ export function bootLocaleSwitcher(windowRef = globalThis.window, documentRef = 
                     notifContainer.textContent = serverNotifContainer.textContent.trim();
                 }
             }
-        }
-
-        // Refresh DataTables language & reload active AJAX tables
-        if (datatables) {
-            refreshDataTablesLanguage(windowRef, documentRef, datatables);
         }
 
         // Keep clean forms clean after <option> label text morphing

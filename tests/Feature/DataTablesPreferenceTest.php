@@ -2,48 +2,46 @@
 
 namespace Tests\Feature;
 
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use Tests\TestCase;
 
 class DataTablesPreferenceTest extends TestCase
 {
-    public function test_datatables_inherit_a_shared_preference_before_page_initializers(): void
+    public function test_ag_grids_inherit_shared_page_size_preference_without_legacy_datatables_globals(): void
     {
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
-        $datatableLibrary = strpos($layout, 'dataTables.min.js');
-        $sharedDefaults = strpos($layout, 'window.AdasiDataTable = Object.freeze');
-        $pageInitializers = strrpos($layout, "@stack('scripts')");
+        $this->assertNotFalse($layout);
+        $this->assertStringNotContainsString('dataTables.min.js', $layout);
+        $this->assertStringNotContainsString('window.AdasiDataTable', $layout);
+        $this->assertStringContainsString('window.AdasiPreferences = Object.freeze({', $layout);
+        $this->assertStringContainsString('pageSize: Number(preferences.pageSize)', $layout);
 
-        $this->assertNotFalse($datatableLibrary);
-        $this->assertNotFalse($sharedDefaults);
-        $this->assertNotFalse($pageInitializers);
-        $this->assertLessThan($sharedDefaults, $datatableLibrary);
-        $this->assertLessThan($pageInitializers, $sharedDefaults);
-        $this->assertStringContainsString('pageLength: window.AdasiPreferences?.pageSize || 25', $layout);
-        $this->assertStringContainsString('lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]]', $layout);
+        $agGridRuntime = file_get_contents(resource_path('js/grid/adasi-ag-grid.js'));
+        $this->assertNotFalse($agGridRuntime);
+        $this->assertStringContainsString('win?.AdasiPreferences?.pageSize', $agGridRuntime);
+        $this->assertStringContainsString('[10, 25, 50, 100]', $agGridRuntime);
+
+        $agGridComponent = file_get_contents(resource_path('views/components/ui/ag-grid.blade.php'));
+        $this->assertNotFalse($agGridComponent);
+        $this->assertStringContainsString("'pageSizes' => [10, 25, 50, 100]", $agGridComponent);
     }
 
-    public function test_operational_tables_no_longer_override_the_shared_page_length(): void
+    public function test_zero_blade_views_hardcode_legacy_datatables_page_length(): void
     {
-        $views = [
-            'admin/auth-audit-logs/index.blade.php',
-            'admin/material-hs-code/_script.blade.php',
-            'admin/users/index.blade.php',
-            'purchasing/claims/index.blade.php',
-            'purchasing/comparison/_scripts.blade.php',
-            'purchasing/periods/index.blade.php',
-            'purchasing/po/index.blade.php',
-            'purchasing/pr/index.blade.php',
-            'purchasing/shipments/index.blade.php',
-            'qc/inspections/index.blade.php',
-            'supplier/claims/index.blade.php',
-            'supplier/po/index.blade.php',
-            'supplier/price-history/index.blade.php',
-            'supplier/quotations/period.blade.php',
-            'supplier/shipments/index.blade.php',
-        ];
+        $viewRoot = resource_path('views');
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($viewRoot));
 
-        foreach ($views as $view) {
-            $this->assertStringNotContainsString('pageLength:', file_get_contents(resource_path('views/'.$view)), $view);
+        foreach ($files as $file) {
+            if (! $file->isFile() || $file->getExtension() !== 'php') {
+                continue;
+            }
+
+            $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($viewRoot) + 1));
+            $contents = file_get_contents($file->getPathname());
+            $this->assertNotFalse($contents);
+            $this->assertStringNotContainsString('pageLength:', $contents, $relative);
+            $this->assertStringNotContainsString('window.AdasiDataTable', $contents, $relative);
         }
     }
 }

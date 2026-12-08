@@ -548,6 +548,42 @@ final readonly class GridRequest
     }
 
     /**
+     * Safely read a scalar query parameter as a trimmed UTF-8 string.
+     * Returns $default when the parameter is missing, non-scalar (e.g. crafted array `?q[]=x`),
+     * boolean, non-finite float, or invalid UTF-8 so callers never trigger HTTP 500 casts.
+     */
+    public static function queryString(Request $request, string $key, string $default = ''): string
+    {
+        return self::sanitizeScalarString($request->query($key), $default);
+    }
+
+    /**
+     * Safely read a scalar input parameter as a trimmed UTF-8 string.
+     */
+    public static function inputString(Request $request, string $key, string $default = ''): string
+    {
+        return self::sanitizeScalarString($request->input($key), $default);
+    }
+
+    private static function sanitizeScalarString(mixed $raw, string $default = ''): string
+    {
+        if ($raw === null || is_bool($raw) || ! is_scalar($raw)) {
+            return $default;
+        }
+
+        if (is_float($raw) && ! is_finite($raw)) {
+            return $default;
+        }
+
+        $stringValue = (string) $raw;
+        if (! mb_check_encoding($stringValue, 'UTF-8')) {
+            return $default;
+        }
+
+        return trim(str_replace("\0", '', $stringValue));
+    }
+
+    /**
      * @return array<mixed>|null
      */
     private static function decodeArrayOrJson(mixed $raw): ?array

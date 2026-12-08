@@ -29,13 +29,11 @@ use App\Support\NotificationCategory;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
-use App\Support\Ui\RowAction;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Yajra\DataTables\Facades\DataTables;
 
 class MaterialClaimController extends Controller
 {
@@ -67,84 +65,6 @@ class MaterialClaimController extends Controller
             'historyTableViewPayload',
             'historyGridColumns',
         ));
-    }
-
-    public function dataActionNeeded(Request $request)
-    {
-        $query = PurchaseOrder::with([
-            'supplier:id,name',
-            // PUR-08: has_any_claim counts soft-deleted claims, matching claims.store.
-            'qcInspections' => fn ($query) => $query
-                ->withExists(['materialClaims as has_any_claim' => fn ($claims) => $claims->withTrashed()])
-                ->orderByDesc('inspected_at')
-                ->orderByDesc('id'),
-        ])
-            ->where('status', 'claim_needed')
-            ->whereDoesntHave('materialClaims', function ($q) {
-                $q->whereIn('status', ['pending', 'responded', 'escalated']);
-            });
-
-        return DataTables::eloquent($query)
-            ->addColumn('po_number_display', fn ($po) => $po->po_number)
-            ->addColumn('supplier_name', fn ($po) => $po->supplier->name ?? '-')
-            ->addColumn('inspection_date', fn ($po) => $po->qcInspections->first()?->inspected_at ? BusinessTime::format($po->qcInspections->first()->inspected_at, 'd M Y', false) : '-')
-            ->addColumn('status_badge', fn ($po) => StatusHelper::badge(
-                StatusHelper::poBadge($po->status),
-                StatusHelper::poLabel($po->status)
-            ))
-            ->addColumn('action', function ($po) {
-                // The claim target is the latest NG inspection without any claim.
-                $target = $po->qcInspections->first(fn ($inspection) => $inspection->status === 'ng' && ! $inspection->has_any_claim);
-                if ($target) {
-                    return RowAction::link(
-                        PurchasingNavigation::toRoute('purchasing.claims.create', $target),
-                        'Create Claim',
-                        'danger',
-                        $po->po_number
-                    );
-                }
-
-                return '-';
-            })
-            ->rawColumns(['status_badge', 'action'])
-            ->only(['id', 'po_number_display', 'supplier_name', 'inspection_date', 'status_badge', 'action'])
-            ->make(true);
-    }
-
-    public function dataHistory(Request $request, RegionalDisplayFormatter $regionalFormatter)
-    {
-        $query = MaterialClaim::with(['purchaseOrder:id,po_number,supplier_id', 'purchaseOrder.supplier:id,name', 'inspection']);
-
-        $payload = DataTables::eloquent($query)
-            ->defaultOrder(fn ($query) => $query->orderBy('material_claims.created_at', 'desc'))
-            ->setRowId(fn (MaterialClaim $c): string => $c->getRouteKey())
-            ->addColumn('claim_id', fn ($c) => $c->claim_number)
-            ->addColumn('po_number', fn ($c) => $c->purchaseOrder->po_number ?? '-')
-            ->addColumn('supplier_name', fn ($c) => $c->purchaseOrder->supplier->name ?? '-')
-            ->addColumn('created_date', fn ($c) => BusinessTime::format($c->created_at, 'd M Y', false))
-            ->addColumn('deadline_display', function ($c) use ($regionalFormatter) {
-                $meta = StatusHelper::claimDeadlineMeta($c->deadline, $c->status);
-                $date = $c->deadline ? $regionalFormatter->date($c->deadline, 'human') : '-';
-
-                return '<div class="tw:flex tw:flex-col tw:items-start tw:gap-1">'
-                    .'<span>'.e($date).'</span>'
-                    .StatusHelper::badgeWithTooltip($meta['class'], $meta['label'], $meta['description'])
-                    .'</div>';
-            })
-            ->addColumn('status_badge', function ($c) {
-                return StatusHelper::badge(
-                    StatusHelper::claimBadge($c->status),
-                    StatusHelper::claimLabel($c->status)
-                );
-            })
-            ->addColumn('action', fn ($c) => RowAction::detail(PurchasingNavigation::toRoute('purchasing.claims.show', $c), $c->claim_number))
-            ->rawColumns(['deadline_display', 'status_badge', 'action'])
-            ->only(['DT_RowId', 'id', 'claim_id', 'po_number', 'supplier_name', 'created_date', 'deadline_display', 'status_badge', 'action'])
-            ->toArray();
-
-        PurchasingNavigation::rememberRecordWindowFromDataTable('purchasing.claims.index', $payload, $request);
-
-        return response()->json($payload);
     }
 
     /**

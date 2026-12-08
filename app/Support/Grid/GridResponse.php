@@ -208,6 +208,7 @@ final readonly class GridResponse implements JsonSerializable, Responsable
             headers: [
                 'Cache-Control' => 'private, no-store',
             ],
+            options: JSON_HEX_TAG,
         );
     }
 

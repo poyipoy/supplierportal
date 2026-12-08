@@ -158,12 +158,13 @@ class FrontendAssetLoadingTest extends TestCase
                 $assets[$url] = true;
             }
         }
-        $this->assertCount(6, $assets);
+        $this->assertCount(5, $assets);
+        $this->assertSame([], preg_grep('~cdn\.datatables\.net~', array_keys($assets)), 'DataTables CDN assets have been retired in favor of AG Grid Community');
         $this->assertSame([], preg_grep('~/@fontsource/~', array_keys($assets)), 'web fonts are bundled by Vite, not loaded from a CDN');
         $this->assertArrayHasKey('https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js', $assets);
     }
 
-    public function test_datatables_assets_are_only_rendered_for_opted_in_pages(): void
+    public function test_datatables_assets_are_never_rendered_and_ag_grid_pages_mount_cleanly(): void
     {
         $purchasing = User::factory()->create([
             'role' => 'purchasing',
@@ -173,7 +174,7 @@ class FrontendAssetLoadingTest extends TestCase
         $this->actingAs($purchasing)
             ->get(route('purchasing.dashboard'))
             ->assertOk()
-            ->assertDontSee('cdn.datatables.net/3.1.5', false)
+            ->assertDontSee('cdn.datatables.net', false)
             ->assertDontSee('code.jquery.com/jquery-4.1.0.min.js', false)
             ->assertDontSee('bootstrap.bundle.min.js', false)
             ->assertDontSee('bootstrap.min.css', false);
@@ -182,10 +183,10 @@ class FrontendAssetLoadingTest extends TestCase
             ->get(route('purchasing.comparison.inter-supplier'))
             ->assertOk()
             ->assertDontSee('dataTables.bootstrap5', false)
+            ->assertDontSee('cdn.datatables.net', false)
             ->assertDontSee('bootstrap.min.css', false)
             ->assertDontSee('bootstrap.bundle.min.js', false)
-            ->assertDontSee('jquery', false)
-            ->assertSee('cdn.datatables.net/3.1.5/js/dataTables.min.js', false);
+            ->assertDontSee('jquery', false);
 
         foreach ([
             'purchasing.purchase-orders.index',
@@ -198,16 +199,16 @@ class FrontendAssetLoadingTest extends TestCase
             $this->actingAs($purchasing)
                 ->get(route($agGridRoute))
                 ->assertOk()
-                ->assertDontSee('cdn.datatables.net/3.1.5', false)
+                ->assertDontSee('cdn.datatables.net', false)
                 ->assertSee('data-adasi-ag-grid', false);
         }
     }
 
-    public function test_every_blade_datatable_initializer_declares_the_asset_contract(): void
+    public function test_zero_blade_views_declare_legacy_datatable_initializers_or_asset_opt_in(): void
     {
         $viewRoot = resource_path('views');
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($viewRoot));
-        $initializers = [];
+        $violations = [];
 
         foreach ($files as $file) {
             if (! $file->isFile() || $file->getExtension() !== 'php') {
@@ -215,27 +216,18 @@ class FrontendAssetLoadingTest extends TestCase
             }
 
             $contents = file_get_contents($file->getPathname());
-            if (! preg_match('/new\s+(?:window\.)?DataTable\s*\(/', $contents)) {
-                continue;
+            $relativePath = str_replace('\\', '/', substr($file->getPathname(), strlen($viewRoot) + 1));
+
+            if (preg_match('/new\s+(?:window\.)?DataTable\s*\(/', $contents)) {
+                $violations[] = "{$relativePath}: new DataTable(";
             }
 
-            $relativePath = str_replace('\\', '/', substr($file->getPathname(), strlen($viewRoot) + 1));
-            $contractPath = match ($relativePath) {
-                'admin/material-hs-code/_script.blade.php' => resource_path('views/admin/material-hs-code/index.blade.php'),
-                'purchasing/comparison/_scripts.blade.php' => resource_path('views/purchasing/comparison/vs-best.blade.php'),
-                default => $file->getPathname(),
-            };
-
-            $this->assertStringContainsString(
-                "@section('uses-datatables', true)",
-                file_get_contents($contractPath),
-                "DataTables assets were not enabled for {$relativePath}.",
-            );
-
-            $initializers[] = $relativePath;
+            if (str_contains($contents, 'uses-datatables')) {
+                $violations[] = "{$relativePath}: uses-datatables";
+            }
         }
 
-        $this->assertCount(0, $initializers);
+        $this->assertSame([], $violations, 'Legacy DataTables initializers or uses-datatables opt-ins must not remain in Blade views.');
     }
 
     public function test_every_view_that_loads_the_app_bundle_includes_the_loader_logo_partial(): void

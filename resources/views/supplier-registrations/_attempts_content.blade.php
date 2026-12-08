@@ -1,4 +1,4 @@
-{{-- Area yang diganti server tabs: pencarian + tabel percobaan registrasi untuk satu status. --}}
+{{-- Area yang diganti server tabs: pencarian + AG Grid percobaan registrasi untuk satu status. --}}
 @php
     $regResetUrl = route('supplier-registrations.index', ['status' => $statusFilter]);
     $regSearch = (string) request('search', '');
@@ -11,12 +11,31 @@
             'removeUrl' => $regResetUrl,
         ];
     }
+    $regInitialExtraParams = array_filter([
+        'status' => $statusFilter,
+    ], static fn ($value) => $value !== null && $value !== '');
 @endphp
 
-{{-- REGISTRATION ATTEMPTS TABLE --}}
-<x-ui.data-table
+<x-ui.ag-grid
+    id="supplierRegistrationsGrid"
     :title="__('local_procurement.registration.attempt_count', ['count' => $attempts->total()])"
     :description="__('local_procurement.registration.review_help')"
+    variant="index"
+    mode="paginated"
+    table-key="supplier_registrations.attempts"
+    :data-url="route('supplier-registrations.grid-data')"
+    filter-bar-selector="#registrationAttemptsFilterForm"
+    :columns="$gridColumns"
+    :initial-rows="$gridInitialRows"
+    :initial-pagination="$gridInitialPagination"
+    :initial-search="$regSearch"
+    :initial-extra-params="$regInitialExtraParams"
+    :page-size="$gridPageSize"
+    :views-endpoint="$tableViewPayload['views_endpoint']"
+    :initial-view="$tableViewPayload['initial_view']"
+    :saved-views="$tableViewPayload['saved_views']"
+    :can-share-team-views="$tableViewPayload['can_share_team_views']"
+    :empty-description="__('finance.copy_review.registration_empty')"
 >
     <x-slot:filters>
         <x-ui.filter-bar
@@ -51,79 +70,4 @@
             </x-slot:chips>
         </x-ui.filter-bar>
     </x-slot:filters>
-    <div class="ui-data-table__scroll tw:overflow-x-auto">
-        <table class="ui-table ui-table--hover tw:align-middle tw:w-full tw:m-0 tw:text-ui-sm">
-            <thead>
-                <tr>
-                    <th scope="col" style="width: 140px;">{{ __('local_procurement.registration.reference_label') }}</th>
-                    <th scope="col">{{ __('local_procurement.registration.company_label') }}</th>
-                    <th scope="col">{{ __('local_procurement.registration.legal_tax') }}</th>
-                    <th scope="col">{{ __('registration.pic_contact') }}</th>
-                    <th scope="col">{{ __('local_procurement.registration.submitted_date', ['timezone' => \App\Support\BusinessTime::label()]) }}</th>
-                    <th scope="col">{{ __('local_invoice.labels.status') }}</th>
-                    <th scope="col">{{ __('local_procurement.registration.last_reviewer') }}</th>
-                    <th scope="col" class="tw:text-end" style="width: 100px;">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($attempts as $attempt)
-                    @php
-                        $supplier = $attempt->user->supplier;
-                        $ref = $attempt->user->registrationAccesses->first()?->registration_reference ?? '-';
-                    @endphp
-                    <tr>
-                        <td>
-                            <span class="ui-tabular-nums tw:font-semibold tw:text-ui-xs tw:text-primary">{{ $ref }}</span>
-                            <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('common.final_copy.attempt_number', ['number' => $attempt->attempt_number]) }}</div>
-                        </td>
-                        <td>
-                            <div class="tw:font-semibold tw:text-on-surface">
-                                {{ $supplier?->company_title ? $supplier->company_title . ' ' : '' }}{{ $supplier?->company_name ?? $attempt->user->name }}
-                            </div>
-                            <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $attempt->user->email }}</div>
-                        </td>
-                        <td>
-                            <div class="ui-tabular-nums tw:text-ui-xs">NIB: {{ $supplier?->nib ?? '-' }}</div>
-                            <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">NPWP: {{ $supplier?->npwp ?? '-' }}</div>
-                        </td>
-                        <td>
-                            <div class="tw:text-ui-xs tw:font-semibold">{{ $supplier?->pic_name ?? '-' }}</div>
-                            <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $supplier?->pic_phone ?? '-' }}</div>
-                        </td>
-                        <td>
-                            <span class="tw:text-ui-xs">{{ $attempt->submitted_at ? $regionalFormatter->timestamp($attempt->submitted_at, 'datetime_comma') : '-' }}</span>
-                        </td>
-                        <td>
-                            <x-ui.status-chip :tone="\App\Support\StatusHelper::registrationTone($attempt->status)">
-                                {{ \App\Support\StatusHelper::registrationLabel($attempt->status) }}
-                            </x-ui.status-chip>
-                        </td>
-                        <td>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $attempt->reviewer?->name ?? '-' }}</span>
-                        </td>
-                        <td class="tw:text-end">
-                            <x-ui.row-action
-                                :href="route('supplier-registrations.show', $attempt->hash)"
-                                :label="__('common.labels_review.review')"
-                                :context="$ref !== '-' ? $ref : ($supplier?->company_name ?? $attempt->user->name)"
-                            />
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="8" class="tw:text-center tw:py-8 tw:text-on-surface-variant">
-                            <x-ui.icon name="inbox" size="lg" class="tw:mb-2 tw:opacity-50" />
-                            <p class="tw:m-0 tw:text-ui-sm">{{ __('finance.copy_review.registration_empty') }}</p>
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-
-    @if ($attempts->hasPages())
-        <div class="tw:p-4 tw:border-t tw:border-outline-variant">
-            {{ $attempts->links() }}
-        </div>
-    @endif
-</x-ui.data-table>
+</x-ui.ag-grid>

@@ -134,32 +134,32 @@ class PriceComparisonServerTabsTest extends TestCase
         $this->assertStringContainsString('data-adasi-date-range', $response->json('html'));
     }
 
-    public function test_vs_best_data_endpoint_supports_unfiltered_date_range(): void
+    public function test_vs_best_grid_data_endpoint_supports_unfiltered_date_range(): void
     {
         $response = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.comparison.vs-best.data', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 10,
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', [
+                'page' => 1,
+                'per_page' => 10,
             ]));
 
         $response->assertOk();
         $response->assertJsonStructure([
-            'draw',
-            'recordsTotal',
-            'recordsFiltered',
-            'data',
-            'summary' => [
-                'total_rows',
-                'competitive_count',
-                'above_count',
-                'total_potential_difference_idr',
-                'average_diff_idr_per_kg',
+            'meta' => [
+                'version',
+                'mode',
+                'summary' => [
+                    'total_rows',
+                    'competitive_count',
+                    'above_count',
+                    'total_potential_difference_idr',
+                    'average_diff_idr_per_kg',
+                ],
             ],
+            'pagination' => ['page', 'per_page', 'total', 'last_page'],
+            'data',
         ]);
-        $this->assertSame(1, $response->json('draw'));
-        $this->assertIsInt($response->json('recordsTotal'));
+        $this->assertSame(1, $response->json('meta.version'));
+        $this->assertIsInt($response->json('pagination.total'));
     }
 
     public function test_vs_best_caches_unfiltered_summary_and_prepopulates_view(): void
@@ -172,13 +172,11 @@ class PriceComparisonServerTabsTest extends TestCase
         $coldResponse->assertOk();
         $this->assertSame(0, $coldResponse->viewData('summary')['total_rows']);
 
-        // 2. Data endpoint warms the cache for unfiltered default view
+        // 2. Grid endpoint warms the cache for unfiltered default view
         $dataResponse = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.comparison.vs-best.data', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 10,
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', [
+                'page' => 1,
+                'per_page' => 10,
             ]));
         $dataResponse->assertOk();
 

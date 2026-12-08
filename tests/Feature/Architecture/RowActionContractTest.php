@@ -239,7 +239,7 @@ class RowActionContractTest extends TestCase
             }
         }
 
-        $this->assertSame([], $violations, 'Found raw <a ... ui-data-action> HTML in DataTables controllers instead of RowAction::');
+        $this->assertSame([], $violations, 'Found raw <a ... ui-data-action> HTML in controllers instead of RowAction:: or GridAction::');
     }
 
     public function test_overflow_menu_builds_unique_popover_trigger_and_escapes_attributes(): void

@@ -84,8 +84,6 @@ class WorkspaceShell
         '*.import-template',
         '*.import.*.template',
         '*.benchmark.template',
-        '*.data',
-        '*.data-*',
         '*.grid-data',
         '*.items-preview',
         '*.mark-paid-modal',

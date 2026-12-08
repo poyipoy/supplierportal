@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Purchasing;
 
 use App\Enums\QuotationStatus;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Export\Filters\QuotationExportFilters;
 use App\Models\Conversation;
 use App\Models\ExchangeRate;
 use App\Models\PrItem;
@@ -19,6 +18,8 @@ use App\Services\Pricing\ReferencePriceResolver;
 use App\Services\PrItemAwardService;
 use App\Services\Procurement\QuotationStateEngine;
 use App\Services\PurchaseOrderGenerationService;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\PurchasingQuotationGridBuilder;
 use App\Support\NotificationCategory;
 use App\Support\Pricing\EvaluationContext;
 use App\Support\Procurement\LogisticsTerms;
@@ -40,16 +41,10 @@ class QuotationListController extends Controller
     /**
      * List all incoming quotations for Purchasing.
      */
-    public function index(Request $request)
+    public function index(Request $request, PurchasingQuotationGridBuilder $gridBuilder)
     {
-        $filters = QuotationExportFilters::validated($request);
-        $query = Quotation::with(['supplier', 'purchaseRequisition.period', 'items'])
-            ->whereIn('status', ['submitted', 'revision_requested', 'accepted', 'rejected', 'all_unavailable']);
-        QuotationExportFilters::apply($query, $filters);
-
-        $quotations = $query->orderByDesc('submitted_at')
-            ->paginate(20)
-            ->appends($request->except(PurchasingNavigation::RETURN_URL_KEY));
+        $ssr = $gridBuilder->ssrPayload($request);
+        $quotations = $ssr['quotations'];
 
         PurchasingNavigation::rememberRecordWindow(
             'purchasing.quotations.index',
@@ -60,7 +55,12 @@ class QuotationListController extends Controller
             ->orWhereIn('id', DB::table('quotations')->distinct()->pluck('supplier_id'))
             ->orderBy('name')->get();
 
-        return view('purchasing.quotations.index', compact('quotations', 'suppliers'));
+        return view('purchasing.quotations.index', array_merge($ssr, compact('suppliers')));
+    }
+
+    public function gridData(Request $request, PurchasingQuotationGridBuilder $gridBuilder): GridResponse
+    {
+        return $gridBuilder->gridResponse($request);
     }
 
     private function resolveSupplierFilter(mixed $value): ?User

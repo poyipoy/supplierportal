@@ -79,129 +79,25 @@
             </x-ui.card>
         @endif
 
-        {{-- Rules Categories Table --}}
-        <x-ui.data-table density="compact" sticky :scroll-label="__($rp.'.rules.title')">
-            <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full" data-reference-price-rules>
-                <thead>
-                    <tr>
-                        <th scope="col" style="width: 60px;">#</th>
-                        <th scope="col">{{ __($rp.'.rules.category_key') }}</th>
-                        <th scope="col">{{ __($rp.'.rules.category_name') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __($rp.'.rules.dimension_min') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __($rp.'.rules.dimension_max') }}</th>
-                        <th scope="col" class="tw:text-center">{{ __($rp.'.rules.status') }}</th>
-                        <th scope="col" class="tw:text-end" style="width: 170px;">{{ __($rp.'.rules.actions') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($rules as $rule)
-                        <tr>
-                            <td class="tw:text-on-surface-variant ui-tabular-nums">{{ $rule->sort_order }}</td>
-                            <td class="tw:font-semibold tw:text-on-surface ui-tabular-nums">{{ $rule->category_key }}</td>
-                            <td>{{ $rule->category_name }}</td>
-                            <td class="tw:text-end ui-tabular-nums">{{ $rule->dimension_min }} mm</td>
-                            <td class="tw:text-end ui-tabular-nums">{{ $rule->dimension_max }} mm</td>
-                            <td class="tw:text-center">
-                                @if($rule->status === 'active')
-                                    <x-ui.status-chip tone="success" size="sm">{{ __($rp.'.rules.status_active') }}</x-ui.status-chip>
-                                @else
-                                    <x-ui.status-chip tone="neutral" size="sm">{{ __($rp.'.rules.status_inactive') }}</x-ui.status-chip>
-                                @endif
-                            </td>
-                            <td class="tw:text-end">
-                                <div class="tw:inline-flex tw:items-center tw:gap-1.5">
-                                    @if($rule->status === 'active')
-                                        <form
-                                            method="POST"
-                                            action="{{ route($prefix.'.rules.category.toggle', $rule) }}"
-                                            class="tw:inline"
-                                            data-managed-submit
-                                            data-toggle-confirm="deactivate"
-                                            data-category-key="{{ $rule->category_key }}"
-                                        >
-                                            @csrf
-                                            @method('PATCH')
-                                            <x-ui.icon-button
-                                                type="button"
-                                                icon="eye-off"
-                                                variant="warning-outline"
-                                                size="sm"
-                                                data-no-auto-spinner
-                                                data-toggle-category-trigger
-                                                :label="__($rp.'.rules.action_deactivate', ['key' => $rule->category_key])"
-                                            />
-                                        </form>
-                                    @else
-                                        <form
-                                            method="POST"
-                                            action="{{ route($prefix.'.rules.category.toggle', $rule) }}"
-                                            class="tw:inline"
-                                            data-managed-submit
-                                            data-toggle-confirm="activate"
-                                            data-category-key="{{ $rule->category_key }}"
-                                        >
-                                            @csrf
-                                            @method('PATCH')
-                                            <x-ui.icon-button
-                                                type="button"
-                                                icon="eye"
-                                                variant="success-outline"
-                                                size="sm"
-                                                data-no-auto-spinner
-                                                data-toggle-category-trigger
-                                                :label="__($rp.'.rules.action_activate', ['key' => $rule->category_key])"
-                                            />
-                                        </form>
-                                    @endif
-                                    <x-ui.icon-button
-                                        type="button"
-                                        icon="pencil"
-                                        variant="secondary-outline"
-                                        size="sm"
-                                        :label="__($rp.'.rules.action_edit', ['key' => $rule->category_key])"
-                                        data-ui-modal-open="#referencePriceEditCategoryModal"
-                                        data-rule-id="{{ $rule->id }}"
-                                        data-category-key="{{ $rule->category_key }}"
-                                        data-category-name="{{ $rule->category_name }}"
-                                        data-dimension-min="{{ $rule->dimension_min }}"
-                                        data-dimension-max="{{ $rule->dimension_max }}"
-                                    />
-                                    @can('delete', $rule)
-                                        <form
-                                            method="POST"
-                                            action="{{ route($prefix.'.rules.category.destroy', $rule) }}"
-                                            class="tw:inline"
-                                            data-managed-submit
-                                            data-delete-category-form
-                                            data-category-key="{{ $rule->category_key }}"
-                                            data-category-name="{{ $rule->category_name }}"
-                                        >
-                                            @csrf
-                                            @method('DELETE')
-                                            <x-ui.icon-button
-                                                type="button"
-                                                icon="trash-2"
-                                                variant="danger-outline"
-                                                size="sm"
-                                                data-no-auto-spinner
-                                                data-delete-category-trigger
-                                                :label="__($rp.'.rules.action_delete', ['key' => $rule->category_key])"
-                                            />
-                                        </form>
-                                    @endcan
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" class="tw:text-center tw:py-4 tw:text-on-surface-variant">
-                                {{ __('common.states.empty') }}
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </x-ui.data-table>
+        {{-- Rules Categories AG Grid --}}
+        <x-ui.ag-grid
+            id="referencePriceRulesGrid"
+            :title="__($rp.'.rules.title')"
+            variant="index"
+            mode="paginated"
+            table-key="purchasing.reference_prices"
+            :data-url="route($prefix.'.grid-data', ['tab' => 'rules'])"
+            :columns="$rulesGridColumns ?? []"
+            :initial-rows="$rulesGridInitialRows ?? []"
+            :initial-pagination="$rulesGridInitialPagination ?? null"
+            :initial-extra-params="['tab' => 'rules']"
+            :page-size="$rulesGridPageSize ?? 25"
+            :views-endpoint="$rulesTableViewPayload['views_endpoint'] ?? null"
+            :initial-view="$rulesTableViewPayload['initial_view'] ?? null"
+            :saved-views="$rulesTableViewPayload['saved_views'] ?? []"
+            :can-share-team-views="$rulesTableViewPayload['can_share_team_views'] ?? false"
+            :empty-description="__('common.states.empty')"
+        />
 
     {{-- TAB 2: HISTORICAL BENCHMARK --}}
     @elseif($activeTab === 'benchmark' || $activeTab === 'historical')
@@ -487,121 +383,43 @@
             </x-slot:chips>
         </x-ui.filter-bar>
 
-        <x-ui.data-table :title="__($rp.'.historical.title')" :description="__($rp.'.historical.description')" sticky>
+        @php
+            $benchmarkInitialExtraParams = array_filter([
+                'tab' => 'benchmark',
+                'shape' => $filters['shape'] ?? null,
+                'source' => $sourceFilter,
+                'po_status' => $poStatusFilter,
+                'currency' => $targetCurrency,
+            ], static fn ($value) => $value !== null && $value !== '');
+        @endphp
+
+        <x-ui.ag-grid
+            id="referencePriceBenchmarkGrid"
+            :title="__($rp.'.historical.title')"
+            :description="__($rp.'.historical.description')"
+            variant="index"
+            mode="paginated"
+            table-key="purchasing.reference_prices.benchmark"
+            :data-url="route($prefix.'.grid-data')"
+            filter-bar-selector="#benchmarkRefFilterForm"
+            :columns="$benchmarkGridColumns ?? []"
+            :initial-rows="$benchmarkGridInitialRows ?? []"
+            :initial-pagination="$benchmarkGridInitialPagination ?? null"
+            :initial-extra-params="$benchmarkInitialExtraParams"
+            :page-size="$benchmarkGridPageSize ?? 25"
+            :views-endpoint="$benchmarkTableViewPayload['views_endpoint'] ?? null"
+            :initial-view="$benchmarkTableViewPayload['initial_view'] ?? null"
+            :saved-views="$benchmarkTableViewPayload['saved_views'] ?? []"
+            :can-share-team-views="$benchmarkTableViewPayload['can_share_team_views'] ?? false"
+            :empty-description="__($rp.'.historical.no_data')"
+        >
             <x-slot:actions>
                 <x-ui.status-chip tone="info" size="md">
                     <x-ui.icon name="globe" size="xs" class="tw:inline tw:mr-1" />
                     {{ __($rp.'.historical.company_wide_badge') }}
                 </x-ui.status-chip>
             </x-slot:actions>
-
-            <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs" aria-label="{{ __($rp.'.historical.title') }}">
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('purchasing.copy.po_number') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.material') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.dimensions') }}</th>
-                        <th scope="col">{{ __($rp.'.rules.category_name') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.supplier') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('purchasing.copy.price_kg') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('purchasing.comparison_analytics.average_per_kg', ['currency' => $targetCurrency]) }}</th>
-                        <th scope="col">{{ __('purchasing.copy.po_date') }}</th>
-                        <th scope="col">{{ __('purchasing.copy.status') }}</th>
-                        <th scope="col" class="tw:text-end" style="width: 72px;">{{ __($rp.'.actions') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($historicalItems as $hRow)
-                        <tr>
-                            <td class="tw:font-bold tw:text-on-surface ui-tabular-nums">
-                                @if(($hRow['source_type'] ?? 'portal_po') === 'portal_po' && !empty($hRow['po_id']))
-                                    <a href="{{ route('purchasing.purchase-orders.show', \App\Support\HashidCodec::encode((int) $hRow['po_id'])) }}" class="tw:text-primary tw:no-underline tw:hover:underline">
-                                        {{ $hRow['po_number'] }}
-                                    </a>
-                                @else
-                                    <span>{{ $hRow['po_number'] }}</span>
-                                @endif
-                            </td>
-                            <td>
-                                <span class="tw:font-semibold tw:text-on-surface">{{ $hRow['material_name'] }}</span>
-                                @if(!empty($hRow['shape']))
-                                    <span class="ui-status-chip ui-status-chip--neutral tw:ms-1">{{ $hRow['shape'] }}</span>
-                                @endif
-                            </td>
-                            <td class="ui-tabular-nums tw:font-semibold">{{ $hRow['dimension_display'] ?? '-' }}</td>
-                            <td>
-                                <span class="ui-status-chip {{ ($hRow['range_classification'] ?? '-') !== '-' ? 'ui-status-chip--info' : 'ui-status-chip--neutral' }}">
-                                    {{ $hRow['range_classification'] ?? '-' }}
-                                </span>
-                            </td>
-                            <td>{{ $hRow['supplier'] ?? '-' }}</td>
-                            <td class="tw:text-end ui-tabular-nums">
-                                {{ $regionalFormatter->groupedDecimal((float) $hRow['price_per_kg'], 4) }}
-                                <span class="tw:text-on-surface-variant">{{ $hRow['currency'] }}</span>
-                            </td>
-                            <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums">
-                                @if($hRow['converted_price_per_kg'] !== null)
-                                    {{ $targetCurrency }} {{ $regionalFormatter->groupedDecimal((float) $hRow['converted_price_per_kg'], 4) }}
-                                @else
-                                    <span class="tw:text-on-surface-variant">-</span>
-                                @endif
-                            </td>
-                            <td class="ui-tabular-nums">
-                                {{ !empty($hRow['po_created_at']) ? $regionalFormatter->timestamp(\Carbon\Carbon::parse($hRow['po_created_at'], 'UTC'), 'date') : '-' }}
-                            </td>
-                            <td>
-                                @if(($hRow['source_type'] ?? 'portal_po') === 'imported')
-                                    <x-ui.status-chip tone="info" size="sm">{{ __($rp.'.historical_import.badge_imported') }}</x-ui.status-chip>
-                                @elseif(!empty($hRow['po_status']))
-                                    <x-status-badge type="po" :status="$hRow['po_status']" />
-                                @else
-                                    -
-                                @endif
-                            </td>
-                            <td class="tw:text-end">
-                                @if(($hRow['source_type'] ?? 'portal_po') === 'imported' && !empty($hRow['benchmark_line_hash']))
-                                    <form
-                                        method="POST"
-                                        action="{{ route($prefix.'.benchmark.lines.destroy', $hRow['benchmark_line_hash']) }}"
-                                        class="tw:inline"
-                                        data-managed-submit
-                                        data-delete-benchmark-form
-                                        data-po-number="{{ $hRow['po_number'] }}"
-                                        data-material-name="{{ $hRow['material_name'] }}"
-                                    >
-                                        @csrf
-                                        @method('DELETE')
-                                        <x-ui.icon-button
-                                            type="button"
-                                            icon="trash-2"
-                                            variant="danger-outline"
-                                            size="sm"
-                                            data-no-auto-spinner
-                                            data-delete-benchmark-trigger
-                                            :label="__($rp.'.historical_import.delete_action_label', ['po' => $hRow['po_number'], 'material' => $hRow['material_name']])"
-                                        />
-                                    </form>
-                                @else
-                                    <span class="tw:text-on-surface-variant">-</span>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="10" class="tw:text-center tw:py-4 tw:text-on-surface-variant">
-                                {{ __($rp.'.historical.no_data') }}
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-
-            @if($historicalItems instanceof \Illuminate\Contracts\Pagination\Paginator && $historicalItems->hasPages())
-                <x-slot:pagination>
-                    {{ $historicalItems->links() }}
-                </x-slot:pagination>
-            @endif
-        </x-ui.data-table>
+        </x-ui.ag-grid>
 
     {{-- TAB 3: LEGACY ARCHIVE --}}
     @elseif($activeTab === 'legacy')
@@ -732,89 +550,34 @@
             </x-slot:chips>
         </x-ui.filter-bar>
 
-        <x-ui.data-table density="compact" sticky :scroll-label="__($rp.'.legacy.title')">
-            <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full" data-reference-prices>
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __($rp.'.material_code') }}</th>
-                        <th scope="col">{{ __($rp.'.shape') }}</th>
-                        <th scope="col">{{ __($rp.'.key_dimension') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __($rp.'.price_per_kg') }}</th>
-                        <th scope="col">{{ __($rp.'.valid_from') }}</th>
-                        <th scope="col">{{ __($rp.'.valid_until') }}</th>
-                        <th scope="col" class="tw:text-center">{{ __($rp.'.version') }}</th>
-                        <th scope="col">{{ __($rp.'.status') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __($rp.'.actions') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if($legacyPrices)
-                        @forelse($legacyPrices as $price)
-                            <tr>
-                                <td class="tw:font-semibold">{{ $price->materialMaster?->material_code }}</td>
-                                <td>{{ $price->shape }}</td>
-                                <td class="ui-tabular-nums">{{ $price->dimension_min }}–{{ $price->dimension_max }} mm</td>
-                                <td class="tw:text-end ui-tabular-nums tw:font-semibold">{{ $price->currency }} {{ number_format($price->price_per_kg, 4) }}</td>
-                                <td>{{ $price->valid_from?->format('d/m/Y') }}</td>
-                                <td>{{ $price->valid_until ? $price->valid_until->format('d/m/Y') : __($rp.'.open_ended') }}</td>
-                                <td class="tw:text-center ui-tabular-nums">v{{ $price->version }}</td>
-                                <td>
-                                    <x-ui.status-chip :tone="$price->status === 'active' ? 'success' : 'neutral'" size="sm">
-                                        {{ $price->status === 'active' ? __($rp.'.status_active') : __($rp.'.status_void') }}
-                                    </x-ui.status-chip>
-                                </td>
-                                <td class="tw:text-end">
-                                    <div class="tw:inline-flex tw:items-center tw:gap-1.5">
-                                        <x-ui.icon-button
-                                            type="button"
-                                            icon="pencil"
-                                            variant="secondary-outline"
-                                            size="sm"
-                                            :label="__($rp.'.edit_notes')"
-                                            data-ui-modal-open="#referencePriceNotesModal"
-                                            data-action="{{ route($prefix.'.notes', $price) }}"
-                                            data-notes="{{ $price->notes }}"
-                                        />
-                                        @if($price->status === 'active')
-                                            <x-ui.icon-button
-                                                type="button"
-                                                icon="refresh-cw"
-                                                variant="secondary-outline"
-                                                size="sm"
-                                                :label="__($rp.'.supersede')"
-                                                data-ui-modal-open="#referencePriceSupersedeModal"
-                                                data-action="{{ route($prefix.'.supersede', $price) }}"
-                                                data-material="{{ $price->materialMaster?->material_code }}"
-                                            />
-                                            <x-ui.icon-button
-                                                type="button"
-                                                icon="trash-2"
-                                                variant="danger-outline"
-                                                size="sm"
-                                                :label="__($rp.'.rules.action_void', ['material' => $price->materialMaster?->material_code ?? ''])"
-                                                data-ui-modal-open="#referencePriceVoidModal"
-                                                data-action="{{ route($prefix.'.void', $price) }}"
-                                                data-material="{{ $price->materialMaster?->material_code }}"
-                                            />
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="9" class="tw:text-center tw:py-4 tw:text-on-surface-variant">{{ __($rp.'.empty') }}</td>
-                            </tr>
-                        @endforelse
-                    @endif
-                </tbody>
-            </table>
-        </x-ui.data-table>
+        @php
+            $legacyInitialExtraParams = array_filter([
+                'tab' => 'legacy',
+                'shape' => $filters['shape'] ?? null,
+                'currency' => $filters['currency'] ?? null,
+                'status' => $legacyStatus,
+            ], static fn ($value) => $value !== null && $value !== '');
+        @endphp
 
-        @if($legacyPrices && $legacyPrices->hasPages())
-            <div class="tw:mt-4">
-                {{ $legacyPrices->links() }}
-            </div>
-        @endif
+        <x-ui.ag-grid
+            id="referencePriceLegacyGrid"
+            :title="__($rp.'.legacy.title')"
+            variant="index"
+            mode="paginated"
+            table-key="purchasing.reference_prices.legacy"
+            :data-url="route($prefix.'.grid-data')"
+            filter-bar-selector="#legacyRefFilterForm"
+            :columns="$legacyGridColumns ?? []"
+            :initial-rows="$legacyGridInitialRows ?? []"
+            :initial-pagination="$legacyGridInitialPagination ?? null"
+            :initial-extra-params="$legacyInitialExtraParams"
+            :page-size="$legacyGridPageSize ?? 25"
+            :views-endpoint="$legacyTableViewPayload['views_endpoint'] ?? null"
+            :initial-view="$legacyTableViewPayload['initial_view'] ?? null"
+            :saved-views="$legacyTableViewPayload['saved_views'] ?? []"
+            :can-share-team-views="$legacyTableViewPayload['can_share_team_views'] ?? false"
+            :empty-description="__($rp.'.empty')"
+        />
     @endif
 </div>
 

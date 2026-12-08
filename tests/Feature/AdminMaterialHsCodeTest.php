@@ -37,20 +37,20 @@ class AdminMaterialHsCodeTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('admin.material-hs-code.index'))
             ->assertOk()
-            ->assertSeeText('Master Material & HS Code')
+            ->assertSeeText(__('admin.copy.master_material_hs_code'))
             ->assertSeeText('Data Quality')
             ->assertDontSeeText('Aliases')
             ->assertDontSeeText('Stable Rule Key');
         $materialTable = $this->actingAs($this->admin)
-            ->getJson(route('admin.material-masters.data'))
+            ->getJson(route('admin.material-masters.grid-data'))
             ->assertOk()
-            ->assertJsonStructure(['data' => [['hs_category_label', 'density_profile_label', 'manufacturer_scope_label']]])
+            ->assertJsonStructure(['data' => [['cells' => ['hs_category', 'density_profile', 'manufacturer_scope']]]])
             ->json('data');
         $this->assertStringNotContainsString('aliases_display', json_encode($materialTable, JSON_THROW_ON_ERROR));
         $this->actingAs($this->admin)
-            ->getJson(route('admin.hs-code-rules.data'))
+            ->getJson(route('admin.hs-code-rules.grid-data'))
             ->assertOk()
-            ->assertJsonStructure(['data' => [['material_category_label', 'shape_label']]]);
+            ->assertJsonStructure(['data' => [['cells' => ['material_category', 'shape']]]]);
 
         $qualityResponse = $this->actingAs($this->admin)
             ->getJson(route('admin.master-data-quality.index'))
@@ -118,23 +118,27 @@ class AdminMaterialHsCodeTest extends TestCase
                 }
             }
 
-            $materialRow = collect($this->getJson(route('admin.material-masters.data', ['length' => 1000]))
-                ->assertOk()->json('data'))->firstWhere('material_code', $material->material_code);
-            $this->assertSame('alloy_steel_round_bar_rolled', $materialRow['hs_category']);
-            $this->assertSame('steel', $materialRow['density_profile']);
-            $this->assertSame('non_daido', $materialRow['manufacturer_scope']);
-            $this->assertSame($labels[0], $materialRow['hs_category_label']);
-            $this->assertSame($labels[2], $materialRow['density_profile_label']);
-            $this->assertSame($labels[3], $materialRow['manufacturer_scope_label']);
-            $this->assertSame($labels[6], $materialRow['source_display']);
+            $materialRow = collect($this->getJson(route('admin.material-masters.grid-data', ['per_page' => 100, 'search' => $material->material_code]))
+                ->assertOk()->json('data'))
+                ->first(fn (array $row): bool => ($row['cells']['material_code']['raw'] ?? null) === $material->material_code);
+            $this->assertNotNull($materialRow);
+            $this->assertSame('alloy_steel_round_bar_rolled', $materialRow['cells']['hs_category']['raw']);
+            $this->assertSame('steel', $materialRow['cells']['density_profile']['raw']);
+            $this->assertSame('non_daido', $materialRow['cells']['manufacturer_scope']['raw']);
+            $this->assertSame($labels[0], $materialRow['cells']['hs_category']['formatted']);
+            $this->assertSame($labels[2], $materialRow['cells']['density_profile']['label']);
+            $this->assertSame($labels[3], $materialRow['cells']['manufacturer_scope']['label']);
+            $this->assertSame($labels[6], $materialRow['cells']['source_display']['formatted']);
 
-            $ruleRow = collect($this->getJson(route('admin.hs-code-rules.data', ['length' => 1000]))
-                ->assertOk()->json('data'))->firstWhere('hs_code', $rule->hs_code);
-            $this->assertSame('honed_tube_steel_tube', $ruleRow['material_category']);
-            $this->assertSame('Hollow', $ruleRow['shape']);
-            $this->assertSame($labels[1], $ruleRow['material_category_label']);
-            $this->assertSame($labels[4], $ruleRow['shape_label']);
-            $this->assertSame($labels[7], $ruleRow['conditions_display']);
+            $ruleRow = collect($this->getJson(route('admin.hs-code-rules.grid-data', ['per_page' => 100, 'search' => $rule->hs_code]))
+                ->assertOk()->json('data'))
+                ->first(fn (array $row): bool => ($row['cells']['hs_code']['raw'] ?? null) === $rule->hs_code);
+            $this->assertNotNull($ruleRow);
+            $this->assertSame('honed_tube_steel_tube', $ruleRow['cells']['material_category']['raw']);
+            $this->assertSame('Hollow', $ruleRow['cells']['shape']['raw']);
+            $this->assertSame($labels[1], $ruleRow['cells']['material_category']['formatted']);
+            $this->assertSame($labels[4], $ruleRow['cells']['shape']['label']);
+            $this->assertSame($labels[7], $ruleRow['cells']['conditions']['formatted']);
 
             $this->actingAs($this->admin)->getJson(route('admin.master-data-quality.index'))->assertOk()
                 ->assertJsonFragment(['rule_categories_not_used_by_materials' => [$labels[5]]])
@@ -255,7 +259,7 @@ class AdminMaterialHsCodeTest extends TestCase
         $this->assertSame($originalRuleKey, $priorityOverride->fresh()->rule_key);
 
         $ruleTable = $this->actingAs($this->admin)
-            ->getJson(route('admin.hs-code-rules.data'))
+            ->getJson(route('admin.hs-code-rules.grid-data'))
             ->assertOk()
             ->json('data');
         $this->assertStringNotContainsString($originalRuleKey, json_encode($ruleTable, JSON_THROW_ON_ERROR));
@@ -385,16 +389,20 @@ class AdminMaterialHsCodeTest extends TestCase
             'notes' => null,
         ]);
 
-        $response = $this->actingAs($this->admin)->getJson(route('admin.hs-code-rules.data', ['length' => 1000]))
+        $response = $this->actingAs($this->admin)->getJson(route('admin.hs-code-rules.grid-data', ['per_page' => 100, 'search' => $rule->hs_code]))
             ->assertOk();
 
-        $ruleRow = collect($response->json('data'))->firstWhere('hs_code', $rule->hs_code);
+        $ruleRow = collect($response->json('data'))
+            ->first(fn (array $row): bool => ($row['cells']['hs_code']['raw'] ?? null) === $rule->hs_code);
         $this->assertNotNull($ruleRow);
 
-        $this->assertStringNotContainsString('&amp;gt;', $ruleRow['conditions_display']);
-        $this->assertStringNotContainsString('&amp;lt;', $ruleRow['conditions_display']);
-        $this->assertStringContainsString('Width &gt; 400 and &lt; 600', $ruleRow['conditions_display']);
-        $this->assertStringContainsString('Thickness ≥ 10 and ≤ 135', $ruleRow['conditions_display']);
+        $conditionsFormatted = (string) ($ruleRow['cells']['conditions']['formatted'] ?? '');
+        $this->assertStringNotContainsString('&amp;gt;', $conditionsFormatted);
+        $this->assertStringNotContainsString('&amp;lt;', $conditionsFormatted);
+        $this->assertStringNotContainsString('&gt;', $conditionsFormatted);
+        $this->assertStringNotContainsString('&lt;', $conditionsFormatted);
+        $this->assertStringContainsString('Width > 400 and < 600', $conditionsFormatted);
+        $this->assertStringContainsString('Thickness ≥ 10 and ≤ 135', $conditionsFormatted);
 
         $page = $this->actingAs($this->admin)->get(route('admin.material-hs-code.index'))->assertOk();
         $page->assertDontSee('&ge;', false);

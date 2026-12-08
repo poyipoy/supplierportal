@@ -236,12 +236,15 @@ class FulfillmentScenarioC1Test extends TestCase
         $this->assertSame('claim_needed', $this->po->fresh()->status);
 
         $this->actingAs($this->purchasing);
-        $target = route('purchasing.claims.create', $unclaimed);
-        $stale = route('purchasing.claims.create', $claimed);
-        $ajax = fn (string $url) => html_entity_decode((string) $this->withHeader('X-Requested-With', 'XMLHttpRequest')->getJson($url.'?draw=1&start=0&length=25')->assertOk()->json('data.0.action'));
+        $target = route('purchasing.claims.create', $unclaimed, false);
+        $stale = route('purchasing.claims.create', $claimed, false);
+        $gridActions = fn (string $url) => json_encode(
+            $this->getJson($url.'?page=1&per_page=25')->assertOk()->json('data.0.actions'),
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES
+        );
         $surfaces = [
-            'po list' => $ajax(route('purchasing.purchase-orders.index')),
-            'action needed' => $ajax(route('purchasing.claims.data-action')),
+            'po list' => $gridActions(route('purchasing.purchase-orders.grid-data')),
+            'action needed' => $gridActions(route('purchasing.claims.action-needed.grid-data')),
             'po page' => html_entity_decode($this->get(route('purchasing.purchase-orders.show', $this->po))->assertOk()->getContent()),
         ];
         foreach ($surfaces as $surface => $html) {

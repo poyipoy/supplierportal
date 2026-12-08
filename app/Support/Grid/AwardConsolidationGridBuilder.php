@@ -99,9 +99,9 @@ final class AwardConsolidationGridBuilder
     public function gridResponse(Request $request): GridResponse
     {
         $supplier = $this->resolveSupplierFilter($request->query('supplier_id'));
-        $rawCurrency = strtoupper(trim((string) $request->query('currency', '')));
+        $rawCurrency = strtoupper(GridRequest::queryString($request, 'currency'));
         $currency = in_array($rawCurrency, ExchangeRate::CURRENCIES, true) ? $rawCurrency : null;
-        $search = trim((string) $request->query('search', ''));
+        $search = GridRequest::queryString($request, 'search');
         $orderQtyEnabled = ProcurementFeatures::orderedQuantityWriteEnabled();
 
         $resolved = $this->execute($request, [

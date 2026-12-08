@@ -93,10 +93,14 @@ class SupplierPurchasingRequestOverviewTest extends TestCase
         $this->assertSame($expected, $scoped);
 
         $periodRows = $this->actingAs($this->supplier)
-            ->getJson(route('supplier.quotations.period', $this->period->id).'?draw=1&start=0&length=100', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->getJson(route('supplier.quotations.period.grid-data', ['period' => $this->period->id, 'page' => 1, 'per_page' => 100]))
             ->assertOk()
             ->json('data');
-        $periodNumbers = collect($periodRows)->pluck('pr_number_display')->sort()->values()->all();
+        $periodNumbers = collect($periodRows)
+            ->map(fn (array $row): string => (string) ($row['cells']['pr_number']['raw'] ?? ''))
+            ->sort()
+            ->values()
+            ->all();
         $expectedNumbers = PurchaseRequisition::whereIn('id', $expected)->pluck('pr_number')->sort()->values()->all();
         $this->assertSame($expectedNumbers, $periodNumbers);
     }
@@ -193,6 +197,9 @@ class SupplierPurchasingRequestOverviewTest extends TestCase
     {
         $this->pr('submitted');
         $this->quotation($this->pr('submitted', invite: [$this->supplier]), $this->supplier, Quotation::STATUS_SUBMITTED);
+
+        // Warm once so shared view/preference cache lookups do not skew first-vs-second request query count.
+        $this->actingAs($this->supplier)->get(route('supplier.requests.index'))->assertOk();
 
         DB::enableQueryLog();
         $this->actingAs($this->supplier)->get(route('supplier.requests.index'))->assertOk();

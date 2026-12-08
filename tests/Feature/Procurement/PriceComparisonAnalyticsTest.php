@@ -116,13 +116,16 @@ class PriceComparisonAnalyticsTest extends TestCase
         $pr->items[0]->forceFill(['material_name' => self::MATERIAL])->save();
         $this->createQuotation($pr, [['price_per_kg' => 2, 'available_qty' => 10, 'offered_weight_per_unit' => 1]]);
 
-        $json = $this->actingAs($this->purchasing)->getJson(route('purchasing.comparison.vs-best.data', ['draw' => 1, 'start' => 0, 'length' => 25]))->assertOk()->json();
+        $json = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', ['page' => 1, 'per_page' => 25]))
+            ->assertOk()
+            ->json();
 
-        $row = collect($json['data'])->first(fn (array $candidate) => (float) $candidate['current_price'] === 2.0);
+        $row = collect($json['data'])->first(fn (array $candidate): bool => (float) ($candidate['cells']['current_price']['raw'] ?? 0) === 32000.0);
         $this->assertNotNull($row);
-        $this->assertEquals(32000, (float) $row['current_price_idr']);
-        $this->assertEquals(30000, (float) $row['best_price_idr'], 'The JPY line without a rate is never the best (no COALESCE(rate, 1)).');
-        $this->assertSame('IDR', $json['currency']);
+        $this->assertEquals(32000, (float) $row['cells']['current_price']['raw']);
+        $this->assertEquals(30000, (float) $row['cells']['best_price']['raw'], 'The JPY line without a rate is never the best (no COALESCE(rate, 1)).');
+        $this->assertSame('IDR', $json['meta']['currency']);
     }
 
     private function openPr(): PurchaseRequisition

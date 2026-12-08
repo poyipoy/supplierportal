@@ -30,7 +30,7 @@ class ShipmentUiAndExportTest extends TestCase
         $this->shipmentService = app(ShipmentService::class);
     }
 
-    public function test_purchasing_shipments_index_ajax_returns_datatables_json(): void
+    public function test_purchasing_shipments_grid_returns_typed_json(): void
     {
         $shipment = $this->shipmentService->createDraft($this->supplierA, [
             'notes' => 'Test Consignment',
@@ -39,36 +39,36 @@ class ShipmentUiAndExportTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.shipments.index'), [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ]);
+            ->getJson(route('purchasing.shipments.grid-data'));
 
         $response->assertOk()
             ->assertJsonStructure([
-                'draw',
-                'recordsTotal',
-                'recordsFiltered',
+                'meta' => ['version', 'mode'],
+                'pagination' => ['page', 'per_page', 'total', 'last_page'],
                 'data' => [
                     '*' => [
-                        'shipment_number_display',
-                        'supplier_name',
-                        'consolidated_pos',
-                        'items_count',
-                        'total_weight',
-                        'shipment_date',
-                        'estimated_arrival',
-                        'actual_arrival',
-                        'status_badge',
-                        'action',
+                        'id',
+                        'cells' => [
+                            'shipment_number',
+                            'supplier_name',
+                            'consolidated_pos',
+                            'items_count',
+                            'actual_weight',
+                            'shipment_date',
+                            'estimated_arrival',
+                            'actual_arrival',
+                            'status',
+                        ],
+                        'actions',
                     ],
                 ],
             ]);
 
-        $this->assertStringContainsString($shipment->shipment_number, $response->json('data.0.shipment_number_display'));
-        $this->assertStringContainsString('Supplier Alpha', $response->json('data.0.supplier_name'));
+        $this->assertSame($shipment->shipment_number, $response->json('data.0.cells.shipment_number.raw'));
+        $this->assertSame('Supplier Alpha', $response->json('data.0.cells.supplier_name.formatted'));
     }
 
-    public function test_supplier_shipments_index_ajax_enforces_supplier_isolation(): void
+    public function test_supplier_shipments_grid_enforces_supplier_isolation(): void
     {
         $shipmentA = $this->shipmentService->createDraft($this->supplierA, [
             'notes' => 'Supplier A shipment',
@@ -78,38 +78,21 @@ class ShipmentUiAndExportTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->supplierA)
-            ->getJson(route('supplier.shipments.index'), [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ]);
+            ->getJson(route('supplier.shipments.grid-data'));
 
         $response->assertOk();
         $data = $response->json('data');
 
         $this->assertCount(1, $data);
-        $this->assertStringContainsString($shipmentA->shipment_number, $data[0]['shipment_number_display']);
+        $this->assertSame($shipmentA->shipment_number, $data[0]['cells']['shipment_number']['raw']);
         $this->assertStringNotContainsString($shipmentB->shipment_number, json_encode($data));
     }
 
     public function test_supplier_shipments_index_draft_action_buttons_render_submit_and_more_dropdown(): void
     {
-        $draft = $this->shipmentService->createDraft($this->supplierA, [
+        $this->shipmentService->createDraft($this->supplierA, [
             'notes' => 'Draft consignment action test',
         ]);
-
-        $response = $this->actingAs($this->supplierA)
-            ->getJson(route('supplier.shipments.index'), [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ]);
-
-        $response->assertOk();
-        $actionHtml = $response->json('data.0.action');
-
-        $this->assertStringContainsString('btn-submit-draft', $actionHtml);
-        $this->assertStringContainsString('Submit', $actionHtml);
-        $this->assertStringContainsString('More', $actionHtml);
-        $this->assertStringContainsString('View details', $actionHtml);
-        $this->assertStringContainsString('Edit draft', $actionHtml);
-        $this->assertStringContainsString('Cancel shipment', $actionHtml);
 
         // SSR index renders the ADASI AG Grid shell without legacy DataTables or redundant SSR row fetching
         $ssrResponse = $this->actingAs($this->supplierA)->get(route('supplier.shipments.index'));
@@ -124,12 +107,14 @@ class ShipmentUiAndExportTest extends TestCase
             ->getJson(route('supplier.shipments.grid-data'))
             ->assertOk();
         $gridActions = collect($gridResponse->json('data.0.actions'))->keyBy('key');
+        $this->assertSame('Submit', $gridActions->get('submit_draft')['label'] ?? null);
         $this->assertSame('POST', $gridActions->get('submit_draft')['method'] ?? null);
         $this->assertTrue((bool) ($gridActions->get('submit_draft')['primary'] ?? false));
         $this->assertTrue((bool) ($gridActions->get('submit_draft')['confirm'] ?? false));
         $this->assertSame(__('shipments.confirmations.submit.title'), $gridActions->get('submit_draft')['confirm_title'] ?? null);
-        $this->assertTrue($gridActions->has('detail'));
-        $this->assertTrue($gridActions->has('edit_draft'));
+        $this->assertSame('View details', $gridActions->get('detail')['label'] ?? null);
+        $this->assertSame('Edit draft', $gridActions->get('edit_draft')['label'] ?? null);
+        $this->assertSame('Cancel shipment', $gridActions->get('cancel_shipment')['label'] ?? null);
         $this->assertSame('danger', $gridActions->get('cancel_shipment')['tone'] ?? null);
         $this->assertTrue((bool) ($gridActions->get('cancel_shipment')['confirm'] ?? false));
     }
@@ -163,18 +148,17 @@ class ShipmentUiAndExportTest extends TestCase
         $draft = $this->shipmentService->createDraft($this->supplierA);
         $this->supplierA->preference()->create([...config('user_preferences.defaults'), 'locale' => 'id']);
 
-        $response = $this->actingAs($this->supplierA)->getJson(route('supplier.shipments.index'), [
-            'X-Requested-With' => 'XMLHttpRequest',
-        ])->assertOk();
+        $response = $this->actingAs($this->supplierA)
+            ->getJson(route('supplier.shipments.grid-data'))
+            ->assertOk();
 
-        $actions = $response->json('data.0.action');
-        $this->assertStringContainsString('Ajukan', $actions);
-        $this->assertStringContainsString('Lihat detail', $actions);
-        $this->assertStringContainsString('Ubah draf', $actions);
-        $this->assertStringContainsString('Batalkan pengiriman', $actions);
-        $this->assertStringContainsString(route('supplier.shipments.submit', $draft), $actions);
-        $this->assertStringContainsString(route('supplier.shipments.cancel', $draft), $actions);
-        $this->assertStringContainsString('btn-submit-draft', $actions);
+        $actions = collect($response->json('data.0.actions'))->keyBy('key');
+        $this->assertSame('Ajukan', $actions->get('submit_draft')['label'] ?? null);
+        $this->assertSame('Lihat detail', $actions->get('detail')['label'] ?? null);
+        $this->assertSame('Ubah draf', $actions->get('edit_draft')['label'] ?? null);
+        $this->assertSame('Batalkan pengiriman', $actions->get('cancel_shipment')['label'] ?? null);
+        $this->assertStringContainsString(route('supplier.shipments.submit', $draft, false), (string) ($actions->get('submit_draft')['url'] ?? ''));
+        $this->assertStringContainsString(route('supplier.shipments.cancel', $draft, false), (string) ($actions->get('cancel_shipment')['url'] ?? ''));
         $this->assertSame('draft', $draft->fresh()->status);
     }
 
@@ -216,17 +200,15 @@ class ShipmentUiAndExportTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->purchasing)
-            ->getJson(route('purchasing.shipments.index', [
+            ->getJson(route('purchasing.shipments.grid-data', [
                 'date_from' => '2026-08-01',
                 'date_to' => '2026-08-31',
-            ]), [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ]);
+            ]));
 
         $response->assertOk();
         $data = $response->json('data');
         $this->assertCount(1, $data);
-        $this->assertStringContainsString($shpLate->shipment_number, $data[0]['shipment_number_display']);
+        $this->assertSame($shpLate->shipment_number, $data[0]['cells']['shipment_number']['raw']);
         $this->assertStringNotContainsString($shpEarly->shipment_number, json_encode($data));
     }
 
@@ -244,17 +226,15 @@ class ShipmentUiAndExportTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->supplierA)
-            ->getJson(route('supplier.shipments.index', [
+            ->getJson(route('supplier.shipments.grid-data', [
                 'date_from' => '2026-08-01',
                 'date_to' => '2026-08-31',
-            ]), [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ]);
+            ]));
 
         $response->assertOk();
         $data = $response->json('data');
         $this->assertCount(1, $data);
-        $this->assertStringContainsString($shpLate->shipment_number, $data[0]['shipment_number_display']);
+        $this->assertSame($shpLate->shipment_number, $data[0]['cells']['shipment_number']['raw']);
         $this->assertStringNotContainsString($shpEarly->shipment_number, json_encode($data));
     }
 

@@ -25,12 +25,10 @@ use App\Support\Money;
 use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\SupplierPriceHistoryBuilder;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Yajra\DataTables\Facades\DataTables;
 
 class SupplierPriceHistoryController extends Controller
 {
@@ -43,10 +41,6 @@ class SupplierPriceHistoryController extends Controller
     {
         $supplierId = auth()->id();
         $stats = $this->getOverviewStats($supplierId);
-
-        if ($request->ajax()) {
-            return $this->getOverviewData($request, $supplierId);
-        }
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
@@ -316,45 +310,6 @@ class SupplierPriceHistoryController extends Controller
                 ->selectRaw('COUNT(DISTINCT CONCAT(purchase_orders.id, ":", quotation_items.id)) as aggregate')
                 ->value('aggregate'),
         ];
-    }
-
-    private function getOverviewData(Request $request, $supplierId)
-    {
-        $query = $this->buildOverviewQuery((int) $supplierId);
-
-        return DataTables::query($query)
-            ->filter(function ($query) use ($request) {
-                $search = trim((string) $request->input('search.value', ''));
-                if ($search !== '') {
-                    $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
-                    $query->where(function ($sub) use ($like) {
-                        $sub->where('material_name', 'like', $like)
-                            ->orWhere('currency', 'like', $like);
-                    });
-                }
-            })
-            ->addColumn('action', function ($row) {
-                $url = route('supplier.price-history.historical', [
-                    'material_name' => $row->material_name,
-                    'currency' => $row->currency,
-                ]);
-
-                return RowAction::detail($url, $row->material_name.' ('.$row->currency.')');
-            })
-            ->addColumn('price_info', function ($row) {
-                $latest = $row->latest_price ?? 0;
-                $min = $row->min_price ?? 0;
-                $max = $row->max_price ?? 0;
-
-                return '<div class="tw:font-bold tw:text-primary">'.NumberFormat::maxDecimals($latest).' '.e($row->currency).'/Kg</div>'
-                    .'<div class="tw:text-ui-xs tw:text-on-surface-variant">'
-                    .'Min: '.NumberFormat::maxDecimals($min).' | '
-                    .'Max: '.NumberFormat::maxDecimals($max)
-                    .'</div>';
-            })
-            ->addColumn('latest_status_badge', fn ($row) => $this->historyBuilder->statusBadge($row->latest_status ?? ''))
-            ->rawColumns(['action', 'price_info', 'latest_status_badge'])
-            ->make(true);
     }
 
     private function buildOverviewQuery(int $supplierId): QueryBuilder

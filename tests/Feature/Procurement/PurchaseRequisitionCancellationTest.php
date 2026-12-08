@@ -257,16 +257,19 @@ class PurchaseRequisitionCancellationTest extends TestCase
         $this->assertSame(0, (int) $period->unresponded_prs);
         $this->assertSame(1, (int) $period->total_prs);
 
-        // Period DataTable shows Cancelled status chip and Detail link to supplier.requests.show.
+        // Period AG Grid shows Cancelled status chip and Detail link to supplier.requests.show.
         $rows = $this->actingAs($this->supplier)
-            ->getJson(route('supplier.quotations.period', $pr->period_id).'?draw=1&start=0&length=20&status=cancelled', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->getJson(route('supplier.quotations.period.grid-data', ['period' => $pr->period_id, 'page' => 1, 'per_page' => 25, 'status' => 'cancelled']))
             ->assertOk()
             ->json('data');
         $this->assertCount(1, $rows);
-        $this->assertSame($pr->pr_number, $rows[0]['pr_number_display']);
-        $this->assertSame('-', $rows[0]['item_count']);
-        $this->assertStringContainsString(__('status.pr.cancelled'), $rows[0]['status_badge']);
-        $this->assertStringContainsString(route('supplier.requests.show', $pr), $rows[0]['action']);
+        $this->assertSame($pr->pr_number, $rows[0]['cells']['pr_number']['raw']);
+        $this->assertSame('—', $rows[0]['cells']['item_count']['formatted']);
+        $this->assertSame(__('status.pr.cancelled'), $rows[0]['cells']['status']['label']);
+        $this->assertStringContainsString(
+            route('supplier.requests.show', $pr, false),
+            json_encode($rows[0]['actions'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)
+        );
     }
 
     public function test_availability_endpoint_is_passive_and_reports_open_then_cancelled(): void
@@ -468,7 +471,7 @@ class PurchaseRequisitionCancellationTest extends TestCase
         }
     }
 
-    public function test_period_datatable_json_never_leaks_internal_cancellation_fields_notes_or_items(): void
+    public function test_period_grid_json_never_leaks_internal_cancellation_fields_notes_or_items(): void
     {
         $removedPr = $this->createRequisition([[]], PurchaseRequisition::STATUS_SUBMITTED);
         $removedPr->update(['notes' => 'SECRET-PR-NOTE-99']);
@@ -518,26 +521,24 @@ class PurchaseRequisitionCancellationTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->supplier)
-            ->getJson(
-                route('supplier.quotations.period', $removedPr->period_id).'?draw=1&start=0&length=20',
-                ['X-Requested-With' => 'XMLHttpRequest']
-            )
+            ->getJson(route('supplier.quotations.period.grid-data', ['period' => $removedPr->period_id, 'page' => 1, 'per_page' => 25]))
             ->assertOk();
 
         $rawJson = $response->getContent();
         $rows = collect($response->json('data'));
         $this->assertCount(3, $rows);
 
-        $expectedKeys = ['DT_RowIndex', 'action', 'item_count', 'pr_number_display', 'status_badge', 'updated_date'];
+        $expectedCellKeys = ['item_count', 'pr_number', 'status', 'updated_at'];
         foreach ($rows as $row) {
-            $keys = array_keys($row);
-            sort($keys);
-            $this->assertSame($expectedKeys, $keys);
+            $cellKeys = array_keys($row['cells']);
+            sort($cellKeys);
+            $this->assertSame($expectedCellKeys, $cellKeys);
         }
 
-        $this->assertSame('-', $rows->firstWhere('pr_number_display', $removedPr->pr_number)['item_count']);
-        $this->assertSame('-', $rows->firstWhere('pr_number_display', $cancelledPr->pr_number)['item_count']);
-        $this->assertSame('1 Item', $rows->firstWhere('pr_number_display', $activePr->pr_number)['item_count']);
+        $rowFor = fn (string $prNo): array => $rows->first(fn (array $r): bool => ($r['cells']['pr_number']['raw'] ?? null) === $prNo);
+        $this->assertSame('—', $rowFor($removedPr->pr_number)['cells']['item_count']['formatted']);
+        $this->assertSame('—', $rowFor($cancelledPr->pr_number)['cells']['item_count']['formatted']);
+        $this->assertSame('1 item', $rowFor($activePr->pr_number)['cells']['item_count']['formatted']);
 
         foreach ([
             'cancellation_reason',

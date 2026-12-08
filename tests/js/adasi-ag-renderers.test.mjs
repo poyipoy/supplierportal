@@ -620,3 +620,36 @@ test('renderTypedCellElement renders optional subtitle, subtitle_tone, and extra
     assert.equal(statusEl.findAll((n) => n.classList.contains('ui-status-chip')).length, 2);
     assert.equal(statusEl.findAll((n) => n.classList.contains('ui-status-chip--warning')).length, 1);
 });
+
+test('pinned bottom totals rows never render stray neutral status chips on empty status/badge/boolean cells', () => {
+    const { doc } = createFakeDom();
+
+    for (const colType of ['status', 'badge_list', 'boolean', 'date', 'text']) {
+        const emptyTotalsCell = renderTypedCellElement({
+            type: colType,
+            cell: null,
+            isPinnedTotals: true,
+            doc,
+        }).el;
+        assert.ok(emptyTotalsCell.classList.contains('ui-ag-cell--totals-empty'));
+        assert.equal(emptyTotalsCell.findAll((n) => n.classList.contains('ui-status-chip')).length, 0);
+        assert.equal(emptyTotalsCell.textContent, '');
+    }
+
+    const emptyStatusPayload = renderTypedCellElement({
+        type: 'status',
+        cell: { type: 'status', raw: null, label: '—', tone: 'neutral' },
+        isPinnedTotals: true,
+        doc,
+    }).el;
+    assert.equal(emptyStatusPayload.findAll((n) => n.classList.contains('ui-status-chip')).length, 0);
+
+    // Populated totals cells still render normally
+    const totalMoney = renderTypedCellElement({
+        type: 'money',
+        cell: { type: 'money', raw: '30000000.00', formatted: 'Rp 30.000.000', subtitle: 'PPN: Rp 3.300.000' },
+        isPinnedTotals: true,
+        doc,
+    }).el;
+    assert.equal(totalMoney.findAll((n) => n.tagName === 'SPAN')[0].textContent, 'Rp 30.000.000');
+});

@@ -13,10 +13,13 @@ use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Services\Drafts\FormDraftService;
 use App\Services\FileSecurity\FileAccessGuard;
+use App\Services\Ga\DeptHeadApprovalPolicyService;
 use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaRelationSuggestions;
 use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\BusinessTime;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\SelfServiceClaimGridBuilder;
 use App\Support\Security\InlinePreviewResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -34,44 +37,45 @@ class SelfServiceClaimController extends Controller
         return $request->user()?->isQc() ? 'qc.claims' : 'employee.claims';
     }
 
-    public function index(Request $request): View
+    public function index(Request $request, SelfServiceClaimGridBuilder $grid): View
     {
         $user = $request->user();
         /** @var Employee|null $employee */
         $employee = Employee::with('activeBankAccounts')->where('user_id', $user->id)->first();
 
         $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::in(GaClaimStatus::values())],
             'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
 
-        $query = GaClaim::with(['employee', 'department:id,name', 'bankAccount', 'paymentVoucher', 'advanceSettlement'])
-            ->withDisbursedOn()
-            ->where(function ($sub) use ($user, $employee): void {
-                $sub->where('submitted_by', $user->id);
-                if ($employee !== null) {
-                    $sub->orWhere('employee_id', $employee->id);
-                }
-            });
-
-        if (filled($filters['status'] ?? null)) {
-            $query->where('status', $filters['status']);
-        }
-        if (filled($filters['claim_type'] ?? null)) {
-            $query->where('claim_type', $filters['claim_type']);
-        }
-
-        $claims = $query->latest('id')->paginate(20)->withQueryString();
+        $routePrefix = $this->routePrefix($request);
+        $ssr = $grid->ssrPayload($request, $user, $employee, $routePrefix, $filters);
         $drafts = FormDraft::where('user_id', $user->id)->where('form_key', FormDraft::FORM_GA_CLAIM)->latest('updated_at')->limit(50)->get();
 
         return view('employee.claims.index', [
-            'claims' => $claims,
+            ...$ssr,
             'drafts' => $drafts,
             'employee' => $employee,
             'filters' => $filters,
-            'routePrefix' => $this->routePrefix($request),
+            'routePrefix' => $routePrefix,
             'claimTypes' => GaClaim::CLAIM_TYPES,
         ]);
+    }
+
+    public function gridData(Request $request, SelfServiceClaimGridBuilder $grid): GridResponse
+    {
+        $user = $request->user();
+        /** @var Employee|null $employee */
+        $employee = Employee::query()->where('user_id', $user->id)->first();
+
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', Rule::in(GaClaimStatus::values())],
+            'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
+        ]);
+
+        return $grid->gridResponse($request, $user, $employee, $this->routePrefix($request), $filters);
     }
 
     public function create(Request $request, ?FormDraft $draft = null): View
@@ -82,7 +86,7 @@ class SelfServiceClaimController extends Controller
         $prefix = $this->routePrefix($request);
         $department = $employee?->departmentRef;
         $deptHeadValid = $department !== null && $department->is_active && $department->hasValidHead();
-        $deptHeadPolicy = app(\App\Services\Ga\DeptHeadApprovalPolicyService::class);
+        $deptHeadPolicy = app(DeptHeadApprovalPolicyService::class);
         $deptHeadRequiredTypes = array_values(array_filter(
             GaClaim::CLAIM_TYPES,
             static fn (string $type): bool => $deptHeadPolicy->requiresFor($type, $department, null)

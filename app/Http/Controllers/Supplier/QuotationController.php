@@ -33,12 +33,10 @@ use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
 use App\Support\Procurement\ProcurementFeatures;
 use App\Support\SpreadsheetImportReader;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\File;
@@ -46,7 +44,6 @@ use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use Throwable;
-use Yajra\DataTables\Facades\DataTables;
 
 class QuotationController extends Controller
 {
@@ -139,82 +136,8 @@ class QuotationController extends Controller
     public function period(Request $request, $period_id, UserPreferenceService $preferences)
     {
         Gate::authorize('viewAny', Quotation::class);
-        $filters = QuotationExportFilters::validated($request, supplier: true);
+        QuotationExportFilters::validated($request, supplier: true);
         $period = Period::findOrFail($period_id);
-        $supplierId = (int) auth()->id();
-
-        if ($request->ajax()) {
-            $query = $this->buildPeriodQuery($period->id, $supplierId, $filters);
-
-            if ($search = trim((string) ($filters['search'] ?? ''))) {
-                $query->where(fn ($q) => $q
-                    ->where('purchase_requisitions.pr_number', 'like', '%'.$search.'%')
-                    ->orWhere('purchase_requisitions.updated_at', 'like', '%'.$search.'%'));
-            }
-
-            $cancelledBadgeHtml = Blade::render(
-                '<x-ui.status-chip tone="error" icon="x-circle">{{ $label }}</x-ui.status-chip>',
-                ['label' => __('status.pr.cancelled')]
-            );
-
-            return DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query->orderByDesc('purchase_requisitions.updated_at'))
-                ->whitelist(['pr_number', 'updated_at', 'status'])
-                ->filter(fn ($query) => null)
-                ->addIndexColumn()
-                ->addColumn('pr_number_display', fn ($pr) => $pr->pr_number ?? '-')
-                ->addColumn('updated_date', fn ($pr) => BusinessTime::format($pr->updated_at, 'd M Y, H:i'))
-                ->addColumn('item_count', fn ($pr) => $pr->isCancelledForSupplier($supplierId) ? '-' : ((int) $pr->items_count).' Item')
-                ->addColumn('status_badge', function ($pr) use ($supplierId, $cancelledBadgeHtml) {
-                    if ($pr->isCancelledForSupplier($supplierId)) {
-                        return $cancelledBadgeHtml;
-                    }
-
-                    $quotation = $pr->quotations->first();
-                    $status = $quotation ? $quotation->status : 'unresponded';
-
-                    return match ($status) {
-                        'unresponded' => '<span class="ui-status-chip ui-status-chip--error">'.e(__('supplier.copy.not_responded')).'</span>',
-                        'draft' => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('supplier.copy.draft')).'</span>',
-                        'revision_requested' => '<span class="ui-status-chip ui-status-chip--warning">'.e(__('supplier.copy.revision_requested')).'</span>',
-                        'submitted' => '<span class="ui-status-chip ui-status-chip--success">Submitted ('.($quotation->submitted_at ? BusinessTime::format($quotation->submitted_at, 'd M Y H:i') : '-').')</span>',
-                        'all_unavailable' => '<span class="ui-status-chip ui-status-chip--neutral">'.e(__('supplier.copy.all_unavailable')).'</span>',
-                        'accepted' => '<span class="ui-status-chip ui-status-chip--info">'.e(__('supplier.copy.accepted')).'</span>',
-                        'rejected' => '<span class="ui-status-chip ui-status-chip--error">'.e(__('supplier.copy.rejected')).'</span>',
-                        default => '<span class="ui-status-chip ui-status-chip--neutral">'.e(ucwords($status)).'</span>',
-                    };
-                })
-                ->addColumn('action', function ($pr) use ($supplierId) {
-                    if ($pr->isCancelledForSupplier($supplierId)) {
-                        $action = RowAction::detail(route('supplier.requests.show', $pr), $pr->pr_number);
-
-                        return '<div class="tw:inline-flex tw:gap-1 tw:justify-end tw:flex-wrap">'.$action.'</div>';
-                    }
-
-                    $quotation = $pr->quotations->first();
-                    $status = $quotation ? $quotation->status : 'unresponded';
-
-                    $action = match ($status) {
-                        'unresponded' => RowAction::link(route('supplier.quotations.create', $pr), __('supplier.copy.create_quotation'), 'primary', $pr->pr_number),
-                        'draft' => RowAction::link(route('supplier.quotations.create', $pr), __('supplier.copy.continue'), 'primary', $pr->pr_number),
-                        'revision_requested' => RowAction::link(route('supplier.quotations.create', $pr), __('supplier.copy.revise_quotation'), 'warning', $pr->pr_number),
-                        default => $quotation ? RowAction::detail(route('supplier.quotations.show', $quotation), $pr->pr_number) : '-',
-                    };
-
-                    return '<div class="tw:inline-flex tw:gap-1 tw:justify-end tw:flex-wrap">'.$action.'</div>';
-                })
-                ->rawColumns(['status_badge', 'action'])
-                ->ignoreSelectsInCountQuery()
-                ->only([
-                    'DT_RowIndex',
-                    'pr_number_display',
-                    'updated_date',
-                    'item_count',
-                    'status_badge',
-                    'action',
-                ])
-                ->make(true);
-        }
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);

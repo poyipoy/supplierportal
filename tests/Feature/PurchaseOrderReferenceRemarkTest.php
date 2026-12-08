@@ -80,7 +80,7 @@ class PurchaseOrderReferenceRemarkTest extends TestCase
         $this->assertSame('-', $po->pr_reference);
     }
 
-    public function test_purchase_order_datatables_search_columns_escape_output_and_preserve_supplier_scope(): void
+    public function test_purchase_order_grid_search_columns_escape_output_and_preserve_supplier_scope(): void
     {
         $prA = $this->createRequisition('REQ/08/2026/011', 'Material Alpha');
         $prA2 = $this->createRequisition('REQ/08/2026/012', 'Material Alpha Two');
@@ -93,72 +93,66 @@ class PurchaseOrderReferenceRemarkTest extends TestCase
         Model::preventLazyLoading(true);
 
         try {
-            $allResponse = $this->dataTableRequest(
+            $allResponse = $this->gridRequest(
                 $this->purchasing,
-                'purchasing.purchase-orders.index',
-                $this->purchasingColumns()
+                'purchasing.purchase-orders.grid-data'
             );
         } finally {
             Model::preventLazyLoading(false);
         }
 
-        $allResponse->assertOk()->assertJsonPath('recordsFiltered', 2);
-        $row = collect($allResponse->json('data'))->firstWhere('po_number_display', $poA->po_number);
+        $allResponse->assertOk()->assertJsonPath('pagination.total', 2);
+        $this->assertStringNotContainsString('<script>', $allResponse->getContent());
+        $row = collect($allResponse->json('data'))
+            ->first(fn (array $item): bool => ($item['cells']['po_number']['raw'] ?? null) === $poA->po_number);
 
         $this->assertNotNull($row);
-        $this->assertSame('REQ/08/2026/011, REQ/08/2026/012', $row['pr_reference']);
-        $this->assertStringContainsString('&lt;script&gt;', $row['remark_display']);
-        $this->assertStringNotContainsString('<script>', $row['remark_display']);
-        $this->assertStringContainsString('title=', $row['remark_display']);
+        $this->assertSame('REQ/08/2026/011, REQ/08/2026/012', $row['cells']['pr_reference']['formatted']);
+        $this->assertSame('text', $row['cells']['remark']['type']);
+        $this->assertStringContainsString('long remark', $row['cells']['remark']['formatted']);
         $this->assertArrayNotHasKey('supplier', $row);
         $this->assertArrayNotHasKey('quotations', $row);
         $this->assertArrayNotHasKey('resolved_total_idr', $row);
         $this->assertArrayNotHasKey('active_claim_id', $row);
         $this->assertArrayNotHasKey('latest_ng_inspection_id', $row);
 
-        $this->dataTableRequest(
+        $this->gridRequest(
             $this->purchasing,
-            'purchasing.purchase-orders.index',
-            $this->purchasingColumns(),
+            'purchasing.purchase-orders.grid-data',
             'REQ/08/2026/012'
-        )->assertOk()->assertJsonPath('recordsFiltered', 1);
+        )->assertOk()->assertJsonPath('pagination.total', 1);
 
-        $this->dataTableRequest(
+        $this->gridRequest(
             $this->purchasing,
-            'purchasing.purchase-orders.index',
-            $this->purchasingColumns(),
+            'purchasing.purchase-orders.grid-data',
             'long remark'
-        )->assertOk()->assertJsonPath('recordsFiltered', 1);
+        )->assertOk()->assertJsonPath('pagination.total', 1);
 
-        $this->dataTableRequest(
+        $this->gridRequest(
             $this->purchasing,
-            'purchasing.purchase-orders.index',
-            $this->purchasingColumns(),
+            'purchasing.purchase-orders.grid-data',
             'Supplier Alpha'
-        )->assertOk()->assertJsonPath('recordsFiltered', 1);
+        )->assertOk()->assertJsonPath('pagination.total', 1);
 
-        $this->dataTableRequest(
+        $this->gridRequest(
             $this->purchasing,
-            'purchasing.purchase-orders.index',
-            $this->purchasingColumns(),
+            'purchasing.purchase-orders.grid-data',
             '',
             ['status' => 'active']
-        )->assertOk()->assertJsonPath('recordsFiltered', 1);
+        )->assertOk()->assertJsonPath('pagination.total', 1);
 
-        $supplierResponse = $this->dataTableRequest(
+        $supplierResponse = $this->gridRequest(
             $this->supplierA,
-            'supplier.purchase-orders.index',
-            $this->supplierColumns()
+            'supplier.purchase-orders.grid-data'
         );
-        $supplierResponse->assertOk()->assertJsonPath('recordsFiltered', 1);
-        $this->assertSame($poA->po_number, $supplierResponse->json('data.0.po_number_display'));
+        $supplierResponse->assertOk()->assertJsonPath('pagination.total', 1);
+        $this->assertSame($poA->po_number, $supplierResponse->json('data.0.cells.po_number.raw'));
 
-        $this->dataTableRequest(
+        $this->gridRequest(
             $this->supplierA,
-            'supplier.purchase-orders.index',
-            $this->supplierColumns(),
+            'supplier.purchase-orders.grid-data',
             'REQ/08/2026/099'
-        )->assertOk()->assertJsonPath('recordsFiltered', 0)->assertJsonCount(0, 'data');
+        )->assertOk()->assertJsonPath('pagination.total', 0)->assertJsonCount(0, 'data');
     }
 
     public function test_po_details_and_exports_include_references_and_formula_safe_remarks(): void
@@ -210,7 +204,7 @@ class PurchaseOrderReferenceRemarkTest extends TestCase
         $this->assertSame("'-PO formula remark", $poRow[8]);
     }
 
-    public function test_purchase_order_datatable_total_preserves_stored_and_compatibility_amount_semantics(): void
+    public function test_purchase_order_grid_total_preserves_stored_and_compatibility_amount_semantics(): void
     {
         $pr = $this->createRequisition('REQ/08/2026/031', 'Legacy Amount Material');
         $po = $this->createPurchaseOrder(
@@ -223,12 +217,12 @@ class PurchaseOrderReferenceRemarkTest extends TestCase
         $item = $po->quotations()->firstOrFail()->items()->firstOrFail();
 
         $item->update(['amount' => 999]);
-        $storedAmountRow = $this->dataTableRow($this->purchasing, 'purchasing.purchase-orders.index', $this->purchasingColumns());
-        $this->assertSame('Rp 15.984.000', $storedAmountRow['total_idr']);
+        $storedAmountRow = $this->gridRow($this->purchasing, 'purchasing.purchase-orders.grid-data');
+        $this->assertSame('Rp 15.984.000', $storedAmountRow['cells']['total_idr']['formatted']);
 
         $item->update(['amount' => 0]);
-        $compatibilityRow = $this->dataTableRow($this->purchasing, 'purchasing.purchase-orders.index', $this->purchasingColumns());
-        $this->assertSame('Rp 8.000.000', $compatibilityRow['total_idr']);
+        $compatibilityRow = $this->gridRow($this->purchasing, 'purchasing.purchase-orders.grid-data');
+        $this->assertSame('Rp 8.000.000', $compatibilityRow['cells']['total_idr']['formatted']);
     }
 
     public function test_purchase_order_action_projection_preserves_claim_precedence_soft_deletes_and_hashids(): void
@@ -264,16 +258,18 @@ class PurchaseOrderReferenceRemarkTest extends TestCase
             'description' => 'Projected active claim',
         ]);
 
-        $claimRow = $this->dataTableRow($this->purchasing, 'purchasing.purchase-orders.index', $this->purchasingColumns());
-        $this->assertStringContainsString(route('purchasing.claims.show', $claim), $claimRow['action']);
-        $this->assertStringNotContainsString('/'.$claim->id, $claimRow['action']);
+        $claimRow = $this->gridRow($this->purchasing, 'purchasing.purchase-orders.grid-data');
+        $claimActionsJson = json_encode($claimRow['actions'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString(route('purchasing.claims.show', $claim, false), $claimActionsJson);
+        $this->assertStringNotContainsString('/'.$claim->id, $claimActionsJson);
 
         $claim->delete();
-        $inspectionRow = $this->dataTableRow($this->purchasing, 'purchasing.purchase-orders.index', $this->purchasingColumns());
+        $inspectionRow = $this->gridRow($this->purchasing, 'purchasing.purchase-orders.grid-data');
+        $inspectionActionsJson = json_encode($inspectionRow['actions'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         // Gate 2 PUR-08 (Gate 1 RISK-04): claims.store refuses an inspection whose claim was
         // soft-deleted, so the action no longer offers Create Claim for it.
-        $this->assertStringNotContainsString(route('purchasing.claims.create', $inspection), $inspectionRow['action']);
-        $this->assertStringNotContainsString(route('purchasing.claims.create', $deletedInspection), $inspectionRow['action']);
+        $this->assertStringNotContainsString(route('purchasing.claims.create', $inspection, false), $inspectionActionsJson);
+        $this->assertStringNotContainsString(route('purchasing.claims.create', $deletedInspection, false), $inspectionActionsJson);
     }
 
     public function test_supplier_purchase_order_action_ignores_claims_owned_by_another_supplier(): void
@@ -302,11 +298,12 @@ class PurchaseOrderReferenceRemarkTest extends TestCase
             'description' => 'Intentionally inconsistent ownership fixture',
         ]);
 
-        $row = $this->dataTableRow($this->supplierA, 'supplier.purchase-orders.index', $this->supplierColumns());
+        $row = $this->gridRow($this->supplierA, 'supplier.purchase-orders.grid-data');
+        $actionsJson = json_encode($row['actions'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
-        $this->assertStringNotContainsString(route('supplier.claims.show', $foreignClaim), $row['action']);
-        $this->assertStringNotContainsString('Claim Response', $row['action']);
-        $this->assertStringContainsString(route('supplier.purchase-orders.show', $po), $row['action']);
+        $this->assertStringNotContainsString(route('supplier.claims.show', $foreignClaim, false), $actionsJson);
+        $this->assertStringNotContainsString('claim_response', $actionsJson);
+        $this->assertStringContainsString(route('supplier.purchase-orders.show', $po, false), $actionsJson);
     }
 
     private function createRequisition(string $number, string $materialName, ?string $remark = null): PurchaseRequisition
@@ -382,73 +379,28 @@ class PurchaseOrderReferenceRemarkTest extends TestCase
         return $po;
     }
 
-    private function dataTableRequest(
+    private function gridRequest(
         User $user,
         string $routeName,
-        array $columns,
         string $search = '',
         array $extra = []
     ) {
         $parameters = $extra + [
-            'draw' => 1,
-            'start' => 0,
-            'length' => 25,
-            'columns' => $columns,
-            'order' => [],
-            'search' => ['value' => $search, 'regex' => false],
+            'page' => 1,
+            'per_page' => 25,
+            'search' => $search,
         ];
 
         return $this->actingAs($user)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
             ->getJson(route($routeName).'?'.http_build_query($parameters));
     }
 
-    private function dataTableRow(User $user, string $routeName, array $columns): array
+    private function gridRow(User $user, string $routeName): array
     {
-        $response = $this->dataTableRequest($user, $routeName, $columns)
+        $response = $this->gridRequest($user, $routeName)
             ->assertOk()
-            ->assertJsonPath('recordsFiltered', 1);
+            ->assertJsonPath('pagination.total', 1);
 
         return $response->json('data.0');
-    }
-
-    private function purchasingColumns(): array
-    {
-        return $this->dataTableColumns([
-            ['po_number_display', 'po_number', true],
-            ['supplier_name', 'supplier_name', true],
-            ['period_name', 'period_name', true],
-            ['pr_reference', 'pr_reference', true],
-            ['remark_display', 'remark_display', true],
-            ['total_idr', 'total_idr', false],
-            ['status_badge', 'status', true],
-            ['estimated_date', 'estimated_arrival', true],
-            ['action', 'action', false],
-        ]);
-    }
-
-    private function supplierColumns(): array
-    {
-        return $this->dataTableColumns([
-            ['po_number_display', 'po_number', true],
-            ['period_name', 'period_name', true],
-            ['pr_reference', 'pr_reference', true],
-            ['remark_display', 'remark_display', true],
-            ['total_idr', 'total_idr', false],
-            ['status_badge', 'status', true],
-            ['estimated_date', 'estimated_arrival', true],
-            ['action', 'action', false],
-        ]);
-    }
-
-    private function dataTableColumns(array $definitions): array
-    {
-        return array_map(fn (array $definition) => [
-            'data' => $definition[0],
-            'name' => $definition[1],
-            'searchable' => $definition[2] ? 'true' : 'false',
-            'orderable' => 'false',
-            'search' => ['value' => '', 'regex' => 'false'],
-        ], $definitions);
     }
 }

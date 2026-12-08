@@ -12,6 +12,8 @@ use App\Services\Employee\DepartmentService;
 use App\Services\Ga\EmployeeAccountService;
 use App\Services\Ga\EmployeeBankAccountService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
+use App\Support\Grid\EmployeeGridBuilder;
+use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,46 +46,14 @@ class EmployeeController extends Controller
         return $department;
     }
 
-    public function index(Request $request, EmployeeAccountService $accounts)
+    public function index(Request $request, EmployeeAccountService $accounts, EmployeeGridBuilder $grid)
     {
         $selectedDepartment = $this->resolveDepartmentFilter($request);
-
-        $query = Employee::with([
-            'user:id,name,email,role,is_active',
-            'bankAccounts',
-            'departmentRef:id,name,is_active',
-        ])->withCount('activeBankAccounts');
-
-        $rawSearch = $request->input('search');
-        if (is_string($rawSearch) && trim($rawSearch) !== '') {
-            $escaped = '%'.addcslashes(trim($rawSearch), '%_').'%';
-            $query->where(function ($q) use ($escaped) {
-                $q->where('name', 'like', $escaped)
-                    ->orWhere('npk', 'like', $escaped)
-                    ->orWhere('department', 'like', $escaped)
-                    ->orWhere('account_number', 'like', $escaped)
-                    ->orWhereHas('departmentRef', fn ($d) => $d->where('name', 'like', $escaped))
-                    ->orWhereHas('bankAccounts', fn ($b) => $b
-                        ->where('account_number', 'like', $escaped)
-                        ->orWhere('bank_name', 'like', $escaped)
-                        ->orWhere('label', 'like', $escaped))
-                    ->orWhereHas('user', fn ($u) => $u->where('email', 'like', $escaped));
-            });
-        }
-
-        $rawStatus = $request->input('status', '');
-        $status = is_string($rawStatus) ? $rawStatus : '';
-        if (in_array($status, ['active', 'inactive'], true)) {
-            $query->where('is_active', $status === 'active');
-        }
-
-        if ($selectedDepartment !== null) {
-            $query->where('department_id', $selectedDepartment->id);
-        }
-
         $actor = $request->user();
+        $routePrefix = $this->routePrefix($request);
+        $ssr = $grid->ssrPayload($request, $routePrefix, $selectedDepartment);
+
         $allowedLinkRoles = EmployeeAccountService::linkableRolesFor($actor);
-        $employees = $query->orderBy('name')->paginate(20)->withQueryString();
         $availableUsers = $accounts->availableInternalUsers(null, $actor);
         $allLinkableUsers = User::query()
             ->whereIn('role', $allowedLinkRoles)
@@ -95,18 +65,24 @@ class EmployeeController extends Controller
         $activeDepartments = Department::query()->active()->orderBy('name')->get(['id', 'name']);
         $filterDepartments = Department::query()->orderBy('name')->get(['id', 'name', 'is_active']);
         $canEditDepartment = $actor->isFinance() || $actor->isAdmin();
-        $routePrefix = $this->routePrefix($request);
 
-        return view('ga.employees.index', compact(
-            'employees',
-            'availableUsers',
-            'allLinkableUsers',
-            'activeDepartments',
-            'filterDepartments',
-            'selectedDepartment',
-            'canEditDepartment',
-            'routePrefix',
-        ));
+        return view('ga.employees.index', [
+            ...$ssr,
+            'availableUsers' => $availableUsers,
+            'allLinkableUsers' => $allLinkableUsers,
+            'activeDepartments' => $activeDepartments,
+            'filterDepartments' => $filterDepartments,
+            'selectedDepartment' => $selectedDepartment,
+            'canEditDepartment' => $canEditDepartment,
+            'routePrefix' => $routePrefix,
+        ]);
+    }
+
+    public function gridData(Request $request, EmployeeGridBuilder $grid): GridResponse
+    {
+        $selectedDepartment = $this->resolveDepartmentFilter($request);
+
+        return $grid->gridResponse($request, $this->routePrefix($request), $selectedDepartment);
     }
 
     public function show(Request $request, Employee $employee, EmployeeBankAccountService $bankAccountService)

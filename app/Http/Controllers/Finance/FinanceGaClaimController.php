@@ -12,6 +12,8 @@ use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaVerificationService;
 use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\ExportDispatcher;
+use App\Support\Grid\FinanceGaClaimGridBuilder;
+use App\Support\Grid\GridResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -28,6 +30,11 @@ class FinanceGaClaimController extends Controller
         ], static fn ($value) => filled($value));
 
         return redirect()->route('finance.payment-vouchers.index', $params);
+    }
+
+    public function gridData(Request $request, FinanceGaClaimGridBuilder $grid): GridResponse
+    {
+        return $grid->gridResponse($request);
     }
 
     public function show(GaClaim $claim)

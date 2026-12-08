@@ -12,6 +12,8 @@ use App\Models\SupplierRegistrationAttempt;
 use App\Models\SupplierRegistrationAudit;
 use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\SupplierRegistrationService;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\SupplierRegistrationGridBuilder;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -26,38 +28,10 @@ class SupplierRegistrationReviewController extends Controller
     /**
      * Display a listing of supplier registration attempts.
      */
-    public function index(Request $request)
+    public function index(Request $request, SupplierRegistrationGridBuilder $grid)
     {
         $statusFilter = strtoupper((string) $request->input('status', 'ALL'));
-
-        // Standard server-side pagination for requests (Server-tabs and initial load)
-        $query = SupplierRegistrationAttempt::query()
-            ->with(['user.supplier', 'reviewer', 'user.registrationAccesses'])
-            ->orderByDesc('submitted_at');
-
-        if ($statusFilter !== 'ALL' && in_array($statusFilter, [
-            SupplierRegistrationAttempt::STATUS_PENDING,
-            SupplierRegistrationAttempt::STATUS_REVISION,
-            SupplierRegistrationAttempt::STATUS_APPROVED,
-            SupplierRegistrationAttempt::STATUS_REJECTED,
-        ], true)) {
-            $query->where('status', $statusFilter);
-        }
-
-        if ($search = trim((string) $request->input('search'))) {
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('user.supplier', function ($sq) use ($search) {
-                    $sq->where('company_name', 'like', "%{$search}%")
-                        ->orWhere('nib', 'like', "%{$search}%")
-                        ->orWhere('npwp', 'like', "%{$search}%")
-                        ->orWhere('pic_name', 'like', "%{$search}%");
-                })->orWhereHas('user.registrationAccesses', function ($aq) use ($search) {
-                    $aq->where('registration_reference', 'like', "%{$search}%");
-                });
-            });
-        }
-
-        $attempts = $query->paginate(15)->withQueryString();
+        $ssr = $grid->ssrPayload($request, $statusFilter);
 
         $counts = [
             'ALL' => SupplierRegistrationAttempt::count(),
@@ -68,7 +42,7 @@ class SupplierRegistrationReviewController extends Controller
         ];
 
         $viewData = [
-            'attempts' => $attempts,
+            ...$ssr,
             'statusFilter' => $statusFilter,
             'counts' => $counts,
         ];
@@ -84,6 +58,11 @@ class SupplierRegistrationReviewController extends Controller
         }
 
         return view('supplier-registrations.index', $viewData);
+    }
+
+    public function gridData(Request $request, SupplierRegistrationGridBuilder $grid): GridResponse
+    {
+        return $grid->gridResponse($request);
     }
 
     /**

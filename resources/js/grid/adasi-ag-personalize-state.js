@@ -418,7 +418,9 @@ export function draftToAgColumnState(draft, currentColumnState = []) {
                 ? 'right'
                 : (meta.lockedLeft || pinnedLeftSet.has(key) ? 'left' : null),
         };
-        if (Number.isFinite(Number(existing.width))) {
+        if (Number.isFinite(Number(existing.flex)) && Number(existing.flex) > 0) {
+            entry.flex = Number(existing.flex);
+        } else if (Number.isFinite(Number(existing.width))) {
             entry.width = Math.round(Number(existing.width));
         }
         if (existing.sort === 'asc' || existing.sort === 'desc') {
@@ -440,9 +442,13 @@ export function captureGridViewState({
     columns = [],
     queryState = {},
     mmtState = null,
+    userResizedCols = null,
 } = {}) {
     const { catalog, metaMap } = buildPersonalizeCatalog(columns);
     const allowedSet = new Set(catalog.map((c) => c.key));
+    const resizedSet = userResizedCols instanceof Set
+        ? userResizedCols
+        : (Array.isArray(userResizedCols) ? new Set(userResizedCols) : null);
 
     const columnsOrder = [];
     const columnsVisible = [];
@@ -457,7 +463,7 @@ export function captureGridViewState({
             if (col.hide !== true && !columnsVisible.includes(key)) {
                 columnsVisible.push(key);
             }
-            if (Number.isFinite(Number(col.width))) {
+            if ((!resizedSet || resizedSet.has(key)) && Number.isFinite(Number(col.width))) {
                 const rounded = Math.round(Number(col.width));
                 if (rounded >= MIN_COLUMN_WIDTH && rounded <= MAX_COLUMN_WIDTH) {
                     columnsWidths[key] = rounded;
@@ -566,6 +572,7 @@ export function buildAgColumnStateFromViewState(viewState = {}, columns = []) {
         const width = Number(widths[key]);
         if (Number.isFinite(width) && width >= MIN_COLUMN_WIDTH && width <= MAX_COLUMN_WIDTH) {
             entry.width = Math.round(width);
+            entry.flex = null;
         }
         return entry;
     });

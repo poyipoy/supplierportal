@@ -95,14 +95,14 @@ class PurchasingPurchaseOrderStatusBadgeTest extends TestCase
         [$po] = $this->createPoWithItem('PO/09/2026/801', 'active');
 
         $response = $this->actingAs($this->purchasing)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.purchase-orders.index'))
+            ->getJson(route('purchasing.purchase-orders.grid-data'))
             ->assertOk();
 
-        $row = collect($response->json('data'))->firstWhere('po_number_display', $po->po_number);
+        $row = collect($response->json('data'))
+            ->first(fn (array $item): bool => ($item['cells']['po_number']['raw'] ?? null) === $po->po_number);
         $this->assertNotNull($row);
-        $this->assertStringContainsString('ui-status-chip--warning', $row['status_badge']);
-        $this->assertStringContainsString(__('purchasing.copy.active_no_shipment'), $row['status_badge']);
+        $this->assertSame('warning', $row['cells']['status']['tone']);
+        $this->assertSame(__('purchasing.copy.active_no_shipment'), $row['cells']['status']['label']);
     }
 
     public function test_purchasing_po_index_renders_active_shipped_badge_when_active_shipment_exists(): void
@@ -125,14 +125,14 @@ class PurchasingPurchaseOrderStatusBadgeTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->purchasing)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.purchase-orders.index'))
+            ->getJson(route('purchasing.purchase-orders.grid-data'))
             ->assertOk();
 
-        $row = collect($response->json('data'))->firstWhere('po_number_display', $po->po_number);
+        $row = collect($response->json('data'))
+            ->first(fn (array $item): bool => ($item['cells']['po_number']['raw'] ?? null) === $po->po_number);
         $this->assertNotNull($row);
-        $this->assertStringContainsString('ui-status-chip--info', $row['status_badge']);
-        $this->assertStringContainsString(__('purchasing.copy.active_has_shipment'), $row['status_badge']);
+        $this->assertSame('info', $row['cells']['status']['tone']);
+        $this->assertSame(__('purchasing.copy.active_has_shipment'), $row['cells']['status']['label']);
     }
 
     public function test_purchasing_po_index_renders_waiting_qc_and_claim_needed_badges(): void
@@ -141,19 +141,20 @@ class PurchasingPurchaseOrderStatusBadgeTest extends TestCase
         [$poClaim] = $this->createPoWithItem('PO/09/2026/804', 'claim_needed');
 
         $response = $this->actingAs($this->purchasing)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.purchase-orders.index'))
+            ->getJson(route('purchasing.purchase-orders.grid-data'))
             ->assertOk();
 
-        $rowQc = collect($response->json('data'))->firstWhere('po_number_display', $poQc->po_number);
+        $rowQc = collect($response->json('data'))
+            ->first(fn (array $item): bool => ($item['cells']['po_number']['raw'] ?? null) === $poQc->po_number);
         $this->assertNotNull($rowQc);
-        $this->assertStringContainsString('ui-status-chip--warning', $rowQc['status_badge']);
-        $this->assertStringContainsString(__('purchasing.copy.waiting_qc'), $rowQc['status_badge']);
+        $this->assertSame('warning', $rowQc['cells']['status']['tone']);
+        $this->assertSame(__('purchasing.copy.waiting_qc'), $rowQc['cells']['status']['label']);
 
-        $rowClaim = collect($response->json('data'))->firstWhere('po_number_display', $poClaim->po_number);
+        $rowClaim = collect($response->json('data'))
+            ->first(fn (array $item): bool => ($item['cells']['po_number']['raw'] ?? null) === $poClaim->po_number);
         $this->assertNotNull($rowClaim);
-        $this->assertStringContainsString('ui-status-chip--error', $rowClaim['status_badge']);
-        $this->assertStringContainsString(__('purchasing.copy.claim_needed'), $rowClaim['status_badge']);
+        $this->assertSame('error', $rowClaim['cells']['status']['tone']);
+        $this->assertSame(__('purchasing.copy.claim_needed'), $rowClaim['cells']['status']['label']);
     }
 
     public function test_purchasing_po_show_renders_detailed_status_badge(): void

@@ -83,8 +83,8 @@ class AdvancedExportPhaseFiveBTest extends TestCase
         $restored = unserialize(serialize($export));
         $this->assertSame($export->map($row), $restored->map($restored->query()->firstOrFail()));
         $this->assertSame("'=Steel", (new InspectionsExport)->map($row)[2]);
-        $this->actingAs($qc)->getJson(route('qc.inspections.data-history', ['start_date' => '2026-08-16', 'end_date' => '2026-08-16', 'status' => 'ok']))->assertOk()->assertJsonCount(1, 'data');
-        $this->getJson(route('qc.inspections.data-history', ['start_date' => '2026-08-17']))->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($qc)->getJson(route('qc.inspections.history.grid-data', ['start_date' => '2026-08-16', 'end_date' => '2026-08-16', 'status' => 'ok']))->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson(route('qc.inspections.history.grid-data', ['start_date' => '2026-08-17']))->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_local_invoice_subset_is_string_safe_and_payments_filter_matches_existing_query(): void

@@ -9,7 +9,7 @@ use Tests\TestCase;
 
 /**
  * The single pagination view (resources/views/vendor/pagination/tailwind.blade.php) that every
- * ->links() call renders, and the contract the DataTables footer shares with it.
+ * ->links() call renders, and the contract the AG Grid footer (.ui-ag-pager) shares with it.
  */
 class PaginationViewTest extends TestCase
 {
@@ -139,27 +139,35 @@ class PaginationViewTest extends TestCase
         $this->assertStringNotContainsString('Showing', $html);
     }
 
-    public function test_datatables_share_the_single_skin_and_hide_the_pager_on_a_single_page(): void
+    public function test_ag_grid_pager_shares_the_single_skin_and_hides_pages_on_a_single_page(): void
     {
         $css = file_get_contents(resource_path('css/app.css'));
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+        $agPager = file_get_contents(resource_path('js/grid/adasi-ag-pager.js'));
 
         foreach ([
             '.pagination .page-item .page-link',
-            'div.dt-container div.dt-paging ul.pagination',
-            '.dt-container.ui-dt-single-page .dt-paging',
+            '.ui-ag-pager__meta',
+            '.ui-ag-pager__length',
             '.pagination:has(> .active) > .page-item:not(.previous, .next, .active, :has(+ .active), .active + .page-item)',
         ] as $selector) {
             $this->assertStringContainsString($selector, $css);
         }
-        $this->assertStringContainsString("on('draw.dt'", $layout);
-        $this->assertStringContainsString("classList.toggle('ui-dt-single-page'", $layout);
-        $this->assertStringContainsString("pager.setAttribute('role', 'navigation')", $layout);
-        $this->assertStringContainsString("@js(__('pagination.navigation'))", $layout);
 
-        foreach (['en' => 'Showing _START_ to _END_ of _TOTAL_ results', 'id' => 'Menampilkan _START_ sampai _END_ dari _TOTAL_ hasil'] as $locale => $info) {
+        $this->assertStringNotContainsString('.dt-paging', $css);
+        $this->assertStringNotContainsString('ui-dt-single-page', $css);
+        $this->assertStringNotContainsString("on('draw.dt'", $layout);
+        $this->assertStringNotContainsString('ui-dt-single-page', $layout);
+
+        $this->assertStringContainsString("nav.className = 'ui-pagination ui-ag-pager'", $agPager);
+        $this->assertStringContainsString('computePageWindow', $agPager);
+
+        foreach ([
+            'en' => 'Showing :first to :last of :total results',
+            'id' => 'Menampilkan :first sampai :last dari :total hasil',
+        ] as $locale => $summary) {
             app()->setLocale($locale);
-            $this->assertSame($info, __('datatables.info'));
+            $this->assertSame($summary, __('table.pagination.summary'));
         }
     }
 

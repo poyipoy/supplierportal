@@ -21,6 +21,8 @@ use App\Services\Pricing\HistoricalReferencePriceService;
 use App\Services\Pricing\MaterialReferencePriceService;
 use App\Services\Pricing\ReferencePriceRuleImportService;
 use App\Services\Pricing\ReferencePriceRuleResolver;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\ReferencePriceGridBuilder;
 use App\Support\ServerTabsResponse;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -45,14 +47,12 @@ class MaterialReferencePriceController extends Controller
         private readonly HistoricalBenchmarkImportService $benchmarkImportService
     ) {}
 
-    public function index(Request $request): View|JsonResponse
+    public function index(Request $request, ReferencePriceGridBuilder $gridBuilder): View|JsonResponse
     {
         Gate::authorize('viewAny', MaterialReferencePrice::class);
 
-        $activeTab = $request->query('tab', 'rules');
-        if (! in_array($activeTab, ['rules', 'benchmark', 'legacy'], true)) {
-            $activeTab = ($activeTab === 'historical') ? 'benchmark' : 'rules';
-        }
+        $activeTab = ReferencePriceGridBuilder::normalizeTab($request->query('tab', 'rules'));
+        $prefix = $this->resolveIndexRoutePrefix($request);
 
         $rules = ReferencePriceRule::query()
             ->orderBy('sort_order')
@@ -73,28 +73,6 @@ class MaterialReferencePriceController extends Controller
         $poStatusFilter = $filters['po_status'] ?? 'completed';
         $sourceFilter = $filters['source'] ?? 'all';
         $targetCurrency = $filters['currency'] ?? ExchangeRate::CURRENCY_IDR;
-        $historyPage = max(1, (int) ($filters['history_page'] ?? 1));
-        $historyPerPage = 25;
-
-        $benchmarkService = app(HistoricalReferencePriceService::class);
-        $historyResult = $benchmarkService->paginatedBenchmarkLines([
-            'search' => $filters['search'] ?? null,
-            'shape' => $filters['shape'] ?? null,
-            'po_status' => $poStatusFilter,
-            'source' => $sourceFilter,
-        ], $targetCurrency, $historyPage, $historyPerPage);
-
-        $historicalLines = new LengthAwarePaginator(
-            $historyResult['rows'],
-            $historyResult['total'],
-            $historyPerPage,
-            $historyPage,
-            [
-                'path' => $request->url(),
-                'pageName' => 'history_page',
-                'query' => array_merge($request->query(), ['tab' => 'benchmark']),
-            ]
-        );
 
         $benchmarkPreview = null;
         $benchmarkImportId = null;
@@ -117,31 +95,27 @@ class MaterialReferencePriceController extends Controller
             }
         }
 
-        $legacyPrices = MaterialReferencePrice::query()
-            ->with(['materialMaster:id,material_code', 'creator:id,name', 'voider:id,name'])
-            ->when($status !== 'all', fn ($query) => $query->where('status', $status))
-            ->when($filters['shape'] ?? null, fn ($query, $shape) => $query->where('shape', $shape))
-            ->when($filters['currency'] ?? null, fn ($query, $currency) => $query->where('currency', $currency))
-            ->when($filters['search'] ?? null, fn ($query, $search) => $query->whereHas('materialMaster',
-                fn ($material) => $material->where('material_code', 'like', '%'.$search.'%')))
-            ->orderBy('material_master_id')->orderBy('shape')->orderBy('currency')->orderBy('dimension_min')->orderByDesc('valid_from')
-            ->paginate(25)
-            ->withQueryString();
+        $rulesSsr = $activeTab === 'rules' ? $gridBuilder->rulesSsr($request, $prefix) : [];
+        $benchmarkSsr = $activeTab === 'benchmark' ? $gridBuilder->benchmarkSsr($request, $prefix, $targetCurrency) : [];
+        $legacySsr = $activeTab === 'legacy' ? $gridBuilder->legacySsr($request, $prefix) : [];
 
-        $materialOptions = MaterialMaster::query()
-            ->where('is_active', true)
-            ->orderBy('material_code')
-            ->get(['normalized_code', 'material_code', 'raw_category'])
-            ->map(fn (MaterialMaster $material) => [
-                'value' => $material->normalized_code,
-                'label' => $material->material_code,
-                'sublabel' => $material->raw_category,
-            ])
-            ->all();
+        $historicalLines = $benchmarkSsr['historicalLines'] ?? new LengthAwarePaginator([], 0, 25, 1, ['path' => $request->url()]);
+        $legacyPrices = $legacySsr['legacyPrices'] ?? new LengthAwarePaginator([], 0, 25, 1, ['path' => $request->url()]);
 
-        $prefix = $this->resolveIndexRoutePrefix($request);
+        $materialOptions = ServerTabsResponse::wants($request)
+            ? []
+            : MaterialMaster::query()
+                ->where('is_active', true)
+                ->orderBy('material_code')
+                ->get(['normalized_code', 'material_code', 'raw_category'])
+                ->map(fn (MaterialMaster $material) => [
+                    'value' => $material->normalized_code,
+                    'label' => $material->material_code,
+                    'sublabel' => $material->raw_category,
+                ])
+                ->all();
 
-        $viewData = [
+        $viewData = array_merge($rulesSsr, $benchmarkSsr, $legacySsr, [
             'activeTab' => $activeTab,
             'rules' => $rules,
             'prices' => $legacyPrices,
@@ -162,7 +136,7 @@ class MaterialReferencePriceController extends Controller
             'benchmarkPreview' => $benchmarkPreview,
             'benchmarkImportId' => $benchmarkImportId,
             'benchmarkImportFilename' => $benchmarkImportFilename,
-        ];
+        ]);
 
         if (ServerTabsResponse::wants($request)) {
             return ServerTabsResponse::make(
@@ -174,6 +148,13 @@ class MaterialReferencePriceController extends Controller
         }
 
         return view('purchasing.reference-prices.index', $viewData);
+    }
+
+    public function gridData(Request $request, ReferencePriceGridBuilder $gridBuilder): GridResponse
+    {
+        Gate::authorize('viewAny', MaterialReferencePrice::class);
+
+        return $gridBuilder->gridResponse($request, $this->resolveIndexRoutePrefix($request));
     }
 
     public function importPreview(Request $request): JsonResponse|RedirectResponse
@@ -738,7 +719,7 @@ class MaterialReferencePriceController extends Controller
             ->with('success', __('materials.reference_prices.rules.saved_success'));
     }
 
-    public function toggleCategoryStatus(Request $request, ReferencePriceRule $rule): RedirectResponse
+    public function toggleCategoryStatus(Request $request, ReferencePriceRule $rule): JsonResponse|RedirectResponse
     {
         Gate::authorize('update', $rule);
 
@@ -793,14 +774,23 @@ class MaterialReferencePriceController extends Controller
         });
 
         if ($errorMessage !== null) {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $errorMessage], 422);
+            }
+
             return redirect()->route($this->resolveIndexRouteName($request), ['tab' => 'rules'])
                 ->with('error', $errorMessage);
         }
 
         $this->resetRuleCaches();
 
+        $message = __('materials.reference_prices.rules.toggle_success');
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $message]);
+        }
+
         return redirect()->route($this->resolveIndexRouteName($request), ['tab' => 'rules'])
-            ->with('success', __('materials.reference_prices.rules.toggle_success'));
+            ->with('success', $message);
     }
 
     public function destroyCategory(Request $request, ReferencePriceRule $rule): JsonResponse|RedirectResponse

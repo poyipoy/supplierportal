@@ -268,7 +268,7 @@ class PurchasingNavigation
         $path = (string) (parse_url($url, PHP_URL_PATH) ?: '');
 
         return (bool) preg_match(
-            '~/(?:grid-data|items-preview|data-action|data-history|data|ajax|json|search|import-preview|preview)(?:/|$)~i',
+            '~/(?:grid-data|items-preview|ajax|json|search|import-preview|preview)(?:/|$)~i',
             $path
         );
     }
@@ -358,30 +358,6 @@ class PurchasingNavigation
             ->all();
 
         session()->put("purchasing.record_windows.{$listRouteName}", $sanitized);
-    }
-
-    /**
-     * Extract DT_RowId hashids from a serialized Yajra DataTables payload and store the record window.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    public static function rememberRecordWindowFromDataTable(string $listRouteName, array $payload, ?Request $request = null): void
-    {
-        if (self::isPrefetchRequest($request ?? request())) {
-            return;
-        }
-
-        $rows = $payload['data'] ?? null;
-        if (! is_array($rows)) {
-            return;
-        }
-
-        $hashids = array_values(array_map(
-            static fn (mixed $row): mixed => is_array($row) ? ($row['DT_RowId'] ?? null) : null,
-            $rows
-        ));
-
-        self::rememberRecordWindow($listRouteName, $hashids);
     }
 
     /**

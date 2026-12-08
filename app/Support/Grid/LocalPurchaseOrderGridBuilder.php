@@ -310,7 +310,7 @@ final class LocalPurchaseOrderGridBuilder
             $baseQuery->where('local_purchase_orders.po_date', '<=', $request->string('date_to')->toString());
         }
 
-        $topQ = trim((string) $request->query('q', ''));
+        $topQ = GridRequest::queryString($request, 'q');
         $gridSearch = trim($gridRequest->search);
         if ($topQ !== '') {
             self::applyPoSearchGroup($baseQuery, $topQ);

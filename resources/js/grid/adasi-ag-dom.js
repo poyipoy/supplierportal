@@ -258,9 +258,25 @@ export function createGridUiController({
 
     const clearErrorState = () => setElHidden(errorEl, true);
 
+    // While the QBE filter row is open the header must stay on screen: hiding the viewport on an
+    // empty result would remove the very filter inputs the user needs to correct the query.
+    // The viewport collapses to the measured header height (+ horizontal scrollbar) instead.
+    const collapseViewportToHeader = () => {
+        if (!viewportEl) return;
+        const header = viewportEl.querySelector?.('.ag-header');
+        const hScroll = viewportEl.querySelector?.('.ag-body-horizontal-scroll');
+        const headerHeight = Number(header?.offsetHeight) || 0;
+        if (headerHeight > 0) {
+            const scrollHeight = Number(hScroll?.offsetHeight) || 0;
+            viewportEl.style?.setProperty?.('--ui-ag-grid-empty-height', `${headerHeight + scrollHeight + 2}px`);
+        }
+    };
+
     const syncEmptyState = (isEmpty) => {
         if (!emptyEl) return;
+        state.isEmpty = Boolean(isEmpty);
         if (!isEmpty) {
+            if (container?.dataset) delete container.dataset.gridEmpty;
             setElHidden(emptyEl, true);
             setElHidden(viewportEl, false);
             return;
@@ -278,7 +294,16 @@ export function createGridUiController({
         }
         setElHidden(clearFiltersBtnEl, !filtered);
         setElHidden(emptyEl, false);
-        setElHidden(viewportEl, true);
+        if (state.qbeVisible) {
+            if (container?.dataset) container.dataset.gridEmpty = 'true';
+            setElHidden(viewportEl, false);
+            collapseViewportToHeader();
+            const schedule = typeof win?.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win) : null;
+            schedule?.(() => { if (!state.destroyed && state.isEmpty) collapseViewportToHeader(); });
+        } else {
+            if (container?.dataset) delete container.dataset.gridEmpty;
+            setElHidden(viewportEl, true);
+        }
     };
 
     const syncBulkBar = () => {

@@ -74,11 +74,16 @@ function createMockEnv({ anchorSupported = false, viewport = { width: 1024, heig
             constructor(type, init = {}) {
                 this.type = type;
                 this.bubbles = Boolean(init.bubbles);
+                this.cancelable = Boolean(init.cancelable);
+                this.deltaX = init.deltaX ?? 0;
+                this.deltaY = init.deltaY ?? 0;
                 this.defaultPrevented = false;
                 this.propagationStopped = false;
             }
             preventDefault() {
-                this.defaultPrevented = true;
+                if (this.cancelable) {
+                    this.defaultPrevented = true;
+                }
             }
             stopPropagation() {
                 this.propagationStopped = true;
@@ -816,4 +821,81 @@ test('adasi-select CSS and JS satisfy ADASI design-system, accessibility, and se
     assert.match(css, /@media\s*\(forced-colors:\s*active\)/, 'must support forced-colors mode');
     assert.match(js, /isComposing\s*\|\|\s*event\.keyCode\s*===\s*229/, 'must guard Enter against IME composition');
     assert.match(modalJs, /\.ui-custom-select__popover\[data-ui-select-open="true"\]/, 'AdasiModal must guard open AdasiSelect popovers on Escape');
+});
+
+test('direct aria-label selects include active non-placeholder value in combobox trigger aria-label', () => {
+    const { doc, win, makeSelect } = createMockEnv();
+    const select = makeSelect({
+        id: 'grid_status_filter',
+        attrs: { 'aria-label': 'Filter Status' },
+        options: [
+            { value: '', label: 'All', selected: true },
+            { value: 'active', label: 'Active' },
+        ],
+    });
+    doc.body.appendChild(select);
+    const inst = AdasiSelect.enhance(select);
+
+    assert.equal(inst.trigger.getAttribute('aria-label'), 'Filter Status');
+    select.value = 'active';
+    assert.equal(inst.trigger.getAttribute('aria-label'), 'Filter Status: Active');
+    select.value = '';
+    assert.equal(inst.trigger.getAttribute('aria-label'), 'Filter Status');
+    AdasiSelect.destroy(select);
+    assert.equal(inst.isOpen(), false);
+});
+
+test('isolates wheel scrolling inside open popover so AG Grid sticky headers and background tables never scroll instead of the dropdown', () => {
+    const { doc, win, makeSelect } = createMockEnv();
+    const stickyHeader = doc.createElement('div');
+    stickyHeader.className = 'ag-header';
+    let ancestorWheelCount = 0;
+    stickyHeader.addEventListener('wheel', () => {
+        ancestorWheelCount += 1;
+    });
+
+    const select = makeSelect({
+        id: 'hs_category',
+        options: Array.from({ length: 15 }, (_, idx) => ({ value: `c_${idx}`, label: `Category ${idx}` })),
+    });
+    stickyHeader.appendChild(select);
+    doc.body.appendChild(stickyHeader);
+
+    const inst = AdasiSelect.enhance(select);
+    inst.open();
+
+    // 1. Scrollable option list: stops bubbling to AG Grid sticky header without preventDefault()
+    inst.listEl.scrollHeight = 800;
+    inst.listEl.clientHeight = 280;
+    const optionEl = inst.listEl.querySelector('.ui-custom-select__option');
+    const listWheel = new win.Event('wheel', { bubbles: true, cancelable: true, deltaY: 160 });
+    optionEl.dispatchEvent(listWheel);
+    assert.equal(ancestorWheelCount, 0, 'wheel over scrollable listbox must never bubble to ancestor grid header');
+    assert.equal(listWheel.defaultPrevented, false, 'scrollable listbox must keep defaultPrevented=false so native scroll runs');
+
+    // 2. Non-scrollable search bar: stops bubbling AND prevents scroll chaining to table behind popover
+    const searchWheel = new win.Event('wheel', { bubbles: true, cancelable: true, deltaY: 160 });
+    inst.searchInput.dispatchEvent(searchWheel);
+    assert.equal(ancestorWheelCount, 0, 'wheel over search box must not bubble to ancestor grid header');
+    assert.equal(searchWheel.defaultPrevented, true, 'wheel over non-scrollable popover region must prevent grid scroll chaining');
+
+    // 3. Horizontal swipe inside scrollable list: blocks table horizontal scroll chaining
+    const horizWheel = new win.Event('wheel', { bubbles: true, cancelable: true, deltaX: 140, deltaY: 0 });
+    optionEl.dispatchEvent(horizWheel);
+    assert.equal(ancestorWheelCount, 0);
+    assert.equal(horizWheel.defaultPrevented, true);
+
+    // 4. Short dropdown without vertical overflow: prevents background table scrolling
+    inst.listEl.scrollHeight = 140;
+    inst.listEl.clientHeight = 140;
+    const shortWheel = new win.Event('wheel', { bubbles: true, cancelable: true, deltaY: 120 });
+    optionEl.dispatchEvent(shortWheel);
+    assert.equal(ancestorWheelCount, 0);
+    assert.equal(shortWheel.defaultPrevented, true);
+
+    // 5. After destroy(), wrapper/popover are removed cleanly
+    AdasiSelect.destroy(select);
+    const afterDestroyWheel = new win.Event('wheel', { bubbles: true, cancelable: true, deltaY: 120 });
+    select.dispatchEvent(afterDestroyWheel);
+    assert.equal(ancestorWheelCount, 1);
 });

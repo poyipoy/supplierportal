@@ -32,6 +32,8 @@ function getState(doc) {
             overflowObserver: null,
             overflowObservedNodes: new WeakSet(),
             overflowMutationObserver: null,
+            overflowPendingRoots: new Set(),
+            overflowRafId: null,
         };
         stateByDoc.set(doc, state);
     }
@@ -141,32 +143,113 @@ function isInteractiveOrNested(el) {
     return Boolean(el?.parentElement?.closest?.('a[href], button, summary, [role="button"], [role="link"]'));
 }
 
-function syncOverflowElementTabindex(el) {
-    if (!el || el.isConnected === false) return;
+const AG_GRID_VIRTUAL_BODY_SELECTOR = '.ui-ag-grid .ag-cell, .ui-ag-grid .ag-header, .ui-ag-grid .ag-floating-filter, .ui-ag-grid .ag-body-viewport, .ui-ag-grid .ag-center-cols-container, .ui-ag-grid .ag-pinned-left-cols-container, .ui-ag-grid .ag-pinned-right-cols-container';
+
+function isInsideAgGridCell(el) {
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(el.closest('.ui-ag-grid .ag-cell'));
+}
+
+function isAgGridVirtualBodyNode(el) {
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(el.closest(AG_GRID_VIRTUAL_BODY_SELECTOR));
+}
+
+function readOverflowDecision(el) {
+    if (!el || el.isConnected === false || isInsideAgGridCell(el)) return null;
     if (el.getAttribute?.('data-ui-tooltip-when') !== 'overflow') {
-        if (el.hasAttribute?.('data-ui-overflow-tabindex')) {
-            el.removeAttribute?.('tabindex');
-            el.removeAttribute?.('data-ui-overflow-tabindex');
-        }
-        return;
+        return el.hasAttribute?.('data-ui-overflow-tabindex')
+            ? { el, action: 'clear', shouldObserve: false }
+            : null;
     }
     if (isInteractiveOrNested(el)) {
-        if (el.hasAttribute?.('data-ui-overflow-tabindex')) {
-            el.removeAttribute?.('tabindex');
-            el.removeAttribute?.('data-ui-overflow-tabindex');
-        }
-        return;
+        return el.hasAttribute?.('data-ui-overflow-tabindex')
+            ? { el, action: 'clear', shouldObserve: false }
+            : null;
     }
     if (el.hasAttribute?.('tabindex') && !el.hasAttribute?.('data-ui-overflow-tabindex')) {
-        return;
+        return { el, action: 'noop', shouldObserve: true };
     }
     const hasTooltipText = Boolean((el.getAttribute?.('data-ui-tooltip') || '').trim());
     if (hasTooltipText && isTextTruncated(el)) {
-        el.setAttribute?.('data-ui-overflow-tabindex', 'true');
-        el.setAttribute?.('tabindex', '0');
-    } else if (el.hasAttribute?.('data-ui-overflow-tabindex')) {
-        el.removeAttribute?.('tabindex');
-        el.removeAttribute?.('data-ui-overflow-tabindex');
+        return { el, action: 'set', shouldObserve: true };
+    }
+    return {
+        el,
+        action: el.hasAttribute?.('data-ui-overflow-tabindex') ? 'clear' : 'noop',
+        shouldObserve: true,
+    };
+}
+
+function applyOverflowDecisions(decisions, observer, state) {
+    for (const decision of decisions) {
+        if (!decision) continue;
+        const { el, action, shouldObserve } = decision;
+        if (action === 'set') {
+            el.setAttribute?.('data-ui-overflow-tabindex', 'true');
+            el.setAttribute?.('tabindex', '0');
+        } else if (action === 'clear') {
+            el.removeAttribute?.('tabindex');
+            el.removeAttribute?.('data-ui-overflow-tabindex');
+        }
+        if (shouldObserve && observer && !state.overflowObservedNodes.has(el)) {
+            state.overflowObservedNodes.add(el);
+            observer.observe(el);
+        }
+    }
+}
+
+function syncOverflowElementsBatch(elements, doc) {
+    if (!elements || elements.length === 0 || !doc) return;
+    const observer = ensureOverflowObserver(doc);
+    const state = getState(doc);
+    const decisions = [];
+    for (const el of elements) {
+        const decision = readOverflowDecision(el);
+        if (decision) decisions.push(decision);
+    }
+    if (decisions.length > 0) {
+        applyOverflowDecisions(decisions, observer, state);
+    }
+}
+
+function scheduleOverflowSync(doc, nodes) {
+    const state = getState(doc);
+    for (const node of nodes) {
+        if (node && node.isConnected !== false && !isAgGridVirtualBodyNode(node)) {
+            state.overflowPendingRoots.add(node);
+        }
+    }
+    if (state.overflowPendingRoots.size === 0) return;
+
+    const flush = () => {
+        state.overflowRafId = null;
+        const roots = [...state.overflowPendingRoots];
+        state.overflowPendingRoots.clear();
+        const uniqueElements = new Set();
+        for (const root of roots) {
+            if (!root || root.isConnected === false || isAgGridVirtualBodyNode(root)) continue;
+            if (root.matches?.('[data-ui-tooltip-when="overflow"]') || root.hasAttribute?.('data-ui-overflow-tabindex')) {
+                uniqueElements.add(root);
+            }
+            if (typeof root.querySelectorAll === 'function') {
+                for (const el of root.querySelectorAll('[data-ui-tooltip-when="overflow"], [data-ui-overflow-tabindex]')) {
+                    if (!isInsideAgGridCell(el)) uniqueElements.add(el);
+                }
+            }
+        }
+        if (uniqueElements.size > 0) {
+            syncOverflowElementsBatch([...uniqueElements], doc);
+        }
+    };
+
+    const win = getWindow(doc);
+    if (typeof win?.requestAnimationFrame === 'function') {
+        if (state.overflowRafId === null) {
+            state.overflowRafId = win.requestAnimationFrame(flush);
+        }
+    } else {
+        flush();
     }
 }
 
@@ -176,31 +259,32 @@ function ensureOverflowObserver(doc) {
     const win = getWindow(doc);
     if (typeof win?.ResizeObserver !== 'function') return null;
     state.overflowObserver = new win.ResizeObserver((entries) => {
+        const targets = [];
         for (const entry of entries) {
-            syncOverflowElementTabindex(entry.target);
+            if (entry?.target && !isInsideAgGridCell(entry.target)) {
+                targets.push(entry.target);
+            }
+        }
+        if (targets.length > 0) {
+            scheduleOverflowSync(doc, targets);
         }
     });
     return state.overflowObserver;
 }
 
 function syncOverflowFocusability(root, doc) {
-    if (!root || !doc) return;
-    const observer = ensureOverflowObserver(doc);
-    const state = getState(doc);
-    const syncAndObserve = (el) => {
-        syncOverflowElementTabindex(el);
-        if (observer && el.getAttribute?.('data-ui-tooltip-when') === 'overflow' && !state.overflowObservedNodes.has(el)) {
-            state.overflowObservedNodes.add(el);
-            observer.observe(el);
-        }
-    };
+    if (!root || !doc || isAgGridVirtualBodyNode(root)) return;
+    const uniqueElements = new Set();
     if (root.matches?.('[data-ui-tooltip-when="overflow"]') || root.hasAttribute?.('data-ui-overflow-tabindex')) {
-        syncAndObserve(root);
+        if (!isInsideAgGridCell(root)) uniqueElements.add(root);
     }
     if (typeof root.querySelectorAll === 'function') {
         for (const el of root.querySelectorAll('[data-ui-tooltip-when="overflow"], [data-ui-overflow-tabindex]')) {
-            syncAndObserve(el);
+            if (!isInsideAgGridCell(el)) uniqueElements.add(el);
         }
+    }
+    if (uniqueElements.size > 0) {
+        syncOverflowElementsBatch([...uniqueElements], doc);
     }
 }
 
@@ -425,16 +509,25 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
     const state = getState(doc);
     if (typeof win?.MutationObserver === 'function' && doc.body && typeof doc.body.nodeType === 'number') {
         state.overflowMutationObserver = new win.MutationObserver((mutations) => {
+            const dirtyNodes = [];
             for (const mutation of mutations) {
                 if (mutation.type === 'attributes') {
-                    syncOverflowFocusability(mutation.target, doc);
+                    if (mutation.target && !isAgGridVirtualBodyNode(mutation.target)) {
+                        dirtyNodes.push(mutation.target);
+                    }
+                    continue;
+                }
+                if (mutation.target && isAgGridVirtualBodyNode(mutation.target)) {
                     continue;
                 }
                 for (const added of mutation.addedNodes || []) {
-                    if (added?.nodeType === 1) {
-                        syncOverflowFocusability(added, doc);
+                    if (added?.nodeType === 1 && !isAgGridVirtualBodyNode(added)) {
+                        dirtyNodes.push(added);
                     }
                 }
+            }
+            if (dirtyNodes.length > 0) {
+                scheduleOverflowSync(doc, dirtyNodes);
             }
         });
         state.overflowMutationObserver.observe(doc.body, {

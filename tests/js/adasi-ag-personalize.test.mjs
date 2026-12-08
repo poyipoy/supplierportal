@@ -606,3 +606,44 @@ test('saved views delete closes popover before AdasiAlert.confirmDanger with con
 
     ctrl.destroy();
 });
+
+test('captureGridViewState persists columns_widths only for explicitly user-resized columns when userResizedCols is provided', () => {
+    const captured = captureGridViewState({
+        columnState: [
+            { colId: 'po_number', width: 176, hide: false, pinned: 'left' },
+            { colId: 'supplier_name', width: 420, hide: false, pinned: null },
+            { colId: 'status', width: 185, hide: false, pinned: null },
+            { colId: 'actions', width: 150, hide: false, pinned: 'right' },
+        ],
+        columns: PO_COLUMNS,
+        queryState: { perPage: 25, sort: [], filters: {} },
+        userResizedCols: new Set(['status']),
+    });
+
+    assert.deepEqual(captured.columns_widths, { status: 185 });
+});
+
+test('draftToAgColumnState preserves flex on auto-flex columns and buildAgColumnStateFromViewState clears flex only for persisted explicit widths', () => {
+    const draft = createPersonalizeDraft(PO_COLUMNS, [
+        { colId: 'po_number', width: 176, hide: false, pinned: 'left' },
+        { colId: 'supplier_name', width: 320, flex: 1.2, hide: false, pinned: null },
+        { colId: 'status', width: 172, hide: false, pinned: null },
+        { colId: 'actions', width: 144, hide: false, pinned: 'right' },
+    ]);
+
+    const agState = draftToAgColumnState(draft, [
+        { colId: 'po_number', width: 176, hide: false, pinned: 'left' },
+        { colId: 'supplier_name', width: 320, flex: 1.2, hide: false, pinned: null },
+        { colId: 'status', width: 172, hide: false, pinned: null },
+        { colId: 'actions', width: 144, hide: false, pinned: 'right' },
+    ]);
+
+    const supplierEntry = agState.find((c) => c.colId === 'supplier_name');
+    assert.equal(supplierEntry.flex, 1.2);
+    assert.equal(supplierEntry.width, undefined, 'unresized flex column must not be frozen with fixed width');
+
+    const rebuilt = buildAgColumnStateFromViewState({ columns_widths: { supplier_name: 210 } }, PO_COLUMNS);
+    const resizedSupplier = rebuilt.find((c) => c.colId === 'supplier_name');
+    assert.equal(resizedSupplier.width, 210);
+    assert.equal(resizedSupplier.flex, null, 'explicitly user-resized width must clear flex so AG Grid honors the saved width');
+});

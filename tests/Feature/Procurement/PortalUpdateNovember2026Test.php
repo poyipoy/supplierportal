@@ -345,59 +345,55 @@ class PortalUpdateNovember2026Test extends TestCase
         ]);
 
         $resp = $this->actingAs($this->purchasing)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.comparison.vs-best.data', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 25,
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', [
+                'page' => 1,
+                'per_page' => 25,
                 'currency' => 'USD',
             ]))
             ->assertOk();
 
         $rows = collect($resp->json('data'));
-        $hollowRow = $rows->first(fn (array $r) => str_contains($r['material_display'], 'HOLLOW-MAT'));
-        $flatRow = $rows->first(fn (array $r) => str_contains($r['material_display'], 'FLAT-MAT'));
+        $hollowRow = $rows->first(fn (array $r): bool => str_contains((string) ($r['cells']['material_name']['raw'] ?? ''), 'HOLLOW-MAT'));
+        $flatRow = $rows->first(fn (array $r): bool => str_contains((string) ($r['cells']['material_name']['raw'] ?? ''), 'FLAT-MAT'));
 
         $this->assertNotNull($hollowRow);
-        $this->assertStringContainsString('60', $hollowRow['dimensions_display']);
-        $this->assertStringContainsString('40', $hollowRow['dimensions_display']);
-        $this->assertStringContainsString('65', $hollowRow['dimensions_display'], 'Different offered dimension appears as sublabel.');
+        $hollowDims = (string) ($hollowRow['cells']['dimensions']['formatted'] ?? '').' '.(string) ($hollowRow['cells']['dimensions']['subtitle'] ?? '');
+        $this->assertStringContainsString('60', $hollowDims);
+        $this->assertStringContainsString('40', $hollowDims);
+        $this->assertStringContainsString('65', (string) ($hollowRow['cells']['dimensions']['subtitle'] ?? ''), 'Different offered dimension appears as sublabel.');
 
         $this->assertNotNull($flatRow);
-        $this->assertStringContainsString('12', $flatRow['dimensions_display']);
-        $this->assertStringContainsString('150', $flatRow['dimensions_display']);
+        $flatDims = (string) ($flatRow['cells']['dimensions']['formatted'] ?? '');
+        $this->assertStringContainsString('12', $flatDims);
+        $this->assertStringContainsString('150', $flatDims);
 
         // Keyword search by shape filters strictly to Hollow rows (2 of 4 total rows)
         $searchResp = $this->actingAs($this->purchasing)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.comparison.vs-best.data', [
-                'draw' => 2,
-                'start' => 0,
-                'length' => 25,
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', [
+                'page' => 1,
+                'per_page' => 25,
                 'currency' => 'USD',
-                'search' => ['value' => 'Hollow', 'regex' => 'false'],
+                'search' => 'Hollow',
             ]))
             ->assertOk();
 
-        $this->assertSame(2, $searchResp->json('recordsFiltered'));
+        $this->assertSame(2, $searchResp->json('pagination.total'));
         foreach ($searchResp->json('data') as $row) {
-            $this->assertStringContainsString('HOLLOW-MAT', $row['material_display']);
+            $this->assertStringContainsString('HOLLOW-MAT', (string) ($row['cells']['material_name']['raw'] ?? ''));
         }
 
         // Keyword search by numeric dimension (width 150) matches only the current FLAT-MAT item
         $dimSearchResp = $this->actingAs($this->purchasing)
-            ->withHeader('X-Requested-With', 'XMLHttpRequest')
-            ->getJson(route('purchasing.comparison.vs-best.data', [
-                'draw' => 3,
-                'start' => 0,
-                'length' => 25,
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', [
+                'page' => 1,
+                'per_page' => 25,
                 'currency' => 'USD',
-                'search' => ['value' => '150', 'regex' => 'false'],
+                'search' => '150',
             ]))
             ->assertOk();
 
-        $this->assertSame(1, $dimSearchResp->json('recordsFiltered'));
-        $this->assertStringContainsString('FLAT-MAT', $dimSearchResp->json('data.0.material_display'));
+        $this->assertSame(1, $dimSearchResp->json('pagination.total'));
+        $this->assertStringContainsString('FLAT-MAT', (string) ($dimSearchResp->json('data.0.cells.material_name.raw') ?? ''));
     }
 
     public function test_r6_and_r4_kpi_historical_multi_select_separates_per_material_kpis_and_redesigned_yearly_rows(): void

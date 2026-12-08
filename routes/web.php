@@ -149,7 +149,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('no-store')
             ->name('purchase-orders.grid-data');
         Route::get('/purchase-orders/search', [LocalSupplierInvoiceController::class, 'searchPurchaseOrders'])->name('purchase-orders.search');
-        Route::get('/purchase-orders/{purchaseOrder}/goods-receipts/data', LocalGoodsReceiptTableController::class)->name('purchase-orders.goods-receipts.data');
         Route::get('/purchase-orders/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
             ->middleware('no-store')
             ->name('purchase-orders.goods-receipts.grid-data');
@@ -193,6 +192,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
                 ->controller(DeptHeadApprovalController::class)
                 ->group(function () {
                     Route::get('/', 'index')->name('index');
+                    Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
                     Route::get('/{claim}', 'show')->name('show');
                     Route::post('/{claim}/approve', 'approve')->name('approve');
                     Route::post('/{claim}/reject', 'reject')->name('reject');
@@ -282,9 +282,11 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // GA Claims Register & Verification
         Route::get('/ga-claims', [FinanceGaClaimController::class, 'index'])->name('ga-claims.index');
+        Route::get('/ga-claims/grid-data', [FinanceGaClaimController::class, 'gridData'])->middleware('no-store')->name('ga-claims.grid-data');
         Route::post('/ga-claims/nominative-export', [FinanceGaClaimController::class, 'nominativeExport'])->name('ga-claims.nominative-export');
         // Advance Payment monitoring; static segments stay above {claim}.
         Route::get('/ga-claims/advances', [AdvanceMonitoringController::class, 'index'])->name('ga-claims.advances.index');
+        Route::get('/ga-claims/advances/grid-data', [AdvanceMonitoringController::class, 'gridData'])->middleware('no-store')->name('ga-claims.advances.grid-data');
         Route::match(['get', 'post'], '/ga-claims/advances/export', [AdvanceMonitoringController::class, 'export'])->name('ga-claims.advances.export');
         Route::get('/ga-claims/{claim}', [FinanceGaClaimController::class, 'show'])->name('ga-claims.show');
         Route::post('/ga-claims/{claim}/verify', [FinanceGaClaimController::class, 'verify'])->name('ga-claims.verify');
@@ -298,6 +300,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/ga-claims/{claim}/voucher/print', [FinanceGaClaimController::class, 'printVoucher'])->name('ga-claims.voucher.print');
 
         // Employee Master & Account Provisioning (shared with GA)
+        Route::get('/employees/grid-data', [EmployeeController::class, 'gridData'])->middleware('no-store')->name('employees.grid-data');
         Route::resource('employees', EmployeeController::class)->only(['index', 'show', 'store', 'update']);
         Route::post('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
         Route::post('/employees/{employee}/bank-accounts', [EmployeeBankAccountController::class, 'store'])
@@ -373,7 +376,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::post('/upload-gr', [LocalProcurementController::class, 'uploadGr'])->middleware('throttle:15,1')->name('upload-gr');
             Route::get('/po-documents/{poDocumentBatch}', [LocalPoDocumentBatchController::class, 'status'])->name('po-documents.status');
             Route::post('/po-documents/{poDocumentBatch}/retry', [LocalPoDocumentBatchController::class, 'retry'])->middleware('throttle:15,1')->name('po-documents.retry');
-            Route::get('/{purchaseOrder}/goods-receipts/data', LocalGoodsReceiptTableController::class)->name('goods-receipts.data');
             Route::get('/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
                 ->middleware('no-store')
                 ->name('goods-receipts.grid-data');
@@ -399,11 +401,13 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/vouchers/{voucher}/payments', [LocalInvoiceSettlementController::class, 'primaryPayment'])->name('settlements.primary');
         Route::post('/settlements/{payment}/corrections', [LocalInvoiceSettlementController::class, 'correction'])->name('settlements.correction');
         Route::get('/supplier-overpayments', [LocalInvoiceSettlementController::class, 'overpayments'])->name('overpayments.index');
+        Route::get('/supplier-overpayments/grid-data', [LocalInvoiceSettlementController::class, 'overpaymentsGridData'])->middleware('no-store')->name('overpayments.grid-data');
         Route::post('/supplier-overpayments/{refund}/settle', [LocalInvoiceSettlementController::class, 'refund'])->name('overpayments.refund');
 
         // Standalone Payment Vouchers (Voucher Bayar shared with Purchasing)
         Route::prefix('payment-vouchers')->name('payment-vouchers.')->controller(FinancePaymentVoucherController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::match(['get', 'post'], '/export', 'export')->name('export');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
@@ -426,6 +430,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // Vendor Master & Change Approvals
         Route::get('/vendor-master', [FinanceVendorController::class, 'index'])->name('vendor-master.index');
+        Route::get('/vendor-master/grid-data', [FinanceVendorController::class, 'gridData'])->middleware('no-store')->name('vendor-master.grid-data');
         Route::get('/vendor-master/{vendor}', [FinanceVendorController::class, 'show'])->name('vendor-master.show');
         // Payment term memengaruhi jatuh tempo: konfirmasi password sebelum form dibuka dan saat disimpan.
         Route::get('/vendor-master/{vendor}/payment-term', [FinanceVendorController::class, 'editPaymentTerm'])
@@ -452,6 +457,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // GA approval stage (4 Dec 2026): Entertainment Sales, Business Travel, UPD claims and Entertainment advance settlements
         Route::prefix('approvals')->name('approvals.')->controller(GaApprovalController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::get('/{claim}', 'show')->name('show');
             Route::put('/{claim}', 'update')->middleware('throttle:30,1')->name('update');
             Route::post('/{claim}/approve', 'approve')->name('approve');
@@ -460,6 +466,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         });
 
         // Employee Master
+        Route::get('/employees/grid-data', [EmployeeController::class, 'gridData'])->middleware('no-store')->name('employees.grid-data');
         Route::resource('employees', EmployeeController::class)->only(['index', 'show', 'store', 'update']);
         Route::post('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
         Route::post('/employees/{employee}/bank-accounts', [EmployeeBankAccountController::class, 'store'])
@@ -481,6 +488,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Standalone Payment Vouchers & Unified Employee Claims (shared with Finance & Purchasing)
         Route::prefix('payment-vouchers')->name('payment-vouchers.')->controller(GaPaymentVoucherController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::match(['get', 'post'], '/export', 'export')->name('export');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
@@ -561,6 +569,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         ->name('supplier-registrations.')
         ->group(function () {
             Route::get('/', [SupplierRegistrationReviewController::class, 'index'])->name('index');
+            Route::get('/grid-data', [SupplierRegistrationReviewController::class, 'gridData'])->middleware('no-store')->name('grid-data');
             Route::get('/{attempt}', [SupplierRegistrationReviewController::class, 'show'])->name('show');
             Route::post('/{attempt}/revision', [SupplierRegistrationReviewController::class, 'requestRevision'])->name('revision');
             Route::post('/{attempt}/reject', [SupplierRegistrationReviewController::class, 'reject'])->name('reject');
@@ -685,14 +694,12 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
         Route::get('/material-hs-code', [MaterialHsCodeController::class, 'index'])->name('material-hs-code.index');
         Route::get('/master-data-quality', [MaterialHsCodeController::class, 'quality'])->name('master-data-quality.index');
-        Route::get('/material-masters/data', [MaterialMasterController::class, 'data'])->name('material-masters.data');
         Route::get('/material-masters/grid-data', [MaterialMasterController::class, 'gridData'])
             ->middleware('no-store')
             ->name('material-masters.grid-data');
         Route::post('/material-masters', [MaterialMasterController::class, 'store'])->name('material-masters.store');
         Route::put('/material-masters/{materialMaster}', [MaterialMasterController::class, 'update'])->name('material-masters.update');
         Route::patch('/material-masters/{materialMaster}/status', [MaterialMasterController::class, 'status'])->name('material-masters.status');
-        Route::get('/hs-code-rules/data', [HsCodeRuleController::class, 'data'])->name('hs-code-rules.data');
         Route::get('/hs-code-rules/grid-data', [HsCodeRuleController::class, 'gridData'])
             ->middleware('no-store')
             ->name('hs-code-rules.grid-data');
@@ -704,6 +711,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::delete('/hs-code-rules/{hsCodeRule}', [HsCodeRuleController::class, 'destroy'])->name('hs-code-rules.destroy');
         // Reference Prices (Admin)
         Route::get('/reference-prices', [MaterialReferencePriceController::class, 'index'])->name('reference-prices.index');
+        Route::get('/reference-prices/grid-data', [MaterialReferencePriceController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('reference-prices.grid-data');
         Route::post('/reference-prices/rules/import-preview', [MaterialReferencePriceController::class, 'importPreview'])->name('reference-prices.rules.import-preview');
         Route::post('/reference-prices/rules/import-confirm', [MaterialReferencePriceController::class, 'importConfirm'])->name('reference-prices.rules.import-confirm');
         Route::post('/reference-prices/rules/category', [MaterialReferencePriceController::class, 'saveCategory'])->name('reference-prices.rules.category.save');
@@ -721,7 +731,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/requisitions/{requisition}', [PurchaseRequisitionController::class, 'show'])->name('requisitions.show');
         Route::post('/kurs/update', [AdminController::class, 'updateKurs'])->name('kurs.update');
         Route::get('/auth-audit-logs', [AuthAuditLogController::class, 'index'])->name('auth-audit-logs.index');
-        Route::get('/auth-audit-logs/data', [AuthAuditLogController::class, 'data'])->name('auth-audit-logs.data');
         Route::get('/auth-audit-logs/grid-data', [AuthAuditLogController::class, 'gridData'])
             ->middleware('no-store')
             ->name('auth-audit-logs.grid-data');
@@ -779,7 +788,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
     Route::middleware(['auth', 'role:purchasing', 'purchasing.navigation'])->prefix('purchasing/master-data')->name('purchasing.master-data.')->group(function () {
         Route::get('/material-hs-code', [MaterialHsCodeController::class, 'index'])->name('material-hs-code.index');
         Route::get('/master-data-quality', [MaterialHsCodeController::class, 'quality'])->name('master-data-quality.index');
-        Route::get('/material-masters/data', [MaterialMasterController::class, 'data'])->name('material-masters.data');
         Route::get('/material-masters/grid-data', [MaterialMasterController::class, 'gridData'])
             ->middleware('no-store')
             ->name('material-masters.grid-data');
@@ -787,7 +795,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::put('/material-masters/{materialMaster}', [MaterialMasterController::class, 'update'])->name('material-masters.update');
         Route::patch('/material-masters/{materialMaster}/status', [MaterialMasterController::class, 'status'])->name('material-masters.status');
         Route::delete('/material-masters/{materialMaster}', [MaterialMasterController::class, 'destroy'])->name('material-masters.destroy');
-        Route::get('/hs-code-rules/data', [HsCodeRuleController::class, 'data'])->name('hs-code-rules.data');
         Route::get('/hs-code-rules/grid-data', [HsCodeRuleController::class, 'gridData'])
             ->middleware('no-store')
             ->name('hs-code-rules.grid-data');
@@ -797,6 +804,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::delete('/hs-code-rules/{hsCodeRule}', [HsCodeRuleController::class, 'destroy'])->name('hs-code-rules.destroy');
         // Reference Prices: Rules, Historical, Legacy
         Route::get('/reference-prices', [MaterialReferencePriceController::class, 'index'])->name('reference-prices.index');
+        Route::get('/reference-prices/grid-data', [MaterialReferencePriceController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('reference-prices.grid-data');
         Route::post('/reference-prices/rules/import-preview', [MaterialReferencePriceController::class, 'importPreview'])->name('reference-prices.rules.import-preview');
         Route::post('/reference-prices/rules/import-confirm', [MaterialReferencePriceController::class, 'importConfirm'])->name('reference-prices.rules.import-confirm');
         Route::post('/reference-prices/rules/category', [MaterialReferencePriceController::class, 'saveCategory'])->name('reference-prices.rules.category.save');
@@ -829,6 +839,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
     Route::middleware(['auth', 'role:purchasing', 'purchasing.navigation'])->prefix('purchasing')->name('purchasing.')->group(function () {
         Route::get('/dashboard', [PurchasingController::class, 'dashboard'])->name('dashboard');
         Route::get('/outstanding-materials', [PurchasingOutstandingMaterialController::class, 'index'])->name('outstanding-materials.index');
+        Route::get('/outstanding-materials/grid-data', [PurchasingOutstandingMaterialController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('outstanding-materials.grid-data');
         Route::post('/kurs/update', [PurchasingController::class, 'updateKurs'])->name('kurs.update');
         // Manajemen Periode
         Route::get('/periods/grid-data', [PeriodController::class, 'gridData'])
@@ -903,8 +916,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/shipments/{id}/documents/verify-all', [ShipmentController::class, 'verifyAllDocuments'])->name('shipments.documents.verify-all');
         Route::put('/shipments/{id}/documents/{document_id}/status', [ShipmentController::class, 'updateDocumentStatus'])->name('shipments.documents.status');
         Route::put('/po-documents/{id}', [PoDocumentController::class, 'update'])->name('po-documents.update');
-        Route::get('/claims/data-action', [MaterialClaimController::class, 'dataActionNeeded'])->name('claims.data-action');
-        Route::get('/claims/data-history', [MaterialClaimController::class, 'dataHistory'])->name('claims.data-history');
         Route::get('/claims/action-needed/grid-data', [MaterialClaimController::class, 'gridDataAction'])
             ->middleware('no-store')
             ->name('claims.action-needed.grid-data');
@@ -921,6 +932,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/conversations/start-po/{po_id}', [ConversationController::class, 'startFromPo'])->name('conversations.start.po');
         // Penawaran (view-only dari sisi Purchasing)
         Route::get('/quotations', [QuotationListController::class, 'index'])->name('quotations.index');
+        Route::get('/quotations/grid-data', [QuotationListController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('quotations.grid-data');
         Route::post('/quotations/{id}/accept', [QuotationListController::class, 'accept'])->name('quotations.accept');
         Route::post('/quotations/{id}/reject', [QuotationListController::class, 'reject'])->name('quotations.reject');
         Route::post('/quotations/{id}/request-revision', [QuotationListController::class, 'requestRevision'])->name('quotations.request-revision');
@@ -928,10 +942,10 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/quotations/{id}', [QuotationListController::class, 'show'])->name('quotations.show');
         // Perbandingan Harga
         Route::get('/comparison/inter-supplier', [InterSupplierComparisonController::class, 'interSupplier'])->name('comparison.inter-supplier');
+        Route::get('/comparison/inter-supplier/eligible-prs', [InterSupplierComparisonController::class, 'eligiblePrSearch'])->name('comparison.inter-supplier.eligible-prs');
         Route::get('/comparison/historical', [HistoricalPriceComparisonController::class, 'historical'])->name('comparison.historical');
         Route::get('/comparison/historical/materials', [HistoricalPriceComparisonController::class, 'historicalMaterials'])->name('comparison.historical.materials');
         Route::get('/comparison/vs-best', [VsBestPriceComparisonController::class, 'vsBestPrice'])->name('comparison.vs-best');
-        Route::get('/comparison/vs-best/data', [VsBestPriceComparisonController::class, 'vsBestPriceData'])->name('comparison.vs-best.data');
         Route::get('/comparison/vs-best/grid-data', [VsBestPriceComparisonController::class, 'vsBestGridData'])
             ->middleware('no-store')
             ->name('comparison.vs-best.grid-data');
@@ -955,6 +969,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::match(['get', 'post'], '/export/supplier-audits/{supplierAudit}', [ExportController::class, 'supplierAuditDetail'])->name('export.supplier-audits.detail');
         // Supplier Audit (Supplier Local)
         Route::get('/supplier-audits', [PurchasingSupplierAuditController::class, 'index'])->name('supplier-audits.index');
+        Route::get('/supplier-audits/grid-data', [PurchasingSupplierAuditController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('supplier-audits.grid-data');
         Route::get('/supplier-audits/create', [PurchasingSupplierAuditController::class, 'create'])->name('supplier-audits.create');
         Route::post('/supplier-audits', [PurchasingSupplierAuditController::class, 'store'])->middleware('throttle:30,1')->name('supplier-audits.store');
         Route::get('/supplier-audits/{supplierAudit}', [PurchasingSupplierAuditController::class, 'show'])->name('supplier-audits.show');
@@ -964,6 +981,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/supplier-audits/{supplierAudit}/result', [PurchasingSupplierAuditController::class, 'uploadResult'])->middleware('throttle:30,1')->name('supplier-audits.result');
         // Local Vendors & Read-Only Invoices
         Route::get('/local-vendors', [PurchasingLocalVendorController::class, 'index'])->name('local-vendors.index');
+        Route::get('/local-vendors/grid-data', [PurchasingLocalVendorController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('local-vendors.grid-data');
         Route::get('/local-vendors/{vendor}', [PurchasingLocalVendorController::class, 'show'])->name('local-vendors.show');
         Route::post('/local-vendors/change-requests/{request}/approve', [PurchasingLocalVendorController::class, 'approveChange'])->name('local-vendors.change-requests.approve');
         Route::post('/local-vendors/change-requests/{request}/reject', [PurchasingLocalVendorController::class, 'rejectChange'])->name('local-vendors.change-requests.reject');
@@ -1002,7 +1022,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::post('/upload-gr', 'uploadGr')->middleware('throttle:15,1')->name('upload-gr');
             Route::get('/po-documents/{poDocumentBatch}', [LocalPoDocumentBatchController::class, 'status'])->name('po-documents.status');
             Route::post('/po-documents/{poDocumentBatch}/retry', [LocalPoDocumentBatchController::class, 'retry'])->middleware('throttle:15,1')->name('po-documents.retry');
-            Route::get('/{purchaseOrder}/goods-receipts/data', LocalGoodsReceiptTableController::class)->name('goods-receipts.data');
             Route::get('/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
                 ->middleware('no-store')
                 ->name('goods-receipts.grid-data');
@@ -1023,8 +1042,11 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Read-Only DRP (Supplier, GA, Paid) & Vouchers
         Route::prefix('drp')->name('drp.')->controller(PurchasingDrpController::class)->group(function () {
             Route::get('/supplier', 'indexSupplier')->name('supplier');
+            Route::get('/supplier/grid-data', 'supplierGridData')->middleware('no-store')->name('supplier.grid-data');
             Route::get('/ga', 'indexGa')->name('ga');
+            Route::get('/ga/grid-data', 'gaGridData')->middleware('no-store')->name('ga.grid-data');
             Route::get('/paid', 'indexPaid')->name('paid.index');
+            Route::get('/paid/grid-data', 'paidGridData')->middleware('no-store')->name('paid.grid-data');
             Route::get('/{batch}', 'show')->name('show');
         });
         Route::get('/vouchers/{voucher}/print', [PurchasingDrpController::class, 'printVoucher'])->name('vouchers.print');
@@ -1032,6 +1054,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Standalone Payment Vouchers & Unified Employee Claims (shared with Finance & GA)
         Route::prefix('payment-vouchers')->name('payment-vouchers.')->controller(PurchasingPaymentVoucherController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::match(['get', 'post'], '/export', 'export')->name('export');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
@@ -1076,6 +1099,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
     Route::middleware(['auth', 'role:supplier', 'supplier.scope:import'])->prefix('supplier')->name('supplier.')->group(function () {
         Route::get('/dashboard', [SupplierController::class, 'dashboard'])->name('dashboard');
         Route::get('/outstanding-materials', [SupplierOutstandingMaterialController::class, 'index'])->name('outstanding-materials.index');
+        Route::get('/outstanding-materials/grid-data', [SupplierOutstandingMaterialController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('outstanding-materials.grid-data');
         Route::match(['get', 'post'], '/export/quotations', [SupplierExportController::class, 'quotations'])->name('export.quotations');
         Route::match(['get', 'post'], '/export/quotations/{quotation}', [SupplierExportController::class, 'quotationDetail'])->name('export.quotations.detail');
         Route::match(['get', 'post'], '/export/purchase-orders', [SupplierExportController::class, 'purchaseOrders'])->name('export.purchase-orders');
@@ -1170,8 +1196,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
     */
     Route::middleware(['auth', 'role:qc'])->prefix('qc')->name('qc.')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
-        Route::get('/inspections/data-waiting', [QcInspectionController::class, 'dataWaiting'])->name('inspections.data-waiting');
-        Route::get('/inspections/data-history', [QcInspectionController::class, 'dataHistory'])->name('inspections.data-history');
         Route::get('/inspections/waiting/grid-data', [QcInspectionController::class, 'gridDataWaiting'])
             ->middleware('no-store')
             ->name('inspections.waiting.grid-data');
@@ -1187,6 +1211,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Self-service Claim Voucher for QC staff
         Route::prefix('claims')->name('claims.')->controller(SelfServiceClaimController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
             Route::get('/relations/search', 'relationSuggestions')->name('relations.search');
@@ -1210,6 +1235,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
     Route::middleware(['auth', 'role:employee'])->prefix('employee')->name('employee.')->group(function () {
         Route::prefix('claims')->name('claims.')->controller(SelfServiceClaimController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
             Route::get('/relations/search', 'relationSuggestions')->name('relations.search');

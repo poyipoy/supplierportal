@@ -174,13 +174,13 @@ class SupplierAuditAccessAndAssignmentTest extends SupplierAuditTestCase
 
         $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.index', ['queue' => 'late']))
             ->assertOk()
-            ->assertSee(route('purchasing.supplier-audits.show', $lateAudit), false)
-            ->assertDontSee(route('purchasing.supplier-audits.show', $onTimeAudit), false)
+            ->assertSee(route('purchasing.supplier-audits.show', $lateAudit, false), false)
+            ->assertDontSee(route('purchasing.supplier-audits.show', $onTimeAudit, false), false)
             ->assertSee(__('supplier_audit.labels.late'));
 
         $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.index', ['queue' => 'all', 'supplier' => $onTime->hash]))
             ->assertOk()
-            ->assertSee(route('purchasing.supplier-audits.show', $onTimeAudit), false)
-            ->assertDontSee(route('purchasing.supplier-audits.show', $lateAudit), false);
+            ->assertSee(route('purchasing.supplier-audits.show', $onTimeAudit, false), false)
+            ->assertDontSee(route('purchasing.supplier-audits.show', $lateAudit, false), false);
     }
 }

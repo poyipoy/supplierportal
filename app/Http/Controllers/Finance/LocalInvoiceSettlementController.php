@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Services\Payment\LocalInvoicePaymentService;
 use App\Services\Payment\LocalInvoiceVoucherService;
 use App\Services\Payment\SupplierOverpaymentService;
+use App\Support\Grid\FinanceOverpaymentGridBuilder;
+use App\Support\Grid\GridResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -75,7 +77,7 @@ class LocalInvoiceSettlementController extends Controller
         return back()->with('success', __('finance.feedback.correction_recorded'));
     }
 
-    public function overpayments(Request $request)
+    public function overpayments(Request $request, FinanceOverpaymentGridBuilder $grid)
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
@@ -84,36 +86,27 @@ class LocalInvoiceSettlementController extends Controller
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ]);
-        $query = SupplierOverpaymentRefund::with(['supplier.supplier', 'invoice', 'payment.transfers', 'attachments']);
-        if (filled($filters['q'] ?? null)) {
-            $search = addcslashes((string) $filters['q'], '%_');
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('invoice', fn ($invoice) => $invoice->where('invoice_number', 'like', "%{$search}%"))
-                    ->orWhereHas('payment.transfers', fn ($transfer) => $transfer->where('transfer_reference', 'like', "%{$search}%"));
-            });
-        }
-        if (filled($filters['status'] ?? null)) {
-            $query->where('status', $filters['status']);
-        }
-        if (filled($filters['date_from'] ?? null)) {
-            $query->whereDate('created_at', '>=', $filters['date_from']);
-        }
-        if (filled($filters['date_to'] ?? null)) {
-            $query->whereDate('created_at', '<=', $filters['date_to']);
-        }
-        if (filled($filters['supplier_id'] ?? null)) {
-            $value = $filters['supplier_id'];
-            abort_unless(is_string($value) && ! ctype_digit($value), 404);
-            $supplier = (new User)->resolveRouteBinding($value);
-            abort_unless($supplier instanceof User && $supplier->isLocalEligible(), 404);
-            $query->where('supplier_id', $supplier->id);
-        }
+
+        $ssr = $grid->ssrPayload($request, $filters);
 
         return view('finance.overpayments.index', [
-            'overpayments' => $query->latest()->paginate(25)->withQueryString(),
+            ...$ssr,
             'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(),
             'filters' => $filters,
         ]);
+    }
+
+    public function overpaymentsGridData(Request $request, FinanceOverpaymentGridBuilder $grid): GridResponse
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in([SupplierOverpaymentRefund::STATUS_OPEN, SupplierOverpaymentRefund::STATUS_SETTLED])],
+            'supplier_id' => ['nullable', 'string', 'max:100'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        ]);
+
+        return $grid->gridResponse($request, $filters);
     }
 
     public function refund(Request $request, SupplierOverpaymentRefund $refund, SupplierOverpaymentService $service)

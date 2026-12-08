@@ -218,16 +218,22 @@ class GaClaimWorkflowTest extends TestCase
 
         $response = $this->actingAs($ga)->get(route('ga.employees.index'));
         $response->assertOk();
+        $response->assertSee('id="gaEmployeesGrid"', false);
+        $response->assertSee('data-adasi-ag-grid', false);
+        $response->assertSee('data-adasi-grid-footer', false);
         $response->assertSee('Showing');
-        $response->assertSee('20');
-        $response->assertSee('25');
-        $response->assertSee('pagination');
-        $response->assertSee('page-link');
-        $response->assertSee('page-item');
+        $response->assertSee('"total":25', false);
         $response->assertDontSee('&laquo;');
         $response->assertDontSee('&raquo;');
         $response->assertSee('Previous');
         $response->assertSee('Next');
+
+        $gridPageTwo = $this->actingAs($ga)
+            ->getJson(route('ga.employees.grid-data', ['per_page' => 10, 'page' => 2]))
+            ->assertOk();
+        $this->assertSame(25, $gridPageTwo->json('pagination.total'));
+        $this->assertSame(2, $gridPageTwo->json('pagination.page'));
+        $this->assertCount(10, $gridPageTwo->json('data'));
 
         $maintenance = Department::create(['name' => 'Maintenance', 'is_active' => true]);
 

@@ -29,13 +29,11 @@ use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Yajra\DataTables\Facades\DataTables;
 
 class ShipmentController extends Controller
 {
@@ -46,80 +44,10 @@ class ShipmentController extends Controller
     /**
      * Display a listing of all shipments.
      */
-    public function index(Request $request, RegionalDisplayFormatter $regionalFormatter, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
         Gate::authorize('viewAny', Shipment::class);
-        $filters = ShipmentExportFilters::validated($request);
-
-        if ($request->ajax()) {
-            $query = $this->buildIndexQuery($filters);
-
-            $actualWeights = [];
-            $resolveActualWeight = static function (Shipment $shp) use (&$actualWeights): float {
-                return $actualWeights[$shp->id] ??= (float) $shp->items->sum('actual_weight_kg');
-            };
-
-            $payload = DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query->latest('shipment_date'))
-                ->filter(fn ($query) => null)
-                ->setRowId(fn (Shipment $shp): string => $shp->getRouteKey())
-                ->addColumn('shipment_number_display', function ($shp) {
-                    $url = route('purchasing.shipments.show', $shp);
-
-                    return '<a href="'.e($url).'" class="tw:font-bold tw:text-primary tw:no-underline">'.e($shp->shipment_number).'</a>';
-                })
-                ->addColumn('supplier_name', fn ($shp) => e($shp->supplier->company_name ?? $shp->supplier->name ?? '-'))
-                ->addColumn('consolidated_pos', function ($shp) {
-                    $pos = $shp->purchaseOrders();
-                    if ($pos->isEmpty()) {
-                        return '<span class="tw:text-on-surface-variant">-</span>';
-                    }
-
-                    return $pos->map(fn ($po) => '<span class="ui-status-chip ui-status-chip--neutral tw:me-1">'.e($po->po_number).'</span>')->implode('');
-                })
-                ->addColumn('items_count', fn ($shp) => '<span class="ui-tabular-nums">'.e($regionalFormatter->number((string) $shp->items->count(), 'plain')).'</span>')
-                ->addColumn('total_qty', function ($shp) use ($regionalFormatter) {
-                    $total = (int) $shp->items->sum('shipped_qty');
-                    $text = number_format($total);
-
-                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.e($regionalFormatter->number($text, 'international')).' pcs</span>';
-                })
-                ->addColumn('actual_weight', function ($shp) use ($regionalFormatter, $resolveActualWeight) {
-                    $text = NumberFormat::maxDecimals($resolveActualWeight($shp));
-
-                    return '<span class="ui-tabular-nums">'.e($regionalFormatter->number($text, 'decimal')).' Kg</span>';
-                })
-                ->addColumn('total_weight', function ($shp) use ($resolveActualWeight) {
-                    return '<span class="tw:font-bold tw:text-primary ui-tabular-nums">'.NumberFormat::maxDecimals($resolveActualWeight($shp)).' Kg</span>';
-                })
-                ->editColumn('shipment_date', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($shp->shipment_date->format('d M Y')).'</span>' : '-')
-                ->addColumn('shipment_date_display', fn ($shp) => $shp->shipment_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->shipment_date, 'human')).'</span>' : '-')
-                ->addColumn('estimated_arrival', fn ($shp) => $shp->estimated_arrival_date ? '<span class="ui-tabular-nums">'.e($regionalFormatter->date($shp->estimated_arrival_date, 'human')).'</span>' : '-')
-                ->addColumn('actual_arrival', function ($shp) use ($regionalFormatter) {
-                    if ($shp->actual_arrival_date) {
-                        return '<span class="ui-tabular-nums tw:text-success tw:font-semibold">'.e($regionalFormatter->date($shp->actual_arrival_date, 'human')).'</span>';
-                    }
-
-                    return '<span class="tw:text-on-surface-variant">-</span>';
-                })
-                ->addColumn('missing_documents', fn ($shp) => StatusHelper::shipmentMissingDocumentsHtml($shp))
-                ->addColumn('status_badge', function ($shp) {
-                    return StatusHelper::badge(
-                        StatusHelper::shipmentBadge($shp->status),
-                        StatusHelper::shipmentLabel($shp->status)
-                    );
-                })
-                ->addColumn('action', function ($shp) {
-                    return RowAction::detail(route('purchasing.shipments.show', $shp), $shp->shipment_number);
-                })
-                ->rawColumns(['shipment_number_display', 'consolidated_pos', 'items_count', 'total_qty', 'actual_weight', 'total_weight', 'shipment_date', 'shipment_date_display', 'estimated_arrival', 'actual_arrival', 'missing_documents', 'status_badge', 'action'])
-                ->only(['DT_RowId', 'shipment_number_display', 'supplier_name', 'consolidated_pos', 'items_count', 'total_qty', 'actual_weight', 'total_weight', 'shipment_date', 'shipment_date_display', 'estimated_arrival', 'actual_arrival', 'missing_documents', 'status_badge', 'action'])
-                ->toArray();
-
-            PurchasingNavigation::rememberRecordWindowFromDataTable('purchasing.shipments.index', $payload, $request);
-
-            return response()->json($payload);
-        }
+        ShipmentExportFilters::validated($request);
 
         $suppliers = User::importEligible()
             ->orWhereIn('id', DB::table('purchase_orders')->distinct()->pluck('supplier_id'))

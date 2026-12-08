@@ -3,7 +3,6 @@
 namespace Tests\Unit\Support\Grid;
 
 use App\Enums\PurchaseOrderStatus;
-use App\Support\DataTables\SafeQueryDataTable;
 use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
 use App\Support\Grid\GridColumn;
@@ -23,7 +22,7 @@ class GridResponseContractTest extends TestCase
 {
     public function test_grid_column_rejects_every_sensitive_column_and_invalid_identifiers(): void
     {
-        foreach (SafeQueryDataTable::SENSITIVE_COLUMNS as $sensitive) {
+        foreach (GridColumn::SENSITIVE_COLUMNS as $sensitive) {
             try {
                 GridColumn::text($sensitive, 'users.name', sortable: true);
                 $this->fail("Expected sensitive key [{$sensitive}] to be rejected.");

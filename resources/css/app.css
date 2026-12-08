@@ -4513,8 +4513,7 @@ a.ui-record-nav__btn:active {
             outline: 2px solid Highlight !important;
             outline-offset: 2px;
         }
-        .ui-table-sort-btn:focus-visible,
-        table.dataTable thead > tr > :is(th, td) .dt-column-order:focus-visible {
+        .ui-table-sort-btn:focus-visible {
             outline: 2px solid Highlight !important;
             outline-offset: -2px;
         }
@@ -4753,15 +4752,15 @@ canvas[data-adasi-chart-focusable]:focus-visible {
    1. Index / List tables (without .ui-col-data-name): pure full-row alternating zebra striping on even rows.
    2. Detail / Satellite / Comparison tables (with .ui-col-data-name): consistent vertical column shading on .ui-col-data-name cells.
    :where() keeps specificity low so row hover, selection, and utility overrides still win cleanly. */
-:where(.ui-data-table table, .ui-table):where(:not(.ui-quotation-readonly):not(.ui-table--striped):not(:has(.ui-col-data-name))) > tbody > tr:where(:not(:has(> td[colspan]:only-child)):not(:has(> td.dt-empty))):nth-of-type(even) > :is(td, th) {
+:where(.ui-data-table table, .ui-table):where(:not(.ui-quotation-readonly):not(.ui-table--striped):not(:has(.ui-col-data-name))) > tbody > tr:where(:not(:has(> td[colspan]:only-child))):nth-of-type(even) > :is(td, th) {
         --ui-table-cell-bg: var(--ui-table-row-stripe-bg);
         background-color: var(--ui-table-cell-bg);
     }
-:where(.ui-data-table table, .ui-table) > tbody > tr:where(:not(:has(> td[colspan]:only-child)):not(:has(> td.dt-empty))) > :is(td, th).ui-col-data-name {
+:where(.ui-data-table table, .ui-table) > tbody > tr:where(:not(:has(> td[colspan]:only-child))) > :is(td, th).ui-col-data-name {
         --ui-table-cell-bg: var(--ui-table-col-name-bg);
         background-color: var(--ui-table-cell-bg);
     }
-:is(.ui-data-table table, .ui-table.ui-table--hover):where(:not(.ui-quotation-readonly):not(.quotation-items-table)) > tbody > tr:where(:not(:has(> td[colspan]:only-child)):not(:has(> td.dt-empty))):hover > :is(td, th) {
+:is(.ui-data-table table, .ui-table.ui-table--hover):where(:not(.ui-quotation-readonly):not(.quotation-items-table)) > tbody > tr:where(:not(:has(> td[colspan]:only-child))):hover > :is(td, th) {
         --ui-table-cell-bg: var(--ui-table-row-hover-bg);
         background-color: var(--ui-table-cell-bg);
     }
@@ -4820,19 +4819,8 @@ canvas[data-adasi-chart-focusable]:focus-visible {
 .ui-data-table :where(table > :not(caption)) > * > * {
         height: var(--ui-density-row-min, 2.5rem);
     }
-.ui-data-table .dt-container {
-        padding: 0;
-    }
-.ui-data-table .dt-search,
-    .ui-data-table .dt-length,
-    .ui-data-table .dt-info,
-    .ui-data-table .dt-paging {
-        color: var(--md-on-surface-variant);
-        font-size: var(--ui-font-size-sm);
-        padding: var(--ui-table-cell-block, .625rem) var(--ui-table-cell-inline, .875rem);
-    }
 /* Pagination: one pure-token skin for the Laravel view (resources/views/vendor/pagination)
-   and for DataTables. Both render ul.pagination > li.page-item > .page-link. */
+   and the AG Grid pager. Both render ul.pagination > li.page-item > .page-link. */
 .pagination {
         display: flex;
         list-style: none;
@@ -4912,16 +4900,6 @@ canvas[data-adasi-chart-focusable]:focus-visible {
         font-size: var(--ui-font-size-xs);
         font-variant-numeric: tabular-nums;
         margin: 0;
-    }
-/* DataTables pager alignment */
-div.dt-container div.dt-paging ul.pagination {
-        justify-content: flex-end;
-        margin: 0;
-    }
-/* Keep DT layout rows flush inside .ui-data-table and table rows. */
-.ui-data-table .dt-container > .dt-layout-row,
-.dt-container > .dt-layout-row.dt-layout-table {
-        margin-top: 0 !important;
     }
 /* Unified aligned filter grid for Purchasing Comparison -> Vs Best Price. */
 .ui-vs-best-filter-grid {
@@ -5047,137 +5025,6 @@ div.dt-container div.dt-paging ul.pagination {
         border: 0;
         white-space: nowrap;
     }
-/* DataTables footer row holds info + pager inside .ui-data-table. */
-.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) {
-        align-items: center;
-        background: var(--md-surface-container-low);
-        border-top: 1px solid var(--md-outline-variant);
-        flex-wrap: wrap;
-        gap: .5rem 1rem;
-        justify-content: space-between;
-        margin: 0 !important;
-        padding: var(--ui-density-panel-block, .875rem) var(--ui-density-panel-inline, 1rem);
-    }
-.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) > * {
-        flex: 0 1 auto;
-        padding-inline: 0;
-        width: auto;
-    }
-.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) :is(.dt-info, .dt-paging, .dt-length) {
-        padding: 0;
-    }
-.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) .dt-length {
-        font-size: var(--ui-font-size-xs);
-    }
-.dt-container > .dt-layout-row:has(.dt-info, .dt-paging) > .dt-layout-start {
-        gap: var(--ui-space-2) var(--ui-space-4);
-    }
-.dt-container .dt-info {
-        font-size: var(--ui-font-size-xs);
-        font-variant-numeric: tabular-nums;
-    }
-/* Keep table.dataTable flush without vertical margins pushing headers down or floating footers off the table. */
-.ui-data-table .dt-container table.dataTable,
-.dt-container table.dataTable {
-        margin-top: 0 !important;
-        margin-bottom: 0 !important;
-    }
-/* DataTables 3 BS5 puts .previous/.next on button.page-link; draw the same chevrons the Laravel view uses. */
-.dt-paging .page-item :is(.page-link.previous, .page-link.next)::before,
-    .dt-paging .page-item :is(.page-link.previous, .page-link.next)::after {
-        border: solid currentColor;
-        border-width: 0 1.5px 1.5px 0;
-        content: none;
-        display: inline-block;
-        height: .4375rem;
-        width: .4375rem;
-    }
-.dt-paging .page-item .page-link.previous::before {
-        content: '';
-        transform: translateX(.0625rem) rotate(135deg);
-    }
-.dt-paging .page-item .page-link.next::after {
-        content: '';
-        transform: translateX(-.0625rem) rotate(-45deg);
-    }
-/* One page: the summary stays, the pager goes (class toggled on draw by layouts/app.blade.php). */
-.dt-container.ui-dt-single-page .dt-paging,
-.dt-container.ui-dt-single-page .dt-layout-end:has(> .dt-paging:only-child) {
-        display: none;
-    }
-/* Pure-token DataTables 3.1.5 skin replacing dataTables.bootstrap5 (2A). */
-div.dt-container {
-        position: relative;
-    }
-table.dataTable {
-        clear: both;
-        width: 100% !important;
-        max-width: none;
-        border-collapse: collapse;
-        border-spacing: 0;
-    }
-table.dataTable th,
-table.dataTable td {
-        box-sizing: border-box;
-    }
-table.dataTable.nowrap th,
-table.dataTable.nowrap td,
-table.dataTable th.dt-nowrap,
-table.dataTable td.dt-nowrap {
-        white-space: nowrap;
-    }
-.dt-container > .dt-layout-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--ui-space-3);
-    }
-.dt-container > .dt-layout-row:has(.dt-length, .dt-search):not(:has(.dt-info, .dt-paging)) {
-        background: var(--md-surface);
-        border-bottom: 1px solid var(--md-outline-variant);
-        margin: 0 !important;
-        padding: var(--ui-density-panel-block, .875rem) var(--ui-density-panel-inline, 1rem);
-    }
-.dt-container > .dt-layout-row:has(.dt-length, .dt-search):not(:has(.dt-info, .dt-paging)) :is(.dt-length, .dt-search) {
-        padding: 0;
-    }
-.dt-container > .dt-layout-row.dt-layout-table {
-        position: relative;
-    }
-.dt-container > .dt-layout-row.dt-layout-table,
-div.dt-container div.dt-layout-table > div {
-        display: block !important;
-        width: 100%;
-    }
-div.dt-container div.dt-layout-start,
-div.dt-container div.dt-layout-end {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--ui-space-2);
-    }
-div.dt-container div.dt-layout-full {
-        width: 100%;
-    }
-div.dt-container div.dt-layout-full > *:only-child {
-        margin-inline: auto;
-    }
-div.dt-container div.dt-length {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--ui-space-2);
-    }
-div.dt-container div.dt-length label,
-div.dt-container div.dt-search label {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--ui-space-2);
-        font-weight: 600;
-        white-space: nowrap;
-        margin: 0;
-    }
-.ui-dt-search-input,
 .ui-dt-length-select {
         width: auto;
         display: inline-block;
@@ -5192,192 +5039,23 @@ div.dt-container div.dt-search label {
         border-radius: var(--ui-radius-control);
         transition: border-color var(--ui-motion-fast) var(--ui-easing-standard), box-shadow var(--ui-motion-fast) var(--ui-easing-standard);
     }
-.ui-dt-search-input:focus-visible,
 .ui-dt-length-select:focus-visible {
         border-color: var(--ui-input-focus);
         outline: var(--ui-focus-ring-width, 2px) solid var(--md-primary);
         outline-offset: var(--ui-focus-ring-offset, 2px);
     }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc) {
-        cursor: pointer;
-        transition: background-color var(--ui-motion-fast) var(--ui-easing-standard), color var(--ui-motion-fast) var(--ui-easing-standard);
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc):hover,
-table.dataTable thead > tr > :is(th, td):is(.dt-ordering-asc, .dt-ordering-desc) {
-        color: var(--md-on-surface);
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc):hover {
-        background-color: var(--md-surface-container-high);
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc):has(.dt-column-order:focus-visible) {
-        background-color: var(--md-surface-container-high);
-        color: var(--md-on-surface);
-    }
-table.dataTable thead > tr > :is(th, td) .dt-column-order:focus-visible {
-        outline: var(--ui-focus-ring-width, 2px) solid var(--md-focus-ring, var(--md-primary));
-        outline-offset: -2px;
-        z-index: 1;
-    }
-table.dataTable thead > tr > :is(th, td):active {
-        outline: none;
-    }
-table.dataTable :is(thead, tfoot) > tr > :is(th, td) :is(div.dt-column-header, div.dt-column-footer) {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: var(--ui-space-1);
-    }
-table.dataTable :is(thead, tfoot) > tr > :is(th, td) .dt-column-title {
-        flex-grow: 1;
-    }
-table.dataTable :is(thead, tfoot) > tr > :is(th, td) .dt-column-title:empty {
-        display: none;
-    }
-table.dataTable thead > tr > :is(th, td) .dt-column-order {
-        position: absolute;
-        inset: 0;
-        min-inline-size: 24px;
-        min-block-size: 24px;
-        cursor: pointer;
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc) .dt-column-order::before,
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc) .dt-column-order::after {
-        position: absolute;
-        inset-inline-end: 0.625rem;
-        inset-inline-start: auto;
-        display: block;
-        content: "";
-        width: 0;
-        height: 0;
-        border-left: 0.25rem solid transparent;
-        border-right: 0.25rem solid transparent;
-        opacity: 1;
-        transition: border-color var(--ui-motion-fast) var(--ui-easing-standard), opacity var(--ui-motion-fast) var(--ui-easing-standard);
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-ordering-asc) .dt-column-order::before {
-        bottom: calc(50% + 1.5px);
-        border-bottom: 0.375rem solid var(--md-outline-strong);
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-desc, .dt-ordering-desc) .dt-column-order::after {
-        top: calc(50% + 1.5px);
-        border-top: 0.375rem solid var(--md-outline-strong);
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc):hover .dt-column-order::before,
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc):has(.dt-column-order:focus-visible) .dt-column-order::before {
-        border-bottom-color: var(--md-on-surface);
-    }
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc):hover .dt-column-order::after,
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc):has(.dt-column-order:focus-visible) .dt-column-order::after {
-        border-top-color: var(--md-on-surface);
-    }
-table.dataTable thead > tr > :is(th, td).dt-ordering-asc .dt-column-order::before {
-        border-bottom-color: var(--ui-primary-text);
-        opacity: 1;
-    }
-table.dataTable thead > tr > :is(th, td).dt-ordering-asc .dt-column-order::after {
-        opacity: 0;
-    }
-table.dataTable thead > tr > :is(th, td).dt-ordering-desc .dt-column-order::after {
-        border-top-color: var(--ui-primary-text);
-        opacity: 1;
-    }
-table.dataTable thead > tr > :is(th, td).dt-ordering-desc .dt-column-order::before {
-        opacity: 0;
-    }
-table.dataTable thead > tr > :is(th, td).dt-orderable-none:not(.dt-ordering-asc, .dt-ordering-desc) .dt-column-order:empty {
-        display: none;
-    }
-@media (prefers-reduced-motion: reduce) {
-    table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc),
-    table.dataTable thead > tr > :is(th, td) .dt-column-order::before,
-    table.dataTable thead > tr > :is(th, td) .dt-column-order::after {
-        transition: none;
-    }
-}
-table.dataTable :is(th, td).dt-type-numeric,
-table.dataTable :is(th, td).dt-type-date,
-table.dataTable :is(th, td).dt-right,
-table.dataTable :is(thead, tfoot) :is(th, td).dt-head-right,
-table.dataTable tbody :is(th, td).dt-body-right {
-        text-align: right;
-    }
-table.dataTable :is(th, td).dt-center,
-table.dataTable :is(thead, tfoot) :is(th, td).dt-head-center,
-table.dataTable tbody :is(th, td).dt-body-center {
-        text-align: center;
-    }
-table.dataTable :is(th, td).dt-left,
-table.dataTable :is(thead, tfoot) :is(th, td).dt-head-left,
-table.dataTable tbody :is(th, td).dt-body-left {
-        text-align: left;
-    }
-table.dataTable :is(th, td).dt-type-numeric :is(div.dt-column-header, div.dt-column-footer),
-table.dataTable :is(th, td).dt-type-date :is(div.dt-column-header, div.dt-column-footer),
-table.dataTable :is(th, td).dt-right :is(div.dt-column-header, div.dt-column-footer),
-table.dataTable :is(thead, tfoot) :is(th, td).dt-head-right :is(div.dt-column-header, div.dt-column-footer) {
-        flex-direction: row-reverse;
-    }
-table.dataTable :is(th, td).dt-empty {
-        padding-block: 2rem;
-        text-align: center;
-        vertical-align: middle;
-    }
-div.dt-scroll {
-        width: 100%;
-    }
-div.dt-scroll-body {
-        border-bottom: 1px solid var(--md-outline-variant);
-    }
-div.dt-scroll-body > table.dataTable {
-        border-top: none;
-        margin-top: 0 !important;
-        margin-bottom: 0 !important;
-    }
-div.dt-scroll-body > table.dataTable > :is(thead, tfoot) > tr {
-        height: 0;
-        border-width: 0 !important;
-    }
-div.dt-scroll-body > table.dataTable > :is(thead, tfoot) > tr > :is(th, td) {
-        height: 0 !important;
-        padding-top: 0 !important;
-        padding-bottom: 0 !important;
-        border-top-width: 0 !important;
-        border-bottom-width: 0 !important;
-    }
-div.dt-scroll-body > table.dataTable > :is(thead, tfoot) > tr > :is(th, td) div.dt-scroll-sizing {
-        height: 0 !important;
-        overflow: hidden !important;
-    }
-@media (max-width: 767.98px) {
-    .dt-container > .dt-layout-row:not(.dt-layout-table) {
-        justify-content: center;
-        text-align: center;
-    }
-    div.dt-container div.dt-layout-start,
-    div.dt-container div.dt-layout-end {
-        justify-content: center;
-    }
-}
 @media (max-width: 575.98px) {
     .ui-pagination {
         flex-direction: column;
         justify-content: center;
         text-align: center;
     }
-    .pagination,
-    div.dt-container div.dt-paging ul.pagination {
+    .pagination {
         justify-content: center;
     }
     /* Phones: Previous, the current page with its direct neighbours, Next. Keeps the pager on one row. */
     .pagination:has(> .active) > .page-item:not(.previous, .next, .active, :has(+ .active), .active + .page-item) {
         display: none;
-    }
-    div.dt-container div.dt-paging ul.pagination:has(> .active) > .page-item:has(> :is(.previous, .next)) {
-        display: list-item;
-    }
-    .dt-container > .dt-layout-row:has(.dt-info, .dt-paging) {
-        justify-content: center;
-        text-align: center;
     }
 }
 @media (pointer: coarse) {
@@ -7042,24 +6720,6 @@ tr[data-mmt-row-url]:focus-visible {
     min-width: 0;
     max-width: 100%;
 }
-/* DataTables adds these classes after the page CSS is built; keep this override outside
-   Tailwind's scanned component layer so its dynamic sort state is always emitted. */
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc, .dt-orderable-none) {
-    min-width: max-content;
-    position: relative;
-}
-table.dataTable thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc) {
-    padding-inline-end: 1.75rem;
-}
-table.dataTable thead > tr > :is(th, td):is(.dt-type-numeric, .dt-type-date, .dt-right, .dt-head-right, .tw\:text-end):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc) {
-    padding-inline-start: 1.75rem;
-    padding-inline-end: var(--ui-table-cell-inline, 0.75rem);
-}
-table.dataTable thead > tr > :is(th, td):is(.dt-type-numeric, .dt-type-date, .dt-right, .dt-head-right, .tw\:text-end):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc) .dt-column-order::before,
-table.dataTable thead > tr > :is(th, td):is(.dt-type-numeric, .dt-type-date, .dt-right, .dt-head-right, .tw\:text-end):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc) .dt-column-order::after {
-    inset-inline-start: 0.625rem;
-    inset-inline-end: auto;
-}
 @keyframes ui-spin {
     to { transform: rotate(360deg); }
 }
@@ -7344,7 +7004,7 @@ table.dataTable thead > tr > :is(th, td):is(.dt-type-numeric, .dt-type-date, .dt
 :is(.ui-data-table table, .ui-table.ui-table--hover) > tbody > tr > :is(td, th) {
     transition: background-color 150ms ease;
 }
-:is(.ui-data-table table, .ui-table.ui-table--hover):not(.ui-quotation-readonly):not(.quotation-items-table) > tbody > tr:not(:has(> td[colspan]:only-child)):not(:has(> td.dt-empty)):hover > :is(td:first-child.ui-sticky-col, th:first-child.ui-sticky-col, td:first-child.ui-table-sticky-col) {
+:is(.ui-data-table table, .ui-table.ui-table--hover):not(.ui-quotation-readonly):not(.quotation-items-table) > tbody > tr:not(:has(> td[colspan]:only-child)):hover > :is(td:first-child.ui-sticky-col, th:first-child.ui-sticky-col, td:first-child.ui-table-sticky-col) {
     box-shadow: inset -1px 0 0 var(--md-outline-variant), var(--ui-sticky-scroll-shadow-left, 0 0 0 transparent);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -7556,8 +7216,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     from { transform: translateX(-100%); }
     to { transform: translateX(280%); }
 }
-/* Inline ADASI data loading: shared by DataTables, ServerTabs, fetch tables, and async regions. */
-.dt-container,
+/* Inline ADASI data loading: shared by ServerTabs, fetch tables, and async regions. */
 .ui-data-loading-host {
     position: relative;
 }
@@ -7573,7 +7232,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     z-index: 6;
     transition: opacity 120ms ease-out;
 }
-:is(.dt-container, .ui-data-loading-host).is-loading > .ui-dt-loading-bar {
+.ui-data-loading-host.is-loading > .ui-dt-loading-bar {
     opacity: 1;
 }
 .ui-dt-loading-bar__fill {
@@ -7585,7 +7244,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     animation: adasiTableBar 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     animation-play-state: paused;
 }
-:is(.dt-container, .ui-data-loading-host).is-loading > .ui-dt-loading-bar .ui-dt-loading-bar__fill {
+.ui-data-loading-host.is-loading > .ui-dt-loading-bar .ui-dt-loading-bar__fill {
     animation-play-state: running;
 }
 .ui-dt-loading-pill {
@@ -7619,7 +7278,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     background: var(--ui-dialog-bg);
     border-color: var(--md-outline);
 }
-:is(.dt-container, .ui-data-loading-host).is-loading > .ui-dt-loading-pill {
+.ui-data-loading-host.is-loading > .ui-dt-loading-pill {
     visibility: visible;
     opacity: 1;
     transform: translate(-50%, -50%);
@@ -7650,20 +7309,19 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     animation: adasiLoaderOrbit 0.9s linear infinite;
     animation-play-state: paused;
 }
-:is(.dt-container, .ui-data-loading-host).is-loading > .ui-dt-loading-pill .ui-dt-loading-pill__arc,
+.ui-data-loading-host.is-loading > .ui-dt-loading-pill .ui-dt-loading-pill__arc,
 .ui-inline-loading .ui-dt-loading-pill__arc {
     animation-play-state: running;
 }
-:is(.dt-container, .ui-data-loading-host) table tbody {
+.ui-data-loading-host table tbody {
     transition: opacity 150ms ease-out;
 }
-:is(.dt-container, .ui-data-loading-host).is-loading table tbody,
+.ui-data-loading-host.is-loading table tbody,
 .ui-data-loading-host.is-loading[data-loading-mode="region"] > :not(.ui-dt-loading-bar):not(.ui-dt-loading-pill):not(.ui-data-table__header):not([data-server-tabs-nav]) {
     opacity: 0.55;
     pointer-events: none;
 }
-:is(.dt-container, .ui-data-loading-host).is-loading:has(table tbody:empty),
-:is(.dt-container, .ui-data-loading-host).is-loading:has(table td.dt-empty) {
+.ui-data-loading-host.is-loading:has(table tbody:empty) {
     min-height: 7.5rem;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -7673,14 +7331,14 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
     .adasi-loader-overlay.active .adasi-loader-card,
     .ui-dt-loading-bar,
     .ui-dt-loading-pill,
-    :is(.dt-container, .ui-data-loading-host).is-loading > .ui-dt-loading-pill,
-    :is(.dt-container, .ui-data-loading-host) table tbody {
+    .ui-data-loading-host.is-loading > .ui-dt-loading-pill,
+    .ui-data-loading-host table tbody {
         transition: none;
         transform: none;
     }
 
     .ui-dt-loading-pill,
-    :is(.dt-container, .ui-data-loading-host).is-loading > .ui-dt-loading-pill {
+    .ui-data-loading-host.is-loading > .ui-dt-loading-pill {
         transform: translate(-50%, -50%);
     }
 
@@ -7712,10 +7370,6 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
         border-color: CanvasText;
         forced-color-adjust: auto;
     }
-}
-/* Hide DataTables default processing indicator */
-div.dt-container div.dt-processing {
-    display: none !important;
 }
 /* Chat Drawer */
 .chat-drawer-scrim {
@@ -8666,52 +8320,20 @@ div.dt-container div.dt-processing {
     scroll-padding-inline-start: var(--ui-table-sticky-scroll-pad-start, 0px);
     scroll-padding-inline-end: var(--ui-table-sticky-scroll-pad-end, 0px);
 }
-/* DataTables 3.1.5 nests table.dataTable inside .dt-container > .dt-layout-table > .dt-layout-full.
-   Relinquish scrollport duties on the outer wrapper so pagination/info/length rows stay pinned
-   outside the bounded scrollport with zero double scrollbars (works pre-JS and post-promotion). */
-.ui-data-table__scroll[data-dt-scroll-host="true"],
-.ui-data-table__scroll:has(> .dt-container),
-.ui-table-sticky:has(> .dt-container) {
-    overflow: visible;
-    max-height: none;
-    min-height: 0;
-}
-.ui-data-table__scroll:has(> .dt-container) > .dt-container > .dt-layout-table > .dt-layout-full {
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    min-width: 0;
-    max-width: 100%;
-}
-.ui-table-sticky:has(> .dt-container) > .dt-container > .dt-layout-table > .dt-layout-full {
-    max-height: calc(100vh - var(--topbar-height) - var(--ui-table-sticky-offset, 12rem));
-    max-height: calc(100dvh - var(--topbar-height) - var(--ui-table-sticky-offset, 12rem));
-    min-height: 12rem;
-    overflow: auto;
-    overscroll-behavior-x: contain;
-    overscroll-behavior-y: auto;
-    scroll-padding-top: var(--ui-table-sticky-scroll-pad-top, calc(var(--ui-density-table-head-min, 2.125rem) + 0.5rem));
-    scroll-padding-bottom: var(--ui-table-sticky-scroll-pad-bottom, 0px);
-    scroll-padding-inline-start: var(--ui-table-sticky-scroll-pad-start, 0px);
-    scroll-padding-inline-end: var(--ui-table-sticky-scroll-pad-end, 0px);
-}
-.ui-table-sticky > table,
-.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable {
+.ui-table-sticky > table {
     border-collapse: separate;
     border-spacing: 0;
 }
-.ui-table-sticky > table > thead > tr > th,
-.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead > tr > th {
+.ui-table-sticky > table > thead > tr > th {
     position: sticky;
     top: 0;
     z-index: 3;
     background-color: var(--ui-table-header-bg);
 }
-.ui-table-sticky > table > thead > tr:nth-child(2) > th,
-.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead > tr:nth-child(2) > th {
+.ui-table-sticky > table > thead > tr:nth-child(2) > th {
     top: var(--ui-table-sticky-head-row, 2.25rem);
 }
-.ui-table-sticky > table > tfoot > tr > :is(th, td),
-.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > tfoot > tr > :is(th, td) {
+.ui-table-sticky > table > tfoot > tr > :is(th, td) {
     position: sticky;
     bottom: 0;
     z-index: 2;
@@ -8724,33 +8346,22 @@ div.dt-container div.dt-processing {
     background-color: var(--ui-table-cell-bg, var(--md-surface));
     box-shadow: inset -1px 0 0 var(--md-outline-variant), var(--ui-sticky-scroll-shadow-left, 0 0 0 transparent);
 }
-.ui-table-sticky > table > thead :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right),
-.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right) {
+.ui-table-sticky > table > thead :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right) {
     z-index: 4;
     background-color: var(--ui-table-header-bg);
 }
-.ui-table-sticky > table > tfoot :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right),
-.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > tfoot :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right) {
+.ui-table-sticky > table > tfoot :is(.ui-sticky-col, .ui-table-sticky-col, .ui-sticky-col-right) {
     z-index: 4;
     background-color: var(--md-surface-container-low);
 }
-.ui-table-sticky:focus-visible,
-.ui-table-sticky:has(> .dt-container) > .dt-container > .dt-layout-table > .dt-layout-full:focus-visible {
+.ui-table-sticky:focus-visible {
     outline: 2px solid var(--md-primary);
     outline-offset: -2px;
-}
-/* DataTables sets position: relative on sortable headers (for the sort icons); keep them sticky.
-   A sticky cell is still the containing block for those absolutely positioned icons. */
-.ui-table-sticky.ui-data-table__scroll > table.dataTable > thead > tr > th,
-.ui-table-sticky > .dt-container > .dt-layout-table > .dt-layout-full > table.dataTable > thead > tr > th {
-    position: sticky;
 }
 /* Horizontal scrollability affordance shadows (crisp shadows, never opaque fades that wash out numbers).
    Uses @container scroll-state(scrollable) progressive enhancement plus [data-scroll-left/right] fallback. */
 .ui-data-table__scroll-frame::before,
-.ui-data-table__scroll-frame::after,
-.dt-container > .dt-layout-row.dt-layout-table::before,
-.dt-container > .dt-layout-row.dt-layout-table::after {
+.ui-data-table__scroll-frame::after {
     content: "";
     position: absolute;
     inset-block: 0;
@@ -8762,22 +8373,18 @@ div.dt-container div.dt-processing {
     transition-duration: var(--ui-motion-fast, 150ms);
     transition-timing-function: var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1));
 }
-.ui-data-table__scroll-frame::before,
-.dt-container > .dt-layout-row.dt-layout-table::before {
+.ui-data-table__scroll-frame::before {
     inset-inline-start: 0;
     background: linear-gradient(to right, var(--ui-table-scroll-shadow), transparent);
 }
-.ui-data-table__scroll-frame::after,
-.dt-container > .dt-layout-row.dt-layout-table::after {
+.ui-data-table__scroll-frame::after {
     inset-inline-end: 0;
     background: linear-gradient(to left, var(--ui-table-scroll-shadow), transparent);
 }
-.ui-data-table__scroll-frame[data-scroll-left="true"]:not(:has([data-dt-scroll-host="true"])):not(:has(.ui-sticky-col, .ui-table-sticky-col))::before,
-.dt-container > .dt-layout-row.dt-layout-table[data-scroll-left="true"]:not(:has(.ui-sticky-col, .ui-table-sticky-col))::before {
+.ui-data-table__scroll-frame[data-scroll-left="true"]:not(:has(.ui-sticky-col, .ui-table-sticky-col))::before {
     opacity: 1;
 }
-.ui-data-table__scroll-frame[data-scroll-right="true"]:not(:has([data-dt-scroll-host="true"])):not(:has(.ui-sticky-col-right))::after,
-.dt-container > .dt-layout-row.dt-layout-table[data-scroll-right="true"]:not(:has(.ui-sticky-col-right))::after {
+.ui-data-table__scroll-frame[data-scroll-right="true"]:not(:has(.ui-sticky-col-right))::after {
     opacity: 1;
 }
 :is(.ui-data-table__scroll, .ui-table-sticky)[data-scroll-left="true"] :is(.ui-sticky-col[data-sticky-edge="left"], .ui-sticky-col:not(:has(+ .ui-sticky-col)), .ui-table-sticky-col) {
@@ -8787,8 +8394,8 @@ div.dt-container div.dt-processing {
     --ui-sticky-scroll-shadow-right: -6px 0 10px -4px var(--ui-table-scroll-shadow);
 }
 @supports (container-type: scroll-state) {
-    .ui-data-table__scroll:not([data-dt-scroll-host="true"]):not(:has(> .dt-container)),
-    .ui-table-sticky:not([data-dt-scroll-host="true"]):not(:has(> .dt-container)) {
+    .ui-data-table__scroll,
+    .ui-table-sticky {
         container-type: scroll-state;
     }
     @container scroll-state(scrollable: left) {
@@ -8806,25 +8413,19 @@ div.dt-container div.dt-processing {
 }
 @media (prefers-reduced-motion: reduce) {
     .ui-data-table__scroll-frame::before,
-    .ui-data-table__scroll-frame::after,
-    .dt-container > .dt-layout-row.dt-layout-table::before,
-    .dt-container > .dt-layout-row.dt-layout-table::after {
+    .ui-data-table__scroll-frame::after {
         transition: none;
     }
 }
 @media (forced-colors: active) {
     .ui-data-table__scroll-frame::before,
-    .ui-data-table__scroll-frame::after,
-    .dt-container > .dt-layout-row.dt-layout-table::before,
-    .dt-container > .dt-layout-row.dt-layout-table::after {
+    .ui-data-table__scroll-frame::after {
         background: none;
     }
 }
 @media print {
     .ui-data-table__scroll-frame::before,
-    .ui-data-table__scroll-frame::after,
-    .dt-container > .dt-layout-row.dt-layout-table::before,
-    .dt-container > .dt-layout-row.dt-layout-table::after {
+    .ui-data-table__scroll-frame::after {
         display: none;
     }
 }
@@ -9134,6 +8735,8 @@ div.dt-container div.dt-processing {
         --ui-density-table-chip-min: 1.625rem;
         --ui-density-table-chip-block: 0.25rem;
         --ui-density-row-min: 2.75rem;
+        --ui-density-ag-spacing: 7px;
+        --ui-density-ag-qbe-min: 1.75rem;
         --ui-density-page-block: 1.5rem;
         --ui-density-page-inline: 1.75rem;
         --ui-density-stack-sm: 1.25rem;
@@ -9169,6 +8772,8 @@ div.dt-container div.dt-processing {
         --ui-density-table-chip-min: 1.5rem;
         --ui-density-table-chip-block: 0.1875rem;
         --ui-density-row-min: 2.5rem;
+        --ui-density-ag-spacing: 6px;
+        --ui-density-ag-qbe-min: 1.625rem;
         --ui-density-page-block: 1.25rem;
         --ui-density-page-inline: 1.5rem;
         --ui-density-stack-sm: 1rem;
@@ -9204,6 +8809,8 @@ div.dt-container div.dt-processing {
         --ui-density-table-chip-min: 1.375rem;
         --ui-density-table-chip-block: 0.125rem;
         --ui-density-row-min: 2.25rem;
+        --ui-density-ag-spacing: 5px;
+        --ui-density-ag-qbe-min: 1.5625rem;
         --ui-density-page-block: 1rem;
         --ui-density-page-inline: 1.25rem;
         --ui-density-stack-sm: 0.875rem;
@@ -9239,6 +8846,8 @@ div.dt-container div.dt-processing {
         --ui-density-table-chip-min: 1.25rem;
         --ui-density-table-chip-block: 0.0625rem;
         --ui-density-row-min: 2rem;
+        --ui-density-ag-spacing: 4px;
+        --ui-density-ag-qbe-min: 1.5rem;
         --ui-density-page-block: 0.75rem;
         --ui-density-page-inline: 1rem;
         --ui-density-stack-sm: 0.75rem;
@@ -9274,6 +8883,8 @@ div.dt-container div.dt-processing {
         --ui-density-table-chip-min: 1.125rem;
         --ui-density-table-chip-block: 0.0625rem;
         --ui-density-row-min: 1.75rem;
+        --ui-density-ag-spacing: 3px;
+        --ui-density-ag-qbe-min: 1.5rem;
         --ui-density-page-block: 0.5rem;
         --ui-density-page-inline: 0.75rem;
         --ui-density-stack-sm: 0.5rem;
@@ -9338,13 +8949,22 @@ div.dt-container div.dt-processing {
         --ui-density-table-chip-block: 0.1875rem;
         --ui-density-row-min: 2.5rem;
     }
-    :is(.ui-data-table table, .ui-table):not(.pr-items-table, .quotation-items-table, .qc-dimension-grid, [data-annual-rates-matrix]) tbody :is(td, th) :is(.ui-data-action, .ui-button:not([class*="tw:min-h-"])) {
+    :is(.ui-data-table table, .ui-table):not(.pr-items-table, .quotation-items-table, .qc-dimension-grid, [data-annual-rates-matrix]) tbody :is(td, th) :is(.ui-data-action, .ui-button:not([class*="tw:min-h-"])),
+    .ui-ag-grid .ag-row :is(.ui-data-action, .ui-ag-kebab-btn, .ui-button:not([class*="tw:min-h-"])) {
         min-height: var(--ui-density-table-action-min, var(--ui-control-height-sm));
         padding: var(--ui-density-table-action-block, var(--ui-space-1)) var(--ui-density-table-action-inline, var(--ui-space-3));
     }
-    :is(.ui-data-table table, .ui-table):not(.pr-items-table, .quotation-items-table, .qc-dimension-grid, [data-annual-rates-matrix]) tbody :is(td, th) .ui-status-chip {
+    .ui-ag-grid .ag-row .ui-ag-kebab-btn {
+        min-width: var(--ui-density-table-action-min, var(--ui-control-height-sm));
+        padding-inline: 0.375rem;
+    }
+    :is(.ui-data-table table, .ui-table):not(.pr-items-table, .quotation-items-table, .qc-dimension-grid, [data-annual-rates-matrix]) tbody :is(td, th) .ui-status-chip,
+    .ui-ag-grid .ag-row .ui-status-chip {
         min-height: var(--ui-density-table-chip-min, 1.5rem);
         padding-block: var(--ui-density-table-chip-block, .1875rem);
+    }
+    .ui-ag-grid .ag-row .ui-status-chip {
+        line-height: 1.2;
     }
     .sidebar-menu .sidebar-link,
     .sidebar-menu .sidebar-tree__trigger--l1 {
@@ -9366,9 +8986,6 @@ div.dt-container div.dt-processing {
         padding: var(--ui-density-toolbar-block, .875rem) var(--ui-density-toolbar-inline, .875rem);
     }
     .ui-filter-bar--embedded .ui-filter-bar__primary { padding: 0; }
-    .ui-data-table :is(.dt-search, .dt-length, .dt-info, .dt-paging) {
-        padding: var(--ui-density-table-cell-block, .625rem) var(--ui-density-table-cell-inline, .875rem);
-    }
     .ui-data-table__header, .ui-data-table__footer, .ui-card__header, .ui-card__footer {
         padding: var(--ui-density-panel-block, .875rem) var(--ui-density-panel-inline, 1rem);
     }
@@ -9426,7 +9043,6 @@ div.dt-container div.dt-processing {
             .ui-button,
             .ui-icon-button,
             .ui-data-action,
-            .ui-dt-search-input,
             .ui-dt-length-select,
             .ui-input--sm,
             .ui-select--sm,
@@ -9440,7 +9056,7 @@ div.dt-container div.dt-processing {
             .ui-time-picker__input,
             .ui-custom-select__trigger,
             [role="combobox"][id$="-trigger"]
-        ):not(:is(table, .ui-table, .ui-export-designer-modal) *),
+        ):not(:is(table, .ui-table, .ui-export-designer-modal) *, .ui-ag-grid *),
         #customizationForm .ui-button,
         .ui-density-modal .ui-button, .local-import-modal .ui-button { min-height: 44px; }
         .content-area:not(:has(.ui-account-shell)) .ui-icon-button:not(:is(table, .ui-table, .ui-export-designer-modal) *) { min-width: 44px; }
@@ -9456,8 +9072,6 @@ div.dt-container div.dt-processing {
     .ui-input,
     .ui-select,
     .ui-textarea,
-    .ui-dt-search-input,
-    .dt-search input,
     .ui-filter-bar :is(.ui-input, .ui-select) {
         font-size: max(1rem, 1em);
     }
@@ -10685,7 +10299,12 @@ dialog.ui-session-modal::backdrop {
     .ui-ag-grid .ag-cell-focus,
     .ui-ag-grid .ag-header-cell:focus-visible,
     .ui-ag-grid .ag-floating-filter-input input:focus-visible,
-    .ui-ag-grid .ui-ag-select-filter__input:focus-visible {
+    .ui-ag-date-input__trigger:focus-visible,
+    .ui-ag-date-input__clear:focus-visible,
+    .ui-ag-grid .ui-ag-select-filter__input:focus-visible,
+    .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger:focus-visible,
+    .ui-ag-grid .ag-floating-filter-button-button:focus-visible,
+    :is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel-button:focus-visible {
         outline: 2px solid Highlight;
         outline-offset: -2px;
     }
@@ -10694,6 +10313,12 @@ dialog.ui-session-modal::backdrop {
 /* ADASI AG Grid Community shell & pure-token integration (PR-04) */
 .ui-ag-grid {
     position: relative;
+    --ag-spacing: var(--ui-density-ag-spacing, 6px);
+}
+.ui-ag-grid[data-grid-stale="true"] .ag-center-cols-container {
+    opacity: 0.45;
+    pointer-events: none;
+    transition: opacity var(--ui-motion-fast) var(--ui-easing-standard);
 }
 .ui-ag-grid[data-grid-variant="index"] {
     --ag-odd-row-background-color: var(--ui-table-row-stripe-bg);
@@ -10702,11 +10327,17 @@ dialog.ui-session-modal::backdrop {
     --ag-odd-row-background-color: var(--md-surface);
 }
 .ui-ag-grid__toolbar-btn {
-    min-height: 2rem;
+    min-height: var(--ui-control-height-sm);
     cursor: pointer;
     transition-property: background-color, border-color, color;
     transition-duration: var(--ui-motion-fast);
     transition-timing-function: var(--ui-easing-standard);
+}
+.ui-ag-grid__toolbar-controls > .ui-icon-button {
+    width: var(--ui-control-height-sm);
+    height: var(--ui-control-height-sm);
+    min-width: var(--ui-control-height-sm);
+    min-height: var(--ui-control-height-sm);
 }
 .ui-ag-grid__toolbar-btn[aria-pressed="true"] {
     border-color: var(--md-primary);
@@ -10765,11 +10396,12 @@ dialog.ui-session-modal::backdrop {
     appearance: none;
     width: 100%;
     height: 3px;
+    margin: 0 0 -3px 0;
     border: 0;
-    margin: 0;
     background-color: var(--md-surface-container);
     overflow: hidden;
     position: relative;
+    z-index: 4;
 }
 .ui-ag-grid__progress::-webkit-progress-bar {
     background-color: var(--md-surface-container);
@@ -10798,6 +10430,7 @@ dialog.ui-session-modal::backdrop {
     min-width: 0;
     height: var(--ui-ag-grid-height, clamp(22rem, 62dvh, 46rem));
     background-color: var(--md-surface);
+    contain: layout style;
 }
 .ui-ag-grid .ag-root-wrapper {
     border: 0;
@@ -10805,6 +10438,7 @@ dialog.ui-session-modal::backdrop {
     font-family: var(--ui-font-sans);
     background-color: var(--md-surface);
     color: var(--md-on-surface);
+    --ag-spacing: var(--ui-density-ag-spacing, 6px);
 }
 .ui-ag-grid .ag-header {
     background-color: var(--ui-table-header-bg);
@@ -10851,7 +10485,11 @@ dialog.ui-session-modal::backdrop {
     outline-offset: -2px;
 }
 .ui-ag-grid .ag-floating-filter-input input:focus-visible,
-.ui-ag-grid .ui-ag-select-filter__input:focus-visible {
+.ui-ag-date-input__trigger:focus-visible,
+.ui-ag-date-input__clear:focus-visible,
+.ui-ag-grid .ui-ag-select-filter__input:focus-visible,
+.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger:focus-visible,
+.ui-ag-grid .ag-floating-filter-button-button:focus-visible {
     outline: 2px solid var(--md-primary);
     outline-offset: -2px;
     border-color: var(--md-primary);
@@ -10868,6 +10506,11 @@ dialog.ui-session-modal::backdrop {
     align-items: flex-start;
     justify-content: center;
     gap: 0.0625rem;
+    line-height: 1.25;
+    padding-block: 0.0625rem;
+}
+.ui-ag-cell--stacked > :first-child {
+    line-height: 1.25;
 }
 .ui-ag-cell--numeric {
     justify-content: flex-end;
@@ -10943,8 +10586,8 @@ dialog.ui-session-modal::backdrop {
     text-decoration: underline;
 }
 .ui-ag-kebab-btn {
-    min-width: 1.75rem;
-    min-height: 1.75rem;
+    min-width: var(--ui-density-table-action-min, var(--ui-control-height-sm));
+    min-height: var(--ui-density-table-action-min, var(--ui-control-height-sm));
     padding-inline: 0.375rem;
 }
 .ui-ag-action-menu {
@@ -10982,16 +10625,407 @@ dialog.ui-session-modal::backdrop {
     background-color: var(--md-error-container);
     color: var(--md-on-error-container);
 }
+/* QBE column filter row: uniform height, crisp borders, compact 24px ghost operator trigger */
+.ui-ag-grid .ag-header-row-filter,
+.ui-ag-grid .ag-header-row-column-filter {
+    background-color: var(--md-surface-container-low);
+}
+.ui-ag-grid .ag-floating-filter {
+    padding-inline: 0.25rem;
+    align-items: center;
+}
+.ui-ag-grid .ag-floating-filter-full-body {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+}
+.ui-ag-grid .ag-floating-filter-input {
+    min-width: 0;
+    align-items: center;
+}
+.ui-ag-grid .ag-floating-filter-input .ag-input-field-search-icon {
+    display: none;
+}
+.ui-ag-grid .ag-floating-filter-input .ag-text-field-input,
+.ui-ag-grid .ag-floating-filter-input .ag-number-field-input,
+.ui-ag-date-input__trigger,
+.ui-ag-grid .ui-ag-select-filter__input,
+.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger {
+    box-sizing: border-box;
+    height: var(--ui-density-ag-qbe-min, 1.625rem);
+    min-height: var(--ui-density-ag-qbe-min, 1.625rem);
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.25;
+    transition: border-color var(--ui-motion-fast) var(--ui-easing-standard),
+                background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-grid .ag-floating-filter-input .ag-text-field-input,
+.ui-ag-grid .ag-floating-filter-input .ag-number-field-input {
+    padding: 0 0.5rem;
+}
+.ui-ag-grid .ag-floating-filter-input .ag-input-field-search :is(.ag-text-field-input, .ag-number-field-input) {
+    padding-inline-start: 0.5rem;
+}
+.ui-ag-grid .ag-floating-filter-input .ag-input-field-input-with-clear-button {
+    padding-inline-end: 1.625rem;
+}
+.ui-ag-grid .ag-floating-filter-input :is(.ag-text-field-input, .ag-number-field-input)::placeholder {
+    color: var(--md-on-surface-variant);
+    opacity: 1;
+}
+.ui-ag-grid .ag-floating-filter-input :is(.ag-text-field-input, .ag-number-field-input):hover:not(:disabled),
+.ui-ag-date-input__trigger:hover:not(:disabled),
+.ui-ag-grid .ui-ag-select-filter__input:hover:not(:disabled),
+.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger:hover:not(:disabled) {
+    border-color: var(--md-primary);
+    background-color: var(--md-surface);
+}
+.ui-ag-grid .ag-floating-filter-input :is(.ag-text-field-input, .ag-number-field-input):focus {
+    border-color: var(--md-primary);
+    box-shadow: none;
+}
+.ui-ag-grid .ag-floating-filter-input .ag-text-field-input:disabled {
+    background-color: var(--md-primary-container);
+    border-color: color-mix(in srgb, var(--md-primary) 45%, var(--md-outline));
+    color: var(--md-on-primary-container);
+    font-weight: 600;
+    opacity: 1;
+}
 .ui-ag-select-filter {
+    position: relative;
     display: flex;
     align-items: center;
     width: 100%;
     height: 100%;
+    min-width: 0;
+}
+.ui-ag-select-filter .ui-custom-select {
+    width: 100%;
+    min-width: 0;
+}
+.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger {
+    width: 100%;
+    padding: 0 0.4375rem 0 0.5rem;
+    gap: 0.25rem;
+    font-weight: 400;
+    text-align: start;
+    box-shadow: none;
+}
+.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger[data-ui-select-open="true"] {
+    border-color: var(--md-primary);
+    box-shadow: none;
 }
 .ui-ag-select-filter__input {
+    appearance: none;
+    -webkit-appearance: none;
     width: 100%;
-    min-height: 1.625rem;
-    padding: 0.125rem 0.375rem;
+    padding: 0 1.625rem 0 0.5rem;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-ag-select-filter__input option {
+    background-color: var(--ui-menu-bg);
+    color: var(--md-on-surface);
+}
+.ui-ag-select-filter[data-has-value="true"] .ui-ag-select-filter__input,
+.ui-ag-select-filter[data-has-value="true"] .ui-custom-select__trigger {
+    border-color: color-mix(in srgb, var(--md-primary) 55%, var(--ui-input-border));
+    font-weight: 600;
+}
+.ui-ag-select-filter .ui-custom-select__chevron {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+.ui-ag-select-filter .ui-custom-select__chevron svg {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+.ui-ag-select-filter:has(> .ui-custom-select) > .ui-ag-select-filter__chevron,
+.ui-ag-select-filter[data-adasi-select-enhanced="true"] > .ui-ag-select-filter__chevron {
+    display: none;
+}
+.ui-ag-select-filter__chevron {
+    position: absolute;
+    inset-inline-end: 0.375rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--md-on-surface-variant);
+    pointer-events: none;
+}
+.ui-ag-select-filter__chevron svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    display: block;
+}
+/* ADASI custom single-date input for AG Grid QBE & operator filter popup */
+.ui-ag-grid .ag-date-floating-filter-wrapper {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+}
+.ui-ag-date-input {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+}
+.ui-ag-date-input__trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0 0.4375rem 0 0.5rem;
+    text-align: start;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+.ui-ag-date-input[data-has-value="true"] .ui-ag-date-input__trigger {
+    padding-inline-end: 1.625rem;
+    border-color: color-mix(in srgb, var(--md-primary) 55%, var(--ui-input-border));
+    font-weight: 600;
+}
+.ui-ag-date-input[data-has-value="true"] .ui-ag-date-input__icon {
+    display: none;
+}
+.ui-ag-date-input[data-calendar-open="true"] .ui-ag-date-input__trigger {
+    border-color: var(--md-primary);
+}
+.ui-ag-date-input__trigger:disabled {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+    cursor: not-allowed;
+    opacity: 0.72;
+}
+.ui-ag-date-input__value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-ag-date-input__value.is-placeholder {
+    color: var(--md-on-surface-variant);
+    font-weight: 400;
+}
+.ui-ag-date-input__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--md-on-surface-variant);
+    pointer-events: none;
+}
+.ui-ag-date-input__icon svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    display: block;
+}
+.ui-ag-date-input__clear {
+    position: absolute;
+    inset-inline-end: 1px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-xs);
+    background: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-date-input__clear[hidden] {
+    display: none;
+}
+.ui-ag-date-input__clear:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.ui-ag-date-input__clear svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
+    display: block;
+}
+.ui-ag-date-input[data-location="filter"] .ui-ag-date-input__trigger {
+    height: 2rem;
+    min-height: 2rem;
+    padding: 0 0.5625rem 0 0.625rem;
+}
+.ui-ag-date-input[data-location="filter"] .ui-ag-date-input__trigger:focus-visible {
+    border-color: var(--md-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 24%, transparent);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+}
+.ui-ag-date-input[data-location="filter"][data-has-value="true"] .ui-ag-date-input__trigger {
+    padding-inline-end: 1.875rem;
+}
+:root[data-theme="dark"] .ui-ag-calendar-panel {
+    --ui-calendar-panel-bg: var(--ui-dialog-bg);
+}
+/* Compact 24px ghost operator button & input clear button */
+:is(.ui-ag-grid, .ag-popup) .ag-input-field-clear-button,
+.ui-ag-grid .ag-floating-filter-button-button,
+.ui-ag-grid .ag-header-cell-menu-button {
+    width: 1.5rem;
+    height: 1.5rem;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--ui-radius-control);
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                border-color var(--ui-motion-fast) var(--ui-easing-standard),
+                color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-input-field-clear-button {
+    inset-inline-end: 0.125rem;
+}
+.ui-ag-grid .ag-floating-filter-button {
+    margin-inline-start: 0.25rem;
+    align-items: center;
+}
+.ui-ag-grid .ag-floating-filter-button-button {
+    border: 1px solid transparent;
+    background-color: transparent;
+}
+.ui-ag-grid .ag-floating-filter-button-button:hover,
+:is(.ui-ag-grid, .ag-popup) .ag-input-field-clear-button:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.ui-ag-grid .ag-floating-filter-button-button.ag-filter-active {
+    background-color: var(--md-primary-container);
+    border-color: color-mix(in srgb, var(--md-primary) 45%, var(--md-outline));
+    color: var(--md-primary);
+    --ag-icon-color: var(--md-primary);
+}
+/* AG Grid operator filter popup styled strictly with ADASI tokens (supports popupParent=body).
+   The `.ag-popup` wrapper is unpositioned, so a z-index there is inert; the floating element is
+   `.ag-popup-child` (AG default z-index 5), which sank below the sticky filter bar (z 15) whenever
+   the operator list flipped upward. Raise the child itself above page chrome. */
+.ag-popup > .ag-popup-child {
+    z-index: calc(var(--ui-z-calendar) - 5);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-menu.ag-filter-menu {
+    background-color: var(--ui-menu-bg);
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-md);
+    box-shadow: var(--ui-shadow-2);
+    color: var(--md-on-surface);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter .ag-simple-filter-body-wrapper {
+    min-width: 14rem;
+    padding: 0.625rem;
+    gap: 0.5rem;
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter .ag-picker-field-wrapper {
+    min-height: 2rem;
+    height: 2rem;
+    padding-inline: 0.625rem;
+    background-color: var(--md-surface);
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter .ag-picker-field-wrapper:hover {
+    border-color: var(--md-primary);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter .ag-picker-field-wrapper:is(.ag-picker-has-focus, :focus-within) {
+    border-color: var(--md-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 24%, transparent);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-select-list {
+    background-color: var(--ui-menu-bg);
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-md);
+    box-shadow: var(--ui-shadow-2);
+    padding: 0.25rem;
+}
+:is(.ui-ag-grid, .ag-popup) .ag-select-list-item {
+    min-height: 1.875rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--ui-radius-control);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface);
+    cursor: pointer;
+}
+:is(.ui-ag-grid, .ag-popup) .ag-select-list-item:hover,
+:is(.ui-ag-grid, .ag-popup) .ag-select-list-item.ag-active-item {
+    background-color: var(--md-surface-container);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-select-list-item[aria-selected="true"] {
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    font-weight: 600;
+}
+/* Operator glyph column (Infor-style `[A]`, `≥`, `⊘`, ...), split out by `decorateOperatorLabel()`. */
+:is(.ui-ag-grid, .ag-popup) :is(.ag-list-item-text, .ag-picker-field-display):has(> .ui-ag-op-icon) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+}
+:is(.ui-ag-grid, .ag-popup) .ui-ag-op-icon {
+    flex: none;
+    display: inline-flex;
+    justify-content: center;
+    min-width: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--md-on-surface-variant);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-select-list-item[aria-selected="true"] .ui-ag-op-icon {
+    color: inherit;
+}
+:is(.ui-ag-grid, .ag-popup) .ui-ag-op-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter .ag-input-field-input {
+    box-sizing: border-box;
+    height: 2rem;
+    min-height: 2rem;
+    padding: 0 0.625rem;
     border: 1px solid var(--ui-input-border);
     border-radius: var(--ui-radius-control);
     background-color: var(--md-surface);
@@ -10999,21 +11033,86 @@ dialog.ui-session-modal::backdrop {
     font-family: var(--ui-font-sans);
     font-size: var(--ui-font-size-xs);
 }
-.ui-ag-grid .ag-input-field-clear-button,
-.ui-ag-grid .ag-floating-filter-button-button,
-.ui-ag-grid .ag-header-cell-menu-button {
-    min-width: 1.5rem;
-    min-height: 1.5rem;
+:is(.ui-ag-grid, .ag-popup) .ag-filter .ag-input-field-search-icon {
+    display: none;
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter .ag-input-field-input-with-clear-button {
+    padding-inline-end: 1.75rem;
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel {
+    padding: 0.5rem 0.625rem;
+    border-top: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    min-height: 1.75rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                border-color var(--ui-motion-fast) var(--ui-easing-standard);
 }
-.ui-ag-grid .ag-floating-filter-input .ag-text-field-input,
-.ui-ag-grid .ag-floating-filter-input .ag-number-field-input {
-    min-height: 1.625rem;
-    padding-inline-end: 1.75rem;
+:is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel-button:hover {
+    background-color: var(--md-surface-container);
+    border-color: var(--md-primary);
+}
+:is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel-button:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+}
+/* QBE operator symbol (`=`, `≠`, `≥`, `*a*`, `∅`, ...) rendered on the floating-filter operator
+   button in place of its filter icon; ensureFloatingFilterLabels() sets `data-qbe-op-symbol` and
+   spells the operator out in the button aria-label/title, so the generated text is decorative. */
+.ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol] {
+    width: auto;
+    min-width: 1.75rem;
+    height: var(--ui-density-ag-qbe-min, 1.625rem);
+    padding-inline: 0.25rem;
+    border-color: var(--md-outline-variant);
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+}
+.ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol] > * {
+    display: none;
+}
+.ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol]::before {
+    content: attr(data-qbe-op-symbol);
+    content: attr(data-qbe-op-symbol) / "";
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol]:hover {
+    border-color: var(--md-outline);
+    color: var(--md-on-surface);
+}
+.ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol].ag-filter-active {
+    border-color: color-mix(in srgb, var(--md-primary) 45%, var(--md-outline));
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+.ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol].ag-filter-active::after {
+    display: none;
+}
+/* Empty result while the filter row is open: keep the header + QBE row, collapse the body. */
+.ui-ag-grid[data-grid-empty="true"] .ui-ag-grid__viewport {
+    height: var(--ui-ag-grid-empty-height, 5.5rem);
 }
 .ui-ag-grid__footer {
+    display: flex;
+    align-items: center;
+    min-height: calc(var(--ui-control-height-sm) + (2 * var(--ui-density-table-cell-block, 0.625rem)));
     padding: var(--ui-density-table-cell-block, 0.625rem) var(--ui-density-table-cell-inline, 0.875rem);
 }
 .ui-ag-pager__meta {
@@ -11074,22 +11173,49 @@ dialog.ui-session-modal::backdrop {
 @media (pointer: coarse) {
     .ui-ag-grid__toolbar-btn,
     .ui-ag-kebab-btn,
-    .ui-ag-action-menu__item,
-    .ui-ag-select-filter__input,
-    .ui-ag-grid .ag-input-field-clear-button,
-    .ui-ag-grid .ag-floating-filter-button-button {
+    .ui-ag-action-menu__item {
+        height: auto;
+        min-height: 2.5rem;
+    }
+    .ui-ag-grid .ag-floating-filter-input .ag-text-field-input,
+    .ui-ag-grid .ag-floating-filter-input .ag-number-field-input,
+    .ui-ag-grid .ui-ag-select-filter__input,
+    .content-area .ui-ag-grid .ui-ag-select-filter__input,
+    .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger,
+    .content-area .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger,
+    .ui-ag-date-input__trigger,
+    .ui-ag-grid .ag-floating-filter-button-button,
+    .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol] {
+        height: 2.5rem;
         min-height: 2.5rem;
     }
     .ui-ag-kebab-btn,
-    .ui-ag-grid .ag-input-field-clear-button,
-    .ui-ag-grid .ag-floating-filter-button-button {
+    .ui-ag-grid .ag-floating-filter-button-button,
+    .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol] {
         min-width: 2.5rem;
+    }
+    .ui-ag-date-input__clear,
+    .ui-ag-grid .ag-input-field-clear-button {
+        width: 2rem;
+        min-width: 2rem;
+        height: 2.25rem;
+        min-height: 2.25rem;
+    }
+    .ui-ag-date-input[data-has-value="true"] .ui-ag-date-input__trigger,
+    .ui-ag-grid .ag-floating-filter-input .ag-input-field-input-with-clear-button {
+        padding-inline-end: 2.25rem;
     }
 }
 @media (prefers-reduced-motion: reduce) {
     .ui-ag-grid__toolbar-btn,
     .ui-ag-cell-link,
-    .ui-ag-action-menu__item {
+    .ui-ag-action-menu__item,
+    .ui-ag-date-input__trigger,
+    .ui-ag-date-input__clear,
+    .ui-ag-select-filter__input,
+    .ui-ag-select-filter .ui-custom-select__trigger,
+    .ui-ag-grid .ag-floating-filter-button-button,
+    :is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel-button {
         transition: none;
     }
     .ui-ag-grid__progress:indeterminate::after {
@@ -11496,7 +11622,9 @@ dialog.ui-ag-personalize-dialog::backdrop {
     user-select: none;
 }
 .ui-mmt-workspace--resizable[data-mmt-orientation="vertical"] [data-mmt-master-pane] .ui-ag-grid__viewport {
-    --ui-ag-grid-height: clamp(14rem, calc(var(--mmt-split-ratio, 55) * 0.78dvh), 46rem);
+    /* Mirrors mmtVerticalHeightDvh() in splitter.js: 0.78dvh per point up to 55, +0.925dvh per point above it.
+       5..95 → 8rem floor (header + filter row + a row) .. ~111dvh (50% taller than the linear ~74dvh). */
+    --ui-ag-grid-height: max(8rem, calc(var(--mmt-split-ratio, 55) * 0.78dvh + max(0, var(--mmt-split-ratio, 55) - 55) * 0.925dvh));
 }
 .ui-mmt-splitter {
     position: relative;

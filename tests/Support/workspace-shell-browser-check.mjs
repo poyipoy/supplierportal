@@ -1033,7 +1033,7 @@ try {
     assert.equal(idTranslatedState.topbarTitle, 'Permintaan Pembelian');
     assert.equal(idTranslatedState.preservedInput, 'INFOR-MULTI-PR-1', 'Locale switch must preserve user-typed inputs inside active iframe');
     if (enSeedCheck.headers.length > 0 && idTranslatedState.frameHeaders.length > 0) {
-        assert.notDeepEqual(idTranslatedState.frameHeaders, enSeedCheck.headers, 'DataTables column headers inside iframe must translate on locale switch');
+        assert.notDeepEqual(idTranslatedState.frameHeaders, enSeedCheck.headers, 'AG Grid column headers inside iframe must translate on locale switch');
     }
 
     const shotId = await command('Page.captureScreenshot', { format: 'png' });
@@ -1316,7 +1316,7 @@ try {
     await waitGroupActive(`document.querySelectorAll('[data-workspace-group]')[1]`);
     await recordFinding('5_close_all_shortcuts_fallback_f5_and_relaunch', shortcutSearchState);
 
-    // 6b. Ordered Rapid-Click FIFO Queue + Purchase Order DataTables Readiness Gate
+    // 6b. Ordered Rapid-Click FIFO Queue + Purchase Order AG Grid Readiness Gate
     const rapidQueueProbe = await evaluate(`(() => {
         const beforePanelId = document.querySelector('.workspace-panel.is-active')?.dataset.workspacePanel || null;
         const reqLink = document.querySelector('#sidebar a.sidebar-link[href*="requisitions"]');
@@ -1360,21 +1360,20 @@ try {
         const iframe = document.querySelector('.workspace-panel.is-active iframe');
         const doc = iframe?.contentDocument;
         const win = iframe?.contentWindow;
-        const poTable = doc?.querySelector('#poTable');
-        const wrapper = poTable?.closest('.dt-container');
+        const poGrid = doc?.querySelector('#poGrid');
         return {
             href: win?.location?.href || '',
-            hasWrapperLoading: Boolean(wrapper?.classList.contains('is-loading')),
-            bodyRows: doc ? doc.querySelectorAll('#poTable tbody tr').length : 0,
+            hasWrapperLoading: Boolean(poGrid?.classList.contains('is-loading')),
+            bodyRows: doc ? doc.querySelectorAll('#poGrid .ag-center-cols-container .ag-row, #poGrid [data-adasi-grid-empty]:not([hidden])').length : 0,
             readinessReady: Boolean(win?.AdasiEmbedReadiness?.isReady),
         };
     })()`);
     assert.ok(poImmediateOnSwitch.href.includes('purchase-orders'), 'Final rapid-clicked target (Purchase Order) must become active');
-    assert.equal(poImmediateOnSwitch.hasWrapperLoading, false, 'Purchase Order DataTable must NOT still be loading when tab switches');
-    assert.ok(poImmediateOnSwitch.bodyRows >= 1, 'Purchase Order table rows (or empty-table row) must already be painted before tab switch');
+    assert.equal(poImmediateOnSwitch.hasWrapperLoading, false, 'Purchase Order AG Grid must NOT still be loading when tab switches');
+    assert.ok(poImmediateOnSwitch.bodyRows >= 1, 'Purchase Order grid rows (or empty state) must already be painted before tab switch');
     assert.equal(poImmediateOnSwitch.readinessReady, true, 'AdasiEmbedReadiness must be settled upon tab switch');
     await waitFrameSettled('.workspace-panel.is-active iframe');
-    await recordFinding('6b_rapid_click_fifo_queue_and_datatables_readiness', { rapidQueueProbe, poImmediateOnSwitch });
+    await recordFinding('6b_rapid_click_fifo_queue_and_grid_readiness', { rapidQueueProbe, poImmediateOnSwitch });
 
     // 7. Mobile 375x900 responsiveness & touch targets
     await command('Emulation.setDeviceMetricsOverride', {

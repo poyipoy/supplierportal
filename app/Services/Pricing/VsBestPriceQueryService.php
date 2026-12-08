@@ -4,8 +4,11 @@ namespace App\Services\Pricing;
 
 use App\Http\Controllers\Purchasing\Concerns\PriceComparisonSharedTrait;
 use App\Models\PrItem;
+use App\Support\BusinessTime;
+use App\Support\Grid\GridQueryApplier;
 use App\Support\Pricing\EvaluationContext;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -172,20 +175,20 @@ class VsBestPriceQueryService
             return $query;
         }
 
-        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword).'%';
+        $like = '%'.GridQueryApplier::escapeLike($keyword, '!').'%';
 
-        return $query->where(function ($q) use ($like) {
-            $q->where('current_pr_items.material_name', 'like', $like)
-                ->orWhere('current_pr_items.shape', 'like', $like)
-                ->orWhereRaw('CAST(current_pr_items.thickness AS CHAR) like ?', [$like])
-                ->orWhereRaw('CAST(current_pr_items.width AS CHAR) like ?', [$like])
-                ->orWhereRaw('CAST(current_pr_items.length AS CHAR) like ?', [$like])
-                ->orWhereRaw('CAST(current_pr_items.d_outer AS CHAR) like ?', [$like])
-                ->orWhereRaw('CAST(current_pr_items.d_inner AS CHAR) like ?', [$like])
-                ->orWhere('current_pr.pr_number', 'like', $like)
-                ->orWhereRaw(self::supplierNameSql('current_supplier', 'current_supplier_profile').' like ?', [$like])
-                ->orWhereRaw(self::supplierNameSql('best_supplier', 'best_supplier_profile').' like ?', [$like])
-                ->orWhere('best_pr.pr_number', 'like', $like);
+        return $query->where(function ($q) use ($keyword, $like) {
+            GridQueryApplier::applyLike($q, 'current_pr_items.material_name', $keyword);
+            GridQueryApplier::applyLike($q, 'current_pr_items.shape', $keyword, boolean: 'or');
+            $q->whereRaw("CAST(current_pr_items.thickness AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
+                ->whereRaw("CAST(current_pr_items.width AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
+                ->whereRaw("CAST(current_pr_items.length AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
+                ->whereRaw("CAST(current_pr_items.d_outer AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
+                ->whereRaw("CAST(current_pr_items.d_inner AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or');
+            GridQueryApplier::applyLike($q, 'current_pr.pr_number', $keyword, boolean: 'or');
+            $q->whereRaw(self::supplierNameSql('current_supplier', 'current_supplier_profile')." LIKE ? ESCAPE '!'", [$like], 'or')
+                ->whereRaw(self::supplierNameSql('best_supplier', 'best_supplier_profile')." LIKE ? ESCAPE '!'", [$like], 'or');
+            GridQueryApplier::applyLike($q, 'best_pr.pr_number', $keyword, boolean: 'or');
         });
     }
 
@@ -233,14 +236,18 @@ class VsBestPriceQueryService
         }
 
         try {
-            $startDate = Carbon::createFromFormat('Y-m', $dateFrom)->startOfMonth();
-            $endDate = Carbon::createFromFormat('Y-m', $dateTo)->endOfMonth();
+            $tz = BusinessTime::tz();
+            $startBusiness = CarbonImmutable::createFromFormat('!Y-m', (string) $dateFrom, $tz)->startOfMonth();
+            $endBusiness = CarbonImmutable::createFromFormat('!Y-m', (string) $dateTo, $tz)->endOfMonth();
 
-            if ($startDate->greaterThan($endDate)) {
+            if ($startBusiness->greaterThan($endBusiness)) {
                 return [null, null];
             }
 
-            return [$startDate, $endDate];
+            return [
+                Carbon::instance(BusinessTime::toStorage($startBusiness)),
+                Carbon::instance(BusinessTime::toStorage($endBusiness)),
+            ];
         } catch (\Exception $e) {
             return [null, null];
         }

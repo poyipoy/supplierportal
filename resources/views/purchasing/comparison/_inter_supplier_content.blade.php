@@ -594,10 +594,17 @@
         'aboveLowest' => __('purchasing.comparison_analytics.chart_above_lowest', ['percent' => ':percent']),
         'summary' => __('purchasing.comparison_analytics.chart_summary', ['items' => ':items']),
     ];
+    $inlinePrOptions = $eligiblePrOptions->take(25)->values();
+    if (!empty($selectedPrOption['id']) && !$inlinePrOptions->contains('id', $selectedPrOption['id'])) {
+        $inlinePrOptions = $inlinePrOptions->prepend($selectedPrOption)->values();
+    }
+    $eligiblePrHasMore = (bool) ($eligiblePrHasMore ?? false) || ($eligiblePrOptions->count() > $inlinePrOptions->count());
 @endphp
 <script id="interSupplierConfig" type="application/json">
 {
-    "eligiblePrOptions": @json($eligiblePrOptions),
+    "eligiblePrOptions": @json($inlinePrOptions),
+    "eligiblePrHasMore": @json($eligiblePrHasMore),
+    "eligiblePrSearchUrl": @json(\App\Support\PortalPath::routePath('purchasing.comparison.inter-supplier.eligible-prs')),
     "chartData": @json($chartData),
     "chartMaterialIds": @json($chartMaterialIds),
     "chartI18n": @json($chartI18n),

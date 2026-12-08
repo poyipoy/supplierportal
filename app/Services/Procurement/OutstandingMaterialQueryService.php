@@ -32,6 +32,28 @@ class OutstandingMaterialQueryService
      */
     public function paginate(?User $supplier = null, array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
+        $values = $this->collectAll($supplier, $filters);
+        $page = max(1, (int) ($filters['page'] ?? request()->integer('page', 1)));
+        $slice = $values->forPage($page, $perPage)->values();
+
+        return (new LengthAwarePaginator(
+            $slice,
+            $values->count(),
+            $perPage,
+            $page,
+            ['path' => request()->url()]
+        ))->withQueryString();
+    }
+
+    /**
+     * Collect all matching outstanding material lines from open Purchase Orders.
+     * Enforces strict supplier scoping whenever $supplier is provided.
+     *
+     * @param  array{search?: string|null, status?: string|null, supplier_id?: int|null}  $filters
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function collectAll(?User $supplier = null, array $filters = []): Collection
+    {
         $query = PurchaseOrder::query()
             ->whereIn('status', ['active', 'overdue', 'waiting_qc', 'claim_needed'])
             ->with([
@@ -116,6 +138,7 @@ class OutstandingMaterialQueryService
 
                 $rows->push([
                     'po' => $po,
+                    'quotation_item_id' => $qItemId,
                     'po_number' => $po->po_number,
                     'invoice_references' => $invoiceReferences,
                     'invoice_reference_search' => $invoiceReferenceSearch,
@@ -138,8 +161,11 @@ class OutstandingMaterialQueryService
         $search = trim((string) ($filters['search'] ?? ''));
         if ($search !== '') {
             $needle = mb_strtolower($search);
-            $rows = $rows->filter(function (array $row) use ($needle): bool {
-                foreach (['po_number', 'invoice_reference_search', 'supplier_name', 'material_name', 'dimension', 'port_of_loading', 'port_of_discharge'] as $field) {
+            $searchableFields = $supplier !== null
+                ? ['po_number', 'invoice_reference_search', 'material_name', 'dimension', 'port_of_loading', 'port_of_discharge']
+                : ['po_number', 'invoice_reference_search', 'supplier_name', 'material_name', 'dimension', 'port_of_loading', 'port_of_discharge'];
+            $rows = $rows->filter(function (array $row) use ($needle, $searchableFields): bool {
+                foreach ($searchableFields as $field) {
                     if (str_contains(mb_strtolower((string) ($row[$field] ?? '')), $needle)) {
                         return true;
                     }
@@ -156,17 +182,7 @@ class OutstandingMaterialQueryService
             $rows = $rows->filter(fn (array $row) => $row['status_key'] === $statusFilter);
         }
 
-        $values = $rows->values();
-        $page = max(1, (int) ($filters['page'] ?? request()->integer('page', 1)));
-        $slice = $values->forPage($page, $perPage)->values();
-
-        return (new LengthAwarePaginator(
-            $slice,
-            $values->count(),
-            $perPage,
-            $page,
-            ['path' => request()->url()]
-        ))->withQueryString();
+        return $rows->values();
     }
 
     /**

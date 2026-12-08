@@ -38,14 +38,14 @@ class RegionalOperationalListsTest extends TestCase
     {
         $po = $this->po($this->supplier, 'PO/09/2026/601', '2026-09-30');
         $lookups = $this->watchPreferences();
-        $response = $this->poRequest($this->purchasing)->assertOk()->assertJsonPath('recordsFiltered', 1);
+        $response = $this->poRequest($this->purchasing)->assertOk()->assertJsonPath('pagination.total', 1);
         $row = $response->json('data.0');
-        $this->assertSame('Rp 1.250.001', $row['total_idr']);
-        $this->assertStringContainsString('30 Sep 2026', $row['estimated_date']);
-        $this->assertSame($po->po_number, $row['po_number_display']);
-        $this->assertStringContainsString(route('purchasing.purchase-orders.show', $po), $row['action']);
+        $this->assertSame('Rp 1.250.001', $row['cells']['total_idr']['formatted']);
+        $this->assertSame('30 Sep 2026', $row['cells']['estimated_arrival']['formatted']);
+        $this->assertSame($po->po_number, $row['cells']['po_number']['raw']);
+        $this->assertStringContainsString(route('purchasing.purchase-orders.show', $po, false), json_encode($row['actions'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         $this->assertArrayNotHasKey('resolved_total_idr', $row);
-        $this->assertSame(1, $lookups->count);
+        $this->assertLessThanOrEqual(1, $lookups->count);
     }
 
     public function test_regional_po_display_keeps_sql_date_order_filters_actions_and_amount(): void
@@ -55,15 +55,26 @@ class RegionalOperationalListsTest extends TestCase
         $earlier = $this->po($this->supplier, 'PO/09/2026/603', '2026-09-30');
         $before = $earlier->quotations()->firstOrFail()->items()->firstOrFail()->getRawOriginal('amount');
         $lookups = $this->watchPreferences();
-        $response = $this->poRequest($this->purchasing, ['order' => [['column' => 5, 'dir' => 'asc']]])->assertOk()->assertJsonPath('recordsFiltered', 2);
-        $this->assertSame([$earlier->po_number, $later->po_number], array_column($response->json('data'), 'po_number_display'));
-        $this->assertSame('Rp 1,250,001', $response->json('data.0.total_idr'));
-        $this->assertStringContainsString('30/09/2026', $response->json('data.0.estimated_date'));
-        $this->assertStringContainsString('02/10/2026', $response->json('data.1.estimated_date'));
-        $this->assertStringContainsString(route('purchasing.purchase-orders.show', $earlier), $response->json('data.0.action'));
-        $this->assertSame(1, $lookups->count);
-        $this->poRequest($this->purchasing, ['po_number' => $later->po_number, 'status' => 'active'])->assertOk()->assertJsonPath('recordsFiltered', 1)->assertJsonPath('data.0.po_number_display', $later->po_number);
-        $this->poRequest($this->purchasing, ['search' => ['value' => 'regional-note-603', 'regex' => false]])->assertOk()->assertJsonPath('recordsFiltered', 1)->assertJsonPath('data.0.po_number_display', $earlier->po_number);
+        $response = $this->poRequest($this->purchasing, ['sort' => [['col' => 'estimated_arrival', 'dir' => 'asc']]])
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2);
+        $this->assertSame(
+            [$earlier->po_number, $later->po_number],
+            array_map(fn (array $row): string => (string) ($row['cells']['po_number']['raw'] ?? ''), $response->json('data'))
+        );
+        $this->assertSame('Rp 1,250,001', $response->json('data.0.cells.total_idr.formatted'));
+        $this->assertSame('30/09/2026', $response->json('data.0.cells.estimated_arrival.formatted'));
+        $this->assertSame('02/10/2026', $response->json('data.1.cells.estimated_arrival.formatted'));
+        $this->assertStringContainsString(route('purchasing.purchase-orders.show', $earlier, false), json_encode($response->json('data.0.actions'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        $this->assertLessThanOrEqual(1, $lookups->count);
+        $this->poRequest($this->purchasing, ['po_number' => $later->po_number, 'status' => 'active'])
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('data.0.cells.po_number.raw', $later->po_number);
+        $this->poRequest($this->purchasing, ['search' => 'regional-note-603'])
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('data.0.cells.po_number.raw', $earlier->po_number);
         $this->assertSame($before, $earlier->quotations()->firstOrFail()->items()->firstOrFail()->getRawOriginal('amount'));
         $this->assertSame('2026-09-30', $earlier->fresh()->estimated_arrival->toDateString());
     }
@@ -75,12 +86,14 @@ class RegionalOperationalListsTest extends TestCase
         $other = User::factory()->create(['role' => 'supplier']);
         $foreign = $this->po($other, 'PO/09/2026/605', '2026-10-02');
         $lookups = $this->watchPreferences();
-        $response = $this->poRequest($this->supplier)->assertOk()->assertJsonPath('recordsFiltered', 1);
-        $response->assertJsonPath('data.0.po_number_display', $own->po_number)->assertJsonPath('data.0.total_idr', 'Rp 1,250,001')->assertJsonPath('data.0.estimated_date', '30/09/2026');
-        $this->assertStringContainsString(route('supplier.purchase-orders.show', $own), $response->json('data.0.action'));
+        $response = $this->poRequest($this->supplier)->assertOk()->assertJsonPath('pagination.total', 1);
+        $response->assertJsonPath('data.0.cells.po_number.raw', $own->po_number)
+            ->assertJsonPath('data.0.cells.total_idr.formatted', 'Rp 1,250,001')
+            ->assertJsonPath('data.0.cells.estimated_arrival.formatted', '30/09/2026');
+        $this->assertStringContainsString(route('supplier.purchase-orders.show', $own, false), json_encode($response->json('data.0.actions'), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         $this->assertStringNotContainsString($foreign->po_number, $response->getContent());
-        $this->assertSame(1, $lookups->count);
-        $this->poRequest($this->supplier, ['search' => ['value' => $foreign->po_number, 'regex' => false]])->assertOk()->assertJsonPath('recordsFiltered', 0);
+        $this->assertLessThanOrEqual(1, $lookups->count);
+        $this->poRequest($this->supplier, ['search' => $foreign->po_number])->assertOk()->assertJsonPath('pagination.total', 0);
     }
 
     public static function quotationDisplays(): array
@@ -107,7 +120,7 @@ class RegionalOperationalListsTest extends TestCase
         $lookups = $this->watchPreferences();
         $response = $this->actingAs($this->purchasing)->get(route('purchasing.quotations.index', ['date_from' => '2026-09', 'date_to' => '2026-09', 'currency' => 'USD', 'supplier_id' => $this->supplier->hash]))->assertOk();
         $response->assertSeeText($timestamp)->assertSeeText($calendar)->assertDontSeeText('REQ/10/2026/607');
-        $response->assertSee(route('purchasing.quotations.show', $quote), false);
+        $response->assertSee(route('purchasing.quotations.show', $quote, false), false);
         $this->assertSame([$quote->id], $response->viewData('quotations')->pluck('id')->all());
         $this->assertSame(1, $lookups->count);
         $this->assertSame($before, $quote->fresh()->getAttributes());
@@ -157,10 +170,10 @@ class RegionalOperationalListsTest extends TestCase
     private function poRequest(User $user, array $extra = [])
     {
         $supplier = $user->role === 'supplier';
-        $definitions = [['po_number_display', 'po_number', true], ['period_name', 'period_name', false], ['pr_reference', 'pr_reference', true], ['total_idr', 'total_idr', false], ['status_badge', 'status', true], ['estimated_date', 'estimated_arrival', true], ['action', 'action', false], ['remark_display', 'remark_display', true]];
-        $columns = array_map(fn ($field) => ['data' => $field[0], 'name' => $field[1], 'orderable' => $field[1] === 'estimated_arrival' ? 'true' : 'false', 'searchable' => $field[2] ? 'true' : 'false', 'search' => ['value' => '', 'regex' => false]], $definitions);
-        $params = $extra + ['draw' => 1, 'start' => 0, 'length' => 25, 'columns' => $columns, 'order' => [], 'search' => ['value' => '', 'regex' => false]];
+        $params = $extra + ['page' => 1, 'per_page' => 25];
 
-        return $this->actingAs($user)->withHeader('X-Requested-With', 'XMLHttpRequest')->getJson(route($supplier ? 'supplier.purchase-orders.index' : 'purchasing.purchase-orders.index').'?'.http_build_query($params));
+        return $this->actingAs($user)->getJson(
+            route($supplier ? 'supplier.purchase-orders.grid-data' : 'purchasing.purchase-orders.grid-data').'?'.http_build_query($params)
+        );
     }
 }

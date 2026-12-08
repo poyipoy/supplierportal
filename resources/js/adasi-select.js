@@ -286,20 +286,24 @@ function syncTriggerAria(select, trigger, valueSpan, baseId, doc, win) {
     const labelEl = findAssociatedLabel(select, doc, win);
 
     if (explicitLabelledBy) {
+        trigger._directAriaLabel = '';
         const ids = explicitLabelledBy.split(/\s+/).filter(Boolean);
         if (!ids.includes(valueSpan.id)) ids.push(valueSpan.id);
         trigger.setAttribute('aria-labelledby', ids.join(' '));
         trigger.removeAttribute('aria-label');
     } else if (labelEl) {
+        trigger._directAriaLabel = '';
         if (!labelEl.id) {
             labelEl.id = `${baseId}-label`;
         }
         trigger.setAttribute('aria-labelledby', `${labelEl.id} ${valueSpan.id}`);
         trigger.removeAttribute('aria-label');
     } else if (explicitAriaLabel) {
+        trigger._directAriaLabel = explicitAriaLabel;
         trigger.setAttribute('aria-label', explicitAriaLabel);
         trigger.removeAttribute('aria-labelledby');
     } else {
+        trigger._directAriaLabel = '';
         trigger.removeAttribute('aria-labelledby');
         trigger.removeAttribute('aria-label');
     }
@@ -510,7 +514,8 @@ function createSelectInstance(select) {
         cleanupFallbackPosition();
         if (!win?.addEventListener) return;
         const isCompact = popover.classList.contains('ui-custom-select__popover--compact');
-        const reposition = () => {
+        const reposition = (event) => {
+            if (event?.target === listEl) return;
             if (!isOpen || destroyed || trigger.isConnected === false) {
                 cleanupFallbackPosition();
                 return;
@@ -591,6 +596,9 @@ function createSelectInstance(select) {
         valueSpan.textContent = text;
         valueSpan.classList.toggle('ui-custom-select__value--placeholder', isPlaceholder);
         trigger.title = text;
+        if (trigger._directAriaLabel) {
+            trigger.setAttribute('aria-label', !isPlaceholder && text ? `${trigger._directAriaLabel}: ${text}` : trigger._directAriaLabel);
+        }
     };
 
     const renderOptions = () => {
@@ -928,6 +936,17 @@ function createSelectInstance(select) {
         }
     };
 
+    const onPopoverWheel = (event) => {
+        // Isolate wheel events from ancestor sticky scroll handlers (such as AG Grid .ag-header onStickyWheel).
+        event.stopPropagation();
+        const inList = Boolean(event.target?.closest?.('.ui-custom-select__list'));
+        const canScrollVertically = inList && (listEl.scrollHeight > listEl.clientHeight + 1);
+        const isHorizontalGesture = Math.abs(Number(event.deltaX) || 0) > Math.abs(Number(event.deltaY) || 0);
+        if ((!canScrollVertically || isHorizontalGesture) && event.cancelable) {
+            event.preventDefault();
+        }
+    };
+
     const onTriggerKeydown = (event) => {
         if (event.isComposing || event.keyCode === 229) return;
         if (trigger.disabled) return;
@@ -1106,6 +1125,7 @@ function createSelectInstance(select) {
     listEl.addEventListener('click', onListClick);
     listEl.addEventListener('mousemove', onListMouseMove);
     popover.addEventListener('keydown', onPopoverKeydown);
+    popover.addEventListener('wheel', onPopoverWheel, { passive: false });
     popover.addEventListener('toggle', onPopoverToggle);
     select.addEventListener('focus', onNativeFocus);
     select.addEventListener('invalid', onNativeInvalid);
@@ -1212,6 +1232,7 @@ function createSelectInstance(select) {
         listEl.removeEventListener('click', onListClick);
         listEl.removeEventListener('mousemove', onListMouseMove);
         popover.removeEventListener('keydown', onPopoverKeydown);
+        popover.removeEventListener('wheel', onPopoverWheel);
         popover.removeEventListener('toggle', onPopoverToggle);
         select.removeEventListener('focus', onNativeFocus);
         select.removeEventListener('invalid', onNativeInvalid);
@@ -1356,7 +1377,7 @@ export function bootAdasiSelects(root = typeof document !== 'undefined' ? docume
 
     win?.addEventListener?.('adasi:dismiss-overlays', () => closeAll(null, doc));
 
-    // Coalesced MutationObserver automatically upgrades dynamically added selects (DataTables, PR rows, modals).
+    // Coalesced MutationObserver automatically upgrades dynamically added selects (AG Grid pager, PR rows, modals).
     const MutationObs = win?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
     if (MutationObs && doc.body) {
         const pendingNodes = new Set();

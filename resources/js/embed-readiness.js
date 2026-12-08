@@ -2,11 +2,9 @@
  * Initial embed page & data readiness coordinator.
  *
  * Ensures staged keep-alive workspace frames do not commit and reveal empty
- * table/widget shells while boot-time DataTables initial AJAX requests or
- * boot GET fetches are still rendering rows into the DOM.
+ * table/widget shells while boot-time AG Grid module loads or boot GET fetches
+ * are still rendering rows into the DOM.
  */
-
-import { onDataTableEvent, offDataTableEvent } from './datatables-events.js';
 
 const IGNORED_BOOT_PATHS_RE = /(?:\/notifications\/unread-count|\/conversations\/unread-count|\/broadcasting\/auth|\/locale\/|\/_debugbar|\/up)(?:\/|$)/i;
 
@@ -260,31 +258,6 @@ export function createEmbedReadinessController({
     };
 }
 
-function tableKeyFor(settings) {
-    if (!settings || typeof settings !== 'object') return null;
-    return settings.table || settings;
-}
-
-function isAjaxDataTable(settings) {
-    if (!settings || typeof settings !== 'object') return false;
-    return Boolean(settings.ajax || settings.features?.serverSide);
-}
-
-function chainAjaxComplete(ajaxOpts, callback) {
-    if (!ajaxOpts || typeof ajaxOpts !== 'object' || ajaxOpts.complete?.adasiEmbedWrapped) return;
-    const prev = ajaxOpts.complete;
-    const wrapped = function adasiEmbedComplete(...args) {
-        if (Array.isArray(prev)) {
-            prev.forEach((fn) => { if (typeof fn === 'function') fn.apply(this, args); });
-        } else if (typeof prev === 'function') {
-            prev.apply(this, args);
-        }
-        callback.apply(this, args);
-    };
-    wrapped.adasiEmbedWrapped = true;
-    ajaxOpts.complete = wrapped;
-}
-
 export function bootEmbedReadiness(win = globalThis.window) {
     if (!win?.document?.documentElement) return null;
     const isEmbed = win.document.documentElement.dataset.workspaceEmbed === 'true' && win.self !== win.top;
@@ -295,57 +268,9 @@ export function bootEmbedReadiness(win = globalThis.window) {
     const doc = win.document;
     let reqSeq = 0;
 
-    let controller = null;
-    const tableWrapperFor = (settings) => {
-        const ApiCtor = win.DataTable?.Api;
-        if (settings && ApiCtor) {
-            try {
-                return new ApiCtor(settings).table().container();
-            } catch {
-                // Fall back to direct property lookup for minimal test stubs.
-            }
-        }
-        return settings?.tableWrapper || null;
-    };
-
-    const scanActiveTables = () => {
-        const apiTables = win.DataTable?.tables?.({ api: true });
-        const dtSettings = apiTables?.settings?.() || win.DataTable?.settings;
-        if (!Array.isArray(dtSettings) && !(dtSettings && typeof dtSettings.length === 'number')) return;
-        for (let i = 0; i < dtSettings.length; i += 1) {
-            const settings = dtSettings[i];
-            if (!isAjaxDataTable(settings)) continue;
-            const key = tableKeyFor(settings);
-            const wrapper = tableWrapperFor(settings);
-            const xhr = settings.jqXHR;
-            const jqXhrPending = Boolean(xhr && xhr.readyState !== 4);
-            const domLoading = Boolean(wrapper?.classList?.contains?.('is-loading'));
-            const isInitialised = Boolean(settings.initialised);
-            if (!isInitialised || jqXhrPending || domLoading) {
-                controller.onTableInitStart(key);
-                const onXhrDone = () => {
-                    win.setTimeout(() => {
-                        const latestWrapper = tableWrapperFor(settings);
-                        if (!latestWrapper?.classList?.contains?.('is-loading')) {
-                            controller.onTableSettled(key);
-                        }
-                    }, 32);
-                };
-                if (jqXhrPending) {
-                    if (typeof xhr.always === 'function') {
-                        xhr.always(onXhrDone);
-                    } else if (typeof xhr.addEventListener === 'function') {
-                        xhr.addEventListener('loadend', onXhrDone, { once: true });
-                    }
-                }
-            }
-        }
-    };
-
-    controller = createEmbedReadinessController({
+    const controller = createEmbedReadinessController({
         origin,
         timers: defaultTimers(win),
-        scanActiveTables,
         onReady: () => {
             try {
                 win.dispatchEvent(new win.CustomEvent('adasi:embed-ready'));
@@ -372,69 +297,8 @@ export function bootEmbedReadiness(win = globalThis.window) {
         };
     }
 
-    let dtBound = false;
-
-    const onTableProcessing = (_event, settings, busy) => {
-        if (isAjaxDataTable(settings)) {
-            controller.onTableProcessing(tableKeyFor(settings), Boolean(busy));
-        }
-    };
-    const bindTableProcessing = (tableNode) => {
-        if (!tableNode) return;
-        offDataTableEvent(tableNode, 'processing.dt.adasiEmbed', undefined, win);
-        onDataTableEvent(tableNode, 'processing.dt.adasiEmbed', onTableProcessing, win);
-    };
-
-    const bindDataTableListeners = () => {
-        if (!dtBound) {
-            dtBound = true;
-            onDataTableEvent(doc, 'preInit.dt', (_event, settings) => {
-                bindTableProcessing(settings?.table);
-                if (isAjaxDataTable(settings)) {
-                    controller.onTableInitStart(tableKeyFor(settings));
-                }
-            }, win);
-            onDataTableEvent(doc, 'preXhr.dt', (_event, settings, _data, ajaxOpts) => {
-                const key = tableKeyFor(settings);
-                controller.onTablePreXhr(key);
-                chainAjaxComplete(ajaxOpts, (xhr, textStatus) => {
-                    const failed = (textStatus && textStatus !== 'success' && textStatus !== 'nocontent' && textStatus !== 'notmodified')
-                        || Number(xhr?.status) >= 400;
-                    if (failed) {
-                        controller.onTableProcessing(key, false);
-                        controller.onTableSettled(key);
-                    }
-                });
-            }, win);
-            onDataTableEvent(doc, 'draw.dt error.dt dt-error.dt', (_event, settings) => {
-                controller.onTableSettled(tableKeyFor(settings));
-            }, win);
-            onDataTableEvent(doc, 'init.dt', (_event, settings) => {
-                const key = tableKeyFor(settings);
-                const activeXhr = Boolean(settings?.jqXHR && settings.jqXHR.readyState !== 4);
-                if (!controller.hasSeenPreXhr(key) && !activeXhr) {
-                    controller.onTableSettled(key);
-                }
-            }, win);
-            onDataTableEvent(doc, 'xhr.dt', (_event, settings, json, xhr) => {
-                if (!json || (xhr && xhr.status >= 400)) {
-                    controller.onTableSettled(tableKeyFor(settings));
-                }
-            }, win);
-            onDataTableEvent(doc, 'processing.dt', onTableProcessing, win);
-        }
-
-        const existingTables = win.DataTable?.tables?.();
-        if (Array.isArray(existingTables)) {
-            existingTables.forEach(bindTableProcessing);
-        }
-    };
-
-    bindDataTableListeners();
-
     if (doc.readyState === 'loading') {
         doc.addEventListener('DOMContentLoaded', () => {
-            bindDataTableListeners();
             controller.markDomReady();
         }, { once: true });
     } else {
@@ -442,11 +306,9 @@ export function bootEmbedReadiness(win = globalThis.window) {
     }
 
     if (doc.readyState === 'complete') {
-        bindDataTableListeners();
         controller.markWindowLoaded();
     } else {
         win.addEventListener('load', () => {
-            bindDataTableListeners();
             controller.markWindowLoaded();
         }, { once: true });
     }

@@ -6,11 +6,14 @@ import {
     mapColumnStateToGridSort,
     serializeGridQueryParams,
     syncQbeFilterChips,
+    createAdasiSelectFloatingFilterClass,
+    ensureFloatingFilterLabels,
 } from '../../resources/js/grid/adasi-ag-qbe.js';
 import {
     buildColumnDefs,
     createAdasiAgGrid,
     shouldIgnoreGridShortcut,
+    suppressGridHeaderKeyboardEvent,
     suppressGridTabTrap,
 } from '../../resources/js/grid/adasi-ag-grid.js';
 import { readExternalFilterBarState } from '../../resources/js/grid/adasi-ag-columns.js';
@@ -639,7 +642,7 @@ test('createAdasiAgGrid debounces QBE filters, aborts stale in-flight requests, 
 test('regression: initialSort, nameless filter-bar search, popover key suppression, unique pager label, QBE toggle filter preservation, and concurrent InfiniteRowModel blocks', async () => {
     const { doc, body } = createDomHarness();
 
-    // 1. initialSort maps onto colDefs and infinite mode sets debounceMs = 300
+    // 1. initialSort maps onto colDefs; infinite mode debounces date filters (text commits on Enter/blur)
     const sortedDefs = buildColumnDefs(
         [
             { field: 'po_number', headerName: 'PO Number', type: 'text', filter: 'text' },
@@ -655,7 +658,10 @@ test('regression: initialSort, nameless filter-bar search, popover key suppressi
     assert.equal(sortedDefs[0].sortIndex, 0);
     assert.equal(sortedDefs[1].sort, 'asc');
     assert.equal(sortedDefs[1].sortIndex, 1);
-    assert.equal(sortedDefs[0].filterParams.debounceMs, 300);
+    // Text QBE commits on Enter/blur (Apply mode, no live debounce); date pickers keep the 300ms infinite debounce.
+    assert.equal(sortedDefs[0].filterParams.debounceMs, undefined);
+    assert.ok(sortedDefs[0].filterParams.buttons.includes('apply'));
+    assert.equal(sortedDefs[1].filterParams.debounceMs, 300);
 
     // 2. readExternalFilterBarState reads nameless <input type="search"> and [data-filter-param]
     const filterBar = doc.createElement('search');
@@ -1323,4 +1329,873 @@ test('PR-08 regression: infinite grid with tableKey applies SSR default view bef
     assert.match(hiddenUrls[0], /search=DEFERRED/);
     assert.match(hiddenUrls[0], /status=ng/);
     hiddenGrid.destroy();
+});
+
+test('Forensic hardening: InfiniteRowModel abort settles failCallback, reload cancels qbeTimer, timeout sets stale, auto-flex avoids dead-gap', async () => {
+    // 1. Auto-flex promotes primary non-pinned text column when no explicit flex is declared
+    const { doc, body } = createDomHarness();
+    const autoDefs = buildColumnDefs([
+        { field: 'po_number', headerName: 'PO', type: 'link', pinned: 'left', lockPinned: true, width: 170 },
+        { field: 'supplier_name', headerName: 'Supplier', type: 'text', width: 200, filter: 'text' },
+        { field: 'total_idr', headerName: 'Total', type: 'money', width: 160, filter: 'number' },
+        { field: 'actions', headerName: 'Actions', type: 'actions', width: 150 },
+    ], { variant: 'index', doc });
+    assert.equal(autoDefs[0].flex, undefined, 'pinned column must not receive auto-flex');
+    assert.equal(autoDefs[1].flex, 1, 'primary non-pinned text column must receive auto-flex');
+    assert.equal(autoDefs[1].width, undefined, 'auto-flex column must omit fixed width so AG Grid expands at 1920px');
+    assert.equal(autoDefs[1].minWidth, 200, 'auto-flex column must preserve configured width as minWidth');
+    assert.equal(autoDefs[1].floatingFilter, undefined, 'filterable columns inherit defaultColDef.floatingFilter');
+    assert.equal(autoDefs[3].floatingFilter, false, 'non-filterable columns explicitly disable floatingFilter');
+
+    // 2. InfiniteRowModel abort ALWAYS calls params.failCallback() to prevent activeBlockLoadsCount deadlock
+    const infSection = doc.createElement('section');
+    infSection.id = 'infAbortSettleGrid';
+    infSection.setAttribute('data-adasi-ag-grid', '');
+    infSection.setAttribute('data-grid-mode', 'infinite');
+    const infVp = doc.createElement('div');
+    infVp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const infFooter = doc.createElement('footer');
+    infFooter.setAttribute('data-adasi-grid-footer', '');
+    infSection.append(infVp, infFooter);
+    body.appendChild(infSection);
+
+    let capturedDatasource = null;
+    const infGrid = createAdasiAgGrid(infSection, {
+        doc,
+        win: { requestAnimationFrame: (fn) => fn() },
+        mode: 'infinite',
+        autoLoad: true,
+        dataUrl: '/grid/inf-abort-settle',
+        columns: [{ field: 'material_name', headerName: 'Material', type: 'text', filter: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: (_el, opts) => {
+            capturedDatasource = opts.datasource || null;
+            return {
+                setGridOption(key, val) {
+                    if (key === 'datasource') capturedDatasource = val;
+                },
+                purgeInfiniteCache() {},
+                destroy() {},
+            };
+        },
+        fetchImpl: (_url, init) => new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () => {
+                const err = new Error('Aborted');
+                err.name = 'AbortError';
+                reject(err);
+            });
+        }),
+    });
+
+    infGrid.ensureLoaded();
+    assert.ok(capturedDatasource && typeof capturedDatasource.getRows === 'function');
+    let failCount = 0;
+    const blockPromise = capturedDatasource.getRows({
+        startRow: 0,
+        endRow: 25,
+        successCallback: () => {},
+        failCallback: () => { failCount += 1; },
+    });
+    // Trigger generation bump while block load is still in flight
+    await infGrid.reload({ resetPage: true });
+    await blockPromise;
+    assert.equal(failCount, 1, 'aborted InfiniteRowModel block MUST invoke failCallback()');
+    infGrid.destroy();
+
+    // 3. reload() immediately cancels pending qbeTimer AND timeout marks data-grid-stale="true"
+    const pageSection = doc.createElement('section');
+    pageSection.id = 'timeoutStaleGrid';
+    pageSection.setAttribute('data-adasi-ag-grid', '');
+    const pVp = doc.createElement('div');
+    pVp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const pFooter = doc.createElement('footer');
+    pFooter.setAttribute('data-adasi-grid-footer', '');
+    const pErr = doc.createElement('div');
+    pErr.setAttribute('data-adasi-grid-error', '');
+    pErr.hidden = true;
+    const pErrMsg = doc.createElement('p');
+    pErrMsg.setAttribute('data-adasi-grid-error-message', '');
+    pErr.appendChild(pErrMsg);
+    pageSection.append(pVp, pErr, pFooter);
+    body.appendChild(pageSection);
+
+    let fetchCalls = 0;
+    let shouldHang = true;
+    let gridOpts = null;
+    const staleGrid = createAdasiAgGrid(pageSection, {
+        doc,
+        win: { requestAnimationFrame: (fn) => fn() },
+        autoLoad: false,
+        fetchTimeoutMs: 40,
+        dataUrl: '/grid/stale-timeout',
+        columns: [{ field: 'po_number', headerName: 'PO', type: 'text', filter: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: (_el, opts) => {
+            gridOpts = opts;
+            return {
+                setGridOption() {},
+                getColumnState: () => [{ colId: 'po_number', sort: 'asc', sortIndex: 0 }],
+                getFilterModel: () => ({ po_number: { filterType: 'text', type: 'contains', filter: 'PO' } }),
+                destroy() {},
+            };
+        },
+        fetchImpl: (_url, init) => {
+            fetchCalls += 1;
+            if (shouldHang) {
+                return new Promise((_resolve, reject) => {
+                    init.signal.addEventListener('abort', () => {
+                        const err = new Error('Timed out');
+                        err.name = 'AbortError';
+                        reject(err);
+                    });
+                });
+            }
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    data: [{ id: '1', cells: { po_number: { raw: 'PO-1', formatted: 'PO-1', subtitle: 'Sub' } } }],
+                    pagination: { page: 1, per_page: 25, total: 1, last_page: 1, from: 1, to: 1 },
+                    totals: {},
+                }),
+            });
+        },
+    });
+
+    // Trigger QBE debounce, then sort within 10ms -> reload() MUST cancel qbeTimer so only 1 fetch fires
+    gridOpts.onFilterChanged({ api: { getFilterModel: () => ({ po_number: { filterType: 'text', type: 'contains', filter: 'PO' } }) } });
+    await staleGrid.reload({ resetPage: true });
+    await new Promise((r) => setTimeout(r, 360));
+    assert.equal(fetchCalls, 1, 'reload() must cancel pending qbeTimer so no duplicate request fires after 300ms');
+    assert.equal(pageSection.dataset.gridStale, 'true', 'timed-out request must mark container data-grid-stale="true"');
+    assert.equal(pErr.hidden, false, 'timed-out request must show error banner');
+
+    // Recover cleanly on retry
+    shouldHang = false;
+    await staleGrid.reload({ resetPage: false });
+    assert.equal(pageSection.dataset.gridStale, undefined, 'successful retry must clear data-grid-stale');
+    assert.equal(pErr.hidden, true, 'successful retry must hide error banner');
+    staleGrid.destroy();
+});
+
+test('pager navigation cancels pending qbeTimer so page 2 is not clobbered back to page 1, and infinite bursts coalesce to 1 purge', async () => {
+    const { doc, body } = createDomHarness();
+
+    // 1. Pager click cancels pending qbeTimer
+    const section = doc.createElement('section');
+    section.id = 'qbePagerRaceGrid';
+    section.setAttribute('data-adasi-ag-grid', '');
+    const vp = doc.createElement('div');
+    vp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const footer = doc.createElement('footer');
+    footer.setAttribute('data-adasi-grid-footer', '');
+    section.append(vp, footer);
+    body.appendChild(section);
+
+    const requestedUrls = [];
+    let gridOpts = null;
+    const grid = createAdasiAgGrid(section, {
+        doc,
+        win: { requestAnimationFrame: (fn) => fn() },
+        autoLoad: false,
+        initialRows: [{ id: '1', cells: { po_number: { raw: 'PO-1', formatted: 'PO-1' } } }],
+        initialPagination: { page: 1, per_page: 25, total: 50, last_page: 2, from: 1, to: 25 },
+        dataUrl: '/grid/qbe-pager-race',
+        columns: [{ field: 'po_number', headerName: 'PO', type: 'text', filter: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: (_el, opts) => {
+            gridOpts = opts;
+            return {
+                setGridOption() {},
+                getColumnState: () => [{ colId: 'po_number' }],
+                getFilterModel: () => ({ po_number: { filterType: 'text', type: 'contains', filter: 'PO' } }),
+                destroy() {},
+            };
+        },
+        fetchImpl: async (url) => {
+            requestedUrls.push(url);
+            const parsed = new URL(url, 'http://localhost');
+            const pg = Number(parsed.searchParams.get('page') || 1);
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    data: [{ id: `row-${pg}`, cells: { po_number: { raw: `PO-${pg}`, formatted: `PO-${pg}` } } }],
+                    pagination: { page: pg, per_page: 25, total: 50, last_page: 2, from: (pg - 1) * 25 + 1, to: pg * 25 },
+                    totals: {},
+                }),
+            };
+        },
+    });
+
+    // Initial render populates pager with Page 2 button
+    const nextBtn = footer.querySelector('[data-ag-page="2"]');
+    assert.ok(nextBtn, 'pager must render page 2 button');
+
+    // Type QBE filter (schedules 300ms qbeTimer), then click Page 2 immediately
+    gridOpts.onFilterChanged({ api: { getFilterModel: () => ({ po_number: { filterType: 'text', type: 'contains', filter: 'PO' } }) } });
+    nextBtn.dispatchEvent({ type: 'click' });
+    await new Promise((r) => setTimeout(r, 380));
+
+    assert.equal(requestedUrls.length, 1, 'pager click must cancel pending qbeTimer so only 1 request fires');
+    assert.match(requestedUrls[0], /page=2/, 'only request must target page 2');
+    assert.equal(grid.getQueryState().page, 2, 'grid must remain on page 2 without being clobbered back to page 1');
+    grid.destroy();
+
+    // 2. Rapid 5x synchronous setSearch burst in infinite mode coalesces to exactly 1 purgeInfiniteCache()
+    const infSection = doc.createElement('section');
+    infSection.id = 'infCoalesceGrid';
+    infSection.setAttribute('data-adasi-ag-grid', '');
+    infSection.setAttribute('data-grid-mode', 'infinite');
+    const infVp = doc.createElement('div');
+    infVp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const infFooter = doc.createElement('footer');
+    infFooter.setAttribute('data-adasi-grid-footer', '');
+    infSection.append(infVp, infFooter);
+    body.appendChild(infSection);
+
+    let purgeCount = 0;
+    const infGrid = createAdasiAgGrid(infSection, {
+        doc,
+        win: { requestAnimationFrame: (fn) => fn() },
+        mode: 'infinite',
+        autoLoad: true,
+        dataUrl: '/grid/inf-coalesce',
+        columns: [{ field: 'material_name', headerName: 'Material', type: 'text' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: () => ({
+            setGridOption() {},
+            purgeInfiniteCache() { purgeCount += 1; },
+            destroy() {},
+        }),
+        fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                data: [],
+                pagination: { page: 1, per_page: 25, total: 0, last_page: 1 },
+                infinite: { start_row: 0, end_row: 25, last_row: 0 },
+                totals: {},
+            }),
+        }),
+    });
+
+    for (let i = 1; i <= 5; i += 1) {
+        infGrid.setSearch(i === 5 ? 'FINAL' : `zzz_${i}`, { reload: true });
+    }
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(purgeCount, 1, '5 synchronous setSearch reloads must coalesce into exactly 1 purgeInfiniteCache() call');
+    assert.equal(infGrid.getQueryState().search, 'FINAL');
+    infGrid.destroy();
+});
+
+test('QBE operator symbols: AG Grid operator labels, floating-filter badge + aria-label, and chip summaries', async () => {
+    const qbe = await import('../../resources/js/grid/adasi-ag-qbe.js');
+
+    // Every GridFilterCriterion operator has a symbol.
+    for (const op of ['contains', 'not_contains', 'eq', 'neq', 'starts', 'ends', 'gt', 'gte', 'lt', 'lte', 'between', 'in', 'empty', 'not_empty']) {
+        assert.ok(qbe.QBE_OPERATOR_SYMBOLS[op], `missing symbol for ${op}`);
+    }
+
+    const locale = qbe.withOperatorSymbols({ equals: 'Equals', greaterThanOrEqual: 'Greater than or equal to', before: 'Before', blank: 'Blank', empty: 'Choose one', applyFilter: 'Apply' });
+    assert.equal(locale.equals, '=  Equals');
+    assert.equal(locale.greaterThanOrEqual, '≥  Greater than or equal to');
+    assert.equal(locale.before, '<  Before');
+    assert.equal(locale.blank, '⊘  Blank');
+    // Non-operator keys (AG Grid's `empty` = "Choose one") stay untouched; idempotent on re-apply.
+    assert.equal(locale.empty, 'Choose one');
+    assert.equal(locale.applyFilter, 'Apply');
+    assert.deepEqual(qbe.withOperatorSymbols(locale), locale);
+
+    const makeEl = () => {
+        const attrs = new Map();
+        return {
+            attrs,
+            setAttribute: (k, v) => attrs.set(k, String(v)),
+            getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+            removeAttribute: (k) => attrs.delete(k),
+        };
+    };
+    const makeCell = (colId) => {
+        const cell = makeEl();
+        cell.setAttribute('col-id', colId);
+        const body = makeEl();
+        const input = makeEl();
+        const button = makeEl();
+        button.hasAttribute = (k) => button.attrs.has(k);
+        button.setAttribute('aria-label', 'Open Filter Menu');
+        cell.querySelector = (sel) => (sel === '.ag-floating-filter-body' ? body : (sel === '.ag-floating-filter-button-button' ? button : null));
+        cell.querySelectorAll = () => [input];
+        return { cell, body, input, button };
+    };
+    const name = makeCell('material_name');
+    const qty = makeCell('qty');
+    const root = { querySelectorAll: () => [name.cell, qty.cell] };
+    const decorate = () => qbe.ensureFloatingFilterLabels(root, { material_name: 'Material', qty: 'Qty' }, 'Filter :column', {
+        activeFilters: { qty: { op: 'gte', val: '5' } },
+        columnMetaMap: { material_name: { filter: true, type: 'text' }, qty: { filter: true, type: 'number' } },
+        i18n: { locale: { contains: 'Contains', greaterThanOrEqual: 'Greater than or equal to' } },
+    });
+
+    decorate();
+    // The symbol lives on the operator-menu button (default operator unfiltered, applied operator filtered),
+    // never as a separate badge left of the input.
+    assert.equal(name.button.getAttribute('data-qbe-op-symbol'), '[A]');
+    assert.equal(name.button.getAttribute('aria-label'), 'Contains. Open Filter Menu');
+    assert.equal(name.button.getAttribute('title'), 'Contains');
+    assert.equal(name.body.getAttribute('data-qbe-op-symbol'), null);
+    assert.equal(name.input.getAttribute('aria-label'), 'Filter Material, Contains');
+    assert.equal(qty.button.getAttribute('data-qbe-op'), 'gte');
+    assert.equal(qty.button.getAttribute('data-qbe-op-symbol'), '≥');
+    assert.equal(qty.input.getAttribute('aria-label'), 'Filter Qty, Greater than or equal to');
+    // Re-decorating (filter change, column virtualization) never stacks operator words.
+    decorate();
+    assert.equal(qty.button.getAttribute('aria-label'), 'Greater than or equal to. Open Filter Menu');
+
+    // Legacy 3-argument call keeps the plain label and adds no symbol.
+    const legacy = makeCell('qty');
+    qbe.ensureFloatingFilterLabels({ querySelectorAll: () => [legacy.cell] }, { qty: 'Qty' }, 'Filter :column');
+    assert.equal(legacy.input.getAttribute('aria-label'), 'Filter Qty');
+    assert.equal(legacy.button.getAttribute('data-qbe-op-symbol'), null);
+
+    const { doc, El } = createDomHarness();
+    const host = new El('div');
+    host.setAttribute('data-adasi-grid-qbe-chips', '');
+    qbe.syncQbeFilterChips({
+        chipsHostEl: host,
+        doc,
+        activeFilters: {
+            material_name: { op: 'contains', val: 'S45C' },
+            supplier: { op: 'starts', val: 'PT' },
+            qty: { op: 'gte', val: '5' },
+            eta: { op: 'between', val: '2026-01-01', val_to: '2026-02-01' },
+            notes: { op: 'empty' },
+        },
+        columnLabels: { material_name: 'Material', supplier: 'Supplier', qty: 'Qty', eta: 'ETA', notes: 'Notes' },
+        i18n: { qbe: { operators: { empty: 'is empty' } }, locale: { greaterThanOrEqual: 'Greater than or equal to' } },
+    });
+    const values = host.children
+        .filter((n) => n.getAttribute?.('data-ag-qbe-chip'))
+        .map((chip) => chip.children.find((c) => c.className === 'ui-filter-chip__value').textContent);
+    assert.deepEqual(values, ['*S45C*', 'PT*', '≥ 5', '[…] 2026-01-01 – 2026-02-01', '⊘ is empty']);
+    const qtyRemove = host.children.find((n) => n.getAttribute?.('data-ag-qbe-chip') === 'qty').children.find((c) => c.tagName === 'BUTTON');
+    assert.match(qtyRemove.getAttribute('aria-label'), /Qty: Greater than or equal to \(≥ 5\)/);
+});
+
+test('QBE operator glyphs follow the Infor LN operator menu', async () => {
+    const qbe = await import('../../resources/js/grid/adasi-ag-qbe.js');
+    assert.deepEqual({ ...qbe.QBE_OPERATOR_SYMBOLS }, {
+        contains: '[A]', not_contains: '[×]', eq: '=', neq: '≠', starts: '[A', ends: 'A]',
+        gt: '>', gte: '≥', lt: '<', lte: '≤', between: '[…]', in: '{ı}', empty: '⊘', not_empty: '◎',
+    });
+});
+
+test('operator list labels split into an aria-hidden Infor-style icon column and a plain word', async () => {
+    const qbe = await import('../../resources/js/grid/adasi-ag-qbe.js');
+    const doc = {
+        createElement: (tag) => {
+            const el = { tagName: tag.toUpperCase(), attrs: {}, className: '', textContent: '' };
+            el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+            return el;
+        },
+    };
+    const makeText = (text) => {
+        const el = { ownerDocument: doc, textContent: text, children: [] };
+        el.querySelector = (sel) => (sel === '.ui-ag-op-icon' ? el.children.find((c) => c.className === 'ui-ag-op-icon') || null : null);
+        el.replaceChildren = (...kids) => {
+            el.children = kids;
+            el.textContent = kids.map((k) => k.textContent).join('');
+        };
+        return el;
+    };
+
+    const contains = makeText(qbe.withOperatorSymbols({ contains: 'Contains' }).contains);
+    assert.equal(qbe.decorateOperatorLabel(contains), true);
+    const [icon, label] = contains.children;
+    assert.equal(icon.className, 'ui-ag-op-icon');
+    assert.equal(icon.textContent, '[A]');
+    assert.equal(icon.attrs['aria-hidden'], 'true', 'the glyph must not be read out as part of the option name');
+    assert.equal(label.className, 'ui-ag-op-label');
+    assert.equal(label.textContent, 'Contains');
+    // Idempotent: AG rewrites the picker display text, the observer re-runs, nothing stacks.
+    assert.equal(qbe.decorateOperatorLabel(contains), false);
+    assert.equal(contains.children.length, 2);
+
+    // Non-operator selects (pager size, AND/OR join) are left untouched.
+    for (const text of ['20', 'AND', 'Choose one', 'x  not a known glyph']) {
+        const el = makeText(text);
+        assert.equal(qbe.decorateOperatorLabel(el), false, text);
+        assert.equal(el.children.length, 0);
+    }
+});
+
+test('regression: AG filter popups (operator list) stack above the sticky filter bar', async () => {
+    const fs = await import('node:fs');
+    const css = fs.readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    // The `.ag-popup` wrapper is unpositioned; AG positions `.ag-popup-child` with z-index 5,
+    // which sank below `.ui-filter-bar--sticky` (z-index 15) when the operator list flipped upward.
+    assert.match(css, /\.ag-popup > \.ag-popup-child \{\s*z-index: calc\(var\(--ui-z-calendar\) - 5\);/);
+    assert.doesNotMatch(css, /^\.ag-popup \{\s*z-index/m);
+    const grid = fs.readFileSync(new URL('../../resources/js/grid/adasi-ag-grid.js', import.meta.url), 'utf8');
+    assert.match(grid, /const popupParent = container\?\.closest\?\.\('dialog'\) \|\| doc\?\.body \|\| null;/);
+    assert.match(grid, /bindOperatorIconDecorator\(\{ popupParent, win \}\)/);
+});
+
+test('regression: an empty filtered result keeps the QBE filter row visible instead of hiding the grid header', async () => {
+    const { createGridUiController } = await import('../../resources/js/grid/adasi-ag-dom.js');
+    const { El } = createDomHarness();
+    const container = new El('section');
+    const viewportEl = new El('div');
+    const props = new Map();
+    viewportEl.style = { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) };
+    const header = { offsetHeight: 64 };
+    const hScroll = { offsetHeight: 0 };
+    viewportEl.querySelector = (sel) => (sel === '.ag-header' ? header : (sel === '.ag-body-horizontal-scroll' ? hScroll : null));
+    const emptyEl = new El('div');
+    const clearFiltersBtnEl = new El('button');
+    const state = { qbeVisible: true, filters: { qty: { op: 'gt', val: '999' } }, search: '', extraParams: {}, destroyed: false };
+
+    const ui = createGridUiController({
+        container, viewportEl, emptyEl, clearFiltersBtnEl, config: {}, state, i18n: {}, win: null,
+    });
+
+    ui.syncEmptyState(true);
+    assert.equal(emptyEl.hidden, false);
+    assert.equal(viewportEl.hidden, false, 'filter row must stay on screen while QBE is open');
+    assert.equal(container.dataset.gridEmpty, 'true');
+    assert.equal(props.get('--ui-ag-grid-empty-height'), '66px');
+    assert.equal(clearFiltersBtnEl.hidden, false);
+
+    ui.syncEmptyState(false);
+    assert.equal(viewportEl.hidden, false);
+    assert.equal(emptyEl.hidden, true);
+    assert.equal(container.dataset.gridEmpty, undefined);
+
+    // Filter row closed: legacy behaviour (empty panel replaces the grid) is unchanged.
+    state.qbeVisible = false;
+    ui.syncEmptyState(true);
+    assert.equal(viewportEl.hidden, true);
+    assert.equal(container.dataset.gridEmpty, undefined);
+});
+
+test('QBE filter polish: v36 suppressFloatingFilterButton on select, date minWidth floor, localized placeholders, midnight datetime normalization, and agDateInput registration', async () => {
+    const { doc, body } = createDomHarness();
+    const cols = buildColumnDefs([
+        { field: 'invoice_number', headerName: 'Invoice', type: 'link', filter: 'text', width: 200 },
+        { field: 'payment_term', headerName: 'Payment Term', type: 'text', filter: 'number', width: 120, minWidth: 100 },
+        { field: 'due_date', headerName: 'Due Date', type: 'date', filter: 'date', width: 140, minWidth: 120 },
+        { field: 'submitted_at', headerName: 'Submitted', type: 'datetime', filter: 'date', width: 145, minWidth: 125 },
+        { field: 'status', headerName: 'Status', type: 'status', filter: 'select', filterOptions: [{ value: 'PAID', label: 'Paid' }], width: 160 },
+    ], {
+        doc,
+        i18n: { qbe: { text_placeholder: 'Cari...', number_placeholder: 'Angka...' } },
+    });
+
+    assert.equal(cols[0].floatingFilterComponentParams.filterPlaceholder, 'Cari...');
+    assert.equal(cols[1].floatingFilterComponentParams.filterPlaceholder, 'Angka...');
+    assert.equal(cols[1].minWidth >= 140, true, 'number QBE column must enforce MIN_QBE_INPUT_WIDTH');
+    assert.equal(cols[1].width >= 140, true, 'number QBE column width must not sit below MIN_QBE_INPUT_WIDTH');
+    assert.equal(cols[2].minWidth >= 196, true, 'date QBE column must enforce adequate minWidth');
+    assert.equal(cols[2].width >= 196, true, 'date QBE column width must not sit below date QBE floor');
+    assert.equal(cols[2].filterParams.includeTime, false);
+    assert.equal(cols[3].minWidth >= 196, true, 'datetime QBE column must enforce adequate minWidth');
+    assert.equal(cols[3].filterParams.includeTime, false);
+    assert.equal(cols[4].suppressFloatingFilterButton, true, 'select column must hide floating filter funnel button via AG Grid v36 colDef.suppressFloatingFilterButton');
+    assert.equal(cols[4].suppressHeaderFilterButton, true, 'select column must also hide redundant header filter funnel button');
+    assert.equal(cols[4].floatingFilterComponentParams.suppressFilterButton, undefined);
+
+    // Midnight datetime strings from ADASI date calendar normalize to pure YYYY-MM-DD so backend matches full business day
+    const normalized = mapAgFilterModelToGridFilters({
+        submitted_at: { filterType: 'date', type: 'equals', dateFrom: '2026-12-08 00:00:00' },
+        due_date: { filterType: 'date', type: 'inRange', dateFrom: '2026-12-01 00:00:00', dateTo: '2026-12-15 00:00:00' },
+    }, {
+        submitted_at: { type: 'datetime', filter: 'date' },
+        due_date: { type: 'date', filter: 'date' },
+    });
+    assert.deepEqual(normalized, {
+        submitted_at: { op: 'eq', val: '2026-12-08' },
+        due_date: { op: 'between', val: '2026-12-01', val_to: '2026-12-15' },
+    });
+
+    // Global agDateInput registration on createAdasiAgGrid options
+    const section = doc.createElement('section');
+    section.id = 'agDateRegGrid';
+    section.setAttribute('data-adasi-ag-grid', '');
+    const vp = doc.createElement('div');
+    vp.setAttribute('data-adasi-ag-grid-viewport', '');
+    const ft = doc.createElement('footer');
+    ft.setAttribute('data-adasi-grid-footer', '');
+    section.append(vp, ft);
+    body.appendChild(section);
+
+    let capturedOptions = null;
+    const grid = createAdasiAgGrid(section, {
+        doc,
+        win: { requestAnimationFrame: (fn) => fn() },
+        autoLoad: false,
+        dataUrl: '/grid/date-reg',
+        columns: [{ field: 'due_date', headerName: 'Due Date', type: 'date', filter: 'date' }],
+        themeBase: { withParams: (p) => ({ params: p }) },
+        createGridImpl: (_el, opts) => {
+            capturedOptions = opts;
+            return { setGridOption() {}, destroy() {} };
+        },
+    });
+    assert.equal(typeof capturedOptions?.components?.agDateInput, 'function');
+    grid.destroy();
+});
+
+test('QBE text/number filters commit on Enter or blur, not while typing; the filter row is open by default', async () => {
+    const qbe = await import('../../resources/js/grid/adasi-ag-qbe.js');
+    const { QBE_COMMIT_BUTTONS, buildColumnDefs: buildDefs } = await import('../../resources/js/grid/adasi-ag-columns.js');
+
+    // AG Grid only applies a floating filter on Enter when the parent filter has an Apply button.
+    assert.ok(QBE_COMMIT_BUTTONS.includes('apply'));
+    const defs = buildDefs([
+        { field: 'po_number', headerName: 'PO', filter: true, type: 'text' },
+        { field: 'qty', headerName: 'Qty', filter: true, type: 'number' },
+    ], { mode: 'infinite' });
+    for (const def of defs) {
+        assert.ok(def.filterParams.buttons.includes('apply'), `${def.field} must commit on Enter`);
+        assert.equal(def.filterParams.debounceMs, undefined, `${def.field} must not apply while typing`);
+    }
+
+    class FakeKeyboardEvent {
+        constructor(type, init = {}) { Object.assign(this, init, { type }); }
+    }
+    const makeNode = (tagName, classes = []) => ({
+        tagName,
+        classes: new Set(classes),
+        parent: null,
+        dispatched: [],
+        closest(sel) {
+            const wanted = sel.split(',').map((part) => part.trim().replace(/^\./, ''));
+            for (let node = this; node; node = node.parent) {
+                if (wanted.some((cls) => node.classes.has(cls))) return node;
+            }
+            return null;
+        },
+        dispatchEvent(event) { this.dispatched.push(event); return true; },
+    });
+    const wrapper = makeNode('DIV', ['ag-floating-filter-input']);
+    const input = makeNode('INPUT');
+    input.parent = wrapper;
+    const clearBtn = makeNode('BUTTON', ['ag-input-field-clear-button']);
+    clearBtn.parent = wrapper;
+    wrapper.querySelector = () => input;
+    wrapper.boundaryListeners = 0;
+    wrapper.addEventListener = () => { wrapper.boundaryListeners += 1; };
+    wrapper.removeEventListener = () => { wrapper.boundaryListeners -= 1; };
+
+    const handlers = {};
+    const listen = (_el, type, fn) => { handlers[type] = fn; };
+    qbe.bindQbeCommitOnBlur({ viewportEl: {}, listen, win: { KeyboardEvent: FakeKeyboardEvent } });
+
+    // Blur without typing: nothing to commit.
+    handlers.focusout({ target: input });
+    assert.equal(input.dispatched.length, 0);
+
+    // Typing then blur (click elsewhere in the table) commits once via AG Grid's own Enter path.
+    handlers.input({ target: input });
+    handlers.focusout({ target: input });
+    assert.equal(input.dispatched.length, 1);
+    assert.equal(input.dispatched[0].key, 'Enter');
+    // Bubbles to AG Grid's input-field wrapper listener, stopped at the floating-filter boundary.
+    assert.equal(input.dispatched[0].bubbles, true);
+    assert.equal(wrapper.boundaryListeners, 0, 'boundary stop listener is removed after dispatch');
+    handlers.focusout({ target: input });
+    assert.equal(input.dispatched.length, 1, 'a second blur must not re-apply');
+
+    // Typing then Enter: AG Grid applies natively, the following blur does not apply again.
+    handlers.input({ target: input });
+    handlers.keydown({ key: 'Enter', target: input });
+    handlers.focusout({ target: input });
+    assert.equal(input.dispatched.length, 1);
+
+    // The clear (x) button commits the cleared value.
+    handlers.click({ target: clearBtn });
+    assert.equal(input.dispatched.length, 2);
+
+    // Date pickers commit on pick; their inputs are never re-dispatched.
+    const dateWrap = makeNode('DIV', ['ag-floating-filter-input', 'ag-date-floating-filter']);
+    const dateInput = makeNode('INPUT');
+    dateInput.parent = dateWrap;
+    handlers.input({ target: dateInput });
+    handlers.focusout({ target: dateInput });
+    assert.equal(dateInput.dispatched.length, 0);
+
+    // Default open: the Blade default and the JS fallback both open the filter row.
+    const fs = await import('node:fs');
+    const blade = fs.readFileSync(new URL('../../resources/views/components/ui/ag-grid.blade.php', import.meta.url), 'utf8');
+    assert.match(blade, /'qbeOpen' => true,/);
+    const gridSource = fs.readFileSync(new URL('../../resources/js/grid/adasi-ag-grid.js', import.meta.url), 'utf8');
+    assert.match(gridSource, /qbeVisible: Boolean\(\(config\.qbeOpen \?\? true\) && qbeEnabled\)/);
+});
+
+test('AdasiSelectFloatingFilter enhances select with AdasiSelect, syncs models/aria, hides duplicate chevron, and protects header keys', async () => {
+    const { doc, El } = createDomHarness();
+    const { AdasiSelect } = await import('../../resources/js/adasi-select.js');
+    class FakeEvent {
+        constructor(type, init = {}) {
+            this.type = type;
+            this.bubbles = Boolean(init.bubbles);
+            this.cancelable = Boolean(init.cancelable);
+            this.deltaX = init.deltaX ?? 0;
+            this.deltaY = init.deltaY ?? 0;
+            this.defaultPrevented = false;
+            this.propagationStopped = false;
+        }
+        preventDefault() {
+            if (this.cancelable || this.type !== 'wheel') this.defaultPrevented = true;
+        }
+        stopPropagation() { this.propagationStopped = true; }
+    }
+    const win = {
+        AdasiSelect,
+        Event: FakeEvent,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        innerWidth: 1280,
+        innerHeight: 800,
+    };
+    doc.nodeType = 9;
+    doc.defaultView = win;
+
+    // Enhance El mock just enough for AdasiSelect option/DOM traversal
+    const origCreate = doc.createElement.bind(doc);
+    doc.createElementNS = (_ns, tag) => doc.createElement(tag);
+    doc.createDocumentFragment = () => doc.createElement('#fragment');
+    doc.createElement = (tag) => {
+        const el = origCreate(tag);
+        el.ownerDocument = doc;
+        el.nodeType = 1;
+        if (el.tagName === 'SELECT') {
+            el._selectedIndex = 0;
+            Object.defineProperty(el, 'options', {
+                get() { return el.children.filter((c) => c.tagName === 'OPTION'); },
+            });
+            Object.defineProperty(el, 'selectedIndex', {
+                configurable: true,
+                get() { return el._selectedIndex; },
+                set(idx) {
+                    const num = Number(idx);
+                    el._selectedIndex = Number.isFinite(num) ? num : -1;
+                    el.options.forEach((o, i) => { o.selected = i === el._selectedIndex; });
+                },
+            });
+            Object.defineProperty(el, 'value', {
+                configurable: true,
+                get() {
+                    const opts = el.options;
+                    const opt = opts[el._selectedIndex] || opts.find((o) => o.selected);
+                    return opt ? String(opt.value ?? '') : '';
+                },
+                set(v) {
+                    const target = String(v ?? '');
+                    const opts = el.options;
+                    const idx = opts.findIndex((o) => String(o.value ?? '') === target);
+                    el._selectedIndex = idx;
+                    opts.forEach((o, i) => { o.selected = i === idx; });
+                },
+            });
+        }
+        if (el.tagName === 'OPTION') {
+            Object.defineProperty(el, 'value', {
+                get() { return el.attrs.value ?? el.textContent ?? ''; },
+                set(v) { el.attrs.value = String(v); },
+            });
+        }
+        const origAppend = el.appendChild.bind(el);
+        el.appendChild = (child) => {
+            if (child.parentNode && child.parentNode !== el && typeof child.parentNode.removeChild === 'function') {
+                child.parentNode.removeChild(child);
+            } else if (child.parentNode === el && typeof child.parentNode.removeChild === 'function') {
+                child.parentNode.removeChild(child);
+            }
+            return origAppend(child);
+        };
+        const origMatches = el.matches.bind(el);
+        el.matches = (sel) => {
+            if (sel === ':popover-open') return Boolean(el._popoverOpen);
+            return origMatches(sel);
+        };
+        el.contains = (node) => {
+            for (let cur = node; cur; cur = cur.parentNode) {
+                if (cur === el) return true;
+            }
+            return false;
+        };
+        const origDispatch = el.dispatchEvent.bind(el);
+        el.dispatchEvent = (evt) => {
+            if (evt && evt.target === undefined) evt.target = el;
+            origDispatch(evt);
+            if (evt?.bubbles && !evt.propagationStopped && el.parentNode && typeof el.parentNode.dispatchEvent === 'function') {
+                el.parentNode.dispatchEvent(evt);
+            }
+        };
+        el.showPopover = () => { el._popoverOpen = true; };
+        el.hidePopover = () => { el._popoverOpen = false; };
+        return el;
+    };
+
+    const models = [];
+    const FloatingFilter = createAdasiSelectFloatingFilterClass({
+        i18n: { qbe: { filter_column: 'Filter :column', all_option: 'All' } },
+        doc,
+        win,
+    });
+    const ff = new FloatingFilter();
+    ff.init({
+        column: { getColDef: () => ({ headerName: 'Status' }), getColId: () => 'status' },
+        filterParams: {
+            options: [
+                { value: 'active', label: 'Active' },
+                { value: 'waiting_qc', label: 'Waiting QC' },
+                { value: 'completed', label: 'Completed' },
+            ],
+        },
+        model: { filterType: 'text', type: 'equals', filter: 'waiting_qc' },
+        onModelChange: (next) => models.push(next),
+    });
+
+    const gui = ff.getGui();
+    assert.equal(gui.className, 'ui-ag-select-filter');
+    assert.equal(gui.getAttribute('data-has-value'), 'true');
+    assert.equal(gui.getAttribute('data-adasi-select-enhanced'), 'true');
+
+    const selectEl = gui.querySelector('select');
+    assert.ok(selectEl);
+    assert.equal(selectEl.getAttribute('data-native-select'), null, 'must NOT force data-native-select="true"');
+    assert.ok(AdasiSelect.getInstance(selectEl), 'must enhance QBE select with AdasiSelect');
+
+    const fallbackChevron = gui.querySelector('.ui-ag-select-filter__chevron');
+    assert.equal(fallbackChevron.hidden, true, 'fallback chevron must hide to avoid duplicate chevron icon');
+
+    const trigger = gui.querySelector('.ui-custom-select__trigger');
+    assert.ok(trigger);
+    assert.equal(trigger.getAttribute('role'), 'combobox');
+    assert.equal(trigger.querySelector('.ui-custom-select__value')?.textContent?.trim(), 'Waiting QC');
+    assert.equal(trigger.getAttribute('aria-label'), 'Filter Status: Waiting QC');
+
+    // Sync parent reset back to All
+    ff.onParentModelChanged(null);
+    assert.equal(gui.getAttribute('data-has-value'), 'false');
+    assert.equal(trigger.querySelector('.ui-custom-select__value')?.textContent?.trim(), 'All');
+    assert.equal(trigger.getAttribute('aria-label'), 'Filter Status');
+
+    // Open popover, verify search input is not mislabeled and grid header keys stay suppressed
+    const inst = AdasiSelect.getInstance(selectEl);
+    inst.open();
+    assert.equal(trigger.getAttribute('data-ui-select-open'), 'true');
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: 'ArrowDown', target: trigger } }), true);
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: 'Escape', target: trigger } }), true);
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: 'c', target: trigger } }), true);
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: 'Tab', target: trigger } }), false);
+    inst.close(false);
+
+    // Closed trigger still suppresses Enter/ArrowDown/Space so AdasiSelect opens cleanly
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: 'ArrowDown', target: trigger } }), true);
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: 'Enter', target: trigger } }), true);
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: ' ', target: trigger } }), true);
+    assert.equal(suppressGridHeaderKeyboardEvent({ event: { key: 'Tab', target: trigger } }), false);
+
+    // Pick Completed option -> commits equal filter model
+    inst.open();
+    const completedOpt = inst.listEl
+        .querySelectorAll('.ui-custom-select__option')
+        .find((n) => n.querySelector('.ui-custom-select__option-label')?.textContent?.includes('Completed'));
+    assert.ok(completedOpt);
+    completedOpt.dispatchEvent(new FakeEvent('click', { bubbles: true }));
+    assert.deepEqual(models, [{ filterType: 'text', type: 'equals', filter: 'completed' }]);
+    assert.equal(gui.getAttribute('data-has-value'), 'true');
+    assert.equal(trigger.getAttribute('aria-label'), 'Filter Status: Completed');
+
+    // ensureFloatingFilterLabels skips .ui-custom-select__search-input and formats trigger label safely
+    const mockCell = doc.createElement('div');
+    mockCell.setAttribute('col-id', 'status');
+    mockCell.appendChild(gui);
+    let labelWrites = 0;
+    const origSetAttr = selectEl.setAttribute.bind(selectEl);
+    selectEl.setAttribute = (k, v) => { if (k === 'aria-label') labelWrites += 1; origSetAttr(k, v); };
+    ensureFloatingFilterLabels(
+        { querySelectorAll: (sel) => (sel === '.ag-floating-filter' ? [mockCell] : []) },
+        { status: 'Status' },
+        'Filter :column',
+    );
+    assert.equal(labelWrites, 0, 'unchanged select aria-label must not be rewritten unnecessarily');
+    assert.equal(inst.searchInput.getAttribute('aria-label'), 'Search options...');
+    assert.equal(trigger.getAttribute('aria-label'), 'Filter Status: Completed');
+
+    // Wheel scrolling over the QBE dropdown must not bubble to AG Grid's sticky .ag-header listener
+    const headerWrap = doc.createElement('div');
+    headerWrap.className = 'ag-header';
+    let headerWheelHits = 0;
+    headerWrap.addEventListener('wheel', () => { headerWheelHits += 1; });
+    headerWrap.appendChild(mockCell);
+    inst.open();
+    inst.listEl.scrollHeight = 520;
+    inst.listEl.clientHeight = 240;
+    const wheelEvt = new FakeEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 });
+    inst.listEl.dispatchEvent(wheelEvt);
+    assert.equal(headerWheelHits, 0, 'wheel inside QBE AdasiSelect list must not reach .ag-header sticky wheel handler');
+    assert.equal(wheelEvt.defaultPrevented, false);
+    inst.close(false);
+
+    ff.destroy();
+    assert.equal(AdasiSelect.getInstance(selectEl), null, 'destroy must clean up AdasiSelect instance');
+});
+
+test('regression: coarse-pointer QBE floatingFiltersHeight, date Label-in-Name base-label persistence, and between range display', async () => {
+    const { resolveDensityMetrics, COARSE_FLOATING_FILTERS_HEIGHT } = await import('../../resources/js/grid/adasi-ag-theme.js');
+    const { ensureFloatingFilterLabels } = await import('../../resources/js/grid/adasi-ag-qbe.js');
+
+    const fineMetrics = resolveDensityMetrics('comfortable', { coarsePointer: false });
+    const coarseMetrics = resolveDensityMetrics('comfortable', { coarsePointer: true });
+    assert.equal(fineMetrics.floatingFiltersHeight, 34);
+    assert.equal(coarseMetrics.floatingFiltersHeight, COARSE_FLOATING_FILTERS_HEIGHT);
+    assert.ok(coarseMetrics.floatingFiltersHeight >= 48, 'coarse pointer QBE row must fit 40px touch controls without clipping');
+
+    // Date trigger preserves data-adasi-base-label and includes placeholder text for WCAG 2.5.3 Label in Name
+    const valueEl = { textContent: 'Select date' };
+    const triggerAttrs = new Map();
+    const triggerEl = {
+        classList: { contains: (c) => c === 'ui-ag-date-input__trigger' },
+        querySelector: (sel) => (sel === '.ui-ag-date-input__value' ? valueEl : null),
+        setAttribute: (k, v) => triggerAttrs.set(k, v),
+        getAttribute: (k) => triggerAttrs.get(k) ?? null,
+    };
+    const rangeAttrs = new Map();
+    const rangeInput = {
+        disabled: true,
+        value: '2026-12-10-2026-12-20',
+        ownerDocument: {
+            documentElement: { lang: 'en' },
+            defaultView: { AdasiPreferences: { displayDate: (iso) => (iso === '2026-12-10' ? '10 Dec 2026' : '20 Dec 2026') } },
+        },
+        classList: { contains: (c) => c === 'ag-text-field-input' },
+        setAttribute: (k, v) => rangeAttrs.set(k, v),
+        getAttribute: (k) => rangeAttrs.get(k) ?? null,
+    };
+
+    const dueCell = {
+        getAttribute: (k) => (k === 'col-id' ? 'due_date' : null),
+        closest: (sel) => (sel === '[col-id]' ? dueCell : null),
+        querySelector: () => null,
+        querySelectorAll: () => [triggerEl, rangeInput],
+    };
+    ensureFloatingFilterLabels(
+        { querySelectorAll: (sel) => (sel.includes('.ag-header-cell') ? [dueCell] : []) },
+        { due_date: 'Due Date' },
+        'Filter :column',
+        {
+            activeFilters: { due_date: { op: 'between', val: '2026-12-10', val_to: '2026-12-20' } },
+            columnMetaMap: { due_date: { field: 'due_date', type: 'date', filter: 'date' } },
+            i18n: { qbe: { operators: { between: 'Between' } } },
+        },
+    );
+    assert.equal(triggerAttrs.get('data-adasi-base-label'), 'Filter Due Date, Between');
+    assert.equal(triggerAttrs.get('aria-label'), 'Filter Due Date, Between: Select date');
+    assert.equal(rangeInput.value, '10 Dec 2026 – 20 Dec 2026');
+    assert.equal(rangeAttrs.get('title'), '10 Dec 2026 – 20 Dec 2026');
 });

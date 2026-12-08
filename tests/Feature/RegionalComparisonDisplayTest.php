@@ -115,7 +115,7 @@ class RegionalComparisonDisplayTest extends TestCase
         $this->assertStringContainsString('data-price="Rp 40000"', $contentIntl);
     }
 
-    public function test_vs_best_datatables_transcodes_visible_cells_and_keeps_ranking_calculations_raw(): void
+    public function test_vs_best_grid_transcodes_visible_cells_and_keeps_ranking_calculations_raw(): void
     {
         $pr = $this->createRequisition(1);
         $qA = $this->createSubmittedQuotation($pr, $this->supplierA, 2.0);
@@ -134,28 +134,28 @@ class RegionalComparisonDisplayTest extends TestCase
         $this->preference($this->purchasing, 'indonesian', 'dmy', 'Asia/Jakarta');
 
         $response = $this->actingAs($this->purchasing)
-            ->json('GET', route('purchasing.comparison.vs-best.data'), [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 10,
-            ]);
+            ->getJson(route('purchasing.comparison.vs-best.grid-data', [
+                'page' => 1,
+                'per_page' => 10,
+            ]));
 
         $response->assertOk();
         $data = $response->json('data');
 
         if (! empty($data)) {
-            $row = $data[0];
-            // Visible columns are formatted HTML strings
-            $this->assertArrayHasKey('material_display', $row);
-            $this->assertArrayHasKey('current_price_display', $row);
-            $this->assertArrayHasKey('best_price_display', $row);
-            $this->assertArrayHasKey('diff_display', $row);
-            $this->assertArrayHasKey('potential_difference_display', $row);
+            $cells = $data[0]['cells'];
+            // Visible columns are typed, formatted zero-HTML cells
+            $this->assertArrayHasKey('material_name', $cells);
+            $this->assertArrayHasKey('current_price', $cells);
+            $this->assertArrayHasKey('best_price', $cells);
+            $this->assertArrayHasKey('diff_per_kg', $cells);
+            $this->assertArrayHasKey('potential_difference', $cells);
+            $this->assertArrayHasKey('status', $cells);
 
-            // Raw values remain numeric
-            $this->assertIsNumeric($row['current_price_idr']);
-            $this->assertIsNumeric($row['best_price_idr']);
-            $this->assertIsNumeric($row['potential_difference_idr']);
+            // Raw values remain canonical numeric decimals
+            $this->assertIsNumeric($cells['current_price']['raw']);
+            $this->assertIsNumeric($cells['best_price']['raw']);
+            $this->assertIsNumeric($cells['potential_difference']['raw']);
         }
     }
 

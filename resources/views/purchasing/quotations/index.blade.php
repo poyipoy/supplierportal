@@ -177,82 +177,39 @@
             </x-slot:chips>
         </x-ui.filter-bar>
 
-        {{-- 3. Balanced Data Table --}}
-        <x-ui.data-table density="compact">
-            <div id="quotationTableContainer">
-                <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm tw:w-full">
-                    <thead>
-                        <tr>
-                            <th scope="col" style="width: 40px;" class="tw:text-center">{{ __('purchasing.copy.no') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.supplier') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.pr_no') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.period') }}</th>
-                            <th scope="col" class="tw:text-center">{{ __('purchasing.copy.currency') }}</th>
-                            <th scope="col" class="tw:text-center">{{ __('purchasing.copy.items') }}</th>
-                            <th scope="col" class="tw:text-center">{{ __('purchasing.copy.status') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.date_submitted') }}</th>
-                            <th scope="col">
-                                {{ __('purchasing.copy.valid_until') }}
-                                <x-ui.icon name="info" tabindex="0" class="tw:ms-1 tw:text-on-surface-variant focus:tw:outline-hidden" data-ui-tooltip="{{ __('purchasing.copy.expired_quotations_cannot_be_used_to_create_a_po_until_the_supplier_submits_a_revision') }}" />
-                            </th>
-                            <th scope="col" class="tw:text-end" style="min-width: 96px;">{{ __('common.table.action') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($quotations as $i => $q)
-                            <tr>
-                                <td class="tw:text-center tw:text-on-surface-variant">{{ $quotations->firstItem() + $i }}</td>
-                                <td>
-                                    <div class="tw:flex tw:items-center tw:gap-2">
-                                        <x-ui.icon name="building" size="sm" class="tw:text-primary tw:shrink-0" />
-                                        <span class="tw:font-bold tw:text-on-surface">{{ $q->supplier->name }}</span>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="tw:font-bold tw:text-primary">{{ $q->purchaseRequisition->pr_number ?? '-' }}</span>
-                                </td>
-                                <td>{{ $q->purchaseRequisition->period->display_label ?? $q->purchaseRequisition->period->name ?? '-' }}</td>
-                                <td class="tw:text-center"><span class="ui-status-chip ui-status-chip--neutral">{{ $q->currency }}</span></td>
-                                <td class="tw:text-center tw:font-semibold">{{ $regionalFormatter->number((string) $q->items->count(), 'plain') }}</td>
-                                <td class="tw:text-center">
-                                    <x-status-badge type="quotation" :status="$q->status" />
-                                </td>
-                                <td class="tw:text-on-surface-variant">{{ $q->submitted_at ? $regionalFormatter->timestamp($q->submitted_at, 'datetime_comma') : '-' }}</td>
-                                <td>
-                                    @php
-                                        $validityMeta = \App\Support\StatusHelper::quotationValidityMeta($q->validity_period, $q->status);
-                                    @endphp
-                                    @if($q->validity_period)
-                                        <div class="tw:font-semibold tw:text-on-surface">{{ $regionalFormatter->date($q->validity_period, 'human') }}</div>
-                                        {!! \App\Support\StatusHelper::badgeWithTooltip($validityMeta['class'], $validityMeta['label'], $validityMeta['description']) !!}
-                                    @else
-                                        {!! \App\Support\StatusHelper::badgeWithTooltip($validityMeta['class'], $validityMeta['label'], $validityMeta['description']) !!}
-                                    @endif
-                                </td>
-                                <td class="tw:text-end">
-                                    <x-ui.row-action
-                                        :href="\App\Support\PurchasingNavigation::toRoute('purchasing.quotations.show', $q)"
-                                        :context="$q->purchaseRequisition->pr_number ?? $q->supplier->name"
-                                    />
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="10" class="tw:text-center tw:py-4">
-                                    <x-ui.empty-state icon="inbox" :title="__('purchasing.copy.no_quotations_received')" :description="__('purchasing.copy.submitted_supplier_quotations_will_appear_here')" />
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+        {{-- 3. Balanced Data Grid --}}
+        @php
+            $quotationInitialExtraParams = array_filter([
+                'pr_number' => request('pr_number'),
+                'status' => request('status'),
+                'supplier_id' => request('supplier_id'),
+                'currency' => request('currency'),
+                'date_from' => request('date_from'),
+                'date_to' => request('date_to'),
+            ], static fn ($value) => $value !== null && $value !== '');
+        @endphp
 
-            <x-slot:pagination>
-                <div class="tw:w-full" id="quotationPaginationContainer">
-                    {{ $quotations->onEachSide(1)->links('pagination::bootstrap-5') }}
-                </div>
-            </x-slot:pagination>
-        </x-ui.data-table>
+        <x-ui.ag-grid
+            id="purchasingQuotationsGrid"
+            :title="__('purchasing.copy.supplier_quotations')"
+            variant="index"
+            mode="paginated"
+            table-key="purchasing.quotations"
+            :data-url="route('purchasing.quotations.grid-data')"
+            filter-bar-selector="#quotationFilterForm"
+            filter-chips-selector="#quotationFilterChips"
+            :columns="$gridColumns"
+            :initial-rows="$gridInitialRows"
+            :initial-pagination="$gridInitialPagination"
+            :initial-extra-params="$quotationInitialExtraParams"
+            :page-size="$gridPageSize"
+            :views-endpoint="$tableViewPayload['views_endpoint']"
+            :initial-view="$tableViewPayload['initial_view']"
+            :saved-views="$tableViewPayload['saved_views']"
+            :can-share-team-views="$tableViewPayload['can_share_team_views']"
+            :empty-title="__('purchasing.copy.no_quotations_received')"
+            :empty-description="__('purchasing.copy.submitted_supplier_quotations_will_appear_here')"
+        />
     </div>
 @endsection
 
@@ -264,175 +221,56 @@
             const dateTo = document.getElementById('quotationDateTo');
             const dateRangeControl = document.getElementById('quotationDateRangeControl');
             const dateError = document.getElementById('quotationDateError');
-            const exportButton = document.getElementById('exportQuotationsBtn');
-            const textFilters = filterForm.querySelectorAll('input[type="text"]');
-            const instantFilters = filterForm.querySelectorAll('select');
-            let filterTimer;
-            let filterRequest;
+            const countBadge = document.getElementById('quotationCountBadge');
+            const gridHost = document.getElementById('purchasingQuotationsGrid');
+            const countSingular = @js(__('purchasing.summary.quotations', ['count' => ':count']));
 
             const toggleDateError = (show) => {
+                if (!dateRangeControl || !dateError) return;
                 dateRangeControl.classList.toggle('is-invalid', show);
                 dateRangeControl.dataset.calendarInvalid = String(show);
-                dateError.querySelector('[data-calendar-error-message]').textContent = @json(__('purchasing.copy.end_month_cannot_be_before_start_month'));
+                const msgEl = dateError.querySelector('[data-calendar-error-message]');
+                if (msgEl) {
+                    msgEl.textContent = @js(__('purchasing.copy.end_month_cannot_be_before_start_month'));
+                }
                 dateError.classList.toggle('tw:hidden', !show);
             };
 
-            const hasInvalidDateRange = () => dateFrom.value && dateTo.value && dateTo.value < dateFrom.value;
+            const hasInvalidDateRange = () => Boolean(dateFrom?.value && dateTo?.value && dateTo.value < dateFrom.value);
 
-            const buildFilterUrl = () => {
-                const url = new URL(filterForm.action, window.location.origin);
-                const formData = new FormData(filterForm);
-
-                formData.forEach((value, key) => {
-                    const normalized = String(value).trim();
-                    if (normalized !== '') {
-                        url.searchParams.set(key, normalized);
-                    }
-                });
-
-                return url;
-            };
-
-            const updateExportUrl = () => {};
-
-            const captureTextCursor = () => {
-                const element = document.activeElement;
-                if (!element || !filterForm.contains(element) || element.tagName !== 'INPUT' || element.type !== 'text') {
-                    return null;
-                }
-
-                return {
-                    name: element.name,
-                    value: element.value,
-                    start: element.selectionStart,
-                    end: element.selectionEnd,
-                };
-            };
-
-            const restoreTextCursor = (cursor) => {
-                if (!cursor) return;
-
-                const input = Array.from(filterForm.querySelectorAll('input[type="text"]'))
-                    .find((element) => element.name === cursor.name);
-
-                if (!input || input.value !== cursor.value) return;
-
-                input.focus({ preventScroll: true });
-                if (typeof input.setSelectionRange === 'function') {
-                    input.setSelectionRange(cursor.start, cursor.end);
-                }
-            };
-
-            const replaceFromResponse = (documentFragment) => {
-                ['quotationCountBadge', 'quotationFilterChips', 'quotationTableContainer', 'quotationPaginationContainer'].forEach((id) => {
-                    const current = document.getElementById(id);
-                    const incoming = documentFragment.getElementById(id);
-                    if (current && incoming) {
-                        current.replaceWith(incoming);
-                    }
-                });
-                window.initAdasiTooltips?.(document.getElementById('quotationTableContainer'));
-            };
-
-            const submitFilters = async (targetUrl = null, preserveCursor = true) => {
+            const validateRange = (event) => {
                 if (hasInvalidDateRange()) {
                     toggleDateError(true);
-                    return;
+                    event?.stopImmediatePropagation?.();
+                    event?.preventDefault?.();
+                    return false;
                 }
-
                 toggleDateError(false);
-                const url = targetUrl || buildFilterUrl();
-                updateExportUrl(url);
-                const cursor = preserveCursor ? captureTextCursor() : null;
-
-                if (filterRequest) {
-                    filterRequest.abort();
-                }
-
-                const currentRequest = new AbortController();
-                filterRequest = currentRequest;
-                filterForm.setAttribute('aria-busy', 'true');
-                const initialTableContainer = document.getElementById('quotationTableContainer');
-                window.AdasiLoader?.setTableBusy?.(initialTableContainer, true);
-
-                try {
-                    const response = await fetch(url, {
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                        signal: currentRequest.signal,
-                    });
-
-                    if (!response.ok) {
-                        throw new Error(@json(__('purchasing.copy.failed_to_load_quotation_data')));
-                    }
-
-                    const html = await response.text();
-                    const nextDocument = new DOMParser().parseFromString(html, 'text/html');
-                    replaceFromResponse(nextDocument);
-                    window.history.replaceState({}, '', url);
-                    restoreTextCursor(cursor);
-                } catch (error) {
-                    if (error.name !== 'AbortError') {
-                        window.location.href = url.toString();
-                    }
-                } finally {
-                    if (filterRequest === currentRequest) {
-                        const activeTableContainer = document.getElementById('quotationTableContainer');
-                        window.AdasiLoader?.setTableBusy?.(activeTableContainer || initialTableContainer, false);
-                        filterForm.removeAttribute('aria-busy');
-                    }
-                }
+                return true;
             };
 
-            textFilters.forEach((input) => {
-                input.addEventListener('input', () => {
-                    clearTimeout(filterTimer);
-                    filterTimer = setTimeout(() => submitFilters(), 500);
+            if (filterForm) {
+                filterForm.addEventListener('submit', validateRange, true);
+            }
+            if (dateRangeControl) {
+                dateRangeControl.addEventListener('adasi:date-range-commit', () => {
+                    if (!validateRange()) return;
+                    filterForm?.dispatchEvent(new CustomEvent('adasi:filter-bar:change', {
+                        bubbles: true,
+                        detail: { reason: 'change' },
+                    }));
                 });
-            });
-
-            instantFilters.forEach((input) => {
-                input.addEventListener('change', () => {
-                    clearTimeout(filterTimer);
-                    submitFilters();
+            }
+            if (gridHost && countBadge) {
+                gridHost.addEventListener('adasi:ag-grid:loaded', (event) => {
+                    const total = event.detail?.pagination?.total;
+                    if (typeof total === 'number' && Number.isFinite(total)) {
+                        const parts = String(countSingular).split('|');
+                        const tpl = total === 1 ? parts[0] : (parts[1] || parts[0]);
+                        countBadge.textContent = tpl.replace(/^\{\d+\}|^\[[^\]]+\]/, '').replace(':count', String(total)).trim();
+                    }
                 });
-            });
-
-            dateRangeControl.addEventListener('adasi:date-range-commit', () => {
-                clearTimeout(filterTimer);
-                submitFilters();
-            });
-
-            [dateFrom, dateTo].forEach((input) => {
-                input.addEventListener('change', () => {
-                    if (dateRangeControl.dataset.calendarEnhanced === 'true') return;
-                    clearTimeout(filterTimer);
-                    submitFilters();
-                });
-            });
-
-            filterForm.addEventListener('submit', (event) => {
-                event.preventDefault();
-                clearTimeout(filterTimer);
-
-                if (hasInvalidDateRange()) {
-                    toggleDateError(true);
-                    return;
-                }
-
-                toggleDateError(false);
-                submitFilters();
-            });
-
-            document.addEventListener('click', (event) => {
-                const target = event.target instanceof Element ? event.target : event.target.parentElement;
-                const link = target?.closest('#quotationPaginationContainer a.page-link');
-                if (!link || link.closest('.disabled')) return;
-
-                event.preventDefault();
-                // Projected page links carry the query inside favoriteContext; fetch the internal list URL.
-                const href = window.AdasiPortalLinks?.toInternal?.(link.href) || link.href;
-                submitFilters(new URL(href, window.location.origin), false);
-            });
+            }
         });
     </script>
 @endpush

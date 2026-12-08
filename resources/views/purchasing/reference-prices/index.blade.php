@@ -527,6 +527,54 @@
             }
         });
 
+        // Handle AG Grid modal-based row actions (Edit Rule, Edit Notes, Supersede, Void)
+        const workspace = document.getElementById('referencePricesWorkspace');
+        if (workspace && !workspace.dataset.rpGridActionBound) {
+            workspace.dataset.rpGridActionBound = '1';
+            workspace.addEventListener('adasi:ag-grid:action', function (event) {
+                const actionKey = event.detail?.action?.key;
+                const meta = event.detail?.rowData?.meta || {};
+                if (actionKey === 'edit_rule') {
+                    event.preventDefault();
+                    const ruleIdInput = document.getElementById('editRuleId');
+                    const keyInput = document.getElementById('editCatKey');
+                    const nameInput = document.getElementById('editCatName');
+                    const minInput = document.getElementById('editCatMin');
+                    const maxInput = document.getElementById('editCatMax');
+                    if (ruleIdInput) ruleIdInput.value = meta.rule_id ?? '';
+                    if (keyInput) keyInput.value = meta.category_key ?? '';
+                    if (nameInput) nameInput.value = meta.category_name ?? '';
+                    if (minInput) minInput.value = meta.dimension_min ?? '';
+                    if (maxInput) maxInput.value = meta.dimension_max ?? '';
+                    const modal = document.getElementById('referencePriceEditCategoryModal');
+                    if (modal) window.AdasiModal?.getOrCreateInstance?.(modal)?.show();
+                    return;
+                }
+                if (actionKey === 'edit_notes' || actionKey === 'supersede_price' || actionKey === 'void_price') {
+                    event.preventDefault();
+                    const modalId = actionKey === 'edit_notes'
+                        ? 'referencePriceNotesModal'
+                        : (actionKey === 'supersede_price' ? 'referencePriceSupersedeModal' : 'referencePriceVoidModal');
+                    const modal = document.getElementById(modalId);
+                    if (!modal) return;
+                    const form = modal.querySelector('[data-reference-price-form]');
+                    const targetUrl = actionKey === 'edit_notes'
+                        ? meta.notes_url
+                        : (actionKey === 'supersede_price' ? meta.supersede_url : meta.void_url);
+                    if (form && targetUrl) form.action = targetUrl;
+                    const title = modal.querySelector('[data-title-template]');
+                    if (title && meta.material_code) {
+                        title.textContent = title.dataset.titleTemplate.replace('__MATERIAL__', meta.material_code);
+                    }
+                    const notesInput = modal.querySelector('#notesValue');
+                    if (notesInput && actionKey === 'edit_notes') {
+                        notesInput.value = meta.notes || '';
+                    }
+                    window.AdasiModal?.getOrCreateInstance?.(modal)?.show();
+                }
+            });
+        }
+
         // React to server-tabs update to toggle action buttons in header
         document.addEventListener('adasi:server-tabs:updated', function (event) {
             const tab = event.detail?.tab;

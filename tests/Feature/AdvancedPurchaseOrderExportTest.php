@@ -140,8 +140,11 @@ class AdvancedPurchaseOrderExportTest extends TestCase
             $export = new PurchaseOrdersExport($this->supplier->id, $filters['start_date'], $filters['end_date']);
             $export->applyOptions(new ExportOptions(['po_number'], 'xlsx', 'supplier'));
             $this->assertSame(['PO/08/2026/911'], $export->collection()->pluck(0)->all());
-            $this->actingAs($this->supplier)->getJson(route('supplier.purchase-orders.index', ['start_date' => '2026-08-16', 'end_date' => '2026-08-16']), ['X-Requested-With' => 'XMLHttpRequest'])
-                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.po_number_display', 'PO/08/2026/911');
+            $this->actingAs($this->supplier)
+                ->getJson(route('supplier.purchase-orders.grid-data', ['start_date' => '2026-08-16', 'end_date' => '2026-08-16']))
+                ->assertOk()
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.cells.po_number.raw', 'PO/08/2026/911');
         } finally {
             $this->travelBack();
         }

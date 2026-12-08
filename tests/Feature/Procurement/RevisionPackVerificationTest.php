@@ -880,17 +880,16 @@ class RevisionPackVerificationTest extends TestCase
 
         // E7: While PO1 is still 'active' with a submitted shipment, Supplier PO Index distinguishes Active - Shipped vs Active - Not Yet Shipped
         $activePoJson = $this->actingAs($this->supplier)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('supplier.purchase-orders.index', ['draw' => 1, 'start' => 0, 'length' => 25]))
+            ->getJson(route('supplier.purchase-orders.grid-data', ['page' => 1, 'per_page' => 25]))
             ->assertOk()
             ->json('data');
         $activePoRows = collect($activePoJson);
-        $activePo1Row = $activePoRows->first(fn (array $row) => str_contains((string) ($row['po_number_display'] ?? ''), $po1->po_number));
-        $activePo2Row = $activePoRows->first(fn (array $row) => str_contains((string) ($row['po_number_display'] ?? ''), $po2->po_number));
+        $activePo1Row = $activePoRows->first(fn (array $row): bool => ($row['cells']['po_number']['raw'] ?? null) === $po1->po_number);
+        $activePo2Row = $activePoRows->first(fn (array $row): bool => ($row['cells']['po_number']['raw'] ?? null) === $po2->po_number);
         $this->assertNotNull($activePo1Row);
         $this->assertNotNull($activePo2Row);
-        $this->assertStringContainsString('Active - Shipped', strip_tags($activePo1Row['status_badge']));
-        $this->assertStringContainsString('Active - Not Yet Shipped', strip_tags($activePo2Row['status_badge']));
+        $this->assertSame('Active - Shipped', $activePo1Row['cells']['status']['label']);
+        $this->assertSame('Active - Not Yet Shipped', $activePo2Row['cells']['status']['label']);
 
         $arrivedShipment = $shipmentService->createDraft($this->supplier, ['supplier_reference' => 'REF-A-002']);
         $shipmentService->syncDraftItems($arrivedShipment, [[
@@ -914,17 +913,16 @@ class RevisionPackVerificationTest extends TestCase
         ]], $this->supplierB);
 
         // D1: Purchasing Outstanding Materials shows all suppliers + Yokohama port of loading + 11 columns (including Invoice Reference)
-        $purchOutstandingHtml = $this->actingAs($this->purchasing)
+        $purchOutstandingResponse = $this->actingAs($this->purchasing)
             ->get(route('purchasing.outstanding-materials.index'))
-            ->assertOk()
-            ->getContent();
+            ->assertOk();
+        $purchOutstandingHtml = $purchOutstandingResponse->getContent();
         $this->assertStringContainsString($po1->po_number, $purchOutstandingHtml);
         $this->assertStringContainsString($po3->po_number, $purchOutstandingHtml);
         $this->assertStringContainsString('Yokohama', $purchOutstandingHtml);
-        $this->assertSame(11, substr_count(
-            explode('</thead>', explode('<thead', $purchOutstandingHtml)[1] ?? '')[0] ?? '',
-            '<th'
-        ));
+        $gridColumns = $purchOutstandingResponse->viewData('gridColumns');
+        $this->assertCount(11, $gridColumns);
+        $this->assertContains('invoice_reference', array_column($gridColumns, 'field'));
 
         // E2: Supplier Outstanding Materials strictly isolates to auth()->id() even with forged supplier_id query
         $supOutstandingHtml = $this->actingAs($this->supplier)
@@ -938,23 +936,21 @@ class RevisionPackVerificationTest extends TestCase
 
         // D5: Purchasing Shipment Index JSON includes missing_documents
         $purchShipJson = $this->actingAs($this->purchasing)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('purchasing.shipments.index', ['draw' => 1, 'start' => 0, 'length' => 25]))
+            ->getJson(route('purchasing.shipments.grid-data', ['page' => 1, 'per_page' => 25]))
             ->assertOk()
             ->json('data');
-        $this->assertArrayHasKey('missing_documents', $purchShipJson[0]);
+        $this->assertArrayHasKey('missing_documents', $purchShipJson[0]['cells']);
 
-        // E11: Supplier Shipment Index JSON includes supplier_reference_display & missing_documents and isolates Supplier B
+        // E11: Supplier Shipment Index JSON includes supplier_reference & missing_documents and isolates Supplier B
         $supShipJson = $this->actingAs($this->supplier)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('supplier.shipments.index', ['draw' => 1, 'start' => 0, 'length' => 25]))
+            ->getJson(route('supplier.shipments.grid-data', ['page' => 1, 'per_page' => 25]))
             ->assertOk()
             ->json('data');
         $this->assertCount(2, $supShipJson);
-        $refs = collect($supShipJson)->pluck('supplier_reference_display')->all();
+        $refs = collect($supShipJson)->map(fn (array $row): ?string => $row['cells']['supplier_reference']['raw'] ?? null)->all();
         $this->assertContains('REF-A-001', $refs);
         $this->assertNotContains('REF-B-SECRET', $refs);
-        $this->assertArrayHasKey('missing_documents', $supShipJson[0]);
+        $this->assertArrayHasKey('missing_documents', $supShipJson[0]['cells']);
 
         // E4: Supplier Shipment Export responds 202 Accepted (queued) and serialized job strictly scopes to supplier_id
         $exportDefinition = ExportDefinitions::forClass(ShipmentsExport::class, 'supplier');
@@ -976,19 +972,19 @@ class RevisionPackVerificationTest extends TestCase
 
         // E8: Supplier PO Index JSON shows Active & Waiting QC outstanding breakdown
         $supPoJson = $this->actingAs($this->supplier)
-            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
-            ->getJson(route('supplier.purchase-orders.index', ['draw' => 1, 'start' => 0, 'length' => 25]))
+            ->getJson(route('supplier.purchase-orders.grid-data', ['page' => 1, 'per_page' => 25]))
             ->assertOk()
             ->json('data');
 
         $poRows = collect($supPoJson);
-        $po1Row = $poRows->first(fn (array $row) => str_contains((string) ($row['po_number_display'] ?? ''), $po1->po_number));
-        $po2Row = $poRows->first(fn (array $row) => str_contains((string) ($row['po_number_display'] ?? ''), $po2->po_number));
+        $po1Row = $poRows->first(fn (array $row): bool => ($row['cells']['po_number']['raw'] ?? null) === $po1->po_number);
+        $po2Row = $poRows->first(fn (array $row): bool => ($row['cells']['po_number']['raw'] ?? null) === $po2->po_number);
         $this->assertNotNull($po1Row);
         $this->assertNotNull($po2Row);
-        $this->assertStringContainsString('Active - Not Yet Shipped', strip_tags($po2Row['status_badge']));
-        $this->assertStringContainsString('Active: 7 pcs', strip_tags($po1Row['outstanding_breakdown']));
-        $this->assertStringContainsString('Waiting QC: 3 pcs', strip_tags($po1Row['outstanding_breakdown']));
+        $this->assertSame('Active - Not Yet Shipped', $po2Row['cells']['status']['label']);
+        $breakdownFormatted = (string) ($po1Row['cells']['outstanding_breakdown']['formatted'] ?? '');
+        $this->assertStringContainsString('Active: 7 pcs', $breakdownFormatted);
+        $this->assertStringContainsString('Waiting QC: 3 pcs', $breakdownFormatted);
 
         // HIGH-05 regression: split-item PO must NOT bleed Item 1's arrived shipment / port onto unshipped Item 2
         $splitPr = $this->createRequisition([

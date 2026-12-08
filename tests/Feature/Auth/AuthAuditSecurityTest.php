@@ -69,12 +69,12 @@ class AuthAuditSecurityTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $this->actingAs($admin)->get(route('admin.auth-audit-logs.index'))->assertOk();
-        $this->actingAs($admin)->getJson(route('admin.auth-audit-logs.data'))->assertOk();
+        $this->actingAs($admin)->getJson(route('admin.auth-audit-logs.grid-data'))->assertOk();
 
         foreach (['purchasing', 'supplier', 'qc'] as $role) {
             $user = User::factory()->create(['role' => $role]);
             $this->actingAs($user)->get(route('admin.auth-audit-logs.index'))->assertForbidden();
-            $this->actingAs($user)->getJson(route('admin.auth-audit-logs.data'))->assertForbidden();
+            $this->actingAs($user)->getJson(route('admin.auth-audit-logs.grid-data'))->assertForbidden();
         }
     }
 
@@ -89,16 +89,17 @@ class AuthAuditSecurityTest extends TestCase
             'metadata' => ['reason' => '<img src=x onerror=alert(1)>'],
         ]);
 
-        $response = $this->actingAs($admin)->getJson(route('admin.auth-audit-logs.data', [
-            'draw' => 1,
-            'start' => 0,
-            'length' => 10,
+        $response = $this->actingAs($admin)->getJson(route('admin.auth-audit-logs.grid-data', [
+            'page' => 1,
+            'per_page' => 10,
         ]));
 
         $response->assertOk();
         $encoded = $response->getContent();
         $this->assertStringNotContainsString('<script>', $encoded);
         $this->assertStringNotContainsString('<img', $encoded);
+        $this->assertSame('text', $response->json('data.0.cells.user_agent.type'));
+        $this->assertSame('text', $response->json('data.0.cells.metadata.type'));
     }
 
     public function test_audit_event_codes_render_localized_labels_without_changing_machine_values(): void
@@ -123,20 +124,19 @@ class AuthAuditSecurityTest extends TestCase
                     ->assertSee(__("security.audit_events.{$event}", [], $locale));
             }
 
-            $response = $this->getJson(route('admin.auth-audit-logs.data', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 50,
+            $response = $this->getJson(route('admin.auth-audit-logs.grid-data', [
+                'page' => 1,
+                'per_page' => 50,
             ]));
 
             $response->assertOk();
-            $rows = collect($response->json('data'))->keyBy('event');
+            $rows = collect($response->json('data'))->keyBy(fn (array $row): string => (string) ($row['cells']['event']['raw'] ?? ''));
             foreach ($events as $event) {
-                $this->assertSame($event, $rows[$event]['event']);
+                $this->assertSame($event, $rows[$event]['cells']['event']['raw']);
                 $translationKey = in_array($event, AuthAuditLog::EVENTS, true)
                     ? "security.audit_events.{$event}"
                     : 'security.audit_events.unknown';
-                $this->assertSame(__($translationKey, [], $locale), $rows[$event]['event_display']);
+                $this->assertSame(__($translationKey, [], $locale), $rows[$event]['cells']['event']['label']);
             }
         }
     }

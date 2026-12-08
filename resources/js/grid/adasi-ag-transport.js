@@ -13,6 +13,21 @@ import { serializeGridQueryParams } from './adasi-ag-qbe.js';
 import { buildPinnedTotalsRow } from './adasi-ag-columns.js';
 
 const QBE_DEBOUNCE_MS = 300;
+const DEFAULT_FETCH_TIMEOUT_MS = 25_000;
+
+function rowsContainStackedSubtitle(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return false;
+    for (const row of rows) {
+        const cells = row?.cells;
+        if (!cells || typeof cells !== 'object') continue;
+        for (const cell of Object.values(cells)) {
+            if (cell && typeof cell === 'object' && typeof cell.subtitle === 'string' && cell.subtitle.trim() !== '') {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 export function createGridTransport({
     container,
@@ -33,6 +48,8 @@ export function createGridTransport({
     announce,
     onDataLoaded = null,
     onDataReset = null,
+    onStackedDetected = null,
+    fetchTimeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
 }) {
     const dispatchLoadedEvent = ({ payload, rows, startRow = 0 }) => {
         const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
@@ -67,32 +84,84 @@ export function createGridTransport({
         return `${dataUrl}${sep}${params.toString()}`;
     };
 
+    const setStaleState = (stale) => {
+        if (!container?.dataset) return;
+        if (stale) {
+            container.dataset.gridStale = 'true';
+        } else {
+            delete container.dataset.gridStale;
+        }
+    };
+
     const fetchJson = async (url, signal) => {
         if (!dataUrl || !isSafeGridUrl(dataUrl) || typeof fetchFn !== 'function') {
-            return { aborted: false, sessionExpired: false, ok: false, error: 'Invalid data URL' };
+            return { aborted: false, timedOut: false, sessionExpired: false, ok: false, error: 'Invalid data URL' };
         }
 
-        const response = await fetchFn(url, {
-            method: 'GET',
-            credentials: 'same-origin',
-            signal,
-            headers: {
-                Accept: 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-        });
+        const timeoutMs = Number.isFinite(Number(fetchTimeoutMs)) && Number(fetchTimeoutMs) > 0
+            ? Number(fetchTimeoutMs)
+            : DEFAULT_FETCH_TIMEOUT_MS;
+        const internalController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        let timedOut = false;
+        let callerAborted = Boolean(signal?.aborted);
+        const onCallerAbort = () => {
+            callerAborted = true;
+            internalController?.abort();
+        };
 
-        if (response.status === 401 || response.status === 419) {
-            win?.AdasiSessionSync?.handleActionResponse?.(response);
-            return { aborted: false, sessionExpired: true, ok: false, status: response.status };
+        if (signal && internalController) {
+            if (signal.aborted) {
+                internalController.abort();
+            } else if (typeof signal.addEventListener === 'function') {
+                signal.addEventListener('abort', onCallerAbort, { once: true });
+            }
         }
 
-        if (!response.ok) {
-            return { aborted: false, sessionExpired: false, ok: false, status: response.status };
-        }
+        const timerId = internalController
+            ? setTimeout(() => {
+                timedOut = true;
+                internalController.abort();
+            }, timeoutMs)
+            : null;
 
-        const payload = await response.json();
-        return { aborted: false, sessionExpired: false, ok: true, payload };
+        try {
+            const response = await fetchFn(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                signal: internalController ? internalController.signal : signal,
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (response.status === 401 || response.status === 419) {
+                win?.AdasiSessionSync?.handleActionResponse?.(response);
+                return { aborted: false, timedOut: false, sessionExpired: true, ok: false, status: response.status };
+            }
+
+            if (!response.ok) {
+                return { aborted: false, timedOut: false, sessionExpired: false, ok: false, status: response.status };
+            }
+
+            const payload = await response.json();
+            return { aborted: false, timedOut: false, sessionExpired: false, ok: true, payload };
+        } catch (err) {
+            if (timedOut) {
+                return { aborted: false, timedOut: true, sessionExpired: false, ok: false, error: 'Request timed out' };
+            }
+            if (callerAborted || err?.name === 'AbortError' || signal?.aborted) {
+                return { aborted: true, timedOut: false, sessionExpired: false, ok: false };
+            }
+            throw err;
+        } finally {
+            if (timerId !== null) {
+                clearTimeout(timerId);
+            }
+            if (signal && typeof signal.removeEventListener === 'function') {
+                signal.removeEventListener('abort', onCallerAbort);
+            }
+        }
     };
 
     const applyPaginatedPayload = (payload, { announcePage = false } = {}) => {
@@ -106,7 +175,12 @@ export function createGridTransport({
         state.to = Math.max(0, Number(p.to) || (rows.length > 0 ? state.from + rows.length - 1 : 0));
 
         clearErrorState();
+        setStaleState(false);
         syncEmptyState(state.total === 0 && rows.length === 0);
+
+        if (rowsContainStackedSubtitle(rows)) {
+            onStackedDetected?.();
+        }
 
         const gridApi = getGridApi();
         if (gridApi) {
@@ -144,8 +218,16 @@ export function createGridTransport({
         }
     };
 
+    const clearQbeTimer = () => {
+        if (state.qbeTimer) {
+            clearTimeout(state.qbeTimer);
+            state.qbeTimer = null;
+        }
+    };
+
     const fetchPaginatedPage = async ({ announcePage = false } = {}) => {
         if (state.destroyed || !dataUrl) return;
+        clearQbeTimer();
 
         if (state.activeAbortController) {
             state.activeAbortController.abort();
@@ -160,7 +242,7 @@ export function createGridTransport({
             const url = buildRequestUrl();
             const result = await fetchJson(url, controller?.signal);
 
-            if (state.destroyed || (controller && controller.signal.aborted)) {
+            if (state.destroyed || result.aborted || (controller && controller.signal.aborted)) {
                 return;
             }
 
@@ -169,6 +251,7 @@ export function createGridTransport({
             }
 
             if (!result.ok) {
+                setStaleState(true);
                 showErrorState(i18n?.states?.error_message);
                 return;
             }
@@ -178,6 +261,7 @@ export function createGridTransport({
             if (err?.name === 'AbortError' || state.destroyed) {
                 return;
             }
+            setStaleState(true);
             showErrorState(i18n?.states?.error_message);
         } finally {
             if (state.activeAbortController === controller) {
@@ -188,6 +272,7 @@ export function createGridTransport({
     };
 
     const abortInfiniteGeneration = () => {
+        clearQbeTimer();
         state.infiniteGeneration = (state.infiniteGeneration || 0) + 1;
         if (state.infiniteAbortControllers) {
             for (const ctrl of state.infiniteAbortControllers) {
@@ -203,6 +288,7 @@ export function createGridTransport({
     const createInfiniteDatasource = () => ({
         rowCount: undefined,
         getRows: async (params) => {
+            state.infinitePurgeConsumed = true;
             if (state.destroyed || !dataUrl) {
                 params.failCallback();
                 return;
@@ -227,7 +313,8 @@ export function createGridTransport({
                 const url = buildRequestUrl({ startRow, endRow });
                 const result = await fetchJson(url, controller?.signal);
 
-                if (state.destroyed || generation !== (state.infiniteGeneration || 0) || (controller && controller.signal.aborted)) {
+                if (state.destroyed || result.aborted || generation !== (state.infiniteGeneration || 0) || (controller && controller.signal.aborted)) {
+                    params.failCallback();
                     return;
                 }
 
@@ -237,6 +324,7 @@ export function createGridTransport({
                 }
 
                 if (!result.ok) {
+                    setStaleState(true);
                     showErrorState(i18n?.states?.error_message);
                     params.failCallback();
                     return;
@@ -251,6 +339,11 @@ export function createGridTransport({
 
                 state.total = Number(payload.pagination?.total) || (lastRow >= 0 ? lastRow : 0);
                 state.infiniteLoadedCount = Math.max(state.infiniteLoadedCount, startRow + rows.length);
+
+                setStaleState(false);
+                if (rowsContainStackedSubtitle(rows)) {
+                    onStackedDetected?.();
+                }
 
                 syncEmptyState(startRow === 0 && rows.length === 0);
                 params.successCallback(rows, lastRow);
@@ -268,8 +361,10 @@ export function createGridTransport({
                 dispatchLoadedEvent({ payload, rows, startRow });
             } catch (err) {
                 if (err?.name === 'AbortError' || state.destroyed || generation !== (state.infiniteGeneration || 0)) {
+                    params.failCallback();
                     return;
                 }
+                setStaleState(true);
                 showErrorState(i18n?.states?.error_message);
                 params.failCallback();
             } finally {
@@ -288,6 +383,7 @@ export function createGridTransport({
 
     const reload = async ({ resetPage = false } = {}) => {
         if (state.destroyed) return;
+        clearQbeTimer();
         state.lastMmtUrl = null;
         if (resetPage) {
             state.page = 1;
@@ -296,7 +392,29 @@ export function createGridTransport({
         if (mode === 'infinite') {
             abortInfiniteGeneration();
             syncEmptyState(false);
-            getGridApi()?.purgeInfiniteCache?.();
+            const targetGen = state.infiniteGeneration;
+            state.infinitePurgeTargetGen = targetGen;
+            if (!state.infinitePurgeTickActive) {
+                // Invoke purgeInfiniteCache() synchronously on the first reload in a tick so
+                // single-action callers settle immediately, while coalescing any additional
+                // synchronous reloads in the same burst before AG Grid's async block loader runs.
+                state.infinitePurgeTickActive = true;
+                state.infinitePurgeConsumed = false;
+                getGridApi()?.purgeInfiniteCache?.();
+                state.infinitePurgePromise = Promise.resolve().then(() => {
+                    const needsTrailingPurge = state.infinitePurgeNeedsTrailing === true;
+                    state.infinitePurgeTickActive = false;
+                    state.infinitePurgeNeedsTrailing = false;
+                    state.infinitePurgePromise = null;
+                    if (needsTrailingPurge && !state.destroyed && state.infiniteGeneration === state.infinitePurgeTargetGen) {
+                        getGridApi()?.purgeInfiniteCache?.();
+                    }
+                });
+                return;
+            }
+            if (state.infinitePurgeConsumed) {
+                state.infinitePurgeNeedsTrailing = true;
+            }
             return;
         }
         await fetchPaginatedPage({ announcePage: false });

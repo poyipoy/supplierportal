@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Quick reference
 
 ### Stack & commands
-- PHP 8.2, Laravel 12, MySQL (Laragon). Blade + Tailwind 4 with the `tw:` prefix + ADASI `x-ui.*` / `.ui-*` design system, Alpine 3.15.12, Vite 7, DataTables 3.1.5 (zero jQuery, zero Bootstrap). Server-rendered; no API layer.
+- PHP 8.2, Laravel 12, MySQL (Laragon). Blade + Tailwind 4 with the `tw:` prefix + ADASI `x-ui.*` / `.ui-*` design system, Alpine 3.15.12, Vite 7, AG Grid Community 36.3.0 (lazy ES module chunk; zero DataTables, zero Yajra, zero jQuery, zero Bootstrap). Server-rendered; no API layer.
 - Install: `composer install` and `npm.cmd install`. Do not use `composer setup` on an existing DB (it runs `migrate --force`).
 - Run: `composer dev` (serve + `queue:listen --queue=exports,default` + `queue:listen --queue=imports` + pail + vite).
 - Test: `composer test` (Unit+Feature, serial, several minutes), `composer test:parallel` (Parallel suite in 4 processes, then Serial, as CI `deep` does), `php artisan test --filter=Name`, `node --test tests/js/<file>.test.mjs`. CI (`.github/workflows/tests.yml`) runs a regression subset, the core workflow suites, JS tests and the build on PRs and pushes to `master`, and the full suite on MySQL 8.0 and MariaDB 11.4 on `master`, nightly and on demand (AGENTS.md, Workflow Verifikasi).
@@ -24,10 +24,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `app/Http/Controllers/<Role>/`: Purchasing, Supplier, Qc, Admin, Finance, LocalSupplier, Ga, Accounting, plus `Auth/`; shared document controllers at the root.
 - `app/Http/Middleware/`: RBAC, scope, hashids, domain guards, auth splash (`ShareAuthSplashState`), workspace shell (`WrapWorkspaceShell`) ([CLAUDE.md](app/Http/Middleware/CLAUDE.md)).
 - `app/Services/`: state transitions and transactions (Materials, Pricing, LocalInvoice, Payment, Ga, VendorMaster, SupplierAudit, FileSecurity, Auth, Dashboard), plus root services such as `PrItemAwardService`, `PurchaseOrderGenerationService`, `ShipmentService`, `PoShipmentDocumentStatusService`.
-- `app/Support/`: `BusinessTime`, `Money`, `PortalContext`, `StatusHelper`, `ExportDispatcher`, `JsTranslations`, `HashidCodec`, `PortalPath`, `PageRegistry`, `PortalContextCodec`, `PortalSessionAuthorizer`, `WorkspaceShell`; `Procurement/` holds `OrderedLine`, `LogisticsTerms`, `ProcurementFeatures`.
-- `app/Policies/`: auto-discovered `<Model>Policy`; there is no `$policies` array.
+- `app/Support/`: `BusinessTime`, `Money`, `PortalContext`, `StatusHelper`, `ExportDispatcher`, `JsTranslations`, `HashidCodec`, `PortalPath`, `PageRegistry`, `PortalContextCodec`, `PortalSessionAuthorizer`, `WorkspaceShell`; `Grid/` holds the typed zero-HTML AG Grid contract (`GridRequest`, `GridColumn`, `GridColumnMap`, `GridQueryApplier`, `GridResponse`, `GridCells`, `GridAction`, `TableViewRegistry`); `Procurement/` holds `OrderedLine`, `LogisticsTerms`, `ProcurementFeatures`.
+- `app/Policies/`: auto-discovered `<Model>Policy` (including `UserTableViewPolicy`); there is no `$policies` array.
 - `app/Exports/`, `app/Jobs/`: async export pipeline ([CLAUDE.md](app/Exports/CLAUDE.md)).
-- `resources/views/components/ui/`: `x-ui.*` design system ([CLAUDE.md](resources/views/components/ui/CLAUDE.md)). `layouts/workspace-shell.blade.php` and `partials/auth-splash-bootstrap.blade.php` host the multi-tab workspace shell and inline post-login splash bootstrap (`config/ui.php`).
+- `resources/js/grid/`: modular lazy AG Grid Community runtime (`adasi-ag-*.js`, strictly outside entry `app-*.js`, with `STACKED_ROW_HEIGHTS` `[52, 48, 44, 40, 36]px` for Class A stacked cells and zero-deadlock `InfiniteRowModel` abort settlement); `resources/js/grid/adasi-matrix-grid.js` handles Tier 3 form matrices.
+- `resources/views/components/ui/`: `x-ui.*` design system including `<x-ui.ag-grid>` and `<x-ui.splitter>` ([CLAUDE.md](resources/views/components/ui/CLAUDE.md)). `layouts/workspace-shell.blade.php` and `partials/auth-splash-bootstrap.blade.php` host the multi-tab workspace shell and inline post-login splash bootstrap (`config/ui.php`).
 - `lang/{en,id}/`: paired translations. `resources/css/app.css`: `--md-*` / `--ui-*` tokens.
 - `tests/Feature`, `tests/Unit` (PHPUnit on MySQL `adasi_portal_test`), `tests/js` (Node test runner).
 

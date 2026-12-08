@@ -184,7 +184,17 @@ class OutstandingMaterialsColumnHeaderTest extends TestCase
         $response = $this->actingAs($this->purchasing)->get(route('purchasing.outstanding-materials.index'));
         $response->assertOk();
         $html = $response->getContent();
-        $this->assertMatchesRegularExpression('/<th[^>]*>Purchase Order<\/th>\s*<th[^>]*>Invoice Reference<\/th>/s', $html);
+        $this->assertMatchesRegularExpression('/<script[^>]*data-adasi-grid-config[^>]*>(.*?)<\/script>/s', $html, 'Expected AG Grid config script');
+        preg_match('/<script[^>]*data-adasi-grid-config[^>]*>(.*?)<\/script>/s', $html, $configMatch);
+        $gridConfig = json_decode($configMatch[1] ?? '', true);
+        $this->assertIsArray($gridConfig);
+        $headers = array_column($gridConfig['columns'] ?? [], 'headerName');
+        $fields = array_column($gridConfig['columns'] ?? [], 'field');
+        $poIdx = array_search('po_number', $fields, true);
+        $this->assertNotFalse($poIdx);
+        $this->assertSame('Purchase Order', $headers[$poIdx] ?? null);
+        $this->assertSame('invoice_reference', $fields[$poIdx + 1] ?? null);
+        $this->assertSame('Invoice Reference', $headers[$poIdx + 1] ?? null);
         $response->assertSeeText('INV-OUT-2026-01');
         $response->assertSeeText('Ref: SUP-REF-77');
         $response->assertSeeText('Overdue Alloy');

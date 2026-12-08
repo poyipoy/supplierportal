@@ -11,7 +11,6 @@
 <script>
 (function() {
     window._activeComparisonChart = null;
-    window._activeVsBestTable = null;
     const comparisonIcons = {
         close: @json($comparisonIcon('x', 'xs')),
         chart: @json($comparisonIcon('chart-no-axes-combined', 'md')),
@@ -1279,21 +1278,6 @@
                 window.AdasiDebug?.warn('Error aborting comparison request guard:', e);
             }
         });
-
-        if (window._activeVsBestTable) {
-            try {
-                const settingsList = typeof window._activeVsBestTable.settings === 'function'
-                    ? window._activeVsBestTable.settings()
-                    : null;
-                const dtSettings = settingsList?.[0];
-                if (dtSettings?.jqXHR && typeof dtSettings.jqXHR.abort === 'function') {
-                    dtSettings.jqXHR.aborted = true;
-                    dtSettings.jqXHR.abort();
-                }
-            } catch (e) {
-                window.AdasiDebug?.warn('Error aborting Vs Best request:', e);
-            }
-        }
     };
 
     window.destroyComparisonActiveInstances = function() {
@@ -1307,17 +1291,6 @@
                 window.AdasiDebug?.warn('Error destroying chart:', e);
             }
             window._activeComparisonChart = null;
-        }
-
-        if (window._activeVsBestTable) {
-            try {
-                if (window.DataTable?.isDataTable?.('#vsBestTable')) {
-                    window._activeVsBestTable.destroy();
-                }
-            } catch (e) {
-                window.AdasiDebug?.warn('Error destroying DataTable:', e);
-            }
-            window._activeVsBestTable = null;
         }
 
         if (window.AdasiCalendar && typeof window.AdasiCalendar.closeActive === 'function') {

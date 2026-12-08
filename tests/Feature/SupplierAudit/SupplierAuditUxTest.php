@@ -67,8 +67,8 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
         $response = $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.index'));
         $this->assertMatchesRegularExpression('/aria-current="page"\s+data-queue-tab="review"/', $response->getContent());
         $response->assertOk()
-            ->assertSee(route('purchasing.supplier-audits.show', $submitted), false)
-            ->assertDontSee(route('purchasing.supplier-audits.show', $waiting), false)
+            ->assertSee(route('purchasing.supplier-audits.show', $submitted, false), false)
+            ->assertDontSee(route('purchasing.supplier-audits.show', $waiting, false), false)
             ->assertSee('data-queue-count="review">1<', false)
             ->assertSee('data-queue-count="waiting">2<', false)
             ->assertSee('data-queue-count="late">1<', false)
@@ -77,7 +77,7 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
 
         $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.index', ['queue' => 'late']))
             ->assertOk()
-            ->assertSee(route('purchasing.supplier-audits.show', $late), false)
+            ->assertSee(route('purchasing.supplier-audits.show', $late, false), false)
             ->assertSee(trans_choice('supplier_audit.deadline_relative.overdue', 3, ['count' => 3]));
     }
 

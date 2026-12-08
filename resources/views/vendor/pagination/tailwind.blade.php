@@ -1,7 +1,7 @@
 {{--
     The one pagination view: every ->links() call and pagination::bootstrap-5 land here.
     Markup mirrors Bootstrap (ul.pagination > li.page-item > .page-link) so the single skin in
-    resources/css/app.css also styles DataTables' own pager. The page window (first, last,
+    resources/css/app.css also styles the AG Grid pager. The page window (first, last,
     current ±1) is computed here and ignores $elements, so onEachSide() has no effect.
     Pass ['label' => ...] when a page renders more than one pager so each landmark is unique.
 --}}

@@ -17,6 +17,7 @@ use App\Services\Pricing\ReferencePriceRuleResolver;
 use App\Services\PrItemAwardService;
 use App\Services\RegionalDisplayFormatter;
 use App\Support\BusinessTime;
+use App\Support\Grid\GridQueryApplier;
 use App\Support\Money;
 use App\Support\Pricing\EvaluationContext;
 use App\Support\PurchasingNavigation;
@@ -48,33 +49,35 @@ class InterSupplierComparisonController extends Controller
     {
         $currency = $this->analysisCurrency($request);
         $context = EvaluationContext::current();
-        $eligiblePrCounts = DB::table('quotations')
+        $eligibleQuotationCountsSub = DB::table('quotations')
             ->select('pr_id', DB::raw('COUNT(*) as quotation_count'))
             ->whereNull('deleted_at')
             ->whereIn('status', ['submitted', 'accepted', 'rejected'])
             ->groupBy('pr_id')
-            ->havingRaw('COUNT(*) >= 2')
-            ->pluck('quotation_count', 'pr_id');
+            ->havingRaw('COUNT(*) >= 2');
 
-        $eligiblePrIds = $eligiblePrCounts->keys();
+        $eligiblePrBatch = PurchaseRequisition::query()
+            ->select([
+                'purchase_requisitions.id',
+                'purchase_requisitions.period_id',
+                'purchase_requisitions.pr_number',
+                'purchase_requisitions.created_at',
+                'eligible_quotations.quotation_count as eligible_quotation_count',
+            ])
+            ->joinSub($eligibleQuotationCountsSub, 'eligible_quotations', static function ($join): void {
+                $join->on('eligible_quotations.pr_id', '=', 'purchase_requisitions.id');
+            })
+            ->with([
+                'period:id,name,month,year',
+                'items:id,pr_id,material_name',
+            ])
+            ->where('purchase_requisitions.created_at', '>=', now()->subYears(3))
+            ->orderByDesc('purchase_requisitions.created_at')
+            ->limit(26)
+            ->get();
 
-        $eligiblePrs = $eligiblePrIds->isEmpty()
-            ? collect()
-            : PurchaseRequisition::query()
-                ->select([
-                    'purchase_requisitions.id',
-                    'purchase_requisitions.period_id',
-                    'purchase_requisitions.pr_number',
-                    'purchase_requisitions.created_at',
-                ])
-                ->with([
-                    'period:id,name,month,year',
-                    'items:id,pr_id,material_name',
-                ])
-                ->whereIn('purchase_requisitions.id', $eligiblePrIds)
-                ->where('created_at', '>=', now()->subYears(3))
-                ->orderByDesc('created_at')
-                ->get();
+        $eligiblePrHasMore = $eligiblePrBatch->count() > 25;
+        $eligiblePrs = $eligiblePrBatch->take(25)->values();
 
         $comparison = null;
         $chartData = null;
@@ -90,8 +93,8 @@ class InterSupplierComparisonController extends Controller
         $hasActionableAwardSelections = false;
         $allItemsAssignedToPurchaseOrder = false;
 
-        $eligiblePrOptions = $eligiblePrs->map(function ($pr) use ($eligiblePrCounts) {
-            $quotationCount = (int) ($eligiblePrCounts[$pr->id] ?? 0);
+        $eligiblePrOptions = $eligiblePrs->map(function ($pr) {
+            $quotationCount = (int) ($pr->eligible_quotation_count ?? 0);
             $pr->eligible_quotation_count = $quotationCount;
             $itemCount = $pr->items->count();
             $prNumber = $pr->pr_number ?? __('purchasing.copy.draft');
@@ -168,9 +171,12 @@ class InterSupplierComparisonController extends Controller
                     'estimated_delivery_formatted' => $q->estimated_delivery ? $this->regionalFormatter->date($q->estimated_delivery, 'human') : '-',
                 ]);
 
-                $this->historySummaryMemo = [];
-                app(HistoricalReferencePriceService::class)->clearMemo();
+                $this->historySummaryMemo = app(PurchaseHistoryPriceService::class)
+                    ->summarizeForPrItems($comparisonItems, $currency, $context, $benchmarkYear, $benchmarkMonth);
+                $historicalRefService = app(HistoricalReferencePriceService::class);
+                $historicalRefService->clearMemo();
                 app(ReferencePriceRuleResolver::class)->preload();
+                $historicalRefService->preloadForPrItems($comparisonItems);
 
                 $matrix = [];
                 foreach ($comparisonItems as $item) {
@@ -339,6 +345,7 @@ class InterSupplierComparisonController extends Controller
 
         $viewData = compact(
             'eligiblePrs',
+            'eligiblePrHasMore',
             'comparison',
             'chartData',
             'chartMaterialIds',
@@ -372,6 +379,81 @@ class InterSupplierComparisonController extends Controller
     }
 
     /** Compact PR/offer dimensions for the Inter-Supplier table only. */
+    /**
+     * Lightweight server-side search endpoint for the Inter-Supplier PR selector combobox,
+     * allowing the SSR HTML payload to inline only a compact window instead of every historical PR.
+     */
+    public function eligiblePrSearch(Request $request): JsonResponse
+    {
+        $term = trim((string) $request->query('q', ''));
+        $limit = max(1, min(25, (int) $request->query('limit', 15)));
+
+        $eligibleQuotationCountsSub = DB::table('quotations')
+            ->select('pr_id', DB::raw('COUNT(*) as quotation_count'))
+            ->whereNull('deleted_at')
+            ->whereIn('status', ['submitted', 'accepted', 'rejected'])
+            ->groupBy('pr_id')
+            ->havingRaw('COUNT(*) >= 2');
+
+        $query = PurchaseRequisition::query()
+            ->select([
+                'purchase_requisitions.id',
+                'purchase_requisitions.period_id',
+                'purchase_requisitions.pr_number',
+                'purchase_requisitions.created_at',
+                'eligible_quotations.quotation_count as eligible_quotation_count',
+            ])
+            ->joinSub($eligibleQuotationCountsSub, 'eligible_quotations', static function ($join): void {
+                $join->on('eligible_quotations.pr_id', '=', 'purchase_requisitions.id');
+            })
+            ->with([
+                'period:id,name,month,year',
+                'items:id,pr_id,material_name',
+            ])
+            ->where('purchase_requisitions.created_at', '>=', now()->subYears(3))
+            ->orderByDesc('purchase_requisitions.created_at');
+
+        if ($term !== '') {
+            $pattern = '%'.GridQueryApplier::escapeLike($term, '!').'%';
+            $query->where(static function ($sub) use ($pattern): void {
+                $sub->whereRaw("purchase_requisitions.pr_number LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereHas('period', static function ($periodQ) use ($pattern): void {
+                        $periodQ->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]);
+                    })
+                    ->orWhereHas('items', static function ($itemQ) use ($pattern): void {
+                        $itemQ->whereRaw("material_name LIKE ? ESCAPE '!'", [$pattern]);
+                    });
+            });
+        }
+
+        $options = $query->limit($limit)->get()->map(function ($pr): array {
+            $quotationCount = (int) ($pr->eligible_quotation_count ?? 0);
+            $itemCount = $pr->items->count();
+            $prNumber = $pr->pr_number ?? __('purchasing.copy.draft');
+            $periodLabel = $pr->period->display_label ?? $pr->period->name ?? '-';
+            $quotationCountLabel = trans_choice('purchasing.copy.comparison_quotation_count', $quotationCount, ['count' => $quotationCount]);
+            $label = $prNumber.' - '.$periodLabel.' ('.$quotationCountLabel.')';
+
+            $previewMaterials = $pr->items->take(3)->pluck('material_name')->implode(', ');
+            if ($itemCount > 3) {
+                $previewMaterials .= ' ('.__('purchasing.copy.more_materials_count', ['count' => $itemCount - 3]).')';
+            }
+
+            return [
+                'id' => $pr->getRouteKey(),
+                'label' => $label,
+                'prNumber' => $prNumber,
+                'period' => $periodLabel,
+                'quotationCount' => $quotationCount,
+                'quotationCountLabel' => $quotationCountLabel,
+                'previewMaterials' => $previewMaterials,
+                'search' => strtolower($label),
+            ];
+        })->values();
+
+        return response()->json(['data' => $options]);
+    }
+
     public function comparisonDimensions(PrItem $item, ?QuotationItem $offer = null): string
     {
         $this->ensureRegionalFormatter();
@@ -428,16 +510,7 @@ class InterSupplierComparisonController extends Controller
 
         $field = MaterialReferencePrice::DIMENSION_FIELD_BY_SHAPE[$item->shape] ?? null;
         $key = $field !== null && $item->{$field} !== null ? Money::normalize((string) $item->{$field}, 4) : null;
-        $memoKey = json_encode([
-            $item->material_master_id,
-            $item->material_name,
-            $item->shape,
-            $key,
-            $currency,
-            $context->dateString(),
-            $benchmarkYear,
-            $benchmarkMonth,
-        ], JSON_THROW_ON_ERROR);
+        $memoKey = PurchaseHistoryPriceService::prItemSummaryMemoKey($item, $currency, $context, $benchmarkYear, $benchmarkMonth);
         $summary = $this->historySummaryMemo[$memoKey] ??= $history->summarize([
             'material_master_id' => $item->material_master_id,
             'material_name' => $item->material_name,

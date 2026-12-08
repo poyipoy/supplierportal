@@ -79,6 +79,7 @@ class SecurityHeadersTest extends TestCase
         $this->assertStringContainsString("'unsafe-eval'", $policy);
         $this->assertStringContainsString("'nonce-", $policy);
         $this->assertStringContainsString('https://cdn.jsdelivr.net', $policy);
+        $this->assertStringNotContainsString('cdn.datatables.net', $policy);
         $this->assertStringNotContainsString('https://code.jquery.com', $policy);
         $this->assertStringNotContainsString('https://fonts.googleapis.com', $policy);
         $this->assertStringNotContainsString('https://fonts.gstatic.com', $policy);

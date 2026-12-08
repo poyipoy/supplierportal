@@ -122,7 +122,7 @@
                                             <span class="tw:text-on-surface-variant">{{ __('local_procurement.vendor_ui.inactive') }}</span>
                                         @endif
                                     </td>
-                                    <td>{{ $b->verified_at?->format('d M Y H:i') ?? '—' }}</td>
+                                    <td>{{ $b->verified_at ? $regionalFormatter->timestamp($b->verified_at, 'datetime') : '—' }}</td>
                                 </tr>
                             @empty
                                 <tr>
@@ -148,7 +148,7 @@
                                     {{ \App\Support\StatusHelper::localFinanceLabel($cr->status) }}
                                 </x-ui.status-chip>
                             </div>
-                            <span class="tw:text-on-surface-variant tw:block">{{ __('local_procurement.vendor_ui.submitted_at', ['date' => $cr->created_at->format('d M Y H:i')]) }}</span>
+                            <span class="tw:text-on-surface-variant tw:block">{{ __('local_procurement.vendor_ui.submitted_at', ['date' => $regionalFormatter->timestamp($cr->created_at, 'datetime')]) }}</span>
                             @if($cr->review_notes)
                                 <div class="tw:mt-1 tw:text-ui-xs tw:italic">{{ __('local_procurement.vendor_ui.reviewer_notes', ['notes' => $cr->review_notes]) }}</div>
                             @endif

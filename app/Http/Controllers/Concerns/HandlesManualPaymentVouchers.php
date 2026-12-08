@@ -27,6 +27,8 @@ use App\Support\BusinessTime;
 use App\Support\Export\ExportOptionsResolver;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\PaymentVoucherGridBuilder;
 use App\Support\HashidCodec;
 use App\Support\PortalPath;
 use App\Support\Security\InlinePreviewResponse;
@@ -45,7 +47,7 @@ trait HandlesManualPaymentVouchers
 {
     abstract protected function routePrefix(): string;
 
-    public function index(Request $request): View|JsonResponse
+    public function index(Request $request, PaymentVoucherGridBuilder $gridBuilder): View|JsonResponse
     {
         Gate::authorize('viewAny', PaymentVoucher::class);
 
@@ -93,40 +95,11 @@ trait HandlesManualPaymentVouchers
                 'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             ]);
 
-            // Advance rows show their settlement state (ga.claims.partials.advance-state-note) without extra queries.
-            $claimQuery = (clone $claimsBaseQuery)->withDisbursedOn()->with(['employee', 'department:id,name', 'paymentVoucher', 'advanceSettlement']);
+            $ssr = $gridBuilder->claimsSsr($request, $this->routePrefix(), $filters, $selectedClaimDepartment);
 
-            if (filled($filters['q'] ?? null)) {
-                $search = '%'.addcslashes(trim((string) $filters['q']), '%_').'%';
-                $claimQuery->where(function ($sub) use ($search): void {
-                    $sub->where('claim_number', 'like', $search)
-                        ->orWhere('description', 'like', $search)
-                        ->orWhereHas('department', fn ($dept) => $dept->where('name', 'like', $search))
-                        ->orWhereHas('employee', fn ($emp) => $emp->where('name', 'like', $search)->orWhere('department', 'like', $search));
-                });
-            }
-            if ($selectedClaimDepartment !== null) {
-                $claimQuery->where('department_id', $selectedClaimDepartment->id);
-            }
-            if (filled($filters['status'] ?? null)) {
-                $claimQuery->where('status', $filters['status']);
-            }
-            if (filled($filters['claim_type'] ?? null)) {
-                $claimQuery->where('claim_type', $filters['claim_type']);
-            }
-            if (filled($filters['date_from'] ?? null)) {
-                $claimQuery->where('claim_date', '>=', $filters['date_from']);
-            }
-            if (filled($filters['date_to'] ?? null)) {
-                $claimQuery->where('claim_date', '<=', $filters['date_to']);
-            }
-
-            $claims = $claimQuery->latest('id')->paginate(20)->withQueryString();
-
-            return $this->renderPaymentVoucherIndex($request, [
+            return $this->renderPaymentVoucherIndex($request, array_merge($ssr, [
                 'tab' => 'claims',
                 'vouchers' => null,
-                'claims' => $claims,
                 'filters' => $filters,
                 'filterDepartments' => $filterDepartments,
                 'selectedClaimDepartment' => $selectedClaimDepartment,
@@ -140,7 +113,7 @@ trait HandlesManualPaymentVouchers
                 'totalClaimsCount' => $totalClaimsCount,
                 'drafts' => $drafts,
                 'claimTypes' => GaClaim::CLAIM_TYPES,
-            ]);
+            ]));
         }
 
         $selectedPayeeDepartment = $this->resolveDepartmentFilterParam($request, 'payee_department');
@@ -154,20 +127,10 @@ trait HandlesManualPaymentVouchers
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ]);
 
-        $query = (clone $vouchersBaseQuery)->with(['creator', 'documents', 'gaClaim', 'payeeDepartment:id,name']);
+        $ssr = $gridBuilder->vouchersSsr($request, $this->routePrefix(), $filters, $selectedPayeeDepartment);
 
-        // Shared with the Advanced/Quick Export so a filtered list and its export always match.
-        PaymentVoucherExportFilters::apply($query, $filters);
-
-        if ($selectedPayeeDepartment !== null) {
-            $query->where('payee_department_id', $selectedPayeeDepartment->id);
-        }
-
-        $vouchers = $query->latest('id')->paginate(20)->withQueryString();
-
-        return $this->renderPaymentVoucherIndex($request, [
+        return $this->renderPaymentVoucherIndex($request, array_merge($ssr, [
             'tab' => 'vouchers',
-            'vouchers' => $vouchers,
             'claims' => null,
             'filters' => $filters,
             'filterDepartments' => $filterDepartments,
@@ -182,7 +145,14 @@ trait HandlesManualPaymentVouchers
             'totalClaimsCount' => $totalClaimsCount,
             'drafts' => $drafts,
             'claimTypes' => GaClaim::CLAIM_TYPES,
-        ]);
+        ]));
+    }
+
+    public function gridData(Request $request, PaymentVoucherGridBuilder $gridBuilder): GridResponse
+    {
+        Gate::authorize('viewAny', PaymentVoucher::class);
+
+        return $gridBuilder->gridResponse($request, $this->routePrefix());
     }
 
     /**

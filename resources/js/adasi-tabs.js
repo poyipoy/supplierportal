@@ -65,16 +65,6 @@ function hideInactivePanes(selectedPane, siblingTabs, doc) {
     });
 }
 
-function adjustNestedDataTables(pane, win) {
-    if (!pane?.querySelectorAll || !win?.DataTable?.isDataTable) return;
-    pane.querySelectorAll('table.dataTable').forEach((tableEl) => {
-        if (!win.DataTable.isDataTable(tableEl)) return;
-        try {
-            new win.DataTable(tableEl, { retrieve: true }).columns?.adjust?.();
-        } catch {}
-    });
-}
-
 function activateTab(tabEl) {
     if (!isEnabledTab(tabEl)) return null;
     const doc = getDoc(tabEl);
@@ -100,7 +90,6 @@ function activateTab(tabEl) {
         hideInactivePanes(pane, siblingTabs, doc);
         pane.hidden = false;
         pane.classList?.add?.('active', 'show');
-        adjustNestedDataTables(pane, win);
     }
 
     const CustomEvt = win?.CustomEvent || CustomEvent;
@@ -130,7 +119,7 @@ export const AdasiTabs = Object.freeze({
 });
 
 /**
- * Delegated accessible tabs controller with roving tabindex and DataTables column alignment.
+ * Delegated accessible tabs controller with roving tabindex.
  */
 export function bootAdasiTabs(root = typeof document !== 'undefined' ? document : null) {
     const doc = getDoc(root);

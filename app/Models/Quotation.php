@@ -42,6 +42,13 @@ class Quotation extends Model
         self::STATUS_ACCEPTED,
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+        static::deleted(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+        static::restored(static fn () => PurchaseOrder::bumpTotalsCacheVersion());
+    }
+
     public function isAwardEligible(): bool
     {
         return in_array($this->status, self::AWARD_ELIGIBLE_STATUSES, true);

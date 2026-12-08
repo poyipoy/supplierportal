@@ -1150,9 +1150,16 @@ class Wave1BGridEndpointsTest extends TestCase
             ->getJson('/local-supplier/purchase-orders/'.$po->id.'/goods-receipts/grid-data')
             ->assertNotFound();
 
-        // Legacy DataTables endpoint ALSO accepts multi-sort up to 3 columns without error
+        // Staff AG Grid endpoint accepts multi-sort up to 3 columns without error
         $this->actingAs($this->finance)
-            ->getJson(route('finance.local-procurement.goods-receipts.data', $po).'?draw=1&start=0&length=25&order[0][column]=2&order[0][dir]=desc&order[1][column]=1&order[1][dir]=asc&order[2][column]=3&order[2][dir]=desc&columns[1][name]=gr_number&columns[2][name]=gr_date&columns[3][name]=qty')
+            ->getJson(route('finance.local-procurement.goods-receipts.grid-data', [
+                'purchaseOrder' => $po,
+                'sort' => [
+                    ['col' => 'gr_date', 'dir' => 'desc'],
+                    ['col' => 'gr_number', 'dir' => 'asc'],
+                    ['col' => 'qty', 'dir' => 'desc'],
+                ],
+            ]))
             ->assertOk()
             ->assertJsonCount(3, 'data');
     }

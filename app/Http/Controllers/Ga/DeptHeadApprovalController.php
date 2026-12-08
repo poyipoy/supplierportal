@@ -9,6 +9,8 @@ use App\Models\PaymentVoucher;
 use App\Models\User;
 use App\Services\Ga\GaDeptHeadApprovalService;
 use App\Services\Payment\VoucherPdfRenderer;
+use App\Support\Grid\DeptHeadApprovalGridBuilder;
+use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
 use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
@@ -21,7 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class DeptHeadApprovalController extends Controller
 {
-    public function index(Request $request, GaDeptHeadApprovalService $service): View|JsonResponse
+    public function index(Request $request, GaDeptHeadApprovalService $service, DeptHeadApprovalGridBuilder $grid): View|JsonResponse
     {
         Gate::authorize('viewDeptHeadQueue', GaClaim::class);
 
@@ -37,42 +39,7 @@ class DeptHeadApprovalController extends Controller
 
         $pendingCount = $service->scopedQueueQuery($user, 'pending')->count();
         $historyCount = $service->scopedQueueQuery($user, 'history')->count();
-
-        $query = $service->scopedQueueQuery($user, $tab)
-            ->with([
-                'employee:id,user_id,name,department,department_id',
-                'department:id,name,head_employee_id,is_active',
-                'paymentVoucher:id,ga_claim_id,voucher_number,status,net_amount',
-                'deptHeadApprover:id,name',
-                'deptHeadRejector:id,name',
-            ]);
-
-        if (filled($filters['q'] ?? null)) {
-            $search = '%'.addcslashes(trim((string) $filters['q']), '\\%_').'%';
-            $query->where(function ($sub) use ($search): void {
-                $sub->where('claim_number', 'like', $search)
-                    ->orWhere('description', 'like', $search)
-                    ->orWhereHas('paymentVoucher', fn ($pv) => $pv->where('voucher_number', 'like', $search))
-                    ->orWhereHas('employee', fn ($emp) => $emp->where('name', 'like', $search))
-                    ->orWhereHas('department', fn ($dept) => $dept->where('name', 'like', $search));
-            });
-        }
-
-        if ($selectedDepartment !== null) {
-            $query->where('department_id', $selectedDepartment->id);
-        }
-
-        if (filled($filters['category'] ?? null)) {
-            $query->where('advance_category', $filters['category']);
-        }
-
-        if (filled($filters['claim_type'] ?? null)) {
-            $query->where('claim_type', $filters['claim_type']);
-        }
-
-        $claims = $tab === 'pending'
-            ? $query->oldest('submitted_at')->oldest('id')->paginate(20)->withQueryString()
-            : $query->latest('updated_at')->latest('id')->paginate(20)->withQueryString();
+        $ssr = $grid->ssrPayload($request, $tab, $filters, $selectedDepartment);
 
         $headedIds = $user->headedActiveDepartmentIds();
         $headedDepartments = $headedIds !== []
@@ -84,8 +51,8 @@ class DeptHeadApprovalController extends Controller
             : $headedDepartments;
 
         $viewData = [
+            ...$ssr,
             'tab' => $tab,
-            'claims' => $claims,
             'filters' => $filters,
             'pendingCount' => $pendingCount,
             'historyCount' => $historyCount,
@@ -105,6 +72,22 @@ class DeptHeadApprovalController extends Controller
         }
 
         return view('dept-head.approvals.index', $viewData);
+    }
+
+    public function gridData(Request $request, DeptHeadApprovalGridBuilder $grid): GridResponse
+    {
+        Gate::authorize('viewDeptHeadQueue', GaClaim::class);
+
+        $tab = $request->query('tab') === 'history' ? 'history' : 'pending';
+        $selectedDepartment = $this->resolveDepartmentFilterParam($request);
+
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'category' => ['nullable', Rule::in(GaClaim::ADVANCE_CATEGORIES)],
+            'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
+        ]);
+
+        return $grid->gridResponse($request, $tab, $filters, $selectedDepartment);
     }
 
     public function show(Request $request, GaClaim $claim, GaDeptHeadApprovalService $service): View

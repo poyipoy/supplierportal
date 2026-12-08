@@ -169,75 +169,83 @@
         </x-ui.card>
     @endif
 
-    {{-- Suppliers Table --}}
-    <x-ui.data-table
+    {{-- Suppliers Filter Bar + AG Grid --}}
+    @php
+        $vendorResetUrl = route('purchasing.local-vendors.index');
+        $vendorCategory = request('vendor_category');
+        $vendorPkp = request('is_pkp');
+        $vendorSearch = request('q', '');
+        $vendorHasActive = filled($vendorSearch) || filled($vendorCategory) || ($vendorPkp === '1' || $vendorPkp === '0');
+        $vendorInitialExtraParams = array_filter([
+            'vendor_category' => $vendorCategory,
+            'is_pkp' => ($vendorPkp === '1' || $vendorPkp === '0') ? $vendorPkp : null,
+        ], static fn ($value) => $value !== null && $value !== '');
+    @endphp
+
+    <x-ui.ag-grid
+        id="purchasingLocalVendorsGrid"
         :title="__('local_procurement.labels.vendor_register')"
         :description="__('local_procurement.labels.vendor_list_help')"
+        variant="index"
+        mode="paginated"
+        table-key="purchasing.local_vendors"
+        :data-url="route('purchasing.local-vendors.grid-data')"
+        filter-bar-selector="#localVendorFilterForm"
+        :columns="$gridColumns"
+        :initial-rows="$gridInitialRows"
+        :initial-pagination="$gridInitialPagination"
+        :initial-extra-params="$vendorInitialExtraParams"
+        :page-size="$gridPageSize"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="$tableViewPayload['can_share_team_views']"
+        :empty-description="__('local_procurement.vendor_ui.empty')"
     >
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('local_procurement.vendor_ui.company_vendor') }}</th>
-                        <th scope="col">{{ __('common.fields.category') }}</th>
-                        <th scope="col">{{ __('finance.copy_review.pkp_status') }}</th>
-                        <th scope="col">{{ __('finance.copy_review.active_account') }}</th>
-                        <th scope="col">{{ __('local_procurement.change_details.payment_term') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($vendors as $vendorUser)
-                        @php
-                            $sup = $vendorUser->supplier;
-                            $activeBank = $sup?->activeBankAccount;
-                        @endphp
-                        <tr>
-                            <td>
-                                <strong class="tw:text-on-surface">{{ $sup?->company_name ?: $vendorUser->name }}</strong>
-                                <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ $vendorUser->email }}</span>
-                            </td>
-                            <td>
-                                <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold {{ $sup?->vendor_category === 'Barang' ? 'tw:bg-primary/10 tw:text-primary' : 'tw:bg-info/10 tw:text-info' }}">
-                                    {{ match($sup?->vendor_category ?? 'Barang') { 'Barang' => __('local_procurement.vendor_ui.goods'), 'Jasa' => __('local_procurement.vendor_ui.services'), 'Lainnya' => __('local_procurement.vendor_ui.other'), default => $sup?->vendor_category } }}
-                                </span>
-                            </td>
-                            <td>
-                                <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold {{ $sup?->is_pkp ? 'tw:bg-success/10 tw:text-success' : 'tw:bg-surface-container tw:text-on-surface-variant' }}">
-                                    {{ $sup?->is_pkp ? 'PKP' : 'Non-PKP' }}
-                                </span>
-                            </td>
-                            <td>
-                                @if($activeBank)
-                                    <span class="tw:block tw:text-ui-xs">{{ __('finance.drp_ui.bank_details', ['bank' => $activeBank->bank_name, 'account' => $activeBank->account_number, 'holder' => $activeBank->account_holder_name]) }}</span>
-                                @else
-                                    <span class="tw:text-ui-xs tw:text-error">{{ __('local_invoice.empty.not_verified') }}</span>
-                                @endif
-                            </td>
-                            <td>
-                                <span class="tw:font-semibold tw:text-ui-xs">{{ trans_choice('local_invoice.table.term_days', $sup?->payment_term_days ?? 30) }}</span>
-                            </td>
-                            <td class="tw:text-end">
-                                <x-ui.row-action
-                                    :href="route('purchasing.local-vendors.show', $vendorUser)"
-                                    :context="$sup?->company_name ?: $vendorUser->name"
-                                />
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="tw:text-center tw:py-8 tw:text-on-surface-variant tw:text-ui-sm">
-                                {{ __('local_procurement.vendor_ui.empty') }}
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+        <x-slot:filters>
+            <x-ui.filter-bar
+                id="localVendorFilterForm"
+                :action="$vendorResetUrl"
+                variant="embedded"
+                :aria-label="__('local_procurement.labels.vendor_register')"
+                :has-active-filters="$vendorHasActive"
+                :reset-url="$vendorResetUrl"
+                :reset-label="__('common.actions.reset')"
+                :submit-label="__('common.filters.apply')"
+            >
+                <x-slot:search>
+                    <label for="localVendorSearch" class="tw:sr-only">{{ __('local_invoice.actions.search') }}</label>
+                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
+                    <input
+                        id="localVendorSearch"
+                        type="search"
+                        name="q"
+                        value="{{ $vendorSearch }}"
+                        placeholder="{{ __('local_procurement.vendor_ui.company_vendor') }}"
+                        maxlength="120"
+                        autocomplete="off"
+                        class="ui-input ui-input--sm ui-filter-bar__search-input"
+                    >
+                </x-slot:search>
 
-        @if($vendors->hasPages())
-            <x-slot:pagination>
-                {{ $vendors->links() }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+                <x-slot:filters>
+                    <label for="localVendorCategoryFilter" class="tw:sr-only">{{ __('common.fields.category') }}</label>
+                    <select id="localVendorCategoryFilter" name="vendor_category" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-40">
+                        <option value="">{{ __('common.filters.all') }}</option>
+                        <option value="Barang" @selected($vendorCategory === 'Barang')>{{ __('local_procurement.vendor_ui.goods') }}</option>
+                        <option value="Jasa" @selected($vendorCategory === 'Jasa')>{{ __('local_procurement.vendor_ui.services') }}</option>
+                        <option value="Lainnya" @selected($vendorCategory === 'Lainnya')>{{ __('local_procurement.vendor_ui.other') }}</option>
+                    </select>
+
+                    <label for="localVendorPkpFilter" class="tw:sr-only">{{ __('finance.copy_review.pkp_status') }}</label>
+                    <select id="localVendorPkpFilter" name="is_pkp" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-36">
+                        <option value="">{{ __('finance.copy_review.pkp_status') }}</option>
+                        <option value="1" @selected($vendorPkp === '1')>PKP</option>
+                        <option value="0" @selected($vendorPkp === '0')>Non-PKP</option>
+                    </select>
+                </x-slot:filters>
+            </x-ui.filter-bar>
+        </x-slot:filters>
+    </x-ui.ag-grid>
 </div>
 @endsection

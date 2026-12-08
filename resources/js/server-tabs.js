@@ -130,7 +130,7 @@ function abortAllPrefetches() {
     prefetchControllers.clear();
 }
 
-// X-Adasi-Server-Tabs lets a controller tell a fragment request apart from a DataTables/other XHR on the same URL.
+// X-Adasi-Server-Tabs lets a controller tell a fragment request apart from an AG Grid or other XHR on the same URL.
 const FRAGMENT_REQUEST_HEADERS = Object.freeze({
     'X-Requested-With': 'XMLHttpRequest',
     'Accept': 'application/json',
@@ -778,7 +778,7 @@ function applyData(state, container, tableTarget, data, url, pushHistory, option
         ? window.scrollY
         : null;
 
-    // 0. Dispatch before-swap event for cleanup (Chart.js, DataTables, etc.)
+    // 0. Dispatch before-swap event for cleanup (Chart.js, AG Grid, etc.)
     container.dispatchEvent(new CustomEvent('adasi:server-tabs:before-swap', {
         bubbles: true,
         detail: {

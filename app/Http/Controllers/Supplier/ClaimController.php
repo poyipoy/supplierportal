@@ -29,63 +29,18 @@ use App\Support\Grid\TableViewRegistry;
 use App\Support\NotificationCategory;
 use App\Support\PortalPath;
 use App\Support\StatusHelper;
-use App\Support\Ui\RowAction;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Yajra\DataTables\Facades\DataTables;
 
 class ClaimController extends Controller
 {
     public function __construct(private readonly NotificationService $notifications) {}
 
-    public function index(Request $request, RegionalDisplayFormatter $regionalFormatter, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
-        $query = MaterialClaim::with(['purchaseOrder:id,po_number,supplier_id'])
-            ->where('material_claims.supplier_id', auth()->id());
-
-        if ($request->ajax()) {
-            return DataTables::eloquent($query)
-                ->defaultOrder(fn ($query) => $query->orderBy('material_claims.created_at', 'desc'))
-                ->whitelist(['id', 'po_number', 'created_at', 'deadline', 'status'])
-                ->orderColumn('po_number', false)
-                ->filterColumn('po_number', function ($query, $keyword) {
-                    $query->whereHas('purchaseOrder', fn ($po) => $po->where('po_number', 'like', '%'.$keyword.'%'));
-                })
-                ->addColumn('claim_id', fn ($c) => $c->claim_number)
-                ->addColumn('po_number', fn ($c) => $c->purchaseOrder->po_number ?? '-')
-                ->addColumn('created_date', fn ($c) => BusinessTime::format($c->created_at, 'd M Y', false))
-                ->addColumn('deadline_display', function ($c) use ($regionalFormatter) {
-                    $meta = StatusHelper::claimDeadlineMeta($c->deadline, $c->status);
-                    $date = $c->deadline ? $regionalFormatter->date($c->deadline, 'human') : '-';
-
-                    return '<div class="tw:flex tw:flex-col tw:items-start tw:gap-1">'
-                        .'<span>'.e($date).'</span>'
-                        .StatusHelper::badgeWithTooltip($meta['class'], $meta['label'], $meta['description'])
-                        .'</div>';
-                })
-                ->addColumn('status_badge', function ($c) {
-                    return StatusHelper::badge(
-                        StatusHelper::claimBadge($c->status),
-                        StatusHelper::claimLabel($c->status)
-                    );
-                })
-                ->addColumn('action', function ($c) {
-                    $url = route('supplier.claims.show', $c);
-
-                    if ($c->status === 'pending') {
-                        return RowAction::link($url, __('claims.copy.give_response'), 'primary', $c->claim_number);
-                    }
-
-                    return RowAction::detail($url, $c->claim_number);
-                })
-                ->rawColumns(['deadline_display', 'status_badge', 'action'])
-                ->only(['id', 'claim_id', 'po_number', 'created_date', 'deadline_display', 'status_badge', 'action'])
-                ->make(true);
-        }
-
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'supplier.claims', $request);

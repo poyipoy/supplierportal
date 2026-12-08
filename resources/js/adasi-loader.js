@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 import { isDownloadOrBinaryUrl } from './workspace-shell-core.js';
-import { onDataTableEvent, offDataTableEvent } from './datatables-events.js';
 import { toInternalPortalUrl } from './portal-link-resolver.js';
 
 export const SHOW_DELAY = 2500;
@@ -9,17 +8,6 @@ export const SLOW_AFTER = 20000;
 export const NAV_RELEASE = 60000;
 
 const INERT_SELECTOR = '#sidebar, .top-navbar, #main-content';
-
-/** DataTables server-side requests always carry a `draw` counter. */
-export function isDataTableRequest(options = {}) {
-    const data = options.data;
-
-    if (data && typeof data === 'object') {
-        return Object.prototype.hasOwnProperty.call(data, 'draw');
-    }
-
-    return typeof data === 'string' && /(?:^|&)draw(?:=|%5B|\[)/i.test(data);
-}
 
 /**
  * Token-based loader state machine, independent of the DOM so it can be unit tested.
@@ -699,59 +687,6 @@ export function bootAdasiLoader(win = globalThis.window) {
     loader.download = (link) => downloadFileWithLoader(link, loader, win);
     loader.setTableBusy = (wrapper, busy, optionsOrTranslate) => setTableBusy(wrapper, busy, optionsOrTranslate);
     loader.createInlineLoader = (label, options = {}) => createInlineLoader(label, options, win.document);
-
-    const chainAjaxComplete = (ajaxOpts, callback) => {
-        if (!ajaxOpts || typeof ajaxOpts !== 'object' || ajaxOpts.complete?.adasiLoaderWrapped) return;
-        const prev = ajaxOpts.complete;
-        const wrapped = function adasiLoaderComplete(...args) {
-            if (Array.isArray(prev)) {
-                prev.forEach((fn) => { if (typeof fn === 'function') fn.apply(this, args); });
-            } else if (typeof prev === 'function') {
-                prev.apply(this, args);
-            }
-            callback.apply(this, args);
-        };
-        wrapped.adasiLoaderWrapped = true;
-        ajaxOpts.complete = wrapped;
-    };
-
-    const resolveTableWrapper = (settings) => {
-        const ApiCtor = win.DataTable?.Api;
-        if (settings && ApiCtor) {
-            try {
-                return new ApiCtor(settings).table().container();
-            } catch {
-                // Fall back to direct property lookup for minimal test stubs.
-            }
-        }
-        return settings?.tableWrapper || null;
-    };
-    const onDataTableProcessing = (_event, settings, busy) => {
-        setTableBusy(resolveTableWrapper(settings), Boolean(busy));
-    };
-    const bindTableProcessing = (tableNode) => {
-        if (!tableNode) return;
-        offDataTableEvent(tableNode, 'processing.dt.adasiLoader', undefined, win);
-        onDataTableEvent(tableNode, 'processing.dt.adasiLoader', onDataTableProcessing, win);
-    };
-
-    onDataTableEvent(win.document, 'processing.dt', onDataTableProcessing, win);
-    onDataTableEvent(win.document, 'preInit.dt', (_event, settings) => {
-        bindTableProcessing(settings?.table);
-    }, win);
-    onDataTableEvent(win.document, 'preXhr.dt', (_event, settings, _data, ajaxOpts) => {
-        chainAjaxComplete(ajaxOpts, (xhr, textStatus) => {
-            const failed = (textStatus && textStatus !== 'success' && textStatus !== 'nocontent' && textStatus !== 'notmodified')
-                || Number(xhr?.status) >= 400;
-            if (failed) {
-                setTableBusy(resolveTableWrapper(settings), false);
-            }
-        });
-    }, win);
-    const existingTables = win.DataTable?.tables?.();
-    if (Array.isArray(existingTables)) {
-        existingTables.forEach(bindTableProcessing);
-    }
 
     win.document.addEventListener('click', (event) => {
         const link = event.target instanceof win.Element ? event.target.closest('a[href]') : null;

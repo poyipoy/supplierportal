@@ -1,5 +1,4 @@
 @extends('layouts.app')
-@section('uses-datatables', true)
 @section('title', __('purchasing.copy.inter_supplier_comparison_adasi_portal'))
 @section('page-title', __('purchasing.copy.price_comparison'))
 
