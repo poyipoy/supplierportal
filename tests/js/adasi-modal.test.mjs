@@ -336,3 +336,35 @@ test('AdasiModal ignores stale queued native close events delivered after dialog
         'short viewport fallback must allow whole .modal-content scrolling for .ui-density-modal form dialogs',
     );
 });
+
+test('modal opened from a popover menu item returns focus to the popover invoker, keeping relatedTarget', () => {
+    const { doc, body } = createMockDoc();
+    bootAdasiModals(doc);
+
+    const invoker = createMockNode('BUTTON', { attrs: { popovertarget: 'gridExportMenu' }, parentElement: body });
+    invoker.ownerDocument = doc;
+    const popover = createMockNode('UL', { id: 'gridExportMenu', attrs: { popover: 'auto' }, parentElement: body });
+    popover.matches = (sel) => sel === ':popover-open';
+    popover.hidePopover = () => {};
+    const item = createMockNode('BUTTON', { attrs: { 'data-ui-modal-open': '#exportDesigner' }, parentElement: popover });
+    item.ownerDocument = doc;
+
+    const dialog = createMockNode('DIALOG', { id: 'exportDesigner', parentElement: body });
+    dialog.ownerDocument = doc;
+    const closeBtn = createMockNode('BUTTON', { attrs: { 'data-ui-modal-close': '' }, parentElement: dialog });
+    closeBtn.ownerDocument = doc;
+    doc._register('#exportDesigner', dialog);
+    doc._register('[popovertarget="gridExportMenu"]', invoker);
+
+    let relatedTarget = null;
+    dialog.addEventListener('adasi:modal-show', (evt) => { relatedTarget = evt.detail?.relatedTarget ?? null; });
+
+    doc.dispatchEvent({ type: 'click', target: item, preventDefault() {} });
+    assert.equal(dialog.open, true);
+    assert.equal(relatedTarget, item, 'show listeners still receive the clicked menu item');
+
+    doc.activeElement = body;
+    doc.dispatchEvent({ type: 'click', target: closeBtn, preventDefault() {} });
+    assert.equal(dialog.open, false);
+    assert.equal(doc.activeElement, invoker, 'focus returns to the visible popover invoker, not the hidden item');
+});

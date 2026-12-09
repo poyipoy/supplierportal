@@ -146,6 +146,8 @@ return [
         'shape_specs' => 'Shape & Specs',
         'ship_all_remaining_quantity' => 'Ship all remaining quantity',
         'shipment_date' => 'Shipment Date',
+        'shipment_date_from' => 'Shipment date from',
+        'shipment_date_to' => 'Shipment date to',
         'shipment_eta' => 'Shipment ETA',
         'shipment_no' => 'Shipment Number',
         'shipped_qty' => 'Shipped Qty',

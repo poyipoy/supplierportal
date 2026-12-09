@@ -3,33 +3,8 @@
 @section('page-title', __('navigation.claim_vouchers'))
 
 @section('content')
-@php
-    use App\Enums\GaClaimStatus;
-    use App\Models\GaClaim;
-
-    $resetUrl = route($routePrefix.'.index');
-    $hasFilters = ! empty($filters['q']) || ! empty($filters['status']) || ! empty($filters['claim_type']);
-    $selfServiceInitialExtraParams = array_filter([
-        'status' => $filters['status'] ?? null,
-        'claim_type' => $filters['claim_type'] ?? null,
-    ], static fn ($value) => $value !== null && $value !== '');
-@endphp
-
-<div class="tw:grid tw:gap-6 tw:pb-12">
-    <x-ui.page-header
-        :title="__('ga.self_service.heading')"
-        :description="__('ga.self_service.description')"
-        :eyebrow="__('navigation.claim_vouchers')"
-    >
-        <x-slot:actions>
-            @if($employee && $employee->is_active)
-                <x-ui.button :href="route($routePrefix.'.create')" variant="primary" size="md">
-                    <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
-                    {{ __('navigation.submit_claim_voucher') }}
-                </x-ui.button>
-            @endif
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:gap-4 tw:pb-12">
+    <x-ui.grid-page-title :title="__('ga.self_service.heading')" />
 
     @if(! $employee)
         <x-ui.alert tone="warning" :title="__('ga.self_service.unlinked_title')">
@@ -85,74 +60,37 @@
     <x-ui.ag-grid
         id="selfServiceClaimsGrid"
         :title="__('ga.self_service.table_title')"
-        :description="__('ga.list.summary', ['count' => $claims->total()])"
         variant="index"
-        mode="paginated"
         table-key="employee.claims"
         :data-url="route($routePrefix.'.grid-data')"
-        filter-bar-selector="#selfServiceClaimsFilter"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"
         :initial-totals="$gridInitialTotals"
-        :initial-search="(string) ($filters['q'] ?? '')"
-        :initial-extra-params="$selfServiceInitialExtraParams"
+        :initial-search="$initialSearch ?? ''"
+        :initial-filters="$initialFilters ?? []"
         :page-size="$gridPageSize"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :empty-title="__('ga.self_service.empty')"
+        command-bar
+        searchable
+        search-name="q"
+        :search-placeholder="__('table.search.self_service_claims_placeholder')"
+        :search-label="__('table.search.self_service_claims_label')"
     >
-        <x-slot:filters>
-            <x-ui.filter-bar
-                id="selfServiceClaimsFilter"
-                :action="$resetUrl"
-                variant="embedded"
-                :aria-label="__('ga.self_service.heading')"
-                :has-active-filters="$hasFilters"
-                :reset-url="$resetUrl"
-                :reset-label="__('common.actions.reset')"
-                :submit-label="__('payment_voucher.actions.apply_filters')"
-            >
-                <x-slot:search>
-                    <label for="ss-claim-q" class="tw:sr-only">{{ __('local_invoice.actions.search') }}</label>
-                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                    <input
-                        id="ss-claim-q"
-                        type="search"
-                        name="q"
-                        value="{{ $filters['q'] ?? '' }}"
-                        placeholder="{{ __('ga.filters.claim_search') }}"
-                        maxlength="120"
-                        autocomplete="off"
-                        class="ui-input ui-input--sm ui-filter-bar__search-input"
-                    >
-                </x-slot:search>
-
-                <x-slot:filters>
-                    <label for="ss-claim-status" class="tw:sr-only">{{ __('local_invoice.labels.status') }}</label>
-                    <select id="ss-claim-status" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-48">
-                        <option value="">{{ __('payment_voucher.filters.all_statuses') }}</option>
-                        @foreach(GaClaimStatus::cases() as $st)
-                            <option value="{{ $st->value }}" @selected(($filters['status'] ?? '') === $st->value)>
-                                {{ $st->label() }}
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <label for="ss-claim-type" class="tw:sr-only">{{ __('ga.labels.claim_type') }}</label>
-                    <select id="ss-claim-type" name="claim_type" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-48">
-                        <option value="">{{ __('ga.filters.all_claim_types') }}</option>
-                        @foreach($claimTypes as $type)
-                            <option value="{{ $type }}" @selected(($filters['claim_type'] ?? '') === $type)>
-                                {{ GaClaim::claimTypeLabel($type) }}
-                            </option>
-                        @endforeach
-                    </select>
-                </x-slot:filters>
-            </x-ui.filter-bar>
-        </x-slot:filters>
+        @if($employee && $employee->is_active)
+            <x-slot:create>
+                <x-ui.grid-command
+                    create
+                    :href="route($routePrefix.'.create')"
+                    :aria-label="__('table.toolbar.new').': '.__('navigation.submit_claim_voucher')"
+                />
+            </x-slot:create>
+        @endif
+        <x-slot:help>{{ __('ga.self_service.description') }}</x-slot:help>
     </x-ui.ag-grid>
 </div>
 @endsection

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\AdvanceMonitoringExport;
 use App\Exports\LocalInvoicesExport;
 use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
@@ -20,6 +21,7 @@ use InvalidArgumentException;
 class ExportDownloadController extends Controller
 {
     private const LOCAL_EXPORT_CLASSES = [
+        AdvanceMonitoringExport::class,
         LocalInvoicesExport::class,
         PaymentBatchDrpExport::class,
         PaymentBatchTransferExport::class,

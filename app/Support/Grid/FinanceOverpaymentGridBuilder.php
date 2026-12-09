@@ -96,6 +96,7 @@ final class FinanceOverpaymentGridBuilder
 
         return [
             'overpayments' => $paginator,
+            'selectedSupplier' => $resolved['selectedSupplier'],
             'gridColumns' => $this->columnDefinitions(),
             'gridInitialRows' => $resolved['rows'],
             'gridInitialPagination' => $page->pagination(),
@@ -107,7 +108,7 @@ final class FinanceOverpaymentGridBuilder
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array{page: GridPageResult, rows: list<array<string, mixed>>, totals: array<string, array<string, mixed>>}
+     * @return array{page: GridPageResult, rows: list<array<string, mixed>>, totals: array<string, array<string, mixed>>, selectedSupplier: ?User}
      */
     private function execute(Request $request, array $filters, ?int $defaultPerPage = null): array
     {
@@ -134,11 +135,14 @@ final class FinanceOverpaymentGridBuilder
             $query->where('supplier_overpayment_refunds.created_at', '<', $nextStartUtc);
         }
 
+        $selectedSupplier = null;
         if (filled($filters['supplier_id'] ?? null)) {
             $value = $filters['supplier_id'];
             abort_unless(is_string($value) && ! ctype_digit(trim($value)), 404);
             $supplier = (new User)->resolveRouteBinding(trim($value));
             abort_unless($supplier instanceof User && $supplier->isLocalEligible(), 404);
+            $supplier->loadMissing('supplier');
+            $selectedSupplier = $supplier;
             $query->where('supplier_overpayment_refunds.supplier_id', $supplier->id);
         }
 
@@ -292,7 +296,7 @@ final class FinanceOverpaymentGridBuilder
             );
         }
 
-        return ['page' => $page, 'rows' => $rows, 'totals' => $totals];
+        return ['page' => $page, 'rows' => $rows, 'totals' => $totals, 'selectedSupplier' => $selectedSupplier];
     }
 
     private function applyOverpaymentSearch(Builder $query, string $term): void

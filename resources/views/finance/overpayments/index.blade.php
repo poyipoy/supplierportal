@@ -3,171 +3,35 @@
 @section('page-title', __('finance.refund.register'))
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header
-        :title="__('finance.refund.register')"
-        :description="__('finance.refund_surface.overpayment_help')"
-        :eyebrow="__('finance.labels.finance_ap')"
-    />
-
-    @php
-        $opResetUrl = route('finance.overpayments.index');
-        $opRemoveUrl = static function (array $dropKeys) use ($opResetUrl): string {
-            $query = request()->query();
-            foreach ($dropKeys as $key) {
-                unset($query[$key]);
-            }
-
-            return $query === [] ? $opResetUrl : $opResetUrl.'?'.http_build_query($query);
-        };
-
-        $opAdvancedCount = collect([
-            request()->filled('supplier_id'),
-            request()->filled('date_from') || request()->filled('date_to'),
-        ])->filter()->count();
-
-        $opActiveChips = [];
-        if (request()->filled('q')) {
-            $opActiveChips[] = [
-                'key' => 'q',
-                'label' => __('finance.refund_ui.search_label'),
-                'value' => (string) request('q'),
-                'removeUrl' => $opRemoveUrl(['q']),
-            ];
-        }
-        if (request()->filled('status')) {
-            $opStatusVal = request('status') === 'OPEN'
-                ? __('status.finance.open')
-                : (request('status') === 'SETTLED' ? __('status.finance.settled') : (string) request('status'));
-            $opActiveChips[] = [
-                'key' => 'status',
-                'label' => __('local_invoice.labels.status'),
-                'value' => $opStatusVal,
-                'removeUrl' => $opRemoveUrl(['status']),
-            ];
-        }
-        if (request()->filled('supplier_id')) {
-            $selectedOpSupplier = $suppliers->firstWhere('hash', request('supplier_id'));
-            $opSupplierLabel = $selectedOpSupplier
-                ? ($selectedOpSupplier->supplier?->company_name ?: $selectedOpSupplier->name)
-                : (string) request('supplier_id');
-            $opActiveChips[] = [
-                'key' => 'supplier_id',
-                'label' => __('local_invoice.labels.supplier'),
-                'value' => $opSupplierLabel,
-                'removeUrl' => $opRemoveUrl(['supplier_id']),
-            ];
-        }
-        if (request()->filled('date_from') || request()->filled('date_to')) {
-            $opDateVal = request()->filled('date_from') && request()->filled('date_to')
-                ? request('date_from').' - '.request('date_to')
-                : (string) (request('date_from') ?: request('date_to'));
-            $opActiveChips[] = [
-                'key' => 'date_range',
-                'label' => __('local_invoice.labels.date'),
-                'value' => $opDateVal,
-                'removeUrl' => $opRemoveUrl(['date_from', 'date_to']),
-            ];
-        }
-
-        $opInitialExtraParams = array_filter([
-            'status' => request('status'),
-            'supplier_id' => request('supplier_id'),
-            'date_from' => request('date_from'),
-            'date_to' => request('date_to'),
-        ], static fn ($value) => $value !== null && $value !== '');
-    @endphp
+<div class="tw:grid tw:gap-4">
+    <x-ui.grid-page-title :title="__('finance.refund.register')" />
 
     <x-ui.ag-grid
         id="financeOverpaymentsGrid"
         :title="__('finance.refund.receivable')"
         variant="index"
-        mode="paginated"
         table-key="finance.overpayments"
         :data-url="route('finance.overpayments.grid-data')"
-        filter-bar-selector="#overpaymentFilterForm"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"
         :initial-totals="$gridInitialTotals"
-        :initial-search="(string) request('q', '')"
-        :initial-extra-params="$opInitialExtraParams"
+        :initial-search="$initialSearch ?? ''"
+        :initial-filters="$initialFilters ?? []"
+        :scope-chips="$scopeChips ?? []"
         :page-size="$gridPageSize"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :empty-description="__('finance.refund.empty')"
+        command-bar
+        searchable
+        search-name="q"
+        :search-placeholder="__('finance.refund_surface.search')"
+        :search-label="__('table.search.overpayments_label')"
     >
-        <x-slot:filters>
-            <x-ui.filter-bar
-                id="overpaymentFilterForm"
-                :action="$opResetUrl"
-                variant="embedded"
-                :aria-label="__('finance.refund_surface.filter_title')"
-                advanced-id="overpaymentMoreFilters"
-                :advanced-count="$opAdvancedCount"
-                :advanced-open="$opAdvancedCount > 0"
-                :has-active-filters="count($opActiveChips) > 0"
-                :reset-url="$opResetUrl"
-                :reset-label="__('common.actions.reset')"
-                :submit-label="__('local_invoice.actions.apply_filters')"
-            >
-                <x-slot:search>
-                    <label for="overpayment-q" class="tw:sr-only">{{ __('finance.refund_ui.search_label') }}</label>
-                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                    <input
-                        id="overpayment-q"
-                        type="search"
-                        name="q"
-                        value="{{ request('q') }}"
-                        class="ui-input ui-input--sm ui-filter-bar__search-input"
-                        placeholder="{{ __('finance.refund_surface.search') }}"
-                        maxlength="100"
-                        autocomplete="off"
-                    >
-                </x-slot:search>
-
-                <x-slot:filters>
-                    <label for="overpayment-status" class="tw:sr-only">{{ __('local_invoice.labels.status') }}</label>
-                    <select id="overpayment-status" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44">
-                        <option value="">{{ __('local_invoice.labels.all_statuses') }}</option>
-                        <option value="OPEN" @selected(request('status') === 'OPEN')>{{ __('status.finance.open') }}</option>
-                        <option value="SETTLED" @selected(request('status') === 'SETTLED')>{{ __('status.finance.settled') }}</option>
-                    </select>
-                </x-slot:filters>
-
-                <x-slot:advanced>
-                    <div>
-                        <label for="overpayment-supplier" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('local_invoice.labels.supplier') }}</label>
-                        <select id="overpayment-supplier" name="supplier_id" class="ui-select ui-select--sm tw:w-full">
-                            <option value="">{{ __('local_invoice.labels.all_suppliers') }}</option>
-                            @foreach($suppliers as $supplier)
-                                <option value="{{ $supplier->hash }}" @selected((string) request('supplier_id') === (string) $supplier->hash)>{{ $supplier->supplier?->company_name ?: $supplier->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('local_invoice.labels.date') }}</label>
-                        <x-ui.date-range-picker
-                            id="overpayment-date-range"
-                            start-name="date_from"
-                            end-name="date_to"
-                            start-label="{{ __('finance.refund_surface.created_from') }}"
-                            end-label="{{ __('finance.refund_surface.created_to') }}"
-                            :start-value="request('date_from')"
-                            :end-value="request('date_to')"
-                            :compact="true"
-                        />
-                    </div>
-                </x-slot:advanced>
-
-                <x-slot:chips>
-                    <x-ui.filter-chips :items="$opActiveChips" :clear-url="$opResetUrl" />
-                </x-slot:chips>
-            </x-ui.filter-bar>
-        </x-slot:filters>
+        <x-slot:help>{{ __('finance.refund_surface.overpayment_help') }}</x-slot:help>
     </x-ui.ag-grid>
 
     {{-- Reusable Refund Settlement Modal (hydrated via pure DOM textContent across all AG Grid pages) --}}
@@ -330,8 +194,9 @@
             if (proofInputEl) proofInputEl.value = '';
             if (notesInputEl) notesInputEl.value = '';
 
-            if (window.AdasiModal && typeof window.AdasiModal.open === 'function') {
-                window.AdasiModal.open(dialog);
+            const instance = window.AdasiModal?.getOrCreateInstance?.(dialog);
+            if (instance && typeof instance.show === 'function') {
+                instance.show(detail.buttonEl || null);
             } else if (typeof dialog.showModal === 'function' && !dialog.open) {
                 dialog.showModal();
             }

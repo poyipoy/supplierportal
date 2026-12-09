@@ -5,12 +5,8 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    {{-- 1. Compact Page Header --}}
-    <x-ui.page-header
-        :title="__('claims.copy.material_claims')"
-        :eyebrow="__('claims.copy.purchasing')"
-        :description="__('claims.copy.submit_claims_for_ng_quality_inspections_and_monitor_supplier_resolution_progress')"
-    />
+    {{-- 1. Page Title --}}
+    <x-ui.grid-page-title :title="__('claims.copy.material_claims')" />
 
     {{-- 2. Queue Tabs --}}
     <x-ui.tab-list
@@ -32,9 +28,8 @@
                 <x-ui.ag-grid
                     id="actionTable"
                     variant="index"
-                    mode="paginated"
                     table-key="purchasing.claims.action_needed"
-                    :aria-label="__('claims.copy.action_required')"
+                    :title="__('claims.copy.action_required')"
                     :data-url="route('purchasing.claims.action-needed.grid-data')"
                     :views-endpoint="$actionTableViewPayload['views_endpoint']"
                     :initial-view="$actionTableViewPayload['initial_view']"
@@ -42,7 +37,14 @@
                     :can-share-team-views="$actionTableViewPayload['can_share_team_views']"
                     :columns="$actionGridColumns"
                     :page-size="$pageSize"
-                />
+                    command-bar
+                    searchable
+                    search-name="search"
+                    :search-label="__('table.search.purchasing_claims_action_label')"
+                    :search-placeholder="__('table.search.purchasing_claims_action_placeholder')"
+                >
+                    <x-slot:help>{{ __('claims.copy.submit_claims_for_ng_quality_inspections_and_monitor_supplier_resolution_progress') }}</x-slot:help>
+                </x-ui.ag-grid>
             </div>
         </div>
 
@@ -51,9 +53,8 @@
             <x-ui.ag-grid
                 id="historyTable"
                 variant="index"
-                mode="paginated"
                 table-key="purchasing.claims.history"
-                :aria-label="__('claims.copy.claim_history')"
+                :title="__('claims.copy.claim_history')"
                 :data-url="route('purchasing.claims.history.grid-data')"
                 :views-endpoint="$historyTableViewPayload['views_endpoint']"
                 :initial-view="$historyTableViewPayload['initial_view']"
@@ -61,7 +62,14 @@
                 :can-share-team-views="$historyTableViewPayload['can_share_team_views']"
                 :columns="$historyGridColumns"
                 :page-size="$pageSize"
-            />
+                command-bar
+                searchable
+                search-name="search"
+                :search-label="__('table.search.purchasing_claims_history_label')"
+                :search-placeholder="__('table.search.purchasing_claims_history_placeholder')"
+            >
+                <x-slot:help>{{ __('claims.copy.submit_claims_for_ng_quality_inspections_and_monitor_supplier_resolution_progress') }}</x-slot:help>
+            </x-ui.ag-grid>
         </div>
     </div>
 </div>

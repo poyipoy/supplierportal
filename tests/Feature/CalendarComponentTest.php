@@ -140,11 +140,8 @@ BLADE);
         $this->assertStringContainsString('x-ui.date-range-picker', $audit);
         $this->assertStringContainsString("picker: '#auditDateRange'", $audit);
         $this->assertStringContainsString("'adasi:date-range-commit'", $filterBarRuntime);
-        $this->assertStringContainsString('quotationDateFrom', $quotations);
-        $this->assertStringContainsString('quotationDateTo', $quotations);
-        $this->assertStringContainsString('quotationDateRangeControl', $quotations);
-        $this->assertStringContainsString('quotationDateError', $quotations);
-        $this->assertStringContainsString('data-calendar-native-submit', $quotations);
+        // Grid-first: quotation dates are filtered in the grid's date filter cells; no native date input.
+        $this->assertStringNotContainsString('type="date"', $quotations);
         $this->assertStringContainsString('x-ui.date-range-picker', $report);
         $this->assertStringContainsString('id="validityPeriod"', $supplierQuotation);
     }

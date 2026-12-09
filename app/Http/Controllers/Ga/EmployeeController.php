@@ -13,6 +13,8 @@ use App\Services\Ga\EmployeeAccountService;
 use App\Services\Ga\EmployeeBankAccountService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Support\Grid\EmployeeGridBuilder;
+use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
 use Illuminate\Http\Request;
@@ -63,18 +65,39 @@ class EmployeeController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'role']);
         $activeDepartments = Department::query()->active()->orderBy('name')->get(['id', 'name']);
-        $filterDepartments = Department::query()->orderBy('name')->get(['id', 'name', 'is_active']);
         $canEditDepartment = $actor->isFinance() || $actor->isAdmin();
+
+        $initialSearch = GridRequest::queryString($request, 'search');
+        if ($initialSearch === '') {
+            $initialSearch = GridRequest::queryString($request, 'q');
+        }
+
+        $initialFilters = [];
+        $statusFilter = GridRequest::queryString($request, 'status');
+        if (in_array($statusFilter, ['active', 'inactive'], true)) {
+            $initialFilters['status'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => $statusFilter];
+        }
+
+        $scopeChips = [];
+        if ($selectedDepartment instanceof Department) {
+            $scopeChips[] = [
+                'name' => 'department',
+                'value' => (string) $selectedDepartment->hash,
+                'label' => __('departments.filters.department_label'),
+                'valueLabel' => (string) $selectedDepartment->name,
+            ];
+        }
 
         return view('ga.employees.index', [
             ...$ssr,
             'availableUsers' => $availableUsers,
             'allLinkableUsers' => $allLinkableUsers,
             'activeDepartments' => $activeDepartments,
-            'filterDepartments' => $filterDepartments,
-            'selectedDepartment' => $selectedDepartment,
             'canEditDepartment' => $canEditDepartment,
             'routePrefix' => $routePrefix,
+            'initialSearch' => $initialSearch,
+            'initialFilters' => $initialFilters,
+            'scopeChips' => $scopeChips,
         ]);
     }
 

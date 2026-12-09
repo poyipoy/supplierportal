@@ -268,7 +268,7 @@ final class ReferencePriceGridBuilder
 
     public function benchmarkGridResponse(Request $request, string $routePrefix): GridResponse
     {
-        $resolved = $this->executeBenchmark($request, $routePrefix);
+        $resolved = $this->executeBenchmark($request, $routePrefix, isSsr: false);
 
         return new GridResponse(page: $resolved['page'], rows: $resolved['rows']);
     }
@@ -280,7 +280,7 @@ final class ReferencePriceGridBuilder
     {
         $pageSize = $this->resolvedPageSize($request);
         $ssrRequest = $this->cloneRequestWithPageParam($request, 'history_page');
-        $resolved = $this->executeBenchmark($ssrRequest, $routePrefix, $pageSize);
+        $resolved = $this->executeBenchmark($ssrRequest, $routePrefix, $pageSize, isSsr: true);
 
         /** @var GridPageResult $page */
         $page = $resolved['page'];
@@ -309,7 +309,7 @@ final class ReferencePriceGridBuilder
     /**
      * @return array{page: GridPageResult, rows: list<array<string, mixed>>, enriched: list<array<string, mixed>>}
      */
-    private function executeBenchmark(Request $request, string $routePrefix, ?int $defaultPerPage = null): array
+    private function executeBenchmark(Request $request, string $routePrefix, ?int $defaultPerPage = null, bool $isSsr = true): array
     {
         $gridRequest = GridRequest::fromHttpRequest($request, $defaultPerPage);
 
@@ -317,8 +317,15 @@ final class ReferencePriceGridBuilder
         $shape = is_string($rawShape) && in_array($rawShape, self::SHAPES, true) ? $rawShape : null;
         $rawSource = GridRequest::queryString($request, 'source', 'all');
         $source = in_array($rawSource, ['all', 'portal_po', 'imported'], true) ? $rawSource : 'all';
-        $rawPoStatus = GridRequest::queryString($request, 'po_status', 'completed');
-        $poStatus = in_array($rawPoStatus, ['completed', 'active', 'waiting_qc', 'overdue', 'all'], true) ? $rawPoStatus : 'completed';
+        $hasExplicitPoStatus = $request->filled('po_status');
+        $hasQbePoStatus = array_key_exists('po_status', $gridRequest->filters);
+        $rawPoStatus = $hasExplicitPoStatus
+            ? GridRequest::queryString($request, 'po_status', 'completed')
+            : ($isSsr ? 'completed' : 'all');
+        if (! $isSsr && $hasQbePoStatus) {
+            $rawPoStatus = 'all';
+        }
+        $poStatus = in_array($rawPoStatus, ['completed', 'active', 'waiting_qc', 'overdue', 'all'], true) ? $rawPoStatus : ($isSsr ? 'completed' : 'all');
         $rawCurrency = strtoupper(GridRequest::queryString($request, 'currency', ExchangeRate::CURRENCY_IDR));
         $targetCurrency = in_array($rawCurrency, ExchangeRate::CURRENCIES, true) ? $rawCurrency : ExchangeRate::CURRENCY_IDR;
 
@@ -348,7 +355,9 @@ final class ReferencePriceGridBuilder
                 sortUsing: static fn (QueryBuilder $q, string $dir) => $q->orderByRaw("COALESCE(po_status, 'imported') ".($dir === 'desc' ? 'DESC' : 'ASC')),
                 filterable: true,
                 filterUsing: static function (QueryBuilder $q, GridFilterCriterion $c): void {
-                    $values = $c->values ?? ($c->val !== null ? [$c->val] : []);
+                    $values = $c->op === GridFilterCriterion::OP_IN
+                        ? $c->values
+                        : ($c->val !== null ? [$c->val] : []);
                     if ($values === []) {
                         return;
                     }
@@ -507,7 +516,7 @@ final class ReferencePriceGridBuilder
 
     public function legacyGridResponse(Request $request, string $routePrefix): GridResponse
     {
-        $resolved = $this->executeLegacy($request, $routePrefix);
+        $resolved = $this->executeLegacy($request, $routePrefix, isSsr: false);
 
         return new GridResponse(page: $resolved['page'], rows: $resolved['rows']);
     }
@@ -518,7 +527,7 @@ final class ReferencePriceGridBuilder
     public function legacySsr(Request $request, string $routePrefix): array
     {
         $pageSize = $this->resolvedPageSize($request);
-        $resolved = $this->executeLegacy($request, $routePrefix, $pageSize);
+        $resolved = $this->executeLegacy($request, $routePrefix, $pageSize, isSsr: true);
 
         /** @var GridPageResult $page */
         $page = $resolved['page'];
@@ -546,16 +555,24 @@ final class ReferencePriceGridBuilder
     /**
      * @return array{page: GridPageResult, rows: list<array<string, mixed>>}
      */
-    private function executeLegacy(Request $request, string $routePrefix, ?int $defaultPerPage = null): array
+    private function executeLegacy(Request $request, string $routePrefix, ?int $defaultPerPage = null, bool $isSsr = true): array
     {
         $gridRequest = GridRequest::fromHttpRequest($request, $defaultPerPage);
 
-        $rawStatus = GridRequest::queryString($request, 'status', MaterialReferencePrice::STATUS_ACTIVE);
+        $hasQbeStatus = array_key_exists('status', $gridRequest->filters);
+        $rawStatus = $request->filled('status')
+            ? GridRequest::queryString($request, 'status', MaterialReferencePrice::STATUS_ACTIVE)
+            : ($isSsr ? MaterialReferencePrice::STATUS_ACTIVE : 'all');
+        if (! $isSsr && $hasQbeStatus) {
+            $rawStatus = 'all';
+        }
         $status = in_array($rawStatus, [MaterialReferencePrice::STATUS_ACTIVE, MaterialReferencePrice::STATUS_VOID, 'all'], true)
             ? $rawStatus
-            : MaterialReferencePrice::STATUS_ACTIVE;
+            : ($isSsr ? MaterialReferencePrice::STATUS_ACTIVE : 'all');
         $rawShape = $request->query('shape');
-        $shape = is_string($rawShape) && in_array($rawShape, self::SHAPES, true) ? $rawShape : null;
+        $shape = ($isSsr || ! array_key_exists('shape', $gridRequest->filters)) && is_string($rawShape) && in_array($rawShape, self::SHAPES, true)
+            ? $rawShape
+            : null;
         $rawCurrency = $request->query('currency');
         $currency = is_string($rawCurrency) && in_array($rawCurrency, ExchangeRate::CURRENCIES, true) ? $rawCurrency : null;
 

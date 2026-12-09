@@ -206,7 +206,7 @@ export async function executeMutatingGridAction({
     }
 }
 
-function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, gridId, i18n, onActionComplete, doc, win, fetchImpl }) {
+function buildActionControl(action, { rowData, rowContext, isMenuItem, iconOnly = false, menuTriggerEl = null, hostEl, gridId, i18n, onActionComplete, doc, win, fetchImpl }) {
     if (!action || typeof action !== 'object' || !isSafeGridUrl(action.url)) {
         return null;
     }
@@ -235,6 +235,15 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, g
         el.className = `ui-data-action ${toneClass} ui-motion ui-focus-ring`.trim();
     }
 
+    // A lone overflow action renders as its own icon button instead of a one-item kebab menu. It keeps
+    // the action's name as a tooltip (hover and focus) and in the contextual aria-label.
+    const iconEl = action.icon ? cloneGridIcon(hostEl, action.icon, doc) : null;
+    const renderIconOnly = iconOnly && !isMenuItem && Boolean(iconEl);
+    if (renderIconOnly) {
+        el.classList.add('ui-ag-row-icon-btn');
+        el.setAttribute('data-ag-row-direct-action', 'true');
+    }
+
     if (el.tagName === 'BUTTON') {
         el.type = 'button';
         if (isDisabled) {
@@ -261,24 +270,24 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, g
     el.setAttribute('data-ag-action-key', String(action.key || ''));
 
     const explicitTooltip = typeof action.tooltip === 'string' ? action.tooltip.trim() : '';
-    if (explicitTooltip) {
-        el.setAttribute('data-ui-tooltip', explicitTooltip);
+    const tooltip = explicitTooltip || (renderIconOnly ? visibleLabel : '');
+    if (tooltip) {
+        el.setAttribute('data-ui-tooltip', tooltip);
         if (isDisabled) {
-            el.setAttribute('title', explicitTooltip);
+            el.setAttribute('title', tooltip);
         }
     }
 
-    if (action.icon) {
-        const svg = cloneGridIcon(hostEl, action.icon, doc);
-        if (svg) {
-            svg.classList?.add?.('tw:shrink-0');
-            el.appendChild(svg);
-        }
+    if (iconEl) {
+        iconEl.classList?.add?.('tw:shrink-0');
+        el.appendChild(iconEl);
     }
 
-    const labelSpan = doc.createElement('span');
-    labelSpan.textContent = visibleLabel;
-    el.appendChild(labelSpan);
+    if (!renderIconOnly) {
+        const labelSpan = doc.createElement('span');
+        labelSpan.textContent = visibleLabel;
+        el.appendChild(labelSpan);
+    }
 
     if (!isGet && !isDisabled) {
         el.addEventListener('click', (event) => {
@@ -299,7 +308,13 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, g
                 const beforeEvt = new CustomEventCtor('adasi:ag-grid:action', {
                     bubbles: true,
                     cancelable: true,
-                    detail: { action, rowData, buttonEl: el, gridId },
+                    detail: {
+                        action,
+                        rowData,
+                        buttonEl: el,
+                        triggerEl: isMenuItem ? (menuTriggerEl || el) : el,
+                        gridId,
+                    },
                 });
                 if (!hostEl.dispatchEvent(beforeEvt)) {
                     return;
@@ -322,7 +337,8 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, hostEl, g
 }
 
 /**
- * Render an Actions cell: primary button/link + Top-Layer Popover API kebab overflow menu.
+ * Render an Actions cell: primary button/link, then either one direct icon button (exactly one
+ * overflow entry) or a Top-Layer Popover API kebab menu (two or more overflow entries).
  */
 export function createActionsCellElement({
     rowData,
@@ -416,8 +432,71 @@ export function createActionsCellElement({
     }
 
     let menuEl = null;
+    const contextTemplate = i18n?.a11y?.action_with_context || ':action — :row';
 
-    if (secondaryActions.length > 0 || smartPanelUrl) {
+    const buildSmartPanelControl = (asMenuItem, focusReturnEl = null) => {
+        const spLabel = i18n?.toolbar?.open_smart_panel || 'Inspect Document Chain';
+        const spBtn = doc.createElement('button');
+        spBtn.type = 'button';
+        if (asMenuItem) {
+            spBtn.className = 'dropdown-item ui-ag-action-menu__item ui-focus-ring';
+            spBtn.setAttribute('role', 'menuitem');
+            spBtn.setAttribute('data-ui-dropdown-item', 'true');
+        } else {
+            spBtn.className = 'ui-data-action ui-ag-row-icon-btn ui-motion ui-focus-ring';
+            spBtn.setAttribute('data-ag-row-direct-action', 'true');
+            spBtn.setAttribute('aria-haspopup', 'dialog');
+            spBtn.setAttribute('data-ui-tooltip', spLabel);
+        }
+        spBtn.setAttribute('data-smart-panel-trigger', 'true');
+        spBtn.setAttribute('data-smart-panel-url', smartPanelUrl);
+        spBtn.setAttribute('aria-label', buildContextualActionLabel(spLabel, rowContext, contextTemplate));
+        const spIcon = cloneGridIcon(hostEl, 'panel-right', doc);
+        if (spIcon) {
+            spIcon.classList?.add?.('tw:shrink-0');
+            spBtn.appendChild(spIcon);
+        }
+        if (asMenuItem || !spIcon) {
+            const spText = doc.createElement('span');
+            spText.textContent = spLabel;
+            spBtn.appendChild(spText);
+        }
+        if (typeof onOpenSmartPanel === 'function') {
+            spBtn.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (asMenuItem) {
+                    win?.AdasiDropdown?.hide?.(menuEl, doc);
+                }
+                onOpenSmartPanel(smartPanelUrl, focusReturnEl || spBtn, rowData);
+            });
+        }
+        return spBtn;
+    };
+
+    const overflowCount = secondaryActions.length + (smartPanelUrl ? 1 : 0);
+
+    if (overflowCount === 1) {
+        // One overflow entry: show the real control (e.g. Print) instead of a single-item kebab menu.
+        const directEl = secondaryActions.length === 1
+            ? buildActionControl(secondaryActions[0], {
+                rowData,
+                rowContext,
+                isMenuItem: false,
+                iconOnly: true,
+                hostEl,
+                gridId,
+                i18n,
+                onActionComplete,
+                doc,
+                win,
+                fetchImpl,
+            })
+            : buildSmartPanelControl(false);
+        if (directEl) {
+            wrap.appendChild(directEl);
+        }
+    } else if (overflowCount > 1) {
         menuUidCounter += 1;
         const menuId = `${gridId}-row-menu-${menuUidCounter}`;
 
@@ -434,6 +513,7 @@ export function createActionsCellElement({
             ? formatTemplate(i18n?.a11y?.kebab_label || 'More actions for :row', { row: rowContext })
             : (i18n?.toolbar?.more_actions || 'More actions');
         triggerBtn.setAttribute('aria-label', kebabLabel);
+        triggerBtn.setAttribute('data-ui-tooltip', i18n?.toolbar?.more_actions || 'More actions');
 
         const kebabIcon = cloneGridIcon(hostEl, 'more-vertical', doc);
         if (kebabIcon) {
@@ -459,6 +539,7 @@ export function createActionsCellElement({
                 rowData,
                 rowContext,
                 isMenuItem: true,
+                menuTriggerEl: triggerBtn,
                 hostEl,
                 gridId,
                 i18n,
@@ -473,35 +554,7 @@ export function createActionsCellElement({
         }
 
         if (smartPanelUrl) {
-            const spLabel = i18n?.toolbar?.open_smart_panel || 'Inspect Document Chain';
-            const spBtn = doc.createElement('button');
-            spBtn.type = 'button';
-            spBtn.className = 'dropdown-item ui-ag-action-menu__item ui-focus-ring';
-            spBtn.setAttribute('role', 'menuitem');
-            spBtn.setAttribute('data-ui-dropdown-item', 'true');
-            spBtn.setAttribute('data-smart-panel-trigger', 'true');
-            spBtn.setAttribute('data-smart-panel-url', smartPanelUrl);
-            spBtn.setAttribute(
-                'aria-label',
-                buildContextualActionLabel(spLabel, rowContext, i18n?.a11y?.action_with_context || ':action — :row')
-            );
-            const spIcon = cloneGridIcon(hostEl, 'panel-right', doc);
-            if (spIcon) {
-                spIcon.classList?.add?.('tw:shrink-0');
-                spBtn.appendChild(spIcon);
-            }
-            const spText = doc.createElement('span');
-            spText.textContent = spLabel;
-            spBtn.appendChild(spText);
-            if (typeof onOpenSmartPanel === 'function') {
-                spBtn.addEventListener('click', (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    win?.AdasiDropdown?.hide?.(menuEl, doc);
-                    onOpenSmartPanel(smartPanelUrl, triggerBtn, rowData);
-                });
-            }
-            menuEl.appendChild(spBtn);
+            menuEl.appendChild(buildSmartPanelControl(true, triggerBtn));
         }
 
         wrap.appendChild(triggerBtn);

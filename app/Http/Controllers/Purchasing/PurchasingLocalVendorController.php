@@ -21,6 +21,7 @@ class PurchasingLocalVendorController extends Controller
 
         $pendingRequests = SupplierChangeRequest::where('status', SupplierChangeRequest::STATUS_PENDING)
             ->excludingContact()
+            ->whereHas('supplier', fn ($q) => $q->localEligible())
             ->with(['supplier.supplier', 'requester'])
             ->latest('id')
             ->get();

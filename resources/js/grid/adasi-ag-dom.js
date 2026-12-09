@@ -232,11 +232,29 @@ export function createGridUiController({
         });
     };
 
-    const hasActiveFiltering = () => Boolean(
-        state.search
-        || Object.keys(state.filters).length > 0
-        || Object.keys(state.extraParams).length > 0
-    );
+    const isBlank = (value) => (Array.isArray(value) ? value.length === 0 : String(value ?? '').trim() === '');
+
+    const preservedExtraNames = () => {
+        const names = new Set();
+        const doc = container?.ownerDocument || win?.document;
+        const scopeHost = config?.filterBarSelector
+            ? doc?.querySelector?.(config.filterBarSelector)
+            : container?.querySelector?.('[data-adasi-grid-find]');
+        scopeHost?.querySelectorAll?.('[data-filter-bar-preserve="true"]')?.forEach((input) => {
+            const name = String(input.getAttribute?.('name') || '').replace(/\[\]$/, '');
+            if (name) names.add(name);
+        });
+        return names;
+    };
+
+    const hasActiveFiltering = () => {
+        if (state.search || Object.keys(state.filters).length > 0) return true;
+        const extra = state.extraParams || {};
+        const extraKeys = Object.keys(extra);
+        if (extraKeys.length === 0) return false;
+        const preserved = preservedExtraNames();
+        return extraKeys.some((key) => !preserved.has(key) && !isBlank(extra[key]));
+    };
 
     const setLoadingState = (isLoading) => {
         state.loading = Boolean(isLoading);
@@ -327,5 +345,45 @@ export function createGridUiController({
         clearErrorState,
         syncEmptyState,
         syncBulkBar,
+    };
+}
+
+/**
+ * Query declarative DOM slots inside an `[data-adasi-ag-grid]` host once during bootstrap.
+ */
+export function queryGridContainerRefs(container, config = {}, doc = null) {
+    const q = (sel) => container.querySelector(sel);
+    const localQbeChipsEl = q('[data-adasi-grid-qbe-chips]');
+    const filterBarEl = config.filterBarSelector ? doc?.querySelector?.(config.filterBarSelector) : q('[data-adasi-grid-find]');
+    const externalChipsEl = config.filterChipsSelector
+        ? doc?.querySelector?.(config.filterChipsSelector)
+        : filterBarEl?.querySelector?.('[data-filter-bar-chips]') || null;
+
+    return {
+        viewportEl: q('[data-adasi-ag-grid-viewport]'),
+        footerEl: q('[data-adasi-grid-footer]'),
+        liveRegionEl: q('[data-adasi-grid-live]'),
+        progressEl: q('[data-adasi-grid-progress]'),
+        errorEl: q('[data-adasi-grid-error]'),
+        errorMsgEl: q('[data-adasi-grid-error-message]'),
+        retryBtnEl: q('[data-adasi-grid-retry]'),
+        emptyEl: q('[data-adasi-grid-empty]'),
+        emptyTitleEl: q('[data-adasi-grid-empty-title]'),
+        emptyDescEl: q('[data-adasi-grid-empty-description]'),
+        clearFiltersBtnEl: q('[data-adasi-grid-clear-filters]'),
+        qbeToggleBtnEl: q('[data-adasi-grid-qbe-toggle]'),
+        refreshBtnEl: q('[data-adasi-grid-refresh]'),
+        shortcutsBtnEl: q('[data-adasi-grid-shortcuts-trigger]'),
+        shortcutsDialogEl: q('[data-adasi-grid-shortcuts-dialog]'),
+        bulkBarEl: q('[data-adasi-grid-bulk-bar]'),
+        bulkCountEl: q('[data-adasi-grid-bulk-count]'),
+        bulkTotalEl: q('[data-adasi-grid-bulk-total]'),
+        bulkClearBtnEl: q('[data-adasi-grid-bulk-clear]'),
+        filterBarEl,
+        externalChipsEl,
+        chipsHostEl: externalChipsEl || localQbeChipsEl,
+        mmtWorkspaceEl: config.mmtWorkspaceSelector
+            ? doc?.querySelector?.(config.mmtWorkspaceSelector)
+            : container.closest?.('[data-mmt-workspace]') || null,
     };
 }

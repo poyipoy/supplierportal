@@ -42,6 +42,7 @@ class SupplierAuditController extends Controller
             'queue' => ['nullable', 'string', 'in:'.implode(',', array_keys(self::QUEUES))],
             'period' => ['nullable', 'string', 'max:100'],
             'supplier' => ['nullable', 'string', 'max:64'],
+            'search' => ['nullable', 'string', 'max:120'],
         ]);
         $supplier = $gridBuilder->resolveSupplierFilter($filters['supplier'] ?? null);
         $queue = $filters['queue'] ?? 'review';
@@ -71,7 +72,6 @@ class SupplierAuditController extends Controller
             'filters' => $filters,
             'queue' => $queue,
             'queueCounts' => $queueCounts,
-            'periodOptions' => SupplierAudit::query()->distinct()->orderByDesc('period_label')->pluck('period_label', 'period_label')->all(),
             'supplierOptions' => $supplierOptions,
         ]);
 
@@ -91,6 +91,13 @@ class SupplierAuditController extends Controller
     public function gridData(Request $request, SupplierAuditGridBuilder $gridBuilder): GridResponse
     {
         Gate::authorize('viewAny', SupplierAudit::class);
+
+        $request->validate([
+            'queue' => ['nullable', 'string', 'in:'.implode(',', array_keys(self::QUEUES))],
+            'period' => ['nullable', 'string', 'max:100'],
+            'supplier' => ['nullable', 'string', 'max:64'],
+            'search' => ['nullable', 'string', 'max:120'],
+        ]);
 
         return $gridBuilder->gridResponse($request);
     }

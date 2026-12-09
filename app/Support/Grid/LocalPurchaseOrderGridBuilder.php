@@ -117,6 +117,34 @@ final class LocalPurchaseOrderGridBuilder
             ],
         );
 
+        $initialFilters = [];
+        if ($request->filled('status')) {
+            $initialFilters['status'] = [
+                'op' => GridFilterCriterion::OP_EQ,
+                'val' => $request->string('status')->toString(),
+            ];
+        }
+        if ($request->filled('date_from') || $request->filled('date_to')) {
+            $dateFrom = $request->string('date_from')->toString();
+            $dateTo = $request->string('date_to')->toString();
+            $initialFilters['po_date'] = match (true) {
+                $dateFrom !== '' && $dateTo !== '' => ['op' => GridFilterCriterion::OP_BETWEEN, 'val' => $dateFrom, 'val_to' => $dateTo],
+                $dateFrom !== '' => ['op' => GridFilterCriterion::OP_GTE, 'val' => $dateFrom],
+                default => ['op' => GridFilterCriterion::OP_LTE, 'val' => $dateTo],
+            };
+        }
+
+        $scopeChips = [];
+        $selectedSupplier = $resolved['selectedSupplier'] ?? null;
+        if ($profile !== self::PROFILE_LOCAL_SUPPLIER && $selectedSupplier instanceof User) {
+            $scopeChips[] = [
+                'name' => 'supplier_id',
+                'value' => (string) $selectedSupplier->hash,
+                'label' => __('local_invoice.labels.supplier'),
+                'valueLabel' => (string) ($selectedSupplier->supplier?->company_name ?: $selectedSupplier->name),
+            ];
+        }
+
         return [
             'purchaseOrders' => $purchaseOrders,
             'gridId' => $gridId,
@@ -128,6 +156,9 @@ final class LocalPurchaseOrderGridBuilder
             'gridInitialTotals' => $resolved['totals'],
             'gridPageSize' => $pageSize,
             'tableViewPayload' => $tableViewPayload,
+            'initialSearch' => GridRequest::queryString($request, 'q'),
+            'initialFilters' => $initialFilters,
+            'scopeChips' => $scopeChips,
         ];
     }
 
@@ -266,7 +297,7 @@ final class LocalPurchaseOrderGridBuilder
     }
 
     /**
-     * @return array{page: GridPageResult, rows: list<array<string, mixed>>, totals: array<string, array<string, mixed>>}
+     * @return array{page: GridPageResult, rows: list<array<string, mixed>>, totals: array<string, array<string, mixed>>, selectedSupplier: ?User}
      */
     private function execute(
         Request $request,
@@ -292,6 +323,7 @@ final class LocalPurchaseOrderGridBuilder
         } else {
             $effectiveOwner = null;
             $supplierFilter = $this->resolveSupplierFilter($request->query('supplier_id'));
+            $supplierFilter?->loadMissing('supplier');
         }
 
         $gridRequest = GridRequest::fromHttpRequest($request, $defaultPerPage);
@@ -360,6 +392,7 @@ final class LocalPurchaseOrderGridBuilder
             'page' => $page,
             'rows' => $rows,
             'totals' => $totals,
+            'selectedSupplier' => $supplierFilter,
         ];
     }
 

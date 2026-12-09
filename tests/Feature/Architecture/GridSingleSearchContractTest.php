@@ -85,31 +85,25 @@ BLADE);
 
         foreach ([
             'resources/views/local-invoices/table.blade.php' => '#invoiceFilterForm',
-            'resources/views/finance/local-procurement/index.blade.php' => '#localPoFilterForm',
-            'resources/views/local-supplier/purchase-orders/index.blade.php' => '#supplierPoFilterForm',
-            'resources/views/finance/drp/supplier.blade.php' => '#drpSupplierCandidateFilterForm',
-            'resources/views/finance/drp/ga.blade.php' => '#drpGaCandidateFilterForm',
-            'resources/views/finance/drp/_paid_table_content.blade.php' => '#drpPaidFilterForm',
-            'resources/views/purchasing/po/consolidate-awards.blade.php' => '#consolidateAwardsFilterForm',
-            'resources/views/purchasing/quotations/index.blade.php' => '#quotationFilterForm',
-            'resources/views/purchasing/reference-prices/_content.blade.php' => '#benchmarkRefFilterForm',
-            'resources/views/payment-vouchers/_content.blade.php' => '#pvFilterForm',
-            'resources/views/purchasing/local-vendors/index.blade.php' => '#localVendorFilterForm',
-            'resources/views/purchasing/supplier-audits/_queue_content.blade.php' => '#supplierAuditFilterForm',
-            'resources/views/purchasing/drp/_paid_table_content.blade.php' => '#drpPaidFilterForm',
-            'resources/views/finance/ga-claims/index.blade.php' => '#gaClaimsFilterForm',
-            'resources/views/finance/ga-claims/advances/_content.blade.php' => '#advanceMonitoringFilterForm',
-            'resources/views/dept-head/approvals/_content.blade.php' => '#deptHeadApprovalsFilterForm',
-            'resources/views/ga/approvals/_content.blade.php' => '#gaApprovalsFilterForm',
-            'resources/views/employee/claims/index.blade.php' => '#selfServiceClaimsFilter',
-            'resources/views/ga/employees/index.blade.php' => '#gaEmployeesFilterForm',
-            'resources/views/finance/overpayments/index.blade.php' => '#overpaymentFilterForm',
-            'resources/views/finance/vendors/index.blade.php' => '#financeVendorFilterForm',
-            'resources/views/supplier-registrations/_attempts_content.blade.php' => '#registrationAttemptsFilterForm',
         ] as $viewPath => $expectedFilterBar) {
             $source = file_get_contents(base_path($viewPath)) ?: '';
-            $this->assertStringContainsString('filter-bar-selector="'.$expectedFilterBar.'"', $source, "Expected [$viewPath] to bind to external filter bar [$expectedFilterBar]");
+            // Static attribute or a bound expression (local-invoices/table drops it only when the caller opts into grid Find).
+            $this->assertMatchesRegularExpression('/filter-bar-selector="[^"]*'.preg_quote($expectedFilterBar, '/').'/', $source, "Expected [$viewPath] to bind to external filter bar [$expectedFilterBar]");
             $this->assertDoesNotMatchRegularExpression('/\bquickFilterText\b|\bsetQuickFilter\b|data-adasi-grid-quick-search/', $source);
+        }
+
+        // PR-6: these grids moved their search/residual criteria into the grid command bar.
+        foreach ([
+            'resources/views/finance/drp/supplier.blade.php',
+            'resources/views/finance/drp/ga.blade.php',
+            'resources/views/finance/drp/_paid_table_content.blade.php',
+            'resources/views/purchasing/po/consolidate-awards.blade.php',
+            'resources/views/purchasing/drp/_paid_table_content.blade.php',
+        ] as $viewPath) {
+            $source = file_get_contents(base_path($viewPath)) ?: '';
+            $this->assertStringNotContainsString('filter-bar-selector=', $source, "[$viewPath] must not bind an external filter bar after PR-6");
+            $this->assertStringNotContainsString('<x-ui.filter-bar', $source, "[$viewPath] must not render <x-ui.filter-bar> after PR-6");
+            $this->assertMatchesRegularExpression('/^\s*command-bar\s*$/m', $source, "[$viewPath] must enable the grid command bar");
         }
     }
 

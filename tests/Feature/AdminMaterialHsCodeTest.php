@@ -423,7 +423,8 @@ class AdminMaterialHsCodeTest extends TestCase
             ->assertSee('id="rules-tab"', false)
             ->assertSee('id="data-quality-tab"', false)
             ->assertSee('ui-data-table', false)
-            ->assertSee('ui-filter-bar--embedded', false)
+            ->assertSee('data-adasi-grid-commands', false)
+            ->assertDontSee('data-adasi-filter-bar', false)
             ->assertSee('ui-icon', false)
             ->assertDontSee('class="nav nav-tabs', false);
     }

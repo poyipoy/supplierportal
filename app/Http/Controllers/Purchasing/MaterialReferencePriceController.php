@@ -51,16 +51,11 @@ class MaterialReferencePriceController extends Controller
     {
         Gate::authorize('viewAny', MaterialReferencePrice::class);
 
-        $activeTab = ReferencePriceGridBuilder::normalizeTab($request->query('tab', 'rules'));
         $prefix = $this->resolveIndexRoutePrefix($request);
-
-        $rules = ReferencePriceRule::query()
-            ->orderBy('sort_order')
-            ->orderBy('dimension_min')
-            ->get();
 
         // Legacy Archive & Historical Benchmark filters
         $filters = $request->validate([
+            'tab' => ['nullable', 'string', Rule::in(['rules', 'benchmark', 'historical', 'legacy'])],
             'search' => ['nullable', 'string', 'max:100'],
             'shape' => ['nullable', Rule::in([PrItem::SHAPE_FLAT, PrItem::SHAPE_ROUND, PrItem::SHAPE_HOLLOW])],
             'currency' => ['nullable', Rule::in(ExchangeRate::CURRENCIES)],
@@ -69,6 +64,7 @@ class MaterialReferencePriceController extends Controller
             'source' => ['nullable', Rule::in(['all', 'portal_po', 'imported'])],
             'history_page' => ['nullable', 'integer', 'min:1'],
         ]);
+        $activeTab = ReferencePriceGridBuilder::normalizeTab($filters['tab'] ?? 'rules');
         $status = $filters['status'] ?? MaterialReferencePrice::STATUS_ACTIVE;
         $poStatusFilter = $filters['po_status'] ?? 'completed';
         $sourceFilter = $filters['source'] ?? 'all';
@@ -117,7 +113,6 @@ class MaterialReferencePriceController extends Controller
 
         $viewData = array_merge($rulesSsr, $benchmarkSsr, $legacySsr, [
             'activeTab' => $activeTab,
-            'rules' => $rules,
             'prices' => $legacyPrices,
             'legacyPrices' => $legacyPrices,
             'historicalLines' => $historicalLines,
@@ -153,6 +148,10 @@ class MaterialReferencePriceController extends Controller
     public function gridData(Request $request, ReferencePriceGridBuilder $gridBuilder): GridResponse
     {
         Gate::authorize('viewAny', MaterialReferencePrice::class);
+
+        $request->validate([
+            'tab' => ['nullable', 'string', Rule::in(['rules', 'benchmark', 'historical', 'legacy'])],
+        ]);
 
         return $gridBuilder->gridResponse($request, $this->resolveIndexRoutePrefix($request));
     }
@@ -259,12 +258,16 @@ class MaterialReferencePriceController extends Controller
         Gate::authorize('create', ReferencePriceRule::class);
 
         $validated = $request->validate([
-            'import_id' => ['required', 'exists:reference_price_imports,id'],
+            'import_id' => ['required', 'integer', 'exists:reference_price_imports,id'],
         ]);
 
-        $import = ReferencePriceImport::findOrFail($validated['import_id']);
+        $import = ReferencePriceImport::findOrFail((int) $validated['import_id']);
 
-        if ($import->import_type !== ReferencePriceImport::TYPE_RULES || $import->status !== ReferencePriceImport::STATUS_PREVIEWED) {
+        if (
+            $import->import_type !== ReferencePriceImport::TYPE_RULES
+            || (int) $import->uploaded_by !== (int) $request->user()->id
+            || $import->status !== ReferencePriceImport::STATUS_PREVIEWED
+        ) {
             $msg = 'Import session has expired or was already confirmed.';
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);

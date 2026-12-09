@@ -3,15 +3,11 @@
 @section('page-title', __('local_procurement.registration.list_heading'))
 
 @section('content')
-<div id="supplierRegistrationContainer" class="tw:grid tw:gap-6" data-server-tabs-container>
-    <x-ui.page-header
-        :title="__('navigation.quick.registrations')"
-        :description="__('local_procurement.registration.list_description')"
-        :eyebrow="__('local_procurement.registration.management')"
-    />
+<div id="supplierRegistrationContainer" class="tw:grid tw:gap-3" data-server-tabs-container>
+    <x-ui.grid-page-title :title="__('navigation.quick.registrations')" />
 
     @if (session('success'))
-        <div class="tw:rounded-ui-sm tw:bg-success/15 tw:p-3.5 tw:text-on-surface tw:flex tw:items-center tw:gap-2.5 tw:text-ui-sm tw:font-semibold" role="alert">
+        <div class="tw:rounded-ui-sm tw:bg-success/15 tw:p-3.5 tw:text-on-surface tw:flex tw:items-center tw:gap-2.5 tw:text-ui-sm tw:font-semibold" role="status">
             <x-ui.icon name="check-circle" size="sm" class="tw:text-success tw:shrink-0" />
             <span>{{ session('success') }}</span>
         </div>
@@ -25,9 +21,9 @@
     @endif
 
     {{-- STATUS FILTER TABS: isi dirender server (_status_nav) dan ikut dikirim di setiap fragmen server tabs. --}}
-    <div class="tw:flex tw:items-center tw:gap-2 tw:overflow-x-auto tw:pb-1" data-server-tabs-nav>
+    <nav class="tw:flex tw:items-center tw:gap-2 tw:overflow-x-auto tw:pb-1" aria-label="{{ __('local_procurement.registration.nav_aria') }}" data-server-tabs-nav>
         @include('supplier-registrations._status_nav')
-    </div>
+    </nav>
 
     <div id="supplierRegistrationContent" class="tw:grid tw:gap-6" data-server-tabs-content>
         @include('supplier-registrations._attempts_content')

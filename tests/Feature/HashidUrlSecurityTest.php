@@ -274,7 +274,8 @@ class HashidUrlSecurityTest extends TestCase
                 'status' => Shipment::STATUS_DRAFT,
             ]))
             ->assertOk()
-            ->assertSee('value="'.$this->supplier->getRouteKey().'" selected', false);
+            // Grid-first: the supplier deep link becomes a hashed scope input, never the raw id.
+            ->assertSee('<input type="hidden" name="supplier_id" value="'.$this->supplier->getRouteKey().'" data-adasi-grid-scope-input>', false);
 
         $ajaxFiltered = $this->actingAs($this->purchasing)
             ->getJson(route('purchasing.shipments.grid-data', [

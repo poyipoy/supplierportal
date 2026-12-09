@@ -7,7 +7,13 @@
  */
 
 import { formatGridIsoDate, formatTriggerAriaLabel } from './adasi-ag-calendar-dom.js';
+import {
+    placeOperatorButtonBeforeInput,
+    syncFloatingFilterActiveIndicator,
+    syncHeaderFilterIndicators,
+} from './adasi-ag-qbe-indicators.js';
 export { createAdasiSelectFloatingFilterClass } from './adasi-ag-select-filter.js';
+export { createAdasiStatusMultiFilterClass } from './adasi-ag-status-filter.js';
 
 export const MAX_SORT_COLUMNS = 3;
 export const MAX_FILTERS = 25;
@@ -117,6 +123,41 @@ const DEFAULT_OP_BY_FILTER_TYPE = Object.freeze({
     select: 'eq',
 });
 
+/** Exact `GridFilterCriterion` -> AG Grid SimpleFilter operator mapping. */
+export const GRID_TO_AG_OP = Object.freeze({
+    contains: 'contains',
+    not_contains: 'notContains',
+    eq: 'equals',
+    neq: 'notEqual',
+    starts: 'startsWith',
+    ends: 'endsWith',
+    gt: 'greaterThan',
+    gte: 'greaterThanOrEqual',
+    lt: 'lessThan',
+    lte: 'lessThanOrEqual',
+    between: 'inRange',
+    in: 'in',
+    empty: 'blank',
+    not_empty: 'notBlank',
+});
+
+const COLUMN_OPERATORS_BY_TYPE = Object.freeze({
+    text: Object.freeze(['contains', 'not_contains', 'eq', 'neq', 'starts', 'ends', 'empty', 'not_empty']),
+    number: Object.freeze(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'empty', 'not_empty']),
+    date: Object.freeze(['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'between', 'empty', 'not_empty']),
+});
+
+export function resolveColumnOperators(colMeta = {}) {
+    const filterType = resolveColumnFilterType(colMeta);
+    return filterType && COLUMN_OPERATORS_BY_TYPE[filterType] ? COLUMN_OPERATORS_BY_TYPE[filterType] : [];
+}
+
+export function resolvePendingOperator(pendingOperators, colId) {
+    if (!pendingOperators || !colId) return null;
+    const raw = typeof pendingOperators.get === 'function' ? pendingOperators.get(colId) : pendingOperators[colId];
+    return raw && QBE_OPERATOR_SYMBOLS[raw] ? raw : null;
+}
+
 /**
  * Resolve the QBE filter type of a declarative column (`text|number|date|select`), or null when not filterable.
  */
@@ -145,8 +186,11 @@ export function withOperatorSymbols(localeText) {
     return output;
 }
 
-function operatorWordLabel(op, i18n = {}) {
-    const localeKey = GRID_OP_TO_LOCALE_KEY[op];
+export function operatorWordLabel(op, i18n = {}, { filterType = null } = {}) {
+    const isDate = filterType === 'date' || filterType === 'datetime';
+    let localeKey = GRID_OP_TO_LOCALE_KEY[op];
+    if (isDate && op === 'lt') localeKey = 'before';
+    else if (isDate && op === 'gt') localeKey = 'after';
     const fromLocale = localeKey ? i18n?.locale?.[localeKey] : null;
     const word = String(fromLocale || i18n?.qbe?.operators?.[op] || op);
     // Accept an already symbol-prefixed localeText (withOperatorSymbols) without repeating the symbol.
@@ -388,8 +432,11 @@ export function serializeGridQueryParams({
  */
 export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, template = 'Filter :column', {
     activeFilters = {},
+    pendingOperators = null,
     columnMetaMap = null,
     i18n = {},
+    hostEl = null,
+    qbeVisible = true,
 } = {}) {
     if (!gridRootEl || typeof gridRootEl.querySelectorAll !== 'function') return;
 
@@ -399,15 +446,20 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
         const colName = columnLabels[colId] || colId;
         if (!colName) return;
 
-        // Operator symbol on the floating-filter (operator menu) button: the applied operator, else the
-        // column's default operator. It replaces the button's filter icon; the popup lists every operator.
+        // Operator symbol on the floating-filter (operator menu) button: applied operator, pending
+        // operator selected before typing, or the column's default operator.
         let op = null;
+        let isColActive = Boolean(colId && Object.prototype.hasOwnProperty.call(activeFilters || {}, colId));
+        const colFilterType = columnMetaMap ? resolveColumnFilterType(columnMetaMap[colId]) : null;
         if (columnMetaMap) {
+            placeOperatorButtonBeforeInput(cell, cell.ownerDocument || null);
             const activeOp = activeFilters?.[colId]?.op;
-            const filterType = resolveColumnFilterType(columnMetaMap[colId]);
-            op = QBE_OPERATOR_SYMBOLS[activeOp] ? activeOp : (filterType ? DEFAULT_OP_BY_FILTER_TYPE[filterType] || null : null);
+            const pendingOp = resolvePendingOperator(pendingOperators, colId);
+            const fallbackOp = colFilterType ? DEFAULT_OP_BY_FILTER_TYPE[colFilterType] || null : null;
+            op = QBE_OPERATOR_SYMBOLS[activeOp] ? activeOp : (pendingOp || fallbackOp);
             const button = cell.querySelector('.ag-floating-filter-button-button');
             if (button) {
+                if (button.classList?.contains?.('ag-filter-active')) isColActive = true;
                 if (!button.hasAttribute('data-qbe-base-label')) {
                     button.setAttribute('data-qbe-base-label', button.getAttribute('aria-label') || '');
                 }
@@ -415,7 +467,7 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
                     || i18n?.locale?.ariaFilterMenuOpen
                     || 'Open Filter Menu';
                 if (op) {
-                    const opWord = operatorWordLabel(op, i18n);
+                    const opWord = operatorWordLabel(op, i18n, { filterType: colFilterType });
                     button.setAttribute('data-qbe-op', op);
                     button.setAttribute('data-qbe-op-symbol', QBE_OPERATOR_SYMBOLS[op]);
                     button.setAttribute('aria-label', `${opWord}. ${baseButtonLabel}`);
@@ -427,13 +479,17 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
                     button.setAttribute('aria-label', baseButtonLabel);
                 }
             }
+            syncFloatingFilterActiveIndicator(cell, {
+                isActive: isColActive,
+                hostEl,
+                doc: cell.ownerDocument || null,
+            });
         }
 
         const activeCriterion = activeFilters?.[colId] || null;
-        const colFilterType = columnMetaMap ? resolveColumnFilterType(columnMetaMap[colId]) : null;
         const baseLabel = formatTemplate(template, { column: colName });
-        const label = op ? `${baseLabel}, ${operatorWordLabel(op, i18n)}` : baseLabel;
-        const controls = cell.querySelectorAll('input:not([type="hidden"]):not(.ui-custom-select__search-input), select, .ui-ag-date-input__trigger, .ui-custom-select__trigger');
+        const label = op ? `${baseLabel}, ${operatorWordLabel(op, i18n, { filterType: colFilterType })}` : baseLabel;
+        const controls = cell.querySelectorAll('input:not([type="hidden"]):not(.ui-custom-select__search-input), select, .ui-ag-date-input__trigger, .ui-custom-select__trigger, .ui-ag-status-filter__trigger');
         controls.forEach((control) => {
             if (control.classList?.contains?.('ui-ag-date-input__trigger')) {
                 const valueEl = control.querySelector?.('.ui-ag-date-input__value');
@@ -446,6 +502,12 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
                 const valueEl = control.querySelector?.('.ui-custom-select__value:not(.ui-custom-select__value--placeholder)');
                 const valText = valueEl?.textContent?.trim() || '';
                 control.setAttribute('aria-label', valText ? `${label}: ${valText}` : label);
+                return;
+            }
+            if (control.classList?.contains?.('ui-ag-status-filter__trigger')) {
+                const summary = control.getAttribute('data-adasi-summary') || '';
+                control.setAttribute('data-adasi-base-label', label);
+                control.setAttribute('aria-label', summary ? `${label}: ${summary}` : label);
                 return;
             }
             if (
@@ -468,6 +530,10 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
             }
         });
     });
+
+    if (!qbeVisible) {
+        syncHeaderFilterIndicators(gridRootEl, { qbeVisible, activeFilters, hostEl, i18n });
+    }
 }
 
 function formatCriterionSummary(criterion, i18n, valueLabelMap = {}) {
@@ -642,7 +708,12 @@ export function bindQbeCommitOnBlur({ viewportEl, listen, win = typeof window !=
         if (event.key === 'Enter' && isQbeCommitInput(event.target)) pending.delete(event.target);
     }, true);
     listen(viewportEl, 'focusout', (event) => {
-        if (pending.has(event.target)) commit(event.target);
+        if (!pending.has(event.target)) return;
+        if (event.relatedTarget?.closest?.('.ui-ag-operator-menu, .ag-floating-filter-button-button')) {
+            pending.delete(event.target);
+            return;
+        }
+        commit(event.target);
     });
     listen(viewportEl, 'click', (event) => {
         const clearBtn = event.target?.closest?.('.ag-input-field-clear-button');

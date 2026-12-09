@@ -943,6 +943,9 @@
     {{-- Keyboard Shortcuts --}}
     <script>
         document.addEventListener('keydown', function (e) {
+            if (e.defaultPrevented) {
+                return;
+            }
             const active = document.activeElement;
             if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) {
                 return;
@@ -992,45 +995,54 @@
                 }
             }
 
-            // ? -> Modal Shortcut
+            // ? -> Modal Shortcut. A data grid registered later on this document opens its own, fuller
+            // help and marks the event handled; this page-level help runs only when nothing claimed the key.
             if (e.key === '?') {
-                e.preventDefault();
-                AdasiAlert.info({
-                    title: @js(__('navigation.keyboard_shortcuts')),
-                    html: `
-                        <div class="tw:text-start">
-                            <table class="ui-table ui-table--borderless ui-table--sm tw:mb-0">
-                                <thead>
-                                    <tr>
-                                        <th scope="col" class="tw:w-2/5">{{ __('navigation.keyboard_shortcuts') }}</th>
-                                        <th scope="col">{{ __('common.table.action') }}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td><kbd>Alt + D</kbd></td>
-                                        <td>{{ __('navigation.back_dashboard') }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td><kbd>Alt + [</kbd></td>
-                                        <td>{{ __('navigation.shortcut_prev_record') }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td><kbd>Alt + ]</kbd></td>
-                                        <td>{{ __('navigation.shortcut_next_record') }}</td>
-                                    </tr>
-                                    <tr>
-                                        <td><kbd>?</kbd></td>
-                                        <td>{{ __('navigation.open_help') }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    `,
-                    confirmText: @js(__('common.actions.close'))
-                });
+                setTimeout(function () {
+                    if (e.defaultPrevented || document.querySelector('dialog[open], .modal.show')) {
+                        return;
+                    }
+                    showGlobalShortcutHelp();
+                }, 0);
             }
         });
+
+        function showGlobalShortcutHelp() {
+            AdasiAlert.info({
+                title: @js(__('navigation.keyboard_shortcuts')),
+                html: `
+                    <div class="tw:text-start">
+                        <table class="ui-table ui-table--borderless ui-table--sm tw:mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="tw:w-2/5">{{ __('navigation.keyboard_shortcuts') }}</th>
+                                    <th scope="col">{{ __('common.table.action') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><kbd>Alt + D</kbd></td>
+                                    <td>{{ __('navigation.back_dashboard') }}</td>
+                                </tr>
+                                <tr>
+                                    <td><kbd>Alt + [</kbd></td>
+                                    <td>{{ __('navigation.shortcut_prev_record') }}</td>
+                                </tr>
+                                <tr>
+                                    <td><kbd>Alt + ]</kbd></td>
+                                    <td>{{ __('navigation.shortcut_next_record') }}</td>
+                                </tr>
+                                <tr>
+                                    <td><kbd>?</kbd></td>
+                                    <td>{{ __('navigation.open_help') }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                `,
+                confirmText: @js(__('common.actions.close'))
+            });
+        }
     </script>
 
     @php

@@ -3629,6 +3629,40 @@ html[data-sidebar-resizing="true"] .workspace-stage__frames::after {
         top: var(--topbar-height);
         z-index: 30;
     }
+/* Give the heading the spare width; let the toolbar keep its natural width and wrap below when needed. */
+@media (min-width: 993px) {
+    .quotation-material-section > .ui-form-section__header {
+        align-items: center;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: var(--ui-density-stack-sm, .75rem) var(--ui-density-stack-md, 1.25rem);
+    }
+    .quotation-material-section > .ui-form-section__header > div:first-child {
+        flex: 1 1 30rem;
+        min-width: 0;
+    }
+    .quotation-material-section > .ui-form-section__header > div:last-child {
+        flex: 0 1 auto;
+        margin-inline-start: auto;
+        min-width: 0;
+    }
+}
+.quotation-material-toolbar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ui-density-toolbar-gap, .75rem);
+    justify-content: flex-start;
+    min-width: 0;
+    width: 100%;
+}
+@media (min-width: 993px) {
+    .quotation-material-toolbar {
+        justify-content: flex-end;
+        max-width: 100%;
+        width: auto;
+    }
+}
 .ui-section__title,
 .ui-form-section__title {
         font-size: 0.9375rem;
@@ -4357,6 +4391,11 @@ a.ui-record-nav__btn:active {
         line-height: 1.25;
         min-height: 1.5rem;
         padding: .25rem .5rem;
+    }
+.ui-status-chip svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        flex: none;
     }
 .ui-status-chip--neutral { background: var(--md-surface-container); color: var(--md-on-surface); }
 .ui-status-chip--info { background: var(--md-primary-container); color: var(--md-on-primary-container); }
@@ -8954,7 +8993,7 @@ html[data-workspace-shell="true"] [data-workspace-stage] > .adasi-loader-overlay
         min-height: var(--ui-density-table-action-min, var(--ui-control-height-sm));
         padding: var(--ui-density-table-action-block, var(--ui-space-1)) var(--ui-density-table-action-inline, var(--ui-space-3));
     }
-    .ui-ag-grid .ag-row .ui-ag-kebab-btn {
+    .ui-ag-grid .ag-row :is(.ui-ag-kebab-btn, .ui-ag-row-icon-btn) {
         min-width: var(--ui-density-table-action-min, var(--ui-control-height-sm));
         padding-inline: 0.375rem;
     }
@@ -10303,6 +10342,7 @@ dialog.ui-session-modal::backdrop {
     .ui-ag-date-input__clear:focus-visible,
     .ui-ag-grid .ui-ag-select-filter__input:focus-visible,
     .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger:focus-visible,
+    .ui-ag-grid .ui-ag-status-filter__trigger:focus-visible,
     .ui-ag-grid .ag-floating-filter-button-button:focus-visible,
     :is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel-button:focus-visible {
         outline: 2px solid Highlight;
@@ -10346,6 +10386,175 @@ dialog.ui-session-modal::backdrop {
 }
 .ui-ag-grid__qbe-chips {
     padding-top: 0.25rem;
+}
+
+/* Grid command bar (Grid-First Workspace Contract): one Infor-style row of borderless icon commands and
+   text menus separated by 1px group rules. `+ New` (`--create`) is the only bordered control.
+   Ghost Allow-List context 5 in DESIGN.md §11; anatomy in §6.2. */
+.ui-ag-grid__header.ui-ag-grid__header--commands {
+    container-type: inline-size;
+    gap: 0.25rem;
+    padding-block: 0.375rem;
+}
+.ui-ag-commands {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 0.25rem;
+    min-width: 0;
+}
+.ui-ag-commands__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem;
+    padding-inline: 0.375rem;
+}
+.ui-ag-commands__group:first-child {
+    padding-inline-start: 0;
+}
+.ui-ag-commands__group + .ui-ag-commands__group {
+    border-inline-start: 1px solid var(--md-outline-variant);
+}
+.ui-ag-commands__group.ui-ag-commands__group--end {
+    margin-inline-start: auto;
+    padding-inline-end: 0;
+    border-inline-start: 0;
+}
+.ui-ag-command {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-width: var(--ui-control-height-sm);
+    min-height: var(--ui-control-height-sm);
+    padding: 0 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--ui-radius-control);
+    background-color: transparent;
+    color: var(--md-on-surface);
+    font-family: inherit;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition-property: background-color, border-color, color;
+    transition-duration: var(--ui-motion-fast);
+    transition-timing-function: var(--ui-easing-standard);
+}
+.ui-ag-command:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+    text-decoration: none;
+}
+.ui-ag-command[aria-expanded="true"] {
+    background-color: var(--md-surface-container-high);
+    color: var(--md-on-surface);
+}
+.ui-ag-command--icon {
+    width: var(--ui-control-height-sm);
+    padding: 0;
+}
+.ui-ag-command--icon.dropdown-toggle {
+    width: auto;
+    padding-inline: 0.375rem;
+}
+.ui-ag-command--create {
+    border-color: var(--ui-input-border);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+}
+.ui-ag-command[aria-disabled="true"] {
+    background-color: transparent;
+    color: var(--md-on-surface-variant);
+    opacity: 0.6;
+    cursor: default;
+}
+/* Infor LN toggle commands (Filter row, Bookmark, Favorite): "on" is a tonal fill plus a border, so the
+   state never rests on color alone (WCAG 1.4.1). */
+.ui-ag-command[aria-pressed="true"] {
+    border-color: var(--md-primary);
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+@media (forced-colors: active) {
+    .ui-ag-command[aria-pressed="true"] {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background-color: Highlight;
+        color: HighlightText;
+    }
+}
+.ui-ag-find {
+    display: inline-flex;
+    align-items: center;
+}
+.ui-ag-find__input {
+    width: clamp(10rem, 30cqi, 18rem);
+    min-height: var(--ui-control-height-sm);
+    padding: 0 0.5rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: inherit;
+    font-size: var(--ui-font-size-xs);
+}
+.ui-ag-find__input::placeholder {
+    color: var(--md-on-surface-variant);
+    opacity: 1;
+}
+.ui-ag-command-item__check {
+    visibility: hidden;
+}
+[role="menuitemcheckbox"][aria-checked="true"] .ui-ag-command-item__check {
+    visibility: visible;
+}
+.ui-ag-command-item__trailing {
+    margin-inline-start: auto;
+    padding-inline-start: 1rem;
+    color: var(--md-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+}
+.dropdown-item[aria-disabled="true"] {
+    color: var(--md-on-surface-variant);
+    opacity: 0.55;
+    cursor: default;
+}
+@container (width < 30rem) {
+    .ui-ag-commands__group.ui-ag-commands__group--end {
+        margin-inline-start: 0;
+    }
+    /* The open Find field takes its own row under the data icons, so Clear filters stays beside Find.
+       Visual order only; DOM and focus order stay Find toggle -> field -> Clear filters. */
+    .ui-ag-find {
+        order: 1;
+        flex-basis: 100%;
+    }
+    .ui-ag-find__input {
+        width: 100%;
+    }
+}
+@media (pointer: coarse) {
+    .ui-ag-command {
+        min-width: 2.5rem;
+        min-height: 2.5rem;
+    }
+    .ui-ag-find__input {
+        min-height: 2.5rem;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ui-ag-command {
+        transition: none;
+    }
+}
+@media print {
+    .ui-ag-commands {
+        display: none;
+    }
 }
 .ui-ag-grid__bulk-bar {
     position: sticky;
@@ -10432,6 +10641,124 @@ dialog.ui-session-modal::backdrop {
     background-color: var(--md-surface);
     contain: layout style;
 }
+
+/* Infor LN record window ("records" mode, resources/js/grid/adasi-ag-records.js). The grid holds only the
+   rows that fit; this bar replaces the native scrollbar, and the rows change after the server answers. */
+.ui-ag-grid__viewport--records {
+    --ui-ag-records-gutter: 0.875rem;
+    position: relative;
+}
+.ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--records {
+    padding-inline-end: var(--ui-ag-records-gutter);
+}
+.ui-ag-grid__viewport--records .ag-body-vertical-scroll {
+    display: none;
+}
+/* Rows never scroll natively in a record window: only a server answer may move them. */
+.ui-ag-grid__viewport--records .ag-grid-viewport,
+.ui-ag-grid__viewport--records .ag-body-viewport {
+    overflow-y: hidden;
+}
+.ui-ag-records-scroll {
+    position: absolute;
+    inset-inline-end: 0;
+    top: var(--ui-ag-records-top, 0);
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    width: var(--ui-ag-records-gutter);
+    height: var(--ui-ag-records-height, 100%);
+    border-inline-start: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+}
+.ui-ag-records-scroll__arrow {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: var(--ui-ag-records-gutter);
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    color: var(--md-on-surface);
+    cursor: pointer;
+}
+.ui-ag-records-scroll__arrow .ui-icon {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+.ui-ag-records-scroll__arrow:hover:not(:disabled) {
+    background-color: var(--md-surface-container-high);
+}
+.ui-ag-records-scroll__arrow:disabled {
+    color: var(--md-on-surface-variant);
+    opacity: 0.6;
+    cursor: default;
+}
+.ui-ag-records-scroll__track {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    cursor: pointer;
+    touch-action: none;
+}
+.ui-ag-records-scroll__thumb {
+    position: absolute;
+    inset-inline: 2px;
+    top: 0;
+    height: var(--ui-ag-records-thumb-size, 20px);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-outline-strong);
+    transform: translateY(var(--ui-ag-records-thumb-offset, 0));
+    transition: transform var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-records-scroll__track:hover .ui-ag-records-scroll__thumb,
+.ui-ag-records-scroll__thumb.is-dragging {
+    background-color: var(--md-on-surface-variant);
+}
+.ui-ag-records-scroll__thumb.is-dragging {
+    transition: none;
+}
+/* The thumb already sits at the requested window while the rows still show the old one. */
+.ui-ag-records-scroll__thumb.is-pending {
+    background-color: var(--md-primary);
+}
+@media (pointer: coarse) {
+    .ui-ag-grid__viewport--records {
+        --ui-ag-records-gutter: 1.5rem;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ui-ag-records-scroll__thumb {
+        transition: none;
+    }
+}
+/* Users who ask for more contrast get the strongest foreground for the thumb and the track edge. */
+@media (prefers-contrast: more) {
+    .ui-ag-records-scroll {
+        border-inline-start-color: var(--md-on-surface);
+    }
+    .ui-ag-records-scroll__thumb,
+    .ui-ag-records-scroll__track:hover .ui-ag-records-scroll__thumb {
+        background-color: var(--md-on-surface);
+    }
+}
+@media (forced-colors: active) {
+    .ui-ag-records-scroll {
+        border-inline-start-color: CanvasText;
+    }
+    .ui-ag-records-scroll__thumb,
+    .ui-ag-records-scroll__thumb.is-pending {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+}
+@media print {
+    .ui-ag-records-scroll {
+        display: none;
+    }
+}
 .ui-ag-grid .ag-root-wrapper {
     border: 0;
     border-radius: 0;
@@ -10489,6 +10816,7 @@ dialog.ui-session-modal::backdrop {
 .ui-ag-date-input__clear:focus-visible,
 .ui-ag-grid .ui-ag-select-filter__input:focus-visible,
 .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger:focus-visible,
+.ui-ag-grid .ui-ag-status-filter__trigger:focus-visible,
 .ui-ag-grid .ag-floating-filter-button-button:focus-visible {
     outline: 2px solid var(--md-primary);
     outline-offset: -2px;
@@ -10535,6 +10863,38 @@ dialog.ui-session-modal::backdrop {
 .ui-ag-cell--actions {
     justify-content: flex-end;
     gap: 0.375rem;
+}
+/* Ensure AG Grid's offscreen AutoWidthCalculator measurement clone expands to true unwrapped intrinsic
+   content widths without disturbing live ellipsis truncation inside constrained viewport columns. */
+.ui-ag-grid form[style*="position: fixed"] > .ag-row,
+.ui-ag-grid form[style*="position: fixed"] > .ag-header-row {
+    width: max-content;
+}
+.ui-ag-grid form[style*="position: fixed"] :is(
+    .ag-cell,
+    .ag-cell-wrapper,
+    .ag-cell-value,
+    .ui-ag-cell-host,
+    .ui-ag-cell,
+    .ui-ag-cell--status,
+    .ui-ag-cell--badge-list,
+    .ui-ag-cell__link-row
+) {
+    width: max-content;
+    min-inline-size: max-content;
+    max-inline-size: none;
+    overflow: visible;
+}
+.ui-ag-grid form[style*="position: fixed"] :is(.ui-ag-cell__ellipsis, .ui-status-chip) {
+    flex-shrink: 0;
+    min-inline-size: max-content;
+    max-inline-size: none;
+    overflow: visible;
+}
+.ui-ag-grid form[style*="position: fixed"] :is(.ag-header-cell-label, .ag-header-cell-text) {
+    width: max-content;
+    overflow: visible;
+    white-space: nowrap;
 }
 .ui-ag-cell--badge-list {
     flex-wrap: nowrap;
@@ -10585,7 +10945,10 @@ dialog.ui-session-modal::backdrop {
 .ui-ag-cell-link:hover {
     text-decoration: underline;
 }
-.ui-ag-kebab-btn {
+/* `.ui-ag-row-icon-btn` = a lone overflow action shown directly (icon + tooltip) instead of a
+   one-item kebab menu; it shares the kebab footprint so the Actions column keeps its width. */
+.ui-ag-kebab-btn,
+.ui-ag-row-icon-btn {
     min-width: var(--ui-density-table-action-min, var(--ui-control-height-sm));
     min-height: var(--ui-density-table-action-min, var(--ui-control-height-sm));
     padding-inline: 0.375rem;
@@ -10650,7 +11013,8 @@ dialog.ui-session-modal::backdrop {
 .ui-ag-grid .ag-floating-filter-input .ag-number-field-input,
 .ui-ag-date-input__trigger,
 .ui-ag-grid .ui-ag-select-filter__input,
-.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger {
+.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger,
+.ui-ag-grid .ui-ag-status-filter__trigger {
     box-sizing: border-box;
     height: var(--ui-density-ag-qbe-min, 1.625rem);
     min-height: var(--ui-density-ag-qbe-min, 1.625rem);
@@ -10672,7 +11036,13 @@ dialog.ui-session-modal::backdrop {
     padding-inline-start: 0.5rem;
 }
 .ui-ag-grid .ag-floating-filter-input .ag-input-field-input-with-clear-button {
+    padding-inline-end: 0.5rem;
+}
+.ui-ag-grid .ag-floating-filter-input[data-qbe-active="true"] :is(.ag-text-field-input, .ag-number-field-input) {
     padding-inline-end: 1.625rem;
+}
+.ui-ag-grid .ag-floating-filter .ag-input-field-clear-button {
+    display: none;
 }
 .ui-ag-grid .ag-floating-filter-input :is(.ag-text-field-input, .ag-number-field-input)::placeholder {
     color: var(--md-on-surface-variant);
@@ -10681,7 +11051,8 @@ dialog.ui-session-modal::backdrop {
 .ui-ag-grid .ag-floating-filter-input :is(.ag-text-field-input, .ag-number-field-input):hover:not(:disabled),
 .ui-ag-date-input__trigger:hover:not(:disabled),
 .ui-ag-grid .ui-ag-select-filter__input:hover:not(:disabled),
-.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger:hover:not(:disabled) {
+.ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger:hover:not(:disabled),
+.ui-ag-grid .ui-ag-status-filter__trigger:hover:not(:disabled) {
     border-color: var(--md-primary);
     background-color: var(--md-surface);
 }
@@ -10690,10 +11061,10 @@ dialog.ui-session-modal::backdrop {
     box-shadow: none;
 }
 .ui-ag-grid .ag-floating-filter-input .ag-text-field-input:disabled {
-    background-color: var(--md-primary-container);
-    border-color: color-mix(in srgb, var(--md-primary) 45%, var(--md-outline));
-    color: var(--md-on-primary-container);
-    font-weight: 600;
+    background-color: var(--md-surface-container-low);
+    border-color: var(--ui-input-border);
+    color: var(--md-on-surface);
+    font-weight: 400;
     opacity: 1;
 }
 .ui-ag-select-filter {
@@ -10734,10 +11105,12 @@ dialog.ui-session-modal::backdrop {
     background-color: var(--ui-menu-bg);
     color: var(--md-on-surface);
 }
-.ui-ag-select-filter[data-has-value="true"] .ui-ag-select-filter__input,
-.ui-ag-select-filter[data-has-value="true"] .ui-custom-select__trigger {
-    border-color: color-mix(in srgb, var(--md-primary) 55%, var(--ui-input-border));
-    font-weight: 600;
+.ui-ag-select-filter[data-qbe-active="true"] > .ui-ag-select-filter__input {
+    padding-inline-end: 1.625rem;
+}
+.ui-ag-select-filter[data-qbe-active="true"] > .ui-ag-select-filter__chevron,
+.ui-ag-select-filter[data-qbe-active="true"] .ui-custom-select__chevron {
+    display: none;
 }
 .ui-ag-select-filter .ui-custom-select__chevron {
     width: 0.875rem;
@@ -10769,6 +11142,281 @@ dialog.ui-session-modal::backdrop {
     height: 0.875rem;
     display: block;
 }
+/* Multi-select QBE status dropdown (`type: 'status'`, `filter: 'select'`) with ADASI accents. */
+.ui-ag-status-filter {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+}
+.ui-ag-grid .ui-ag-status-filter__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    width: 100%;
+    padding: 0 0.4375rem 0 0.5rem;
+    font-weight: 400;
+    text-align: start;
+    cursor: pointer;
+    box-shadow: none;
+}
+.ui-ag-grid .ui-ag-status-filter__trigger[data-ui-status-filter-open="true"] {
+    border-color: var(--md-primary);
+    box-shadow: 0 0 0 1px var(--md-primary);
+}
+.ui-ag-status-filter[data-qbe-active="true"] .ui-ag-status-filter__chevron {
+    display: none;
+}
+.ui-ag-status-filter__value {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.ui-ag-status-filter__value--placeholder {
+    color: var(--md-on-surface-variant);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-ag-status-filter__value-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-ag-status-filter__count {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.3125rem;
+    min-height: 1.0625rem;
+    border-radius: var(--md-shape-full);
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+.ui-ag-status-filter__chevron {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--md-on-surface-variant);
+    transition: transform var(--ui-motion-fast) var(--ui-easing-standard),
+                color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-status-filter__chevron svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    display: block;
+}
+.ui-ag-status-filter__trigger[data-ui-status-filter-open="true"] .ui-ag-status-filter__chevron {
+    transform: rotate(180deg);
+    color: var(--md-primary);
+}
+.ui-ag-status-filter__popover,
+.ui-ag-status-filter__popover[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    z-index: calc(var(--ui-z-calendar) - 5);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--ui-menu-bg, var(--md-surface));
+    color: var(--md-on-surface);
+    border: 1.5px solid var(--md-primary);
+    border-radius: var(--md-shape-md);
+    box-shadow: var(--ui-shadow-2);
+    font-family: var(--ui-font-sans);
+    opacity: 0;
+    transition: opacity var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-status-filter__popover[hidden] {
+    display: none !important;
+}
+.ui-ag-status-filter__popover[data-ui-status-filter-open="true"] {
+    opacity: 1;
+}
+.ui-ag-status-filter__popover:focus:not(:focus-visible) {
+    outline: none;
+}
+.ui-ag-status-filter__search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0.5rem 0.5rem 0.25rem;
+    flex: none;
+}
+.ui-ag-status-filter__search-icon {
+    position: absolute;
+    inset-inline-start: 0.9375rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--md-on-surface-variant);
+    pointer-events: none;
+}
+.ui-ag-status-filter__search-input {
+    width: 100%;
+    height: 2rem;
+    padding: 0 0.5rem 0 1.875rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--md-shape-sm, 4px);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+}
+.ui-ag-status-filter__search-input:focus:not(:focus-visible) {
+    outline: none;
+    border-color: var(--md-primary);
+}
+.ui-ag-status-filter__search-input:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+    border-color: var(--md-primary);
+}
+.ui-ag-status-filter__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.25rem;
+    flex: none;
+}
+.ui-ag-status-filter__divider {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--md-outline);
+    width: 100%;
+    flex: none;
+}
+.ui-ag-status-filter__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.25rem;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.ui-ag-status-filter__action,
+.ui-ag-status-filter__option {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.125rem;
+    padding: 0.3125rem 0.5625rem;
+    border: 0;
+    border-radius: var(--md-shape-sm, 4px);
+    background-color: transparent;
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: start;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-status-filter__action:hover,
+.ui-ag-status-filter__option:hover {
+    background-color: var(--md-surface-container);
+}
+:root[data-theme="dark"] .ui-ag-status-filter__action:hover,
+:root[data-theme="dark"] .ui-ag-status-filter__option:hover {
+    background-color: var(--md-surface-container-high);
+}
+.ui-ag-status-filter__option[aria-selected="true"] {
+    background-color: color-mix(in srgb, var(--md-primary-container) 34%, transparent);
+}
+.ui-ag-status-filter__option[aria-selected="true"]:hover {
+    background-color: color-mix(in srgb, var(--md-primary-container) 52%, transparent);
+}
+.ui-ag-status-filter__action:focus-visible,
+.ui-ag-status-filter__option:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+}
+.ui-ag-status-filter__action-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.0625rem;
+    height: 1.0625rem;
+    color: var(--md-on-surface-variant);
+}
+.ui-ag-status-filter__clear[data-empty="false"] .ui-ag-status-filter__action-icon {
+    color: var(--md-primary);
+}
+.ui-ag-status-filter__action-icon svg {
+    width: 1rem;
+    height: 1rem;
+    display: block;
+}
+.ui-ag-status-filter__action-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ui-ag-status-filter__checkbox {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.0625rem;
+    height: 1.0625rem;
+    box-sizing: border-box;
+    border: 1.5px solid var(--md-outline-strong);
+    border-radius: 0.25rem;
+    background-color: var(--md-surface);
+    color: transparent;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                border-color var(--ui-motion-fast) var(--ui-easing-standard),
+                color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-status-filter__checkbox svg {
+    width: 0.75rem;
+    height: 0.75rem;
+    display: block;
+    opacity: 0;
+    stroke-width: 2.75;
+}
+.ui-ag-status-filter__option[aria-selected="true"] .ui-ag-status-filter__checkbox,
+.ui-ag-status-filter__select-all[aria-checked="true"] .ui-ag-status-filter__checkbox,
+.ui-ag-status-filter__select-all[aria-checked="mixed"] .ui-ag-status-filter__checkbox {
+    background-color: var(--md-primary);
+    border-color: var(--md-primary);
+    color: var(--md-on-primary);
+}
+.ui-ag-status-filter__option[aria-selected="true"] .ui-ag-status-filter__checkbox svg,
+.ui-ag-status-filter__select-all[aria-checked="true"] .ui-ag-status-filter__checkbox svg,
+.ui-ag-status-filter__select-all[aria-checked="mixed"] .ui-ag-status-filter__checkbox svg {
+    opacity: 1;
+}
+.ui-ag-status-filter__option .ui-status-chip {
+    max-width: calc(100% - 1.6875rem);
+    min-width: 0;
+}
 /* ADASI custom single-date input for AG Grid QBE & operator filter popup */
 .ui-ag-grid .ag-date-floating-filter-wrapper {
     display: flex;
@@ -10796,12 +11444,10 @@ dialog.ui-session-modal::backdrop {
     cursor: pointer;
     font-variant-numeric: tabular-nums;
 }
-.ui-ag-date-input[data-has-value="true"] .ui-ag-date-input__trigger {
-    padding-inline-end: 1.625rem;
-    border-color: color-mix(in srgb, var(--md-primary) 55%, var(--ui-input-border));
-    font-weight: 600;
+.ui-ag-date-input[data-qbe-active="true"] .ui-ag-date-input__icon {
+    display: none;
 }
-.ui-ag-date-input[data-has-value="true"] .ui-ag-date-input__icon {
+.ui-ag-grid .ag-floating-filter .ui-ag-date-input__clear {
     display: none;
 }
 .ui-ag-date-input[data-calendar-open="true"] .ui-ag-date-input__trigger {
@@ -10912,7 +11558,9 @@ dialog.ui-session-modal::backdrop {
     inset-inline-end: 0.125rem;
 }
 .ui-ag-grid .ag-floating-filter-button {
-    margin-inline-start: 0.25rem;
+    order: -1;
+    margin-inline-start: 0;
+    margin-inline-end: 0.25rem;
     align-items: center;
 }
 .ui-ag-grid .ag-floating-filter-button-button {
@@ -10925,10 +11573,57 @@ dialog.ui-session-modal::backdrop {
     color: var(--md-on-surface);
 }
 .ui-ag-grid .ag-floating-filter-button-button.ag-filter-active {
-    background-color: var(--md-primary-container);
-    border-color: color-mix(in srgb, var(--md-primary) 45%, var(--md-outline));
-    color: var(--md-primary);
-    --ag-icon-color: var(--md-primary);
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    color: var(--md-on-surface-variant);
+    --ag-icon-color: var(--md-on-surface-variant);
+    outline: none;
+}
+.ui-ag-grid .ag-floating-filter-button-button.ag-filter-active::after {
+    display: none;
+}
+.ui-ag-grid .ui-ag-qbe-active-icon {
+    position: absolute;
+    inset-inline-end: 0.375rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--md-on-surface);
+    pointer-events: none;
+}
+.ui-ag-grid :is(.ui-ag-date-input__trigger, .ui-ag-status-filter__trigger, .ui-custom-select__trigger) .ui-ag-qbe-active-icon {
+    position: static;
+    transform: none;
+    flex: none;
+}
+.ui-ag-grid .ui-ag-header-filter-indicator {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-inline-start: 0.25rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--md-on-surface);
+    pointer-events: none;
+}
+.ui-ag-grid :is(.ui-ag-qbe-active-icon, .ui-ag-header-filter-indicator)[hidden] {
+    display: none;
+}
+/* AG Grid's native "filtered" header glyph duplicates the ADASI 3-bar marker (in-field when the filter row is
+   open, header marker when it is collapsed), so the native one is always suppressed. */
+.ui-ag-grid .ag-header-cell .ag-header-icon.ag-filter-icon {
+    display: none;
+}
+.ui-ag-grid :is(.ui-ag-qbe-active-icon, .ui-ag-header-filter-indicator) svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    display: block;
 }
 /* AG Grid operator filter popup styled strictly with ADASI tokens (supports popupParent=body).
    The `.ag-popup` wrapper is unpositioned, so a z-index there is inert; the floating element is
@@ -11098,12 +11793,287 @@ dialog.ui-session-modal::backdrop {
     color: var(--md-on-surface);
 }
 .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol].ag-filter-active {
-    border-color: color-mix(in srgb, var(--md-primary) 45%, var(--md-outline));
-    background-color: var(--md-primary-container);
-    color: var(--md-on-primary-container);
+    border-color: var(--md-outline-variant);
+    background-color: var(--md-surface-container);
+    background-image: none;
+    color: var(--md-on-surface-variant);
+    outline: none;
+}
+.ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol].ag-filter-active:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+    border-color: var(--md-primary);
 }
 .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol].ag-filter-active::after {
     display: none;
+}
+/* Direct QBE operator symbol popover (replaces AG Grid's redundant full filter panel on `[A]` click).
+   No `transform` is used when open so `.ui-ag-calendar-panel` inside Between stays viewport-fixed in Top Layer. */
+.ui-ag-operator-menu,
+.ui-ag-operator-menu[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    z-index: calc(var(--ui-z-calendar) - 5);
+    box-sizing: border-box;
+    min-width: 12.25rem;
+    max-width: min(17.5rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem;
+    background-color: var(--ui-menu-bg, var(--md-surface));
+    color: var(--md-on-surface);
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-md);
+    box-shadow: var(--ui-shadow-2);
+    font-family: var(--ui-font-sans);
+    opacity: 0;
+    transition: opacity var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-operator-menu[hidden] {
+    display: none !important;
+}
+.ui-ag-operator-menu[data-ui-op-menu-open="true"] {
+    opacity: 1;
+}
+.ui-ag-operator-menu:focus:not(:focus-visible) {
+    outline: none;
+}
+.ui-ag-operator-menu__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+.ui-ag-operator-menu__option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2rem;
+    padding: 0.375rem 0.5rem;
+    border: 0;
+    border-radius: var(--md-shape-sm, 4px);
+    background-color: transparent;
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: start;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-operator-menu__option:hover:not(:disabled) {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+:root[data-theme="dark"] .ui-ag-operator-menu__option:hover:not(:disabled) {
+    background-color: var(--md-surface-container-high);
+}
+.ui-ag-operator-menu__option.is-selected {
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+    font-weight: 600;
+}
+.ui-ag-operator-menu__option.is-selected:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+.ui-ag-operator-menu__option:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+}
+.ui-ag-operator-menu__glyph {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: var(--md-on-surface-variant);
+}
+.ui-ag-operator-menu__option.is-selected .ui-ag-operator-menu__glyph {
+    color: inherit;
+}
+.ui-ag-operator-menu__label {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ui-ag-operator-menu__between {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 14.5rem;
+    padding: 0.375rem;
+}
+.ui-ag-operator-menu__between-head {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding-bottom: 0.375rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+.ui-ag-operator-menu__back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--md-shape-sm, 4px);
+    background-color: transparent;
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+.ui-ag-operator-menu__back:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.ui-ag-operator-menu__between-title {
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface);
+}
+.ui-ag-operator-menu__between-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+.ui-ag-operator-menu__field {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+}
+.ui-ag-operator-menu__field-label {
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface-variant);
+}
+.ui-ag-operator-menu__number {
+    width: 100%;
+    min-width: 0;
+    min-height: 2rem;
+}
+.ui-ag-operator-menu__error {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-error);
+}
+.ui-ag-operator-menu__between-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--md-outline-variant);
+}
+.ui-ag-operator-menu__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 1.875rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                border-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-ag-operator-menu__btn:hover {
+    background-color: var(--md-surface-container);
+    border-color: var(--md-outline-strong);
+}
+.ui-ag-operator-menu__btn--primary {
+    border-color: var(--md-primary);
+    background-color: var(--md-primary);
+    color: var(--md-on-primary);
+}
+.ui-ag-operator-menu__btn--primary:hover {
+    background-color: color-mix(in srgb, var(--md-primary) 90%, var(--md-on-surface));
+    border-color: var(--md-primary);
+}
+.ui-ag-operator-menu__btn:focus-visible,
+.ui-ag-operator-menu__back:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+}
+@media (pointer: coarse), (max-width: 991.98px) {
+    .ui-ag-operator-menu__option,
+    .ui-ag-status-filter__action,
+    .ui-ag-status-filter__option {
+        min-height: 2.75rem;
+        padding: 0.5rem 0.625rem;
+    }
+    .ui-ag-operator-menu__back {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+    .ui-ag-operator-menu__btn {
+        min-height: 2.5rem;
+        padding-inline: 0.875rem;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ui-ag-operator-menu,
+    .ui-ag-operator-menu__option,
+    .ui-ag-operator-menu__btn,
+    .ui-ag-status-filter__trigger,
+    .ui-ag-status-filter__chevron,
+    .ui-ag-status-filter__popover,
+    .ui-ag-status-filter__action,
+    .ui-ag-status-filter__option,
+    .ui-ag-status-filter__checkbox {
+        transition: none !important;
+    }
+}
+@media (forced-colors: active) {
+    .ui-ag-operator-menu,
+    .ui-ag-status-filter__popover {
+        border: 1px solid CanvasText;
+        outline: 2px solid CanvasText;
+    }
+    .ui-ag-operator-menu__option.is-selected,
+    .ui-ag-status-filter__option[aria-selected="true"] .ui-ag-status-filter__checkbox,
+    .ui-ag-status-filter__select-all[aria-checked="true"] .ui-ag-status-filter__checkbox,
+    .ui-ag-status-filter__select-all[aria-checked="mixed"] .ui-ag-status-filter__checkbox {
+        background-color: Highlight;
+        color: HighlightText;
+        border-color: Highlight;
+    }
+    .ui-ag-operator-menu__btn--primary {
+        background-color: Highlight;
+        color: HighlightText;
+        border-color: Highlight;
+    }
+    .ui-ag-operator-menu__option:focus-visible,
+    .ui-ag-operator-menu__btn:focus-visible,
+    .ui-ag-operator-menu__back:focus-visible,
+    .ui-ag-status-filter__action:focus-visible,
+    .ui-ag-status-filter__option:focus-visible,
+    .ui-ag-status-filter__search-input:focus-visible {
+        outline: 2px solid Highlight !important;
+    }
+    .ui-ag-grid :is(.ui-ag-qbe-active-icon, .ui-ag-header-filter-indicator) {
+        color: CanvasText;
+    }
 }
 /* Empty result while the filter row is open: keep the header + QBE row, collapse the body. */
 .ui-ag-grid[data-grid-empty="true"] .ui-ag-grid__viewport {
@@ -11138,9 +12108,51 @@ dialog.ui-session-modal::backdrop {
     gap: 0.5rem;
     margin: 0;
 }
+.ui-ag-shortcuts-group {
+    margin: 0.875rem 0 0.375rem;
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+}
+.ui-ag-shortcuts-group:first-of-type {
+    margin-top: 0.5rem;
+}
+.ui-ag-shortcuts-switch {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    margin-top: 0.875rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--md-outline-variant);
+}
+/* Grid help: wide enough for the shortcut groups to sit side by side, so the reference needs no scrolling.
+   Narrow screens fall back to two or one column; a very short viewport still scrolls rather than clip (WCAG 1.4.10). */
+dialog.ui-native-dialog.ui-ag-shortcuts-dialog {
+    --ui-dialog-max-width: 64rem;
+}
+dialog.ui-native-dialog.ui-ag-shortcuts-dialog > .modal-dialog > .modal-content {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+}
+.ui-ag-shortcuts-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
+    gap: 0.25rem 1.75rem;
+    align-items: start;
+}
+.ui-ag-shortcuts-column > .ui-ag-shortcuts-group {
+    margin-top: 0.5rem;
+}
+.ui-ag-shortcuts-columns .ui-ag-shortcuts-list__row {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+}
+.ui-ag-kbd-sep {
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+}
 .ui-ag-shortcuts-list__row {
     display: grid;
-    grid-template-columns: 7.5rem minmax(0, 1fr);
+    grid-template-columns: 11rem minmax(0, 1fr);
     align-items: center;
     gap: 0.75rem;
     padding-bottom: 0.5rem;
@@ -11155,6 +12167,12 @@ dialog.ui-session-modal::backdrop {
     margin: 0;
     font-size: var(--ui-font-size-xs);
     color: var(--md-on-surface);
+}
+.ui-ag-shortcuts-list__row dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
 }
 .ui-ag-kbd {
     display: inline-flex;
@@ -11173,6 +12191,7 @@ dialog.ui-session-modal::backdrop {
 @media (pointer: coarse) {
     .ui-ag-grid__toolbar-btn,
     .ui-ag-kebab-btn,
+    .ui-ag-row-icon-btn,
     .ui-ag-action-menu__item {
         height: auto;
         min-height: 2.5rem;
@@ -11183,6 +12202,8 @@ dialog.ui-session-modal::backdrop {
     .content-area .ui-ag-grid .ui-ag-select-filter__input,
     .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger,
     .content-area .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger,
+    .ui-ag-grid .ui-ag-status-filter__trigger,
+    .content-area .ui-ag-grid .ui-ag-status-filter__trigger,
     .ui-ag-date-input__trigger,
     .ui-ag-grid .ag-floating-filter-button-button,
     .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol] {
@@ -11190,6 +12211,7 @@ dialog.ui-session-modal::backdrop {
         min-height: 2.5rem;
     }
     .ui-ag-kebab-btn,
+    .ui-ag-row-icon-btn,
     .ui-ag-grid .ag-floating-filter-button-button,
     .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol] {
         min-width: 2.5rem;
@@ -11201,8 +12223,11 @@ dialog.ui-session-modal::backdrop {
         height: 2.25rem;
         min-height: 2.25rem;
     }
-    .ui-ag-date-input[data-has-value="true"] .ui-ag-date-input__trigger,
-    .ui-ag-grid .ag-floating-filter-input .ag-input-field-input-with-clear-button {
+    .ui-ag-grid .ag-floating-filter-input[data-qbe-active="true"] :is(.ag-text-field-input, .ag-number-field-input),
+    .ui-ag-select-filter[data-qbe-active="true"] > .ui-ag-select-filter__input {
+        padding-inline-end: 1.75rem;
+    }
+    .ui-ag-date-input[data-location="filter"][data-has-value="true"] .ui-ag-date-input__trigger {
         padding-inline-end: 2.25rem;
     }
 }
@@ -12292,9 +13317,13 @@ table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
     position: sticky;
     z-index: 7;
 }
-.quotation-items-table thead .quotation-sticky-number,
-.quotation-items-table thead .quotation-sticky-material,
-.quotation-items-table thead .quotation-sticky-row-type {
+/* The shared `.ui-table-sticky` selector outranks the old quotation rule for Material (which also has
+   `.ui-table-sticky-col`), letting horizontally scrolling headers paint over the frozen header cell. */
+.quotation-table-scroll.ui-table-sticky > .quotation-items-table > thead > tr > :is(
+    .quotation-sticky-number,
+    .quotation-sticky-material,
+    .quotation-sticky-row-type
+) {
     background: var(--ui-table-header-bg) !important;
     z-index: 12;
 }

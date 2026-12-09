@@ -1,9 +1,11 @@
 /**
  * Server transport controller for ADASI AG Grid Community.
  *
- * Handles paginated (`ClientSideRowModel` per page + `pinnedBottomRowData`) and
- * infinite (`InfiniteRowModel`) server fetches, `AbortController` cancellation of stale
- * requests, 300ms QBE/search debounce, and 401/419 handoff to `session-sync.js`.
+ * Handles paginated (`ClientSideRowModel` per page + `pinnedBottomRowData`), records
+ * (Infor LN record window: `ClientSideRowModel` holding exactly the rows that fit, replaced only
+ * after the server answers a `start_row`/`end_row` request) and infinite (`InfiniteRowModel`)
+ * server fetches, `AbortController` cancellation of stale requests, 300ms QBE/search debounce,
+ * and 401/419 handoff to `session-sync.js`.
  *
  * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
  */
@@ -68,9 +70,11 @@ export function createGridTransport({
             },
         }));
     };
+    const isRecords = mode === 'records';
     const buildRequestUrl = ({ startRow = 0, endRow = state.perPage } = {}) => {
         const params = serializeGridQueryParams({
-            mode,
+            // Records windows ride on the server's offset contract (`mode=infinite&start_row&end_row`).
+            mode: isRecords ? 'infinite' : mode,
             page: state.page,
             perPage: state.perPage,
             startRow,
@@ -165,6 +169,10 @@ export function createGridTransport({
     };
 
     const applyPaginatedPayload = (payload, { announcePage = false } = {}) => {
+        if (isRecords) {
+            applyRecordsSsrPayload(payload);
+            return;
+        }
         const rows = Array.isArray(payload?.data) ? payload.data : [];
         const p = payload?.pagination || {};
         state.page = Math.max(1, Number(p.page) || state.page);
@@ -228,6 +236,10 @@ export function createGridTransport({
     const fetchPaginatedPage = async ({ announcePage = false } = {}) => {
         if (state.destroyed || !dataUrl) return;
         clearQbeTimer();
+        if (isRecords) {
+            await fetchRecordWindow({ offset: state.offset || 0, announceWindow: announcePage });
+            return;
+        }
 
         if (state.activeAbortController) {
             state.activeAbortController.abort();
@@ -387,6 +399,7 @@ export function createGridTransport({
         state.lastMmtUrl = null;
         if (resetPage) {
             state.page = 1;
+            state.offset = 0;
             state.infiniteLoadedCount = 0;
         }
         if (mode === 'infinite') {
@@ -430,9 +443,113 @@ export function createGridTransport({
         }, QBE_DEBOUNCE_MS);
     };
 
+    const recordWindowSize = () => Math.min(100, Math.max(1, Math.floor(Number(state.windowSize) || state.perPage || 25)));
+
+    const renderRecordsFooter = () => {
+        pager.render({ mode: 'records', total: state.total, from: state.from, to: state.to });
+    };
+
+    // Apply one server window. The grid keeps showing the previous rows until this runs, so a
+    // wheel tick or arrow click never moves rows the server has not confirmed (Infor LN behaviour).
+    const applyRecordWindow = (payload, offset, { announceWindow = false } = {}) => {
+        const rows = Array.isArray(payload?.data) ? payload.data.slice(0, recordWindowSize()) : [];
+        const p = payload?.pagination || {};
+        const inf = payload?.infinite || {};
+        const lastRow = Number.isFinite(Number(inf.last_row)) && Number(inf.last_row) >= 0 ? Number(inf.last_row) : null;
+        state.total = Math.max(0, Number(p.total) || lastRow || (offset + rows.length));
+        state.offset = offset;
+        state.from = rows.length > 0 ? offset + 1 : 0;
+        state.to = rows.length > 0 ? offset + rows.length : 0;
+
+        clearErrorState();
+        setStaleState(false);
+        syncEmptyState(state.total === 0 && rows.length === 0);
+        if (rowsContainStackedSubtitle(rows)) {
+            onStackedDetected?.();
+        }
+
+        const gridApi = getGridApi();
+        if (gridApi) {
+            gridApi.setGridOption('rowData', rows);
+            gridApi.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(payload?.totals));
+        }
+        if (typeof onDataReset === 'function') onDataReset(); else syncBulkBar();
+
+        renderRecordsFooter();
+        win?.AdasiTooltip?.refresh?.(container);
+        onDataLoaded?.(rows);
+        dispatchLoadedEvent({ payload, rows, startRow: offset });
+
+        if (announceWindow && state.total > 0) {
+            announce(formatTemplate(i18n?.a11y?.records_loaded || 'Records :first to :last of :total', {
+                first: state.from,
+                last: state.to,
+                total: state.total,
+            }));
+        }
+    };
+
+    const fetchRecordWindow = async ({ offset = 0, announceWindow = false } = {}) => {
+        if (state.destroyed || !dataUrl) return { ok: false };
+        clearQbeTimer();
+        state.activeAbortController?.abort?.();
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        state.activeAbortController = controller;
+        const size = recordWindowSize();
+        const start = Math.max(0, Math.floor(Number(offset) || 0));
+
+        clearErrorState();
+        setLoadingState(true);
+        try {
+            const result = await fetchJson(buildRequestUrl({ startRow: start, endRow: start + size }), controller?.signal);
+            if (state.destroyed || result.aborted || (controller && controller.signal.aborted) || result.sessionExpired) {
+                return { ok: false };
+            }
+            if (!result.ok) {
+                setStaleState(true);
+                showErrorState(i18n?.states?.error_message);
+                return { ok: false };
+            }
+            const payload = result.payload || {};
+            const total = Math.max(0, Number(payload?.pagination?.total) || 0);
+            const rowCount = Array.isArray(payload.data) ? payload.data.length : 0;
+            if (start > 0 && rowCount === 0 && total > 0) {
+                // The data shrank under the current window (rows deleted, filter applied elsewhere):
+                // land on the last full window instead of showing an empty grid.
+                if (state.activeAbortController === controller) state.activeAbortController = null;
+                return fetchRecordWindow({ offset: Math.max(0, total - size), announceWindow });
+            }
+            applyRecordWindow(payload, start, { announceWindow });
+            return { ok: true };
+        } catch (err) {
+            if (err?.name !== 'AbortError' && !state.destroyed) {
+                setStaleState(true);
+                showErrorState(i18n?.states?.error_message);
+            }
+            return { ok: false };
+        } finally {
+            if (state.activeAbortController === controller) {
+                state.activeAbortController = null;
+                setLoadingState(false);
+            }
+        }
+    };
+
+    // SSR rows always start at row 0; show the slice that fits, or ask the server for a fuller window.
+    function applyRecordsSsrPayload(payload) {
+        const rows = Array.isArray(payload?.data) ? payload.data : [];
+        const total = Math.max(0, Number(payload?.pagination?.total) || rows.length);
+        if (rows.length < recordWindowSize() && rows.length < total && dataUrl) {
+            void fetchRecordWindow({ offset: 0 });
+            return;
+        }
+        applyRecordWindow({ ...payload, pagination: { ...(payload?.pagination || {}), total } }, 0);
+    }
+
     return {
         buildRequestUrl,
         applyPaginatedPayload,
+        fetchRecordWindow,
         fetchPaginatedPage,
         createInfiniteDatasource,
         abortInfiniteGeneration,

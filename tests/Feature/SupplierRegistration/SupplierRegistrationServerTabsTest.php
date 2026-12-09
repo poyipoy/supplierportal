@@ -68,7 +68,7 @@ class SupplierRegistrationServerTabsTest extends TestCase
             ->assertSee('data-server-tabs-container', false)
             ->assertSee('data-server-tabs-nav', false)
             ->assertSee('data-server-tabs-content', false)
-            ->assertSee('data-server-tabs-form', false)
+            ->assertSee('data-grid-command-bar', false)
             ->assertSee('data-tab-name="PENDING"', false)
             ->assertSee('data-tab-name="APPROVED"', false);
     }
@@ -85,7 +85,8 @@ class SupplierRegistrationServerTabsTest extends TestCase
         $this->assertSame($url, $response->json('url'));
         $this->assertStringContainsString('PT Logam Jaya Perkasa', $response->json('html'));
         $this->assertStringContainsString('name="search"', $response->json('html'));
-        $this->assertStringContainsString('data-server-tabs-form', $response->json('html'));
+        $this->assertStringContainsString('data-grid-command-bar', $response->json('html'));
+        $this->assertStringContainsString('name="status" value="PENDING"', $response->json('html'));
         $this->assertStringNotContainsString('<html', $response->json('html'));
         $this->assertMatchesRegularExpression('/data-tab-name="PENDING"[^>]*aria-current="page"/s', $response->json('nav'));
 

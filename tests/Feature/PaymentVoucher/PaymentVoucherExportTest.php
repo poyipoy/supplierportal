@@ -381,16 +381,16 @@ class PaymentVoucherExportTest extends TestCase
             ->assertSee('data-advanced-export', false)
             ->assertSee('data-export-key="'.$key.'"', false)
             ->assertSee('data-export-quick', false)
-            ->assertSee('#pv-filter-date-from', false)
-            ->assertSee('id="pv-filter-date-from"', false);
-        $this->assertMatchesRegularExpression('/data-pv-tab-actions="claims"\s+hidden/', $vouchersPage->getContent());
+            ->assertSee('data-export-for="'.$key.'"', false)
+            ->assertSee('data-export-grid-source="#paymentVouchersGrid"', false)
+            ->assertDontSee('data-pv-tab-actions', false);
 
-        // Server tabs keep both header action groups in the DOM; on the claims tab the export group is hidden.
-        $claimsPage = $this->get(route($index, ['tab' => 'claims']))
+        // Grid-First Workspace: the export lives in the Vouchers grid command bar, so the claims
+        // fragment carries no export menu and no export designer.
+        $this->get(route($index, ['tab' => 'claims']))
             ->assertOk()
-            ->assertSeeInOrder(['data-pv-tab-actions="vouchers"', 'data-export-key="'.$key.'"', 'data-pv-tab-actions="claims"'], false)
-            ->assertDontSee('id="pv-filter-date-from"', false);
-        $this->assertMatchesRegularExpression('/data-pv-tab-actions="vouchers"\s+hidden/', $claimsPage->getContent());
+            ->assertDontSee('data-export-quick', false)
+            ->assertDontSee('data-export-key="'.$key.'"', false);
     }
 
     #[DataProvider('audiences')]

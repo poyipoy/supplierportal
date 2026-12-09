@@ -13,6 +13,20 @@ import {
 import { normalizeGridVariant } from './adasi-ag-theme.js';
 import { createAgCellRendererClass, resolveCellPayload } from './adasi-ag-renderers.js';
 import { createAdasiSelectFloatingFilterClass, resolveColumnFilterType } from './adasi-ag-qbe.js';
+import { createAdasiStatusMultiFilterClass } from './adasi-ag-status-filter.js';
+import {
+    LONG_TEXT_AUTO_SIZE_MAX_WIDTH,
+    buildAutoSizeColumnLimits,
+    buildAutoSizeStrategy,
+    isLongTextColumn,
+} from './adasi-ag-autosize.js';
+
+export {
+    LONG_TEXT_AUTO_SIZE_MAX_WIDTH,
+    buildAutoSizeColumnLimits,
+    buildAutoSizeStrategy,
+    isLongTextColumn,
+};
 
 export function readGridI18n(container, doc = typeof document !== 'undefined' ? document : null) {
     const localScript = container?.querySelector?.('script[data-adasi-grid-i18n]');
@@ -237,11 +251,16 @@ export function suppressGridHeaderKeyboardEvent(params) {
         } catch {
             // Older environments without :popover-open selector support.
         }
-        return Boolean(target.closest('[data-adasi-select-popover][data-ui-select-open="true"]'));
+        return Boolean(target.closest('[data-adasi-select-popover][data-ui-select-open="true"], .ui-ag-operator-menu[data-ui-op-menu-open="true"], [data-ui-status-filter-open="true"]'));
     })();
 
     const selectTrigger = target.closest('.ui-custom-select__trigger');
-    const isOpenSelectTrigger = Boolean(selectTrigger?.getAttribute?.('data-ui-select-open') === 'true');
+    const statusTrigger = target.closest('.ui-ag-status-filter__trigger');
+    const opTrigger = target.closest('.ag-floating-filter-button-button');
+    const isOpenSelectTrigger = Boolean(
+        selectTrigger?.getAttribute?.('data-ui-select-open') === 'true'
+        || statusTrigger?.getAttribute?.('data-ui-status-filter-open') === 'true'
+    );
     const isPrintable = typeof event.key === 'string' && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
 
     if (isOpenPopover || isOpenSelectTrigger) {
@@ -249,7 +268,11 @@ export function suppressGridHeaderKeyboardEvent(params) {
         return POPOVER_PASSTHROUGH_KEYS.has(event.key) || isPrintable;
     }
 
-    if (selectTrigger) {
+    if (opTrigger && (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ')) {
+        return true;
+    }
+
+    if (selectTrigger || statusTrigger) {
         if (
             event.key === 'ArrowDown'
             || event.key === 'ArrowUp'
@@ -276,7 +299,7 @@ export const MIN_QBE_INPUT_WIDTH = 140;
  */
 export const QBE_COMMIT_BUTTONS = Object.freeze(['apply', 'reset']);
 
-function buildFilterDefForColumn(col, { hostEl, i18n, doc, mode = 'paginated' }) {
+function buildFilterDefForColumn(col, { hostEl, i18n, doc, win, mode = 'paginated' }) {
     const filterType = resolveColumnFilterType(col);
     if (!filterType) return { filter: false, floatingFilter: false };
 
@@ -285,7 +308,11 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, mode = 'paginated' })
     const numberPlaceholder = i18n?.qbe?.number_placeholder || i18n?.locale?.filterOoo || 'Filter...';
 
     if (filterType === 'select') {
+        const colType = String(col.type || 'text').toLowerCase();
         const options = Array.isArray(col.filterOptions) ? col.filterOptions : [];
+        const floatingFilterComponent = colType === 'status'
+            ? createAdasiStatusMultiFilterClass({ hostEl, i18n, doc, win })
+            : createAdasiSelectFloatingFilterClass({ hostEl, i18n, doc });
         return {
             filter: {
                 component: 'agTextColumnFilter',
@@ -293,7 +320,7 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, mode = 'paginated' })
             },
             suppressFloatingFilterButton: true,
             suppressHeaderFilterButton: true,
-            floatingFilterComponent: createAdasiSelectFloatingFilterClass({ hostEl, i18n, doc }),
+            floatingFilterComponent,
             floatingFilterComponentParams: {
                 filterParams: { options },
             },
@@ -311,6 +338,7 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, mode = 'paginated' })
                 component: 'agNumberColumnFilter',
                 doesFilterPass: () => true,
             },
+            suppressHeaderFilterButton: true,
             floatingFilterComponentParams: {
                 filterPlaceholder: numberPlaceholder,
             },
@@ -329,12 +357,13 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, mode = 'paginated' })
                 component: 'agDateColumnFilter',
                 doesFilterPass: () => true,
             },
+            suppressHeaderFilterButton: true,
             filterParams: {
                 debounceMs,
                 maxNumConditions: 1,
                 buttons: ['reset'],
                 includeTime: false,
-                filterOptions: ['equals', 'notEqual', 'lessThan', 'greaterThan', 'inRange', 'blank', 'notBlank'],
+                filterOptions: ['equals', 'notEqual', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'inRange', 'blank', 'notBlank'],
             },
         };
     }
@@ -344,6 +373,7 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, mode = 'paginated' })
             component: 'agTextColumnFilter',
             doesFilterPass: () => true,
         },
+        suppressHeaderFilterButton: true,
         floatingFilterComponentParams: {
             filterPlaceholder: textPlaceholder,
         },
@@ -383,31 +413,6 @@ export function buildColumnDefs(columns = [], {
         });
     }
 
-    const isAutoFlexCandidate = (col) => {
-        if (!col || typeof col !== 'object') return false;
-        const field = String(col.field || col.colId || '');
-        const type = String(col.type || 'text').toLowerCase();
-        if (col.hide === true || col.pinned || col.lockPinned) return false;
-        if (type === 'actions' || field === 'actions' || type === 'order_qty') return false;
-        return true;
-    };
-
-    const hasExplicitFlex = list.some((col) => isAutoFlexCandidate(col) && Number.isFinite(Number(col.flex)) && Number(col.flex) > 0);
-    let autoFlexColId = null;
-    if (!hasExplicitFlex) {
-        const candidates = list.filter(isAutoFlexCandidate);
-        const preferred = candidates.find((col) => col.nameColumn === true)
-            || candidates.find((col) => {
-                const type = String(col.type || 'text').toLowerCase();
-                return type === 'text' || type === 'link';
-            })
-            || candidates[0]
-            || null;
-        if (preferred) {
-            autoFlexColId = String(preferred.colId || preferred.field || '');
-        }
-    }
-
     return list.map((col) => {
         const field = String(col.field || col.colId || '');
         const colId = String(col.colId || field);
@@ -415,7 +420,6 @@ export function buildColumnDefs(columns = [], {
         const isNumeric = type === 'money' || type === 'number' || col.align === 'right' || col.align === 'end';
         const isActions = type === 'actions' || field === 'actions';
         const isOrderQty = type === 'order_qty';
-        const promoteAutoFlex = Boolean(autoFlexColId && colId === autoFlexColId);
 
         const cellClasses = [];
         if (resolvedVariant === 'detail' && col.nameColumn === true) {
@@ -440,20 +444,17 @@ export function buildColumnDefs(columns = [], {
         const resolvedFilterType = isFilterable ? resolveColumnFilterType(col) : null;
         const isDateQbe = resolvedFilterType === 'date';
         const isInputQbe = resolvedFilterType === 'text' || resolvedFilterType === 'number';
-        const qbeMinFloor = isDateQbe ? MIN_DATE_QBE_WIDTH : (isInputQbe ? MIN_QBE_INPUT_WIDTH : 0);
-        const filterConfig = (isActions || isOrderQty) ? { filter: false, floatingFilter: false } : buildFilterDefForColumn(col, { hostEl, i18n, doc, mode });
+        // Apply QBE width floors only when the filter row is open so collapsed grids shrink-fit dates cleanly.
+        const qbeMinFloor = qbeVisible ? (isDateQbe ? MIN_DATE_QBE_WIDTH : (isInputQbe ? MIN_QBE_INPUT_WIDTH : 0)) : 0;
+        const filterConfig = (isActions || isOrderQty) ? { filter: false, floatingFilter: false } : buildFilterDefForColumn(col, { hostEl, i18n, doc, win, mode });
         const initSort = (!isActions && !isOrderQty) ? (sortByCol.get(colId) || sortByCol.get(field) || null) : null;
         const explicitWidth = Number.isFinite(Number(col.width)) ? Number(col.width) : undefined;
         const explicitMinWidth = Number.isFinite(Number(col.minWidth)) ? Number(col.minWidth) : undefined;
-        const baseMinWidth = explicitMinWidth
-            ?? (promoteAutoFlex ? (explicitWidth ?? 140) : (isActions ? 132 : (isOrderQty ? 176 : 96)));
+        const baseMinWidth = explicitMinWidth ?? (isActions ? 132 : (isOrderQty ? 176 : 96));
         const resolvedMinWidth = qbeMinFloor > 0 ? Math.max(baseMinWidth, qbeMinFloor) : baseMinWidth;
-        const resolvedWidth = promoteAutoFlex
-            ? undefined
-            : (explicitWidth !== undefined ? (qbeMinFloor > 0 ? Math.max(explicitWidth, qbeMinFloor) : explicitWidth) : undefined);
-        const resolvedFlex = Number.isFinite(Number(col.flex))
-            ? Number(col.flex)
-            : (promoteAutoFlex ? 1 : undefined);
+        const resolvedWidth = explicitWidth !== undefined
+            ? (qbeMinFloor > 0 ? Math.max(explicitWidth, qbeMinFloor) : explicitWidth)
+            : undefined;
 
         return {
             colId,
@@ -472,8 +473,8 @@ export function buildColumnDefs(columns = [], {
             ...(col.autoHeight === true || isOrderQty ? { autoHeight: true } : {}),
             width: resolvedWidth,
             minWidth: resolvedMinWidth,
-            maxWidth: Number.isFinite(Number(col.maxWidth)) ? Number(col.maxWidth) : undefined,
-            flex: resolvedFlex,
+            // Long-text 350px cap lives in autoSizeStrategy.columnLimits so user drag-resize stays unlocked.
+            maxWidth: Number.isFinite(Number(col.maxWidth)) && Number(col.maxWidth) > 0 ? Number(col.maxWidth) : undefined,
             cellClass: cellClasses.length ? cellClasses.join(' ') : undefined,
             headerClass: headerClasses.length ? headerClasses.join(' ') : undefined,
             valueGetter: isActions

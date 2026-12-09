@@ -192,7 +192,7 @@ export function buildAdasiThemeParams({
         checkboxCheckedShapeColor: 'var(--md-on-primary)',
         checkboxUncheckedBackgroundColor: 'var(--md-surface)',
         checkboxUncheckedBorderColor: 'var(--md-outline-strong)',
-        iconColor: 'var(--md-on-surface-variant)',
+        iconColor: 'var(--md-on-surface)',
         browserColorScheme: isDark ? 'dark' : 'light',
         rowHeight: metrics.rowHeight,
         headerHeight: metrics.headerHeight,

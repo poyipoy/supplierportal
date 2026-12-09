@@ -45,13 +45,14 @@ class PaymentVoucherServerTabsTest extends TestCase
         $this->assertMatchesRegularExpression('/data-tab-name="vouchers"\s+aria-current="page"/', $html);
         $this->assertDoesNotMatchRegularExpression('/data-tab-name="claims"\s+aria-current="page"/', $html);
 
-        // Header actions for both tabs exist so a swap can toggle them; only the active one is visible.
-        $this->assertMatchesRegularExpression('/data-pv-tab-actions="vouchers"\s+class=/', $html);
-        $this->assertMatchesRegularExpression('/data-pv-tab-actions="claims"\s+hidden/', $html);
+        // Grid-First Workspace: each tab's grid carries its own New command; no header action groups.
+        $this->assertStringNotContainsString('data-pv-tab-actions', $html);
+        $this->assertStringNotContainsString('data-adasi-filter-bar', $html);
+        $this->assertSame(1, substr_count($html, '<h1'));
+        $this->assertStringContainsString('href="'.route('finance.payment-vouchers.create').'"', $html);
 
-        // Filters submit through server tabs and keep the tab.
-        $this->assertStringContainsString('data-server-tabs-form', $html);
-        $this->assertStringContainsString('name="tab" value="vouchers"', $html);
+        // The grid keeps its dataset through a preserved scope input that Clear filters never resets.
+        $this->assertStringContainsString('name="tab" value="vouchers" data-filter-bar-preserve="true"', $html);
     }
 
     public function test_fragment_request_returns_only_the_claims_region_and_fresh_nav(): void
@@ -66,9 +67,10 @@ class PaymentVoucherServerTabsTest extends TestCase
         $this->assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
 
         $fragment = (string) $response->json('html');
-        $this->assertStringContainsString('id="pvClaimsFilterForm"', $fragment);
-        $this->assertStringContainsString('name="tab" value="claims"', $fragment);
-        $this->assertStringNotContainsString('id="pvFilterForm"', $fragment);
+        $this->assertStringContainsString('id="paymentVoucherClaimsGrid"', $fragment);
+        $this->assertStringContainsString('name="tab" value="claims" data-filter-bar-preserve="true"', $fragment);
+        $this->assertStringNotContainsString('id="paymentVouchersGrid"', $fragment);
+        $this->assertStringContainsString(e(route('finance.payment-vouchers.create', ['payee_type' => PaymentVoucher::PAYEE_EMPLOYEE])), $fragment);
         $this->assertStringNotContainsString('<html', $fragment);
         $this->assertStringNotContainsString(__('payment_voucher.list.heading'), $fragment);
 
@@ -85,8 +87,10 @@ class PaymentVoucherServerTabsTest extends TestCase
             ->assertJsonPath('tab', 'vouchers');
 
         $fragment = (string) $response->json('html');
-        $this->assertStringContainsString('id="pvFilterForm"', $fragment);
-        $this->assertStringNotContainsString('id="pvClaimsFilterForm"', $fragment);
+        $this->assertStringContainsString('id="paymentVouchersGrid"', $fragment);
+        $this->assertStringNotContainsString('id="paymentVoucherClaimsGrid"', $fragment);
+        // The export designer travels with the swapped region so it re-binds to the new grid.
+        $this->assertStringContainsString('data-export-grid-source="#paymentVouchersGrid"', $fragment);
     }
 
     /**

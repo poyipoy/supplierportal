@@ -3,7 +3,7 @@
     @inject('auditDateFormatter', 'App\Services\RegionalDisplayFormatter')
     <x-ui.alert tone="warning" :title="__('supplier_audit.invoice_block.banner_title')" data-supplier-audit-invoice-block>
         <div class="tw:flex tw:flex-col tw:gap-3 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between">
-            <p class="tw:m-0 tw:text-ui-sm" style="text-wrap: pretty;">
+            <p @if(! empty($supplierAuditBlockMessageId ?? null)) id="{{ $supplierAuditBlockMessageId }}" @endif class="tw:m-0 tw:text-ui-sm" style="text-wrap: pretty;">
                 {{ __('supplier_audit.invoice_block.message', [
                     'period' => $supplierAuditInvoiceBlock->period_label,
                     'date' => $auditDateFormatter->date($supplierAuditInvoiceBlock->due_date),

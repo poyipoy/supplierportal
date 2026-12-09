@@ -59,6 +59,7 @@ export function createInitialLoadScheduler({
     config,
     dataUrl,
     state,
+    deepLinkFilters = null,
     getGridApi,
     transport,
     syncEmptyState,
@@ -80,7 +81,11 @@ export function createInitialLoadScheduler({
 
         if (Array.isArray(config.initialRows) && config.initialPagination) {
             const initialSortSlice = Array.isArray(config.initialSort) ? config.initialSort.slice(0, 3) : [];
-            const hasSavedQueryOverride = Object.keys(state.filters || {}).length > 0
+            const hasSavedFilterOverride = Object.entries(state.filters || {}).some(([key, criterion]) => {
+                const deepCriterion = deepLinkFilters?.[key];
+                return !deepCriterion || JSON.stringify(criterion) !== JSON.stringify(deepCriterion);
+            });
+            const hasSavedQueryOverride = hasSavedFilterOverride
                 || JSON.stringify(state.sort || []) !== JSON.stringify(initialSortSlice)
                 || (Number(config.initialPagination?.per_page) > 0 && Number(state.perPage) !== Number(config.initialPagination.per_page));
             if (hasSavedQueryOverride && dataUrl && config.autoLoad !== false) {
@@ -120,7 +125,7 @@ export function createInitialLoadScheduler({
 }
 
 /**
- * Guard global single-key shortcuts (`/`, `f`, `r`, `?`) against IME composition,
+ * Guard global grid shortcuts (`/`, `f`, `r`, `?`, `j`, `k`, ...) against IME composition,
  * modifier chords, open modals/popovers, and editable inputs/comboboxes.
  */
 export function shouldIgnoreGridShortcut(event, doc = typeof document !== 'undefined' ? document : null) {
@@ -148,7 +153,7 @@ export function shouldIgnoreGridShortcut(event, doc = typeof document !== 'undef
             // Older environments without :popover-open selector support.
         }
         if (doc.querySelector('[data-smart-panel]:not(.tw\\:hidden):not([hidden])')) return true;
-        if (doc.querySelector('.ui-calendar-panel:not([hidden]), .ag-popup-child, [data-adasi-select-popover][data-ui-select-open="true"]')) return true;
+        if (doc.querySelector('.ui-calendar-panel:not([hidden]), .ag-popup-child, [data-adasi-select-popover][data-ui-select-open="true"], .ui-ag-operator-menu[data-ui-op-menu-open="true"], [data-ui-status-filter-open="true"]')) return true;
     }
 
     return false;
@@ -403,6 +408,13 @@ export function createShortcutsDialogController(shortcutsDialogEl, win) {
     };
 }
 
+/**
+ * Infor LN keyboard shortcuts for the primary grid (or the grid that holds focus):
+ * u/r refresh, c new, f find, - filter row, / first filter cell, p print (export), b bookmark,
+ * j/k next/previous record, g t toolbar, ? help; Home/End/PageUp/PageDown move between record sets
+ * while focus is on the grid but outside the cells (inside the cells AG Grid and the records
+ * controller own those keys). Single-key shortcuts obey the user's on/off switch (WCAG 2.1.4).
+ */
 export function bindGlobalGridShortcuts({
     doc,
     container,
@@ -416,8 +428,21 @@ export function bindGlobalGridShortcuts({
     listen,
     toggleQbe,
     reload,
+    actions = {},
+    isSingleKeyEnabled = () => true,
 }) {
     if (!doc) return;
+    let chordStartedAt = 0;
+
+    const focusSearchFallback = () => {
+        const searchInput = filterBarEl?.querySelector?.('input[type="search"], input[name="search"], input[name="q"]')
+            || doc.querySelector('[data-adasi-filter-bar] input[type="search"], [data-adasi-filter-bar] input[name="search"]');
+        if (searchInput && typeof searchInput.focus === 'function') {
+            searchInput.focus();
+            return true;
+        }
+        return false;
+    };
 
     listen(doc, 'keydown', (event) => {
         if (state.destroyed) return;
@@ -434,22 +459,83 @@ export function bindGlobalGridShortcuts({
 
         if (shouldIgnoreGridShortcut(event, doc)) return;
 
-        if (event.key === '/') {
-            const searchInput = filterBarEl?.querySelector?.('input[type="search"], input[name="search"], input[name="q"]')
-                || doc.querySelector('[data-adasi-filter-bar] input[type="search"], [data-adasi-filter-bar] input[name="search"]');
-            if (searchInput && typeof searchInput.focus === 'function') {
-                event.preventDefault();
-                searchInput.focus();
+        const key = event.key;
+        const run = (fn) => {
+            if (typeof fn !== 'function') return false;
+            const result = fn();
+            if (result === false) return false;
+            event.preventDefault();
+            return true;
+        };
+
+        // Set navigation keys act only while focus is on this grid but outside its cells and inputs.
+        if (key === 'Home' || key === 'End' || key === 'PageUp' || key === 'PageDown') {
+            if (focusedGrid !== container || event.target?.closest?.('.ag-root')) return;
+            const map = { Home: actions.firstSet, End: actions.lastSet, PageUp: actions.previousSet, PageDown: actions.nextSet };
+            run(map[key]);
+            return;
+        }
+
+        if (key.length !== 1 || !isSingleKeyEnabled()) return;
+
+        if (chordStartedAt && Date.now() - chordStartedAt < 1500) {
+            chordStartedAt = 0;
+            if (key === 't') {
+                run(actions.focusToolbar);
+                return;
             }
-        } else if (event.key === 'f' && qbeEnabled) {
-            event.preventDefault();
-            toggleQbe();
-        } else if (event.key === 'r') {
-            event.preventDefault();
-            void reload({ resetPage: false });
-        } else if (event.key === '?') {
-            event.preventDefault();
-            shortcutsDialog.open();
+        }
+        chordStartedAt = 0;
+
+        switch (key) {
+            case 'g':
+                chordStartedAt = Date.now();
+                break;
+            case '/':
+                if (qbeEnabled && run(actions.focusFilterRow)) break;
+                if (!run(actions.find) && focusSearchFallback()) event.preventDefault();
+                break;
+            case 'f':
+                if (run(actions.find)) break;
+                if (focusSearchFallback()) {
+                    event.preventDefault();
+                } else if (qbeEnabled) {
+                    event.preventDefault();
+                    toggleQbe();
+                }
+                break;
+            case '-':
+                if (qbeEnabled) {
+                    event.preventDefault();
+                    toggleQbe();
+                }
+                break;
+            case 'r':
+            case 'u':
+                event.preventDefault();
+                void reload({ resetPage: false });
+                break;
+            case 'c':
+                run(actions.create);
+                break;
+            case 'p':
+                run(actions.print);
+                break;
+            case 'b':
+                run(actions.bookmark);
+                break;
+            case 'j':
+                run(actions.nextRecord);
+                break;
+            case 'k':
+                run(actions.previousRecord);
+                break;
+            case '?':
+                event.preventDefault();
+                shortcutsDialog.open();
+                break;
+            default:
+                break;
         }
     });
 }

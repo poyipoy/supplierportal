@@ -182,7 +182,7 @@ class CustomAdasiToastTest extends TestCase
         $this->assertStringContainsString('rowLabel: state.rowLabel', $runtime);
         $this->assertStringContainsString("cleanPresentationText(record.rowLabel, t('js.export.rows'))", $runtime);
         $this->assertStringContainsString('x-export.advanced-modal', file_get_contents(resource_path('views/purchasing/pr/index.blade.php')));
-        $this->assertStringContainsString('table="#historyTable"', file_get_contents(resource_path('views/qc/inspections/index.blade.php')));
+        $this->assertStringContainsString('grid-source="#historyTable"', file_get_contents(resource_path('views/qc/inspections/index.blade.php')));
 
         $controlCount = 0;
         foreach (File::allFiles(resource_path('views')) as $view) {

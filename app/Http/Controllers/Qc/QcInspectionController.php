@@ -38,8 +38,9 @@ class QcInspectionController extends Controller
     /**
      * Display inspection lists for waiting and history tabs.
      */
-    public function index(Request $request, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences, RegionalDisplayFormatter $regionalFormatter)
     {
+        $historyFilters = InspectionExportFilters::validated($request);
         $waitingCount = $this->waitingPurchaseOrdersQuery()->count();
         $historyCount = QcInspection::count();
 
@@ -50,6 +51,23 @@ class QcInspectionController extends Controller
         $historyTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'qc.inspections.history', $request);
         $historyGridColumns = $this->historyGridColumnDefinitions();
 
+        // Grid-first deep links (dashboard OK/NG tiles): the outcome lands in the History Status filter
+        // cell, the inspection-date window becomes scope chips, and the History tab opens server-side.
+        $historyInitialFilters = isset($historyFilters['status']) ? ['status' => ['op' => 'eq', 'val' => $historyFilters['status']]] : [];
+        $historyScopeChips = [];
+        foreach (['start_date' => 'inspection_date_from', 'end_date' => 'inspection_date_to'] as $key => $labelKey) {
+            if (! empty($historyFilters[$key])) {
+                $date = BusinessTime::parseDate((string) $historyFilters[$key]);
+                $historyScopeChips[] = [
+                    'name' => $key,
+                    'value' => $date->toDateString(),
+                    'label' => __('qc.copy.'.$labelKey),
+                    'valueLabel' => (string) $regionalFormatter->date($date),
+                ];
+            }
+        }
+        $activeTab = ($historyInitialFilters !== [] || $historyScopeChips !== []) ? 'history' : 'waiting';
+
         return view('qc.inspections.index', compact(
             'waitingCount',
             'historyCount',
@@ -58,6 +76,9 @@ class QcInspectionController extends Controller
             'waitingGridColumns',
             'historyTableViewPayload',
             'historyGridColumns',
+            'historyInitialFilters',
+            'historyScopeChips',
+            'activeTab',
         ));
     }
 

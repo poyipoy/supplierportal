@@ -883,6 +883,7 @@ final class FinanceDrpGridBuilder
         return [
             ['field' => 'batch_number', 'headerName' => __('finance.drp_surface.batch_number'), 'type' => 'link', 'filter' => 'text', 'sortable' => true, 'pinned' => 'left', 'lockPinned' => true, 'lockVisible' => true, 'width' => 195, 'minWidth' => 160],
             ['field' => 'batch_type', 'headerName' => __('common.labels_review.type_date'), 'type' => 'status', 'filter' => 'select', 'filterOptions' => $typeOptions, 'sortable' => true, 'width' => 180, 'minWidth' => 150],
+            ['field' => 'created_at', 'headerName' => __('finance.drp_surface.created_column'), 'type' => 'date', 'filter' => 'date', 'sortable' => true, 'width' => 140, 'minWidth' => 120],
             ['field' => 'groups_count', 'headerName' => __('finance.drp.group_items'), 'type' => 'number', 'filter' => 'number', 'sortable' => true, 'align' => 'right', 'width' => 130, 'minWidth' => 110],
             ['field' => 'total_net_amount', 'headerName' => __('common.final_copy.net_payment_rp'), 'type' => 'money', 'filter' => 'number', 'sortable' => true, 'align' => 'right', 'width' => 200, 'minWidth' => 160],
             ['field' => 'status', 'headerName' => __('local_invoice.labels.status'), 'type' => 'status', 'filter' => 'select', 'filterOptions' => $statusOptions, 'sortable' => true, 'width' => 150, 'minWidth' => 130],
@@ -951,6 +952,96 @@ final class FinanceDrpGridBuilder
             'date_to' => self::safeCalendarDate($request->query('date_to')),
             'overpayment_status' => $overpaymentStatus,
         ];
+    }
+
+    /**
+     * Query rules shared by the DRP Paid page and its grid-data feed: array values
+     * (`?tab[]=`) must answer 422 instead of reaching the string-only extractor. Enum values are
+     * matched case-insensitively, like extractPaidFilters(), so older links (`?type=supplier`) keep working.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function paidQueryRules(): array
+    {
+        $oneOf = static fn (array $values): string => 'regex:/^('.implode('|', array_map(static fn (string $v): string => preg_quote($v, '/'), $values)).')$/i';
+
+        return [
+            'tab' => ['nullable', 'string', $oneOf(['unpaid', 'paid', 'all'])],
+            'type' => ['nullable', 'string', $oneOf([PaymentBatch::TYPE_SUPPLIER, PaymentBatch::TYPE_GA])],
+            'q' => ['nullable', 'string', 'max:100'],
+            'overpayment_status' => ['nullable', 'string', $oneOf(['all', 'has_overpayment', 'open', 'settled'])],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        ];
+    }
+
+    /**
+     * Tab counts and amounts for DRP Paid (cancelled and zero-amount batches excluded).
+     *
+     * @return array{total_batches: int, unpaid_count: int, unpaid_amount: float, paid_count: int, paid_amount: float}
+     */
+    public function paidMetrics(): array
+    {
+        $unpaidBatchesQuery = PaymentBatch::whereIn('status', [
+            PaymentBatch::STATUS_DRAFT,
+            PaymentBatch::STATUS_FINALIZED,
+            PaymentBatch::STATUS_PARTIALLY_PAID,
+        ])->where('total_net_amount', '>', 0);
+        $paidBatchesQuery = PaymentBatch::where('status', PaymentBatch::STATUS_PAID);
+
+        $unpaidCount = (int) (clone $unpaidBatchesQuery)->count();
+        $paidCount = (int) (clone $paidBatchesQuery)->count();
+
+        return [
+            'total_batches' => $unpaidCount + $paidCount,
+            'unpaid_count' => $unpaidCount,
+            'unpaid_amount' => (float) (clone $unpaidBatchesQuery)->sum('total_net_amount'),
+            'paid_count' => $paidCount,
+            'paid_amount' => (float) (clone $paidBatchesQuery)->sum('total_net_amount'),
+        ];
+    }
+
+    /**
+     * Deep-link state for the DRP Paid command bar: `?type=` becomes the `batch_type` QBE criterion;
+     * criteria without a column (creation date range, overpayment state) stay removable scope chips.
+     *
+     * @param  array{tab: string, type: ?string, q: string, date_from: ?string, date_to: ?string, overpayment_status: ?string}  $filters
+     * @return array{initialFilters: array<string, array<string, string>>, scopeChips: list<array<string, string>>}
+     */
+    public function paidCommandBarState(array $filters): array
+    {
+        $initialFilters = [];
+        if ($filters['type'] !== null) {
+            $initialFilters['batch_type'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => $filters['type']];
+        }
+
+        $scopeChips = [];
+        foreach (['date_from' => 'created_from', 'date_to' => 'created_to'] as $param => $labelKey) {
+            if ($filters[$param] !== null) {
+                $scopeChips[] = [
+                    'name' => $param,
+                    'value' => $filters[$param],
+                    'label' => __('finance.drp_surface.'.$labelKey),
+                    'valueLabel' => (string) $this->formatter->date(BusinessTime::parseDate($filters[$param]), 'human'),
+                ];
+            }
+        }
+
+        $overpayment = $filters['overpayment_status'];
+        if ($overpayment !== null && $overpayment !== 'all') {
+            $scopeChips[] = [
+                'name' => 'overpayment_status',
+                'value' => $overpayment,
+                'label' => __('finance.drp_surface.overpayment_status'),
+                'valueLabel' => match ($overpayment) {
+                    'has_overpayment' => __('local_invoice.labels.overpayment'),
+                    'open' => __('local_invoice.filters.refund_open'),
+                    default => __('finance.refund.completed_status'),
+                },
+            ];
+        }
+
+        return ['initialFilters' => $initialFilters, 'scopeChips' => $scopeChips];
     }
 
     /**
@@ -1068,6 +1159,7 @@ final class FinanceDrpGridBuilder
                 sortable: true,
                 filterable: true,
             ),
+            GridColumn::datetime('created_at', dbColumn: 'payment_batches.created_at', sortable: true, filterable: true),
             GridColumn::datetime('finalized_at', dbColumn: 'payment_batches.finalized_at', sortable: true),
             GridColumn::datetime('paid_at', dbColumn: 'payment_batches.paid_at', sortable: true),
         ]);
@@ -1174,6 +1266,10 @@ final class FinanceDrpGridBuilder
                     label: __('finance.closure.batch_type_'.strtolower($typeVal)),
                     tone: $typeVal === PaymentBatch::TYPE_SUPPLIER ? 'info' : 'neutral',
                     subtitle: "{$dateStr} · {$actorStr}",
+                ),
+                'created_at' => GridCells::date(
+                    $batch->created_at !== null ? BusinessTime::toBusiness($batch->created_at)->toDateString() : null,
+                    $dateStr,
                 ),
                 'groups_count' => GridCells::number(
                     raw: (int) $batch->groups_count,

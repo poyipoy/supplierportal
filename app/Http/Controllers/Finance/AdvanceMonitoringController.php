@@ -50,7 +50,6 @@ class AdvanceMonitoringController extends Controller
             'queue' => $queue,
             'queueCounts' => $queueCounts,
             'filters' => $filters,
-            'filterDepartments' => Department::query()->orderBy('name')->get(['id', 'name', 'is_active']),
             'selectedDepartment' => $departmentId !== null ? Department::query()->find($departmentId, ['id', 'name']) : null,
             'alertDays' => GaClaim::advanceSettlementAlertDays(),
         ];

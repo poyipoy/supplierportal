@@ -4,86 +4,11 @@
 @section('page-title', __('purchasing.copy.purchase_orders'))
 
 @section('content')
-<div class="tw:grid tw:gap-4">
-    {{-- 1. Compact Page Header --}}
-    <x-ui.page-header
-        :title="__('purchasing.copy.purchase_orders')"
-        :eyebrow="__('purchasing.copy.purchasing')"
-        :description="__('purchasing.copy.track_supplier_orders_reference_requisitions_arrival_targets_and_workflow_statuses')"
-    >
-        <x-slot:actions>
-            <x-export.advanced-modal
-                export-key="purchasing.po"
-                :action="route('purchasing.export.purchase-orders')"
-                :suppliers="$suppliers"
-                :filter-selectors="[
-                    'search' => '#filter_po_number',
-                    'status' => '#filter_status',
-                    'supplier_id' => '#filter_supplier',
-                    'start_date' => '#filter_start_date',
-                    'end_date' => '#filter_end_date',
-                ]"
-                trigger-id="exportPurchaseOrdersBtn"
-            />
-            <x-ui.button :href="route('purchasing.purchase-orders.consolidate-awards')" size="sm">{{ __('purchasing.copy.consolidate_selected_items') }}</x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:gap-3">
+    <x-ui.grid-page-title :title="__('purchasing.copy.purchase_orders')" />
 
-    {{-- 2. Operational Filter Bar (Single Search Input) --}}
-    <x-ui.filter-bar
-        id="poFilterBar"
-        mode="live"
-        :sticky="true"
-        reset-id="resetFilter"
-        :reset-label="__('purchasing.copy.reset')"
-    >
-        <x-slot:hidden>
-            <input type="hidden" id="filter_start_date" name="start_date" value="{{ request('start_date') }}">
-            <input type="hidden" id="filter_end_date" name="end_date" value="{{ request('end_date') }}">
-        </x-slot:hidden>
-
-        <x-slot:search>
-            <label for="filter_po_number" class="tw:sr-only">{{ __('purchasing.copy.search_po_supplier_or_pr') }}</label>
-            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-            <input
-                type="search"
-                id="filter_po_number"
-                name="search"
-                class="ui-input ui-input--sm ui-filter-bar__search-input"
-                placeholder="{{ __('purchasing.copy.e_g_po_05_2026_001_or_supplier_name') }}"
-                autocomplete="off"
-                aria-label="{{ __('purchasing.copy.search_po_supplier_or_pr') }}"
-                value="{{ request('search', request('po_number')) }}"
-            >
-        </x-slot:search>
-
-        <x-slot:filters>
-            <label for="filter_status" class="tw:sr-only">{{ __('purchasing.copy.filter_by_status') }}</label>
-            <select id="filter_status" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('purchasing.copy.filter_by_status') }}">
-                <option value="">{{ __('purchasing.copy.all_statuses') }}</option>
-                <option value="active" @selected(request('status') === 'active')>{{ __('purchasing.copy.active') }}</option>
-                <option value="waiting_qc" @selected(request('status') === 'waiting_qc')>{{ __('purchasing.copy.waiting_qc') }}</option>
-                <option value="claim_needed" @selected(request('status') === 'claim_needed')>{{ __('purchasing.copy.claim_needed') }}</option>
-                <option value="overdue" @selected(request('status') === 'overdue')>{{ __('purchasing.copy.overdue') }}</option>
-                <option value="completed" @selected(request('status') === 'completed')>{{ __('purchasing.copy.completed') }}</option>
-                <option value="cancelled" @selected(request('status') === 'cancelled')>{{ __('purchasing.copy.cancelled') }}</option>
-            </select>
-
-            <label for="filter_supplier" class="tw:sr-only">{{ __('purchasing.copy.filter_by_supplier') }}</label>
-            <select id="filter_supplier" name="supplier_id" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-48" aria-label="{{ __('purchasing.copy.filter_by_supplier') }}">
-                <option value="">{{ __('purchasing.copy.all_suppliers_3a7a53') }}</option>
-                @foreach($suppliers as $supplier)
-                    <option value="{{ $supplier->getRouteKey() }}" @selected((string) request('supplier_id') === (string) $supplier->getRouteKey())>{{ $supplier->name }}</option>
-                @endforeach
-            </select>
-        </x-slot:filters>
-
-        <x-slot:chips>
-            <x-ui.filter-chips id="filterChips" />
-        </x-slot:chips>
-    </x-ui.filter-bar>
-
-    {{-- 3. Resizable Multi Main Table Workspace (AG Grid Master + Satellite Preview) --}}
+    {{-- Grid-First Workspace: the grid command bar carries search, export and page commands; the
+         Status filter cell and the scope chips replace the former filter bar. --}}
     <x-ui.mmt-workspace
         id="poMmtWorkspace"
         satellite-id="po-mmt-satellite"
@@ -99,9 +24,8 @@
         <x-ui.ag-grid
             id="poGrid"
             variant="index"
-            mode="paginated"
             table-key="purchasing.purchase_orders"
-            :aria-label="__('purchasing.copy.purchase_orders')"
+            :title="__('purchasing.copy.purchase_orders')"
             :data-url="route('purchasing.purchase-orders.grid-data')"
             :views-endpoint="$tableViewPayload['views_endpoint']"
             :initial-view="$tableViewPayload['initial_view']"
@@ -109,45 +33,33 @@
             :can-share-team-views="$tableViewPayload['can_share_team_views']"
             :columns="$gridColumns"
             :page-size="$pageSize"
-            filter-bar-selector="#poFilterBar"
-            filter-chips-selector="#filterChips"
+            :initial-search="$initialSearch"
+            :initial-filters="$initialFilters"
+            :scope-chips="$scopeChips"
+            command-bar
+            searchable
+            :search-placeholder="__('purchasing.copy.e_g_po_05_2026_001_or_supplier_name')"
+            :search-label="__('purchasing.copy.search_po_supplier_or_pr')"
             mmt-workspace-selector="#poMmtWorkspace"
-        />
+        >
+            <x-slot:export>
+                <x-export.grid-menu export-key="purchasing.po" />
+            </x-slot:export>
+            <x-slot:commands>
+                <x-ui.grid-command-item :href="route('purchasing.purchase-orders.consolidate-awards')" icon="layers">{{ __('purchasing.copy.consolidate_selected_items') }}</x-ui.grid-command-item>
+            </x-slot:commands>
+            <x-slot:help>{{ __('purchasing.copy.track_supplier_orders_reference_requisitions_arrival_targets_and_workflow_statuses') }}</x-slot:help>
+        </x-ui.ag-grid>
     </x-ui.mmt-workspace>
+
+    {{-- Rendered outside the grid section so grid shortcuts never fire from inside the dialog. --}}
+    <x-export.advanced-modal
+        export-key="purchasing.po"
+        :action="route('purchasing.export.purchase-orders')"
+        :suppliers="$suppliers"
+        triggers="external"
+        grid-source="#poGrid"
+        :grid-map="['status' => 'status']"
+    />
 </div>
 @endsection
-
-@push('scripts')
-<script>
-(() => {
-    const bootPurchasingPoFilterChips = () => {
-        if (typeof window.AdasiFilterBar?.bindLive !== 'function') return;
-
-        window.AdasiFilterBar.bindLive('#poFilterBar', {
-            fields: [
-                { key: 'search', label: @json(__('purchasing.copy.search')), selector: '#filter_po_number', type: 'search' },
-                { key: 'status', label: @json(__('purchasing.copy.status')), selector: '#filter_status', type: 'select' },
-                { key: 'supplier_id', label: @json(__('purchasing.copy.supplier')), selector: '#filter_supplier', type: 'select' },
-                { key: 'date_range', label: @json(__('purchasing.copy.date_created')), type: 'date-range', start: '#filter_start_date', end: '#filter_end_date' },
-            ],
-            onFilterChange: () => {
-                const startVal = document.getElementById('filter_start_date')?.value || '';
-                const endVal = document.getElementById('filter_end_date')?.value || '';
-                if (window.history?.replaceState) {
-                    const nextUrl = new URL(window.location.href);
-                    if (startVal) nextUrl.searchParams.set('start_date', startVal); else nextUrl.searchParams.delete('start_date');
-                    if (endVal) nextUrl.searchParams.set('end_date', endVal); else nextUrl.searchParams.delete('end_date');
-                    window.history.replaceState(window.history.state, '', nextUrl.toString());
-                }
-            },
-        });
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootPurchasingPoFilterChips, { once: true });
-    } else {
-        bootPurchasingPoFilterChips();
-    }
-})();
-</script>
-@endpush

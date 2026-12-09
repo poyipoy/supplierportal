@@ -540,6 +540,7 @@ test('actions cell supports confirm_title, cancelable adasi:ag-grid:action guard
         actions: [
             { key: 'view', label: 'View', url: '/gr/1', method: 'GET', primary: true },
             { key: 'edit_gr', label: 'Edit GR', url: '/gr/1', method: 'PUT', primary: false },
+            { key: 'cancel_gr', label: 'Cancel GR', url: '/gr/1/cancel', method: 'POST', primary: false },
         ],
     };
     const { el: kebabEl } = renderTypedCellElement({
@@ -554,6 +555,48 @@ test('actions cell supports confirm_title, cancelable adasi:ag-grid:action guard
     assert.ok(menuItem);
     menuItem.click();
     assert.deepEqual(eventsOrder, ['popover-hide', 'adasi:ag-grid:action']);
+});
+
+test('a single overflow action renders as its real button; the kebab appears only for two or more', () => {
+    const { doc } = createFakeDom();
+    const hostEl = { querySelector: (selector) => doc.querySelector(selector), dispatchEvent: () => true };
+    const isKebab = (n) => String(n.className || '').includes('ui-ag-kebab-btn');
+
+    // One secondary action with an icon: a direct icon button named by its label (WCAG 2.5.3), tooltip = label.
+    const printRow = {
+        id: 'pv-1',
+        cells: {},
+        meta: { mmt_ref: 'PV/12/2026/001' },
+        actions: [
+            { key: 'detail', label: 'Details', url: '/payment-vouchers/pv-1', method: 'GET', primary: true },
+            { key: 'print', label: 'Print', url: '/payment-vouchers/pv-1/print', method: 'GET', primary: false, icon: 'list' },
+        ],
+    };
+    const { el: printEl } = renderTypedCellElement({ type: 'actions', rowData: printRow, hostEl, gridId: 'pvGrid', doc, win: {} });
+    assert.equal(printEl.findAll(isKebab).length, 0, 'no kebab for a single option');
+    const printBtn = printEl.findAll((n) => n.getAttribute('data-ag-action-key') === 'print')[0];
+    assert.ok(printBtn, 'the print action is rendered directly');
+    assert.equal(printBtn.getAttribute('data-ag-row-direct-action'), 'true');
+    assert.ok(String(printBtn.className).includes('ui-ag-row-icon-btn'));
+    assert.match(String(printBtn.getAttribute('aria-label') || ''), /^Print/);
+    assert.equal(printBtn.getAttribute('data-ui-tooltip'), 'Print');
+
+    // Without an icon template the same action still renders directly, as a labelled button.
+    const plainRow = { ...printRow, actions: [printRow.actions[0], { ...printRow.actions[1], icon: 'no-such-icon' }] };
+    const { el: plainEl } = renderTypedCellElement({ type: 'actions', rowData: plainRow, hostEl, gridId: 'pvGrid', doc, win: {} });
+    assert.equal(plainEl.findAll(isKebab).length, 0);
+    const plainBtn = plainEl.findAll((n) => n.getAttribute('data-ag-action-key') === 'print')[0];
+    assert.ok(plainBtn);
+    assert.equal(plainBtn.getAttribute('data-ag-row-direct-action'), null);
+
+    // Two secondary actions keep the kebab menu.
+    const twoRow = {
+        ...printRow,
+        actions: [...printRow.actions, { key: 'cancel', label: 'Cancel', url: '/payment-vouchers/pv-1/cancel', method: 'POST', primary: false }],
+    };
+    const { el: twoEl } = renderTypedCellElement({ type: 'actions', rowData: twoRow, hostEl, gridId: 'pvGrid', doc, win: {} });
+    assert.equal(twoEl.findAll(isKebab).length, 1);
+    assert.equal(twoEl.findAll((n) => n.getAttribute('data-ag-row-direct-action') === 'true').length, 0);
 });
 
 test('renderTypedCellElement renders optional subtitle, subtitle_tone, and extra badges on typed cells via pure DOM', () => {

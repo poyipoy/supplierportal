@@ -207,6 +207,7 @@ return [
         'save' => 'Save',
         'save_draft' => 'Save Draft',
         'save_progress_update' => 'Save Progress Update',
+        'search_purchase_orders' => 'Search purchase orders',
         'select' => 'Select',
         'select_material_first' => 'Select material first',
         'select_material_specification' => 'Select Material Specification',
@@ -558,7 +559,7 @@ return [
     ],
     'titles' => [
         'requisitions' => 'Requisition List: :period - ADASI Portal',
-        'requisitions_page' => 'Purchase Requisitions — :period',
+        'requisitions_page' => 'Purchase Requisitions (:period)',
         'quotation' => 'Quotation: :number - ADASI Portal',
     ],
     'page' => [

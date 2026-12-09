@@ -1,5 +1,8 @@
-@props(['exportKey', 'action', 'suppliers' => [], 'periods' => [], 'materials' => [], 'filterOptions' => [], 'initialFilters' => [], 'filterSelectors' => [], 'table' => null, 'triggerId' => null])
+@props(['exportKey', 'action', 'suppliers' => [], 'periods' => [], 'materials' => [], 'filterOptions' => [], 'initialFilters' => [], 'filterSelectors' => [], 'table' => null, 'triggerId' => null, 'triggers' => 'inline', 'gridSource' => null, 'gridMap' => []])
 @php
+    // `triggers="external"`: the Quick/Advanced items live in <x-export.grid-menu> inside the grid command bar.
+    $externalTriggers = $triggers === 'external';
+    $resolvedGridSource = is_string($gridSource) && preg_match('/^#?[A-Za-z][A-Za-z0-9_-]*$/', $gridSource) === 1 ? $gridSource : null;
     $uid = 'advanced-export-'.str_replace('.', '-', $exportKey);
     $definition = \App\Support\Export\ExportDefinitions::get($exportKey);
     $fields = $definition->filterSchema();
@@ -10,7 +13,7 @@
         'hidden_none', 'restore_before', 'restore_end', 'hidden_restored', 'column_hidden', 'columns_reset',
         'drag_position', 'drag_cancelled', 'keyboard_hint', 'unhide', 'personal_presets', 'team_presets',
         'search_matches', 'search_no_matches', 'search_hidden_matches', 'all_columns_shown', 'minimal_columns_shown',
-        'preview_loading', 'preview_summary', 'preview_empty', 'preview_exceeds', 'preview_failed',
+        'preview_loading', 'preview_summary', 'preview_empty', 'preview_exceeds', 'preview_failed', 'grid_unmapped_filters',
     ])->mapWithKeys(fn ($key) => [$key => __('exports.advanced.'.$key)])->all();
 @endphp
 <div data-advanced-export data-export-key="{{ $exportKey }}" data-definition-url="{{ route('exports.definitions.show', $exportKey) }}"
@@ -18,13 +21,17 @@
      data-preview-url="{{ route('exports.preview-count') }}"
      data-default-csv-delimiter="{{ app()->getLocale() === 'id' ? ';' : ',' }}"
      data-initial-definition='@json($initialDefinition)'
-     data-filter-selectors='@json($filterSelectors)' data-initial-filters='@json($initialFilters)' data-export-copy='@json($copy)' data-export-table="{{ $table }}">
+     data-filter-selectors='@json($filterSelectors)' data-initial-filters='@json($initialFilters)' data-export-copy='@json($copy)' data-export-table="{{ $table }}"
+     data-export-triggers="{{ $externalTriggers ? 'external' : 'inline' }}"
+     @if($resolvedGridSource) data-export-grid-source="{{ $resolvedGridSource }}" data-export-grid-map='@json(is_array($gridMap) ? $gridMap : [])' @endif>
+    @unless($externalTriggers)
     <div class="tw:flex tw:items-center tw:gap-2">
         <x-ui.button type="button" :id="$triggerId" variant="outline" size="sm" data-ui-modal-open="#{{ $uid }}" data-export-open>
             <x-ui.icon name="file-spreadsheet" />{{ __('exports.advanced.title') }}
         </x-ui.button>
         <x-ui.button type="button" variant="outline" size="sm" data-export-quick><x-ui.icon name="download" size="sm" />{{ __('exports.advanced.quick') }}</x-ui.button>
     </div>
+    @endunless
     <dialog class="ui-native-dialog ui-export-designer-modal" id="{{ $uid }}" aria-labelledby="{{ $uid }}-title" aria-describedby="{{ $uid }}-help" closedby="any">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content tw:border-outline tw:bg-surface tw:text-on-surface">
@@ -37,6 +44,9 @@
                     <div class="modal-body ui-export-designer__body tw:grid tw:gap-4">
                         <p id="{{ $uid }}-help" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('exports.advanced.help') }}</p>
                         <p data-export-error hidden role="alert" tabindex="-1" class="tw:m-0 tw:text-ui-sm tw:text-error"></p>
+                        @if($resolvedGridSource)
+                            <p data-export-grid-warning hidden role="status" class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-warning-container tw:px-3 tw:py-2 tw:text-ui-sm tw:text-warning-container-foreground"></p>
+                        @endif
                         <x-ui.button type="button" size="sm" variant="outline" data-export-retry hidden>{{ __('exports.advanced.retry') }}</x-ui.button>
                         <p data-export-status aria-live="polite" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant"></p>
                         <fieldset class="tw:border tw:border-outline tw:rounded-ui-sm tw:p-3">

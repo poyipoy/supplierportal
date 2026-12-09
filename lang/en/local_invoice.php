@@ -378,6 +378,7 @@ return [
     ],
     'actions' => [
         'submit' => 'Submit Invoice',
+        'new_invoice_command' => 'New invoice',
         'submit_local' => 'Submit Local Invoice',
         'upload_new' => 'Upload New Invoice',
         'revise' => 'Revise Invoice',

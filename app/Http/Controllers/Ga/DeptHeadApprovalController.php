@@ -46,10 +46,6 @@ class DeptHeadApprovalController extends Controller
             ? Department::query()->whereIn('id', $headedIds)->orderBy('name')->get(['id', 'name'])
             : collect();
 
-        $filterDepartments = ($user->isFinance() || $user->isAdmin())
-            ? Department::query()->orderBy('name')->get(['id', 'name'])
-            : $headedDepartments;
-
         $viewData = [
             ...$ssr,
             'tab' => $tab,
@@ -57,7 +53,6 @@ class DeptHeadApprovalController extends Controller
             'pendingCount' => $pendingCount,
             'historyCount' => $historyCount,
             'headedDepartments' => $headedDepartments,
-            'filterDepartments' => $filterDepartments,
             'selectedDepartment' => $selectedDepartment,
             'isEscalationRole' => $user->isFinance() || $user->isAdmin(),
         ];
@@ -252,6 +247,11 @@ class DeptHeadApprovalController extends Controller
 
         $department = Department::query()->find($decodedId);
         abort_unless($department instanceof Department, 404);
+
+        $user = $request->user();
+        if (! $user?->isFinance() && ! $user?->isAdmin()) {
+            abort_unless(in_array($department->id, $user?->headedActiveDepartmentIds() ?? [], true), 404);
+        }
 
         return $department;
     }

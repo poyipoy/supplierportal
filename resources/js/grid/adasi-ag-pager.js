@@ -100,6 +100,7 @@ export function createAdasiAgPager({
         summary: i18n?.pagination?.summary || 'Showing :first to :last of :total results',
         summaryInfinite: i18n?.pagination?.summary_infinite || 'Loaded :count of :total results',
         summaryInfiniteOpen: i18n?.pagination?.summary_infinite_open || 'Loaded :count results',
+        summaryRecords: i18n?.pagination?.summary_records || 'Records :first–:last of :total',
         previous: i18n?.pagination?.previous || 'Previous',
         next: i18n?.pagination?.next || 'Next',
         page: i18n?.pagination?.page || 'Go to page :page',
@@ -336,6 +337,19 @@ export function createAdasiAgPager({
         loadedCount = 0,
         loading = false,
     } = {}) => {
+        if (mode === 'records') {
+            // Infor LN record window: no page links or page size; the window follows the viewport.
+            const safeTotal = Math.max(0, Math.floor(Number(total) || 0));
+            setFooterVisible(safeTotal > 0);
+            lengthWrap.hidden = true;
+            clearNode(listHost);
+            listHost.hidden = true;
+            summaryEl.textContent = safeTotal > 0
+                ? formatTemplate(labels.summaryRecords, { first: Math.max(1, from), last: Math.max(from, to), total: safeTotal })
+                : '';
+            return;
+        }
+
         if (mode === 'infinite') {
             const numericTotal = Number(total);
             const count = Math.max(0, Number(loadedCount) || 0);
@@ -363,6 +377,7 @@ export function createAdasiAgPager({
 
         setFooterVisible(true);
         lengthWrap.hidden = false;
+        listHost.hidden = false;
         const sizeStr = String(perPage);
         if (lengthSelect.value !== sizeStr && allowedSizes.includes(Number(perPage))) {
             lengthSelect.value = sizeStr;

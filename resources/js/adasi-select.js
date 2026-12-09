@@ -204,6 +204,7 @@ function syncWrapperLayout(select, wrapper, popover) {
     );
     const isTabular = isDt || classList.includes('ui-tabular-nums');
     const isBold = classList.includes('tw:font-bold');
+    const isFixedPosition = select.getAttribute?.('data-select-fixed-position') === 'true';
 
     const prevMirrored = wrapper._mirroredClasses || [];
     prevMirrored.forEach((cls) => wrapper.classList.remove(cls));
@@ -219,6 +220,11 @@ function syncWrapperLayout(select, wrapper, popover) {
     wrapper.classList.toggle('ui-custom-select--tabular', isTabular);
     wrapper.classList.toggle('ui-custom-select--bold', isBold);
     popover.classList.toggle('ui-custom-select__popover--compact', isDt);
+    if (isFixedPosition) {
+        popover.setAttribute('data-select-fixed-position', 'true');
+    } else {
+        popover.removeAttribute('data-select-fixed-position');
+    }
 
     const inlineWidth = select.style?.width || '';
     const inlineMinWidth = select.style?.minWidth || '';
@@ -309,16 +315,102 @@ function syncTriggerAria(select, trigger, valueSpan, baseId, doc, win) {
     }
 }
 
-function positionPopoverFallback(trigger, popover, listEl, isCompact, win) {
-    if (!trigger || !popover || !win || typeof trigger.getBoundingClientRect !== 'function') return;
+export function resolveGridHorizontalBounds(trigger, vw) {
+    let minLeft = VIEWPORT_PADDING;
+    let maxRight = Math.max(VIEWPORT_PADDING, vw - VIEWPORT_PADDING);
+
+    if (!trigger?.closest?.('.ag-grid-scrolling-cells')) {
+        return { minLeft, maxRight };
+    }
+
+    const gridViewport = trigger.closest('.ui-ag-grid__viewport');
+    if (gridViewport && typeof gridViewport.getBoundingClientRect === 'function') {
+        const vpRect = gridViewport.getBoundingClientRect();
+        if (vpRect && vpRect.width > 0) {
+            minLeft = Math.max(minLeft, Math.round(vpRect.left));
+            maxRight = Math.min(maxRight, Math.round(vpRect.right));
+        }
+    }
+
+    const headerRow = trigger.closest('.ag-header-row');
+    if (headerRow && typeof headerRow.querySelector === 'function') {
+        const pinnedLeft = headerRow.querySelector('.ag-grid-pinned-left-cells');
+        if (pinnedLeft && typeof pinnedLeft.getBoundingClientRect === 'function') {
+            const leftRect = pinnedLeft.getBoundingClientRect();
+            if (leftRect && leftRect.width > 0) {
+                minLeft = Math.max(minLeft, Math.round(leftRect.right));
+            }
+        }
+
+        const pinnedRight = headerRow.querySelector('.ag-grid-pinned-right-cells');
+        if (pinnedRight && typeof pinnedRight.getBoundingClientRect === 'function') {
+            const rightRect = pinnedRight.getBoundingClientRect();
+            if (rightRect && rightRect.width > 0) {
+                maxRight = Math.min(maxRight, Math.round(rightRect.left));
+            }
+        }
+    }
+
+    if (maxRight - minLeft < 88) {
+        return { minLeft: VIEWPORT_PADDING, maxRight: Math.max(VIEWPORT_PADDING, vw - VIEWPORT_PADDING) };
+    }
+
+    return { minLeft, maxRight };
+}
+
+function scrollOptionIntoListView(listEl, optionEl) {
+    if (!listEl || !optionEl) return;
+    if (typeof listEl.getBoundingClientRect === 'function' && typeof optionEl.getBoundingClientRect === 'function') {
+        const listRect = listEl.getBoundingClientRect();
+        const optRect = optionEl.getBoundingClientRect();
+        if (listRect && optRect && listRect.height > 0 && optRect.height > 0) {
+            if (optRect.top < listRect.top) {
+                listEl.scrollTop -= (listRect.top - optRect.top);
+            } else if (optRect.bottom > listRect.bottom) {
+                listEl.scrollTop += (optRect.bottom - listRect.bottom);
+            }
+            return;
+        }
+    }
+    if (typeof optionEl.scrollIntoView === 'function') {
+        optionEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+}
+
+function positionPopoverFallback(trigger, popover, listEl, isCompact, win, lockedCoords = null) {
+    if (!trigger || !popover || !win || typeof trigger.getBoundingClientRect !== 'function') return null;
 
     popover.style.position = 'fixed';
     popover.style.margin = '0';
     popover.style.inset = 'auto';
 
-    const triggerRect = trigger.getBoundingClientRect();
     const vw = win.innerWidth || 1024;
     const vh = win.innerHeight || 768;
+
+    if (lockedCoords) {
+        popover.style.minWidth = `${lockedCoords.minWidth}px`;
+        popover.style.maxWidth = `${lockedCoords.maxWidth}px`;
+        popover.style.left = `${lockedCoords.left}px`;
+        popover.style.maxHeight = `${Math.min(352, Math.floor(lockedCoords.availableHeight))}px`;
+
+        if (lockedCoords.openUp) {
+            const finalRect = typeof popover.getBoundingClientRect === 'function'
+                ? popover.getBoundingClientRect()
+                : { height: Math.min(220, lockedCoords.availableHeight) };
+            const finalHeight = finalRect.height || Math.min(220, lockedCoords.availableHeight);
+            const nextTop = Math.max(VIEWPORT_PADDING, Math.round(lockedCoords.triggerTop - ANCHOR_GAP - finalHeight));
+            popover.style.top = `${nextTop}px`;
+        } else {
+            popover.style.top = `${lockedCoords.top}px`;
+        }
+        if (listEl) {
+            listEl.style.maxHeight = `${Math.max(80, Math.floor(lockedCoords.availableHeight) - 56)}px`;
+        }
+        return lockedCoords;
+    }
+
+    const triggerRect = trigger.getBoundingClientRect();
+    const { minLeft, maxRight } = resolveGridHorizontalBounds(trigger, vw);
 
     const floorWidth = isCompact ? 88 : 136;
     const ceilingWidth = isCompact ? 224 : 416;
@@ -333,16 +425,18 @@ function positionPopoverFallback(trigger, popover, listEl, isCompact, win) {
     const popWidth = popRect.width || popover.offsetWidth || minWidth;
     const popHeight = popRect.height || popover.offsetHeight || 220;
 
-    let left = triggerRect.left;
-    if (left + popWidth > vw - VIEWPORT_PADDING) {
-        left = Math.max(VIEWPORT_PADDING, triggerRect.right - popWidth);
+    let left = Math.max(triggerRect.left, minLeft);
+    if (left + popWidth > maxRight) {
+        const rightAligned = Math.min(triggerRect.right, maxRight) - popWidth;
+        if (rightAligned >= minLeft) {
+            left = rightAligned;
+        } else if (maxRight - popWidth >= minLeft) {
+            left = maxRight - popWidth;
+        } else {
+            left = Math.min(left, Math.max(VIEWPORT_PADDING, vw - popWidth - VIEWPORT_PADDING));
+        }
     }
-    if (left + popWidth > vw - VIEWPORT_PADDING) {
-        left = Math.max(VIEWPORT_PADDING, vw - popWidth - VIEWPORT_PADDING);
-    }
-    if (left < VIEWPORT_PADDING) {
-        left = VIEWPORT_PADDING;
-    }
+    left = Math.max(VIEWPORT_PADDING, Math.min(left, Math.max(VIEWPORT_PADDING, vw - popWidth - VIEWPORT_PADDING)));
 
     const spaceBelow = Math.max(0, vh - triggerRect.bottom - ANCHOR_GAP - VIEWPORT_PADDING);
     const spaceAbove = Math.max(0, triggerRect.top - ANCHOR_GAP - VIEWPORT_PADDING);
@@ -364,11 +458,24 @@ function positionPopoverFallback(trigger, popover, listEl, isCompact, win) {
         top = Math.max(VIEWPORT_PADDING, vh - finalHeight - VIEWPORT_PADDING);
     }
 
-    popover.style.left = `${Math.round(left)}px`;
-    popover.style.top = `${Math.round(top)}px`;
+    const roundedLeft = Math.round(left);
+    const roundedTop = Math.round(top);
+    popover.style.left = `${roundedLeft}px`;
+    popover.style.top = `${roundedTop}px`;
     if (listEl) {
         listEl.style.maxHeight = `${Math.max(80, Math.floor(availableHeight) - 56)}px`;
     }
+
+    return {
+        left: roundedLeft,
+        top: roundedTop,
+        minWidth,
+        maxWidth,
+        openUp,
+        availableHeight,
+        triggerTop: triggerRect.top,
+        triggerBottom: triggerRect.bottom,
+    };
 }
 
 function createSelectInstance(select) {
@@ -483,14 +590,19 @@ function createSelectInstance(select) {
     let typeaheadBuffer = '';
     let typeaheadTimer = null;
     let fallbackCleanup = null;
+    let lockedCoords = null;
     let syncScheduled = false;
     let internalMutating = false;
     let destroyed = false;
+
+    const isFixedPositionMode = () => popover.getAttribute?.('data-select-fixed-position') === 'true';
+    const usesJsPositioning = () => isFixedPositionMode() || !supportsAnchorPositioning(win);
 
     const valueDesc = getNativeSelectDescriptor(win, 'value');
     const selectedIndexDesc = getNativeSelectDescriptor(win, 'selectedIndex');
 
     const cleanupFallbackPosition = () => {
+        lockedCoords = null;
         if (fallbackCleanup) {
             fallbackCleanup();
             fallbackCleanup = null;
@@ -514,19 +626,36 @@ function createSelectInstance(select) {
         cleanupFallbackPosition();
         if (!win?.addEventListener) return;
         const isCompact = popover.classList.contains('ui-custom-select__popover--compact');
+        const fixedLocked = isFixedPositionMode();
         const reposition = (event) => {
             if (event?.target === listEl) return;
             if (!isOpen || destroyed || trigger.isConnected === false) {
                 cleanupFallbackPosition();
                 return;
             }
-            positionPopoverFallback(trigger, popover, listEl, isCompact, win);
+            if (fixedLocked && event?.type === 'scroll') return;
+            const preservedCoords = fixedLocked && event?.type !== 'resize' ? lockedCoords : null;
+            const nextLocked = positionPopoverFallback(
+                trigger,
+                popover,
+                listEl,
+                isCompact,
+                win,
+                preservedCoords
+            );
+            if (fixedLocked && nextLocked && (!lockedCoords || event?.type === 'resize')) {
+                lockedCoords = nextLocked;
+            }
         };
         reposition();
-        win.addEventListener('scroll', reposition, { capture: true, passive: true });
+        if (!fixedLocked) {
+            win.addEventListener('scroll', reposition, { capture: true, passive: true });
+        }
         win.addEventListener('resize', reposition, { passive: true });
         fallbackCleanup = () => {
-            win.removeEventListener('scroll', reposition, { capture: true });
+            if (!fixedLocked) {
+                win.removeEventListener('scroll', reposition, { capture: true });
+            }
             win.removeEventListener('resize', reposition);
         };
     };
@@ -549,8 +678,8 @@ function createSelectInstance(select) {
         const activeHost = !searchWrap.hidden ? searchInput : trigger;
         activeHost.setAttribute('aria-activedescendant', activeNode.id);
 
-        if (scroll && typeof activeNode.scrollIntoView === 'function') {
-            activeNode.scrollIntoView({ block: 'nearest' });
+        if (scroll) {
+            scrollOptionIntoListView(listEl, activeNode);
         }
     };
 
@@ -731,9 +860,9 @@ function createSelectInstance(select) {
                 close(false);
             } else {
                 renderOptions();
-                if (!supportsAnchorPositioning(win)) {
+                if (usesJsPositioning()) {
                     const isCompact = popover.classList.contains('ui-custom-select__popover--compact');
-                    positionPopoverFallback(trigger, popover, listEl, isCompact, win);
+                    positionPopoverFallback(trigger, popover, listEl, isCompact, win, isFixedPositionMode() ? lockedCoords : null);
                 }
             }
         }
@@ -811,7 +940,7 @@ function createSelectInstance(select) {
             popover.classList.add('is-open');
         }
 
-        if (!supportsAnchorPositioning(win)) {
+        if (usesJsPositioning()) {
             bindFallbackPosition();
         }
 
@@ -1013,9 +1142,9 @@ function createSelectInstance(select) {
         searchQuery = searchInput.value;
         searchClear.hidden = searchQuery.length === 0;
         renderOptions();
-        if (!supportsAnchorPositioning(win)) {
+        if (usesJsPositioning()) {
             const isCompact = popover.classList.contains('ui-custom-select__popover--compact');
-            positionPopoverFallback(trigger, popover, listEl, isCompact, win);
+            positionPopoverFallback(trigger, popover, listEl, isCompact, win, isFixedPositionMode() ? lockedCoords : null);
         }
     };
 
@@ -1205,6 +1334,7 @@ function createSelectInstance(select) {
                 'required',
                 'data-async-invalid',
                 'data-select-search',
+                'data-select-fixed-position',
                 'data-placeholder',
                 'selected',
                 'label',

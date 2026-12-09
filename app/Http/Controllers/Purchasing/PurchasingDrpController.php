@@ -13,6 +13,7 @@ use App\Models\SupplierOverpaymentRefund;
 use App\Services\Payment\PaymentVoucherService;
 use App\Support\Grid\FinanceDrpGridBuilder;
 use App\Support\Grid\GridResponse;
+use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +64,8 @@ class PurchasingDrpController extends Controller
 
     public function indexPaid(Request $request, FinanceDrpGridBuilder $gridBuilder): View|JsonResponse
     {
+        $request->validate(FinanceDrpGridBuilder::paidQueryRules());
+
         $ssr = $gridBuilder->paidSsr($request, readOnly: true);
         $paidFilters = $ssr['paidFilters'];
         $tab = $paidFilters['tab'];
@@ -71,36 +74,10 @@ class PurchasingDrpController extends Controller
         $dateFrom = $paidFilters['date_from'];
         $dateTo = $paidFilters['date_to'];
         $overpaymentStatus = $paidFilters['overpayment_status'] ?? '';
-
-        // Metrics calculations
-        $unpaidStatuses = [
-            PaymentBatch::STATUS_DRAFT,
-            PaymentBatch::STATUS_FINALIZED,
-            PaymentBatch::STATUS_PARTIALLY_PAID,
-        ];
-
-        $unpaidBatchesQuery = PaymentBatch::whereIn('status', $unpaidStatuses)
-            ->where('status', '!=', PaymentBatch::STATUS_CANCELLED)
-            ->where('total_net_amount', '>', 0);
-
-        $paidBatchesQuery = PaymentBatch::where('status', PaymentBatch::STATUS_PAID);
-
-        $unpaidCount = (int) (clone $unpaidBatchesQuery)->count();
-        $unpaidAmount = (float) (clone $unpaidBatchesQuery)->sum('total_net_amount');
-        $paidCount = (int) (clone $paidBatchesQuery)->count();
-        $paidAmount = (float) (clone $paidBatchesQuery)->sum('total_net_amount');
-
-        $metrics = [
-            'total_batches' => $unpaidCount + $paidCount,
-            'unpaid_count' => $unpaidCount,
-            'unpaid_amount' => $unpaidAmount,
-            'paid_count' => $paidCount,
-            'paid_amount' => $paidAmount,
-        ];
-
+        $metrics = $gridBuilder->paidMetrics();
         $openOverpaymentsCount = (int) SupplierOverpaymentRefund::where('status', SupplierOverpaymentRefund::STATUS_OPEN)->count();
 
-        $viewData = array_merge($ssr, compact(
+        $viewData = array_merge($ssr, $gridBuilder->paidCommandBarState($paidFilters), compact(
             'tab',
             'type',
             'q',
@@ -111,16 +88,17 @@ class PurchasingDrpController extends Controller
             'openOverpaymentsCount',
         ));
 
-        // AJAX: return JSON with rendered HTML fragment + metrics
-        if ($request->ajax()) {
-            return response()->json([
-                'success' => true,
-                'html' => view('purchasing.drp._paid_table_content', $viewData)->render(),
-                'metrics' => $metrics,
-                'tab' => $tab,
-                'openOverpaymentsCount' => $openOverpaymentsCount,
-                'url' => $request->fullUrl(),
-            ]);
+        if (ServerTabsResponse::wants($request)) {
+            return ServerTabsResponse::make(
+                view('purchasing.drp._paid_table_content', $viewData)->render(),
+                $tab,
+                $request,
+                [
+                    'nav' => view('finance.drp._paid_status_nav', $viewData + ['paidRoute' => 'purchasing.drp.paid.index'])->render(),
+                    'metrics' => $metrics,
+                    'openOverpaymentsCount' => $openOverpaymentsCount,
+                ],
+            )->header('Cache-Control', 'private, no-store');
         }
 
         return view('purchasing.drp.paid', $viewData);
@@ -128,6 +106,8 @@ class PurchasingDrpController extends Controller
 
     public function paidGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
     {
+        $request->validate(FinanceDrpGridBuilder::paidQueryRules());
+
         return $gridBuilder->paidGridResponse($request, readOnly: true);
     }
 

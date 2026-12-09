@@ -378,6 +378,7 @@ return [
     ],
     'actions' => [
         'submit' => 'Ajukan Invoice',
+        'new_invoice_command' => 'Baru: Invoice',
         'submit_local' => 'Ajukan Invoice Lokal',
         'upload_new' => 'Unggah Invoice Baru',
         'revise' => 'Revisi Invoice',

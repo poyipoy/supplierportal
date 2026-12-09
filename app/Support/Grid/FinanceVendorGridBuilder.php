@@ -84,6 +84,23 @@ final class FinanceVendorGridBuilder
             options: ['path' => $request->url(), 'query' => $request->query()],
         );
 
+        $rawCategory = $request->query('vendor_category');
+        $rawPkp = $request->query('is_pkp');
+
+        $initialFilters = [];
+        if (is_string($rawCategory) && in_array($rawCategory, self::VENDOR_CATEGORIES, true)) {
+            $initialFilters['vendor_category'] = [
+                'op' => GridFilterCriterion::OP_EQ,
+                'val' => $rawCategory,
+            ];
+        }
+        if ($rawPkp === '1' || $rawPkp === '0') {
+            $initialFilters['is_pkp'] = [
+                'op' => GridFilterCriterion::OP_EQ,
+                'val' => $rawPkp,
+            ];
+        }
+
         return [
             'vendors' => $paginator,
             'gridColumns' => $this->columnDefinitions(),
@@ -91,6 +108,8 @@ final class FinanceVendorGridBuilder
             'gridInitialPagination' => $page->pagination(),
             'gridPageSize' => $pageSize,
             'tableViewPayload' => TableViewRegistry::ssrPayload($request->user(), self::TABLE_KEY, $request),
+            'initialSearch' => GridRequest::queryString($request, 'q'),
+            'initialFilters' => $initialFilters,
         ];
     }
 
@@ -104,12 +123,12 @@ final class FinanceVendorGridBuilder
             ->with(['supplier.bankAccounts', 'supplier.activeBankAccount']);
 
         $rawCategory = $request->query('vendor_category');
-        if (is_string($rawCategory) && in_array($rawCategory, self::VENDOR_CATEGORIES, true)) {
+        if (! array_key_exists('vendor_category', $gridRequest->filters) && is_string($rawCategory) && in_array($rawCategory, self::VENDOR_CATEGORIES, true)) {
             $query->whereRaw('('.self::VENDOR_CATEGORY_SQL.') = ?', [$rawCategory]);
         }
 
         $rawPkp = $request->query('is_pkp');
-        if ($rawPkp === '1' || $rawPkp === '0') {
+        if (! array_key_exists('is_pkp', $gridRequest->filters) && ($rawPkp === '1' || $rawPkp === '0')) {
             $query->whereRaw('('.self::IS_PKP_SQL.') = ?', [$rawPkp]);
         }
 

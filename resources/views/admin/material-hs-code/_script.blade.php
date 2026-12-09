@@ -29,27 +29,6 @@ const bootMaterialHsMaster = () => {
 
     const reloadGrid = (gridId) => window.AdasiAgGrid?.get?.(gridId)?.reload?.({ resetPage: false });
 
-    window.AdasiFilterBar?.bindLive?.('#materialsFilterBar', {
-        debounceMs: 250,
-        fields: [
-            { key: 'search', label: @json(__('local_invoice.actions.search')), selector: '#materialSearch', type: 'search' },
-            { key: 'status', label: @json(__('admin.copy.status')), selector: '#materialStatusFilter', type: 'select' },
-            { key: 'category', label: @json(__('admin.copy.hs_category')), selector: '#materialCategoryFilter', type: 'select', advanced: true },
-            { key: 'density', label: @json(__('admin.copy.density_profile')), selector: '#materialDensityFilter', type: 'select', advanced: true },
-            { key: 'manufacturer', label: @json(__('admin.copy.manufacturer_scope')), selector: '#materialManufacturerFilter', type: 'select', advanced: true },
-        ],
-    });
-
-    window.AdasiFilterBar?.bindLive?.('#rulesFilterBar', {
-        debounceMs: 250,
-        fields: [
-            { key: 'search', label: @json(__('local_invoice.actions.search')), selector: '#ruleSearch', type: 'search' },
-            { key: 'status', label: @json(__('admin.copy.status')), selector: '#ruleStatusFilter', type: 'select' },
-            { key: 'category', label: @json(__('admin.copy.category')), selector: '#ruleCategoryFilter', type: 'select', advanced: true },
-            { key: 'shape', label: @json(__('admin.copy.shape')), selector: '#ruleShapeFilter', type: 'select', advanced: true },
-        ],
-    });
-
     function setMethod(inputEl, method) {
         if (!inputEl) return;
         if (method) {
@@ -501,7 +480,7 @@ const bootMaterialHsMaster = () => {
             const li = document.createElement('li');
             li.className = 'tw:mb-2';
             li.appendChild(createTextEl('span', 'ui-tabular-nums tw:me-1').text(item.hs_code));
-            li.appendChild(document.createTextNode(item.note ? `— ${item.note}` : '— ' + @js(__('common.final_review.inactive_reference'))));
+            li.appendChild(document.createTextNode(item.note ? `: ${item.note}` : ': ' + @js(__('common.final_review.inactive_reference'))));
             list.appendChild(li);
         });
         container.appendChild(list);

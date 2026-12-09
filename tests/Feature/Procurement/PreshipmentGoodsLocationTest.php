@@ -164,6 +164,42 @@ class PreshipmentGoodsLocationTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_default_location_shows_its_single_remove_action_as_a_button_not_a_one_item_menu(): void
+    {
+        $default = SupplierGoodsLocation::create([
+            'supplier_id' => $this->supplier->id,
+            'name' => 'Default Mill',
+            'address' => '1 Default Road',
+            'city' => 'Osaka',
+            'country' => 'JP',
+            'is_default' => true,
+        ]);
+        $other = SupplierGoodsLocation::create([
+            'supplier_id' => $this->supplier->id,
+            'name' => 'Second Mill',
+            'address' => '2 Second Road',
+            'city' => 'Kobe',
+            'country' => 'JP',
+            'is_default' => false,
+        ]);
+
+        $html = $this->actingAs($this->supplier)
+            ->get(route('supplier.goods-locations.index'))
+            ->assertOk()
+            ->getContent();
+
+        // Default: one action (remove), so no "More" menu, but a labelled direct button that keeps the confirm handler.
+        $this->assertStringNotContainsString('id="dd-loc-'.$default->id.'"', $html);
+        $this->assertStringContainsString(
+            'class="ui-data-action ui-data-action--danger ui-focus-ring btn-delete-location" aria-label="'.e(__('shipments.mtc.remove').' Default Mill').'"',
+            $html
+        );
+
+        // Non-default: two actions (set default, remove) stay in the overflow menu.
+        $this->assertStringContainsString('id="dd-loc-'.$other->id.'"', $html);
+        $this->assertStringContainsString(route('supplier.goods-locations.default', $other), $html);
+    }
+
     public function test_max_twenty_active_locations_limit_is_enforced_and_soft_deleted_do_not_count(): void
     {
         $service = app(PreshipmentInspectionService::class);

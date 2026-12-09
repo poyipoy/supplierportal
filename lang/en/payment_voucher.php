@@ -39,6 +39,8 @@ return [
         'apply_filters' => 'Apply',
         'toggle_breakdown_show' => '+ PPN / PPh / Bank Fee',
         'toggle_breakdown_hide' => '- Hide PPN / PPh / Fee',
+        'new_command' => 'New payment voucher',
+        'new_employee_claim_command' => 'New employee claim',
     ],
     'filters' => [
         'search' => 'Search Voucher / Payee / Reference',
@@ -52,6 +54,11 @@ return [
         'payee_type' => 'Payee Source',
         'all_payee_types' => 'All Payee Sources',
         'date_range' => 'Voucher Date Range',
+        'voucher_date_from' => 'Voucher date from',
+        'voucher_date_to' => 'Voucher date to',
+        'claim_date_from' => 'Claim date from',
+        'claim_date_to' => 'Claim date to',
+        'claim_search' => 'Search claims',
     ],
     'departments' => [
         'finance' => 'Finance',

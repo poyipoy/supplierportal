@@ -3,19 +3,8 @@
 @section('page-title', __('supplier_audit.title'))
 
 @section('content')
-<div id="supplierAuditQueueContainer" class="tw:grid tw:gap-5" data-server-tabs-container>
-    <x-ui.page-header
-        :title="__('supplier_audit.title')"
-        :description="__('supplier_audit.purchasing_description')"
-        :eyebrow="__('supplier_audit.eyebrow')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="route('purchasing.supplier-audits.create')" variant="primary" size="sm">
-                <x-ui.icon name="plus" size="sm" />
-                <span>{{ __('supplier_audit.actions.assign') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div id="supplierAuditQueueContainer" class="tw:grid tw:gap-3" data-server-tabs-container>
+    <x-ui.grid-page-title :title="__('supplier_audit.title')" />
 
     {{-- U6: antrean kerja. Isi nav dirender server (lihat _queue_nav) dan ikut dikirim di setiap fragmen server tabs. --}}
     <div class="tw:flex tw:max-w-full">

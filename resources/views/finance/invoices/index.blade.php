@@ -3,31 +3,22 @@
 @section('page-title', $title ?? __('local_invoice.list.title'))
 
 @section('content')
-<div class="tw:grid tw:gap-4">
-    <x-ui.page-header
-        :title="$title ?? __('local_invoice.list.title')"
-        :description="__('finance.labels.invoice_list_help')"
-        :eyebrow="__('finance.labels.finance_ap')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="route('finance.dashboard')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('common.labels_review.dashboard') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('finance.drp.supplier')" variant="outline" size="sm">
-                <x-ui.icon name="wallet" size="sm" />
-                <span>{{ __('finance.copy_review.manage_drp') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-3 tw:min-w-0">
+    <x-ui.grid-page-title :title="$title ?? __('local_invoice.list.title')" />
 
+    {{-- Filter bar kept: `overdue` has no QBE column or chip yet (Wave E allowlist candidate). --}}
     @include('local-invoices.filters', ['gridMode' => true])
 
     @include('local-invoices.table', [
         'invoices' => $invoices,
         'portal' => 'finance',
         'gridTitle' => $title ?? __('local_invoice.list.title'),
-        'gridDescription' => trans_choice('local_invoice.list.summary', $invoices->total()),
+        'gridCommandBar' => true,
+        'gridReferences' => [
+            ['icon' => 'layout-dashboard', 'href' => route('finance.dashboard'), 'label' => __('common.labels_review.dashboard')],
+            ['icon' => 'wallet', 'href' => route('finance.drp.supplier'), 'label' => __('finance.copy_review.manage_drp')],
+        ],
+        'gridHelp' => __('finance.labels.invoice_list_help'),
     ])
 </div>
 @endsection

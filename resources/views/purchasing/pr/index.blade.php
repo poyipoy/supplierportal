@@ -4,88 +4,16 @@
 @section('page-title', __('purchasing.copy.purchase_requisitions'))
 
 @section('content')
-<div class="tw:grid tw:gap-4">
-    {{-- 1. Compact Page Header --}}
-    <x-ui.page-header
-        :title="__('purchasing.copy.purchase_requisition')"
-        :eyebrow="__('purchasing.copy.purchasing')"
-        :description="__('purchasing.copy.create_filter_and_monitor_material_requisitions_across_active_procurement_periods')"
-    >
-        <x-slot:actions>
-            <x-export.advanced-modal
-                export-key="purchasing.pr"
-                :action="route('purchasing.export.requisitions')"
-                :periods="$periods"
-                :filter-selectors="[
-                    'search' => '#filter_pr_search',
-                    'period_id' => '#period_id',
-                    'status' => '#status',
-                ]"
-                trigger-id="exportRequisitionsBtn"
-            />
-            <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.create')" size="sm">
-                <x-ui.icon name="plus-circle" size="sm" />
-                <span>{{ __('purchasing.copy.create_requisition') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:gap-3">
+    <x-ui.grid-page-title :title="__('purchasing.copy.purchase_requisitions')" />
 
-    {{-- 2. Operational Filter Bar (Single Search Input) --}}
-    <x-ui.filter-bar
-        id="prFilterBar"
-        mode="live"
-        :sticky="true"
-        reset-id="resetFilter"
-        :reset-label="__('purchasing.copy.reset')"
-    >
-        <x-slot:search>
-            <label for="filter_pr_search" class="tw:sr-only">{{ __('purchasing.copy.search') }}</label>
-            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-            <input
-                type="search"
-                id="filter_pr_search"
-                name="search"
-                class="ui-input ui-input--sm ui-filter-bar__search-input"
-                placeholder="{{ __('exports.advanced.filters.placeholders.pr_search') }}"
-                autocomplete="off"
-                aria-label="{{ __('purchasing.copy.search') }}"
-                value="{{ request('search') }}"
-            >
-        </x-slot:search>
-
-        <x-slot:filters>
-            <label for="period_id" class="tw:sr-only">{{ __('purchasing.copy.filter_by_period') }}</label>
-            <select name="period_id" id="period_id" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-52" aria-label="{{ __('purchasing.copy.filter_by_period') }}">
-                <option value="">{{ __('purchasing.copy.all_periods') }}</option>
-                @foreach($periods as $period)
-                    <option value="{{ $period->id }}" @selected((string) request('period_id') === (string) $period->id)>{{ $period->display_label }}</option>
-                @endforeach
-            </select>
-
-            <label for="status" class="tw:sr-only">{{ __('purchasing.copy.filter_by_status') }}</label>
-            <select name="status" id="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('purchasing.copy.filter_by_status') }}">
-                <option value="">{{ __('purchasing.copy.all_statuses') }}</option>
-                <option value="draft" @selected(request('status') === 'draft')>{{ __('purchasing.copy.draft') }}</option>
-                <option value="submitted" @selected(request('status') === 'submitted')>{{ __('purchasing.copy.submitted') }}</option>
-                <option value="rejected" @selected(request('status') === 'rejected')>{{ __('purchasing.copy.rejected') }}</option>
-                <option value="bidding" @selected(request('status') === 'bidding')>{{ __('purchasing.copy.bidding') }}</option>
-                <option value="completed" @selected(request('status') === 'completed')>{{ __('purchasing.copy.completed') }}</option>
-                <option value="cancelled" @selected(request('status') === 'cancelled')>{{ __('status.pr.cancelled') }}</option>
-            </select>
-        </x-slot:filters>
-
-        <x-slot:chips>
-            <x-ui.filter-chips id="filterChips" />
-        </x-slot:chips>
-    </x-ui.filter-bar>
-
-    {{-- 3. ADASI AG Grid --}}
+    {{-- Grid-First Workspace: the grid command bar carries New, search and export; the Status filter
+         cell and the period scope chip replace the former filter bar. --}}
     <x-ui.ag-grid
         id="prGrid"
         variant="index"
-        mode="paginated"
         table-key="purchasing.purchase_requisitions"
-        :aria-label="__('purchasing.copy.purchase_requisitions')"
+        :title="__('purchasing.copy.purchase_requisitions')"
         :data-url="route('purchasing.requisitions.grid-data')"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
@@ -93,8 +21,31 @@
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :columns="$gridColumns"
         :page-size="$pageSize"
-        filter-bar-selector="#prFilterBar"
-        filter-chips-selector="#filterChips"
+        :initial-search="$initialSearch"
+        :initial-filters="$initialFilters"
+        :scope-chips="$scopeChips"
+        command-bar
+        searchable
+        :search-placeholder="__('exports.advanced.filters.placeholders.pr_search')"
+        :search-label="__('purchasing.copy.search')"
+    >
+        <x-slot:create>
+            <x-ui.grid-command create :href="\App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.create')" :aria-label="__('purchasing.copy.new_requisition_command')" />
+        </x-slot:create>
+        <x-slot:export>
+            <x-export.grid-menu export-key="purchasing.pr" />
+        </x-slot:export>
+        <x-slot:help>{{ __('purchasing.copy.create_filter_and_monitor_material_requisitions_across_active_procurement_periods') }}</x-slot:help>
+    </x-ui.ag-grid>
+
+    {{-- Rendered outside the grid section so grid shortcuts never fire from inside the dialogs. --}}
+    <x-export.advanced-modal
+        export-key="purchasing.pr"
+        :action="route('purchasing.export.requisitions')"
+        :periods="$periods"
+        triggers="external"
+        grid-source="#prGrid"
+        :grid-map="['status' => 'status']"
     />
 
     {{-- 4. Accessible PR Items Preview Slide-Over Drawer --}}
@@ -176,27 +127,3 @@
     </dialog>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-(() => {
-    const bootPurchasingPrFilterChips = () => {
-        if (typeof window.AdasiFilterBar?.bindLive !== 'function') return;
-
-        window.AdasiFilterBar.bindLive('#prFilterBar', {
-            fields: [
-                { key: 'search', label: @json(__('purchasing.copy.search')), selector: '#filter_pr_search', type: 'search' },
-                { key: 'period_id', label: @json(__('purchasing.copy.period')), selector: '#period_id', type: 'select' },
-                { key: 'status', label: @json(__('purchasing.copy.status')), selector: '#status', type: 'select' },
-            ],
-        });
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootPurchasingPrFilterChips, { once: true });
-    } else {
-        bootPurchasingPrFilterChips();
-    }
-})();
-</script>
-@endpush

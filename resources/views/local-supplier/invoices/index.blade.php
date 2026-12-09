@@ -3,36 +3,33 @@
 @section('page-title', __('local_invoice.list.title'))
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header
-        :title="__('local_invoice.list.all')"
-        :description="__('local_invoice.list.description')"
-        :eyebrow="__('local_invoice.labels.local_invoice')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="route('local-supplier.dashboard')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('common.labels_review.dashboard') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('local-supplier.invoices.create')" :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)" :title="($supplierAuditInvoiceBlock ?? null) ? __('supplier_audit.invoice_block.short') : null" variant="primary" size="sm">
-                <x-ui.icon name="plus" size="sm" />
-                <span>{{ __('local_invoice.actions.submit') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
-
-    @include('local-supplier.supplier-audits._invoice-block-banner')
-
-    @include('local-invoices.filters', ['gridMode' => true])
+<div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-3 tw:min-w-0">
+    <x-ui.grid-page-title :title="__('local_invoice.list.all')">
+        <x-slot:status>
+            @include('local-supplier.supplier-audits._invoice-block-banner', ['supplierAuditBlockMessageId' => 'supplierAuditInvoiceBlockMessage'])
+        </x-slot:status>
+    </x-ui.grid-page-title>
 
     @include('local-invoices.table', [
         'portal' => 'local-supplier',
         'gridTitle' => __('local_invoice.list.mine'),
-        'gridDescription' => trans_choice('local_invoice.list.summary', $invoices->total()),
+        'gridCommandBar' => true,
+        'gridSearchable' => true,
+        'gridInitialSearch' => $initialSearch ?? '',
+        'gridInitialFilters' => $initialFilters ?? [],
+        'gridScopeChips' => $scopeChips ?? [],
+        'gridCreate' => [
+            'href' => route('local-supplier.invoices.create'),
+            'label' => __('local_invoice.actions.new_invoice_command'),
+            'disabled' => (bool) ($supplierAuditInvoiceBlock ?? null),
+            'tooltip' => __('supplier_audit.invoice_block.short'),
+            // Persistent reason for AT (the tooltip only describes while shown).
+            'describedby' => 'supplierAuditInvoiceBlockMessage',
+        ],
+        'gridReferences' => [
+            ['icon' => 'arrow-left', 'href' => route('local-supplier.dashboard'), 'label' => __('common.labels_review.dashboard')],
+        ],
+        'gridHelp' => __('local_invoice.list.description'),
     ])
 </div>
 @endsection
-
-@push('scripts')
-    @include('local-invoices._grid_filter_script')
-@endpush

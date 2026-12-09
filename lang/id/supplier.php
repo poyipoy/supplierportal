@@ -207,6 +207,7 @@ return [
         'save' => 'Simpan',
         'save_draft' => 'Simpan Draf',
         'save_progress_update' => 'Simpan Pembaruan Progres',
+        'search_purchase_orders' => 'Cari Purchase Order',
         'select' => 'Pilih',
         'select_material_first' => 'Pilih material terlebih dahulu',
         'select_material_specification' => 'Pilih Spesifikasi Material',
@@ -558,7 +559,7 @@ return [
     ],
     'titles' => [
         'requisitions' => 'Daftar PR: :period - ADASI Portal',
-        'requisitions_page' => 'Permintaan Pembelian — :period',
+        'requisitions_page' => 'Permintaan Pembelian (:period)',
         'quotation' => 'Penawaran: :number - ADASI Portal',
     ],
     'page' => [

@@ -702,6 +702,8 @@ document.addEventListener('adasi:server-tabs:updated', (event) => {
     const root = event.target instanceof Element ? event.target : null;
     if (root?.querySelector('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(root));
     if (root?.querySelector(AG_GRID_SELECTOR)) loadAgGrid().then((module) => module.bootAdasiAgGrids(root));
+    // A swapped fragment may carry its own <x-export.advanced-modal> + grid export menu; boot is idempotent per root.
+    window.AdasiAdvancedExport.initialize(root);
     if (root?.querySelector('#interSupplierConfig')) import('./inter-supplier-comparison').then(module => module.bootInterSupplierComparison(document));
 });
 

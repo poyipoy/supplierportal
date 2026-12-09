@@ -2,98 +2,12 @@
 @section('title', __('purchasing.copy.consolidate_selected_items_adasi_portal'))
 @section('page-title', __('purchasing.copy.consolidate_selected_items'))
 @section('content')
-<div class="tw:grid tw:gap-4">
-    <x-ui.page-header :title="__('purchasing.copy.consolidate_selected_items')" :eyebrow="__('purchasing.copy.purchasing')"
-        :description="__('purchasing.copy.select_previously_chosen_item_offers_from_one_supplier_and_currency_to_combine_into_a_purchase_order')">
-        <x-slot:actions>
-            <x-ui.button :href="route('purchasing.purchase-orders.index')" variant="outline">{{ __('purchasing.copy.purchase_orders') }}</x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-3 tw:min-w-0">
+    <x-ui.grid-page-title :title="__('purchasing.copy.consolidate_selected_items')" />
     @php
-        $consolidateResetUrl = route('purchasing.purchase-orders.consolidate-awards');
-        $consolidateRemoveUrl = static function (array $dropKeys) use ($consolidateResetUrl): string {
-            $query = request()->query();
-            foreach ($dropKeys as $key) {
-                unset($query[$key]);
-            }
-
-            return $query === [] ? $consolidateResetUrl : $consolidateResetUrl.'?'.http_build_query($query);
-        };
-
-        $consolidateChips = [];
-        if (request()->filled('search')) {
-            $consolidateChips[] = [
-                'key' => 'search',
-                'label' => __('purchasing.copy.search'),
-                'value' => (string) request('search'),
-                'removeUrl' => $consolidateRemoveUrl(['search']),
-            ];
-        }
-        if (request()->filled('supplier_id')) {
-            $selectedConsSupplier = $suppliers->firstWhere('hash', request('supplier_id'));
-            $consolidateChips[] = [
-                'key' => 'supplier_id',
-                'label' => __('purchasing.copy.supplier'),
-                'value' => $selectedConsSupplier ? $selectedConsSupplier->name : (string) request('supplier_id'),
-                'removeUrl' => $consolidateRemoveUrl(['supplier_id']),
-            ];
-        }
-        if (request()->filled('currency')) {
-            $consolidateChips[] = [
-                'key' => 'currency',
-                'label' => __('purchasing.copy.currency'),
-                'value' => \App\Models\ExchangeRate::currencyLabel((string) request('currency')),
-                'removeUrl' => $consolidateRemoveUrl(['currency']),
-            ];
-        }
         $firstAwardPort = $awards->first()?->purchaseRequisition?->port_of_discharge;
         $defaultConsolidationPort = old('port_of_discharge', $firstAwardPort ?: (\App\Support\Procurement\LogisticsTerms::ports()[0] ?? 'TANJUNG_PRIOK'));
     @endphp
-
-    <x-ui.filter-bar
-        id="consolidateAwardsFilterForm"
-        :action="$consolidateResetUrl"
-        :has-active-filters="count($consolidateChips) > 0"
-        :reset-url="$consolidateResetUrl"
-        :reset-label="__('purchasing.copy.reset')"
-        :submit-label="__('purchasing.copy.filter')"
-    >
-        <x-slot:search>
-            <label for="consolidateSearchInput" class="tw:sr-only">{{ __('purchasing.copy.search_pr_or_material') }}</label>
-            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-            <input
-                id="consolidateSearchInput"
-                type="search"
-                name="search"
-                class="ui-input ui-input--sm ui-filter-bar__search-input"
-                value="{{ request('search') }}"
-                placeholder="{{ __('purchasing.copy.search_pr_or_material') }}"
-                aria-label="{{ __('purchasing.copy.search_pr_or_material') }}"
-            >
-        </x-slot:search>
-
-        <x-slot:filters>
-            <label for="consolidateSupplierFilter" class="tw:sr-only">{{ __('purchasing.copy.supplier') }}</label>
-            <select id="consolidateSupplierFilter" name="supplier_id" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-56" aria-label="{{ __('purchasing.copy.supplier') }}">
-                <option value="">{{ __('purchasing.copy.all_suppliers') }}</option>
-                @foreach($suppliers as $supplier)
-                    <option value="{{ $supplier->hash }}" @selected(request('supplier_id') === $supplier->hash)>{{ $supplier->name }}</option>
-                @endforeach
-            </select>
-
-            <label for="consolidateCurrencyFilter" class="tw:sr-only">{{ __('purchasing.copy.currency') }}</label>
-            <select id="consolidateCurrencyFilter" name="currency" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-36" aria-label="{{ __('purchasing.copy.currency') }}">
-                <option value="">{{ __('purchasing.copy.all_currencies') }}</option>
-                @foreach(\App\Models\ExchangeRate::CURRENCIES as $currency)
-                    <option value="{{ $currency }}" @selected(request('currency') === $currency)>{{ \App\Models\ExchangeRate::currencyLabel($currency) }}</option>
-                @endforeach
-            </select>
-        </x-slot:filters>
-
-        <x-slot:chips>
-            <x-ui.filter-chips id="consolidateAwardsFilterChips" :items="$consolidateChips" :clear-url="$consolidateResetUrl" />
-        </x-slot:chips>
-    </x-ui.filter-bar>
 
     @unless($poGenerationEnabled)
         <x-ui.alert tone="warning">{{ __('procurement.po_generation.disabled_notice') }}</x-ui.alert>
@@ -105,14 +19,12 @@
     <x-ui.ag-grid
         id="consolidateAwardsGrid"
         :title="__('purchasing.copy.consolidate_selected_items')"
-        :description="__('purchasing.copy.only_checked_items_on_this_page_will_be_included')"
         variant="index"
-        mode="paginated"
         :selectable="true"
         table-key="purchasing.po.consolidate_awards"
         :data-url="route('purchasing.purchase-orders.consolidate-awards.grid-data')"
-        filter-bar-selector="#consolidateAwardsFilterForm"
-        filter-chips-selector="#consolidateAwardsFilterChips"
+        :initial-search="$initialSearch"
+        :scope-chips="$scopeChips"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"
@@ -123,7 +35,18 @@
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :empty-description="__('purchasing.copy.no_eligible_selected_offers_match_these_filters')"
+        command-bar
+        searchable
+        search-name="search"
+        :search-placeholder="__('purchasing.copy.search_pr_or_material')"
+        :search-label="__('purchasing.copy.search_pr_or_material')"
     >
+        <x-slot:references>
+            <x-ui.grid-command-item icon="file-text" :href="\App\Support\PurchasingNavigation::listUrl('purchasing.purchase-orders.index')">
+                {{ __('purchasing.copy.purchase_orders') }}
+            </x-ui.grid-command-item>
+        </x-slot:references>
+        <x-slot:help>{{ __('purchasing.copy.select_previously_chosen_item_offers_from_one_supplier_and_currency_to_combine_into_a_purchase_order') }} {{ __('purchasing.copy.only_checked_items_on_this_page_will_be_included') }}</x-slot:help>
         <x-slot:bulkActions>
             <span
                 class="tw:hidden tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface ui-tabular-nums"
@@ -203,15 +126,6 @@
     const orderQtyState = new Map();
 
     const bootConsolidateAwards = () => {
-        window.AdasiFilterBar?.bindLive?.('#consolidateAwardsFilterForm', {
-            debounceMs: 250,
-            fields: [
-                { key: 'search', label: @json(__('purchasing.copy.search')), selector: '#consolidateSearchInput', type: 'search' },
-                { key: 'supplier_id', label: @json(__('purchasing.copy.supplier')), selector: '#consolidateSupplierFilter', type: 'select' },
-                { key: 'currency', label: @json(__('purchasing.copy.currency')), selector: '#consolidateCurrencyFilter', type: 'select' },
-            ],
-        });
-
         const gridEl = document.getElementById('consolidateAwardsGrid');
         const formEl = document.getElementById('awardConsolidationForm');
         const warningEl = document.getElementById('mixedLogisticsWarning');

@@ -25,15 +25,59 @@ class AuthAuditLogController extends Controller
 {
     public function index(Request $request, UserPreferenceService $preferences): View
     {
+        $userFilter = $this->resolveUserFilter($request->query('user_id'));
+
+        $validated = $request->validate([
+            'user_id' => ['nullable', 'string', 'max:255'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'email' => ['nullable', 'string', 'max:255'],
+            'event' => ['nullable', 'string', 'in:'.implode(',', AuthAuditLog::EVENTS)],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+        ]);
+
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
 
+        $initialSearch = trim((string) ($validated['search'] ?? $validated['email'] ?? ''));
+        $initialFilters = [];
+        if (! empty($validated['event'])) {
+            $initialFilters['event'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => (string) $validated['event']];
+        }
+
+        $scopeChips = [];
+        if ($userFilter instanceof User) {
+            $scopeChips[] = [
+                'name' => 'user_id',
+                'value' => (string) $userFilter->getRouteKey(),
+                'label' => __('admin.copy.actor'),
+                'valueLabel' => $userFilter->name.' ('.$userFilter->email.')',
+            ];
+        }
+        if (! empty($validated['date_from'])) {
+            $scopeChips[] = [
+                'name' => 'date_from',
+                'value' => (string) $validated['date_from'],
+                'label' => __('admin.copy.from_date'),
+                'valueLabel' => (string) $validated['date_from'],
+            ];
+        }
+        if (! empty($validated['date_to'])) {
+            $scopeChips[] = [
+                'name' => 'date_to',
+                'value' => (string) $validated['date_to'],
+                'label' => __('admin.copy.to_date'),
+                'valueLabel' => (string) $validated['date_to'],
+            ];
+        }
+
         return view('admin.auth-audit-logs.index', [
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
-            'events' => AuthAuditLog::EVENTS,
             'pageSize' => $pageSize,
             'tableViewPayload' => TableViewRegistry::ssrPayload($request->user(), 'admin.auth_audit_logs', $request),
             'gridColumns' => $this->gridColumnDefinitions(),
+            'initialSearch' => $initialSearch,
+            'initialFilters' => $initialFilters,
+            'scopeChips' => $scopeChips,
         ]);
     }
 

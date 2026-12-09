@@ -7,7 +7,11 @@
         'done' => 'circle-check',
         'all' => 'layers',
     ];
-    $baseQuery = array_filter(['period' => $filters['period'] ?? null, 'supplier' => $filters['supplier'] ?? null]);
+    $baseQuery = array_filter([
+        'period' => $filters['period'] ?? null,
+        'supplier' => $filters['supplier'] ?? null,
+        'search' => filled($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
+    ]);
 @endphp
 @foreach($queueTabs as $key => $icon)
     @php

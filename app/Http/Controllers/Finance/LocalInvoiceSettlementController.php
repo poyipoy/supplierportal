@@ -12,6 +12,7 @@ use App\Services\Payment\LocalInvoicePaymentService;
 use App\Services\Payment\LocalInvoiceVoucherService;
 use App\Services\Payment\SupplierOverpaymentService;
 use App\Support\Grid\FinanceOverpaymentGridBuilder;
+use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -81,6 +82,7 @@ class LocalInvoiceSettlementController extends Controller
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
+            'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in([SupplierOverpaymentRefund::STATUS_OPEN, SupplierOverpaymentRefund::STATUS_SETTLED])],
             'supplier_id' => ['nullable', 'string', 'max:100'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
@@ -89,10 +91,47 @@ class LocalInvoiceSettlementController extends Controller
 
         $ssr = $grid->ssrPayload($request, $filters);
 
+        $initialSearch = trim((string) ($filters['q'] ?? $filters['search'] ?? ''));
+        $initialFilters = [];
+        if (! empty($filters['status'])) {
+            $initialFilters['status'] = [
+                'op' => GridFilterCriterion::OP_EQ,
+                'val' => (string) $filters['status'],
+            ];
+        }
+
+        $scopeChips = [];
+        $selectedSupplier = $ssr['selectedSupplier'] ?? null;
+        if ($selectedSupplier instanceof User) {
+            $scopeChips[] = [
+                'name' => 'supplier_id',
+                'value' => (string) $selectedSupplier->hash,
+                'label' => __('local_invoice.labels.supplier'),
+                'valueLabel' => (string) ($selectedSupplier->supplier?->company_name ?: $selectedSupplier->name),
+            ];
+        }
+        if (! empty($filters['date_from'])) {
+            $scopeChips[] = [
+                'name' => 'date_from',
+                'value' => (string) $filters['date_from'],
+                'label' => __('finance.refund_surface.created_from'),
+                'valueLabel' => (string) $filters['date_from'],
+            ];
+        }
+        if (! empty($filters['date_to'])) {
+            $scopeChips[] = [
+                'name' => 'date_to',
+                'value' => (string) $filters['date_to'],
+                'label' => __('finance.refund_surface.created_to'),
+                'valueLabel' => (string) $filters['date_to'],
+            ];
+        }
+
         return view('finance.overpayments.index', [
             ...$ssr,
-            'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(),
-            'filters' => $filters,
+            'initialSearch' => $initialSearch,
+            'initialFilters' => $initialFilters,
+            'scopeChips' => $scopeChips,
         ]);
     }
 

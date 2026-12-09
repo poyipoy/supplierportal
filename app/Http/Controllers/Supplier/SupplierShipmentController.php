@@ -18,6 +18,7 @@ use App\Services\Procurement\PreshipmentInspectionService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\ShipmentService;
 use App\Services\UserPreferenceService;
+use App\Support\BusinessTime;
 use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
 use App\Support\Grid\GridColumn;
@@ -57,19 +58,40 @@ class SupplierShipmentController extends Controller
     /**
      * Display a listing of shipments for the authenticated supplier.
      */
-    public function index(Request $request, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences, RegionalDisplayFormatter $regionalFormatter)
     {
         Gate::authorize('viewAny', Shipment::class);
+        $filters = ShipmentExportFilters::validated($request, supplier: true);
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'supplier.shipments', $request);
         $gridColumns = $this->gridColumnDefinitions();
 
+        // Grid-first deep links: a status link lands in the Status filter cell; the shipment-date
+        // window (legacy date_from/date_to included) becomes removable scope chips.
+        $initialFilters = isset($filters['status']) ? ['status' => ['op' => 'eq', 'val' => $filters['status']]] : [];
+        $initialSearch = trim((string) ($filters['search'] ?? $filters['shipment_number'] ?? ''));
+        $scopeChips = [];
+        foreach (['start_date' => 'shipment_date_from', 'end_date' => 'shipment_date_to'] as $key => $labelKey) {
+            if (! empty($filters[$key])) {
+                $date = BusinessTime::parseDate((string) $filters[$key]);
+                $scopeChips[] = [
+                    'name' => $key,
+                    'value' => $date->toDateString(),
+                    'label' => __('shipments.copy.'.$labelKey),
+                    'valueLabel' => (string) $regionalFormatter->date($date),
+                ];
+            }
+        }
+
         return view('supplier.shipments.index', compact(
             'pageSize',
             'tableViewPayload',
             'gridColumns',
+            'initialFilters',
+            'initialSearch',
+            'scopeChips',
         ));
     }
 

@@ -191,7 +191,7 @@
                 :description="__($shipmentMtcEnabled ? 'supplier.copy.specify_your_availability_dimensions_and_price_per_kg_shipment_mtc' : 'supplier.copy.specify_your_availability_dimensions_price_per_kg_and_attach_mtc_certificates')"
             >
                 <x-slot:actions>
-                    <div class="tw:flex tw:items-center tw:gap-2 tw:flex-wrap tw:justify-end">
+                    <div class="quotation-material-toolbar tw:flex tw:min-w-0 tw:items-center tw:gap-2 tw:flex-wrap tw:justify-end">
                         {{-- Autosave Indicator --}}
                         <span id="autoSaveBadge" class="ui-status-chip ui-status-chip--success tw:hidden">
                             <x-ui.icon name="check" size="sm" class="tw:me-1" />{{ __('supplier.copy.draft_saved') }}

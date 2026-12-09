@@ -4,46 +4,30 @@
 @section('page-title', __('qc.copy.qc_inspections'))
 
 @section('content')
-<div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('qc.dashboard'),
-        __('purchasing.breadcrumbs.qc_inspections') => null,
-    ]" />
+<div class="tw:grid tw:gap-3">
+    <x-ui.grid-page-title :title="__('qc.copy.qc_inspections')" />
 
-    <x-ui.page-header
-        :title="__('qc.copy.qc_inspections')"
-        :eyebrow="__('qc.copy.quality_control')"
-        :description="__('qc.copy.process_arrived_shipments_waiting_for_quality_evaluation_and_review_completed_inspection_history')"
-    >
-        <x-slot:actions>
-            <div id="inspectionExportLink" class="tw:hidden"><x-export.advanced-modal export-key="qc.inspections" table="#historyTable" :action="route('qc.export.inspections')" :filter-selectors="['status' => '#historyStatusFilter']" /></div>
-        </x-slot:actions>
-    </x-ui.page-header>
-
-    {{-- Queue Tabs --}}
+    {{-- Queue Tabs: a deep link with History criteria opens the History tab server-side. --}}
     <x-ui.tab-list
         :label="__('qc.copy.inspection_queues')"
-        active="waiting"
+        :active="$activeTab"
         :tabs="[
             ['id' => 'waiting', 'label' => __('qc.copy.waiting_for_inspection'), 'icon' => 'clock', 'count' => $waitingCount, 'tone' => 'warning'],
             ['id' => 'history', 'label' => __('qc.copy.inspection_history'), 'icon' => 'history', 'count' => $historyCount],
         ]"
     />
 
-    {{-- Queue Panes --}}
+    {{-- Grid-First Workspace: each pane's grid carries its own command bar; only History exports. --}}
     <div class="tab-content" id="inspectionTabsContent">
-        {{-- Tab 1: Waiting for Inspection --}}
-        <div class="tab-pane active" id="waiting" role="tabpanel" aria-labelledby="waiting-tab" tabindex="0">
+        <div @class(['tab-pane', 'active' => $activeTab === 'waiting']) id="waiting" role="tabpanel" aria-labelledby="waiting-tab" tabindex="0" @if($activeTab !== 'waiting') hidden @endif>
             <div class="tw:grid tw:gap-3">
                 <x-ui.alert tone="info">{{ __('qc.copy.shipments_in_this_queue_have_arrived_at_the_warehouse_and_require_physical_qc_inspection') }}</x-ui.alert>
 
                 <x-ui.ag-grid
                     id="waitingTable"
                     variant="index"
-                    mode="paginated"
                     table-key="qc.inspections.waiting"
-                    :aria-label="__('qc.copy.waiting_for_inspection')"
+                    :title="__('qc.copy.waiting_for_inspection')"
                     :data-url="route('qc.inspections.waiting.grid-data')"
                     :views-endpoint="$waitingTableViewPayload['views_endpoint']"
                     :initial-view="$waitingTableViewPayload['initial_view']"
@@ -51,110 +35,51 @@
                     :can-share-team-views="$waitingTableViewPayload['can_share_team_views']"
                     :columns="$waitingGridColumns"
                     :page-size="$pageSize"
-                />
+                    command-bar
+                    searchable
+                    :search-placeholder="__('qc.copy.search_waiting_placeholder')"
+                    :search-label="__('qc.copy.search_waiting_label')"
+                >
+                    <x-slot:help>{{ __('qc.copy.process_arrived_shipments_waiting_for_quality_evaluation_and_review_completed_inspection_history') }}</x-slot:help>
+                </x-ui.ag-grid>
             </div>
         </div>
 
-        {{-- Tab 2: Inspection History --}}
-        <div class="tab-pane" id="history" role="tabpanel" aria-labelledby="history-tab" tabindex="0" hidden>
-            <div class="tw:grid tw:gap-3">
-                {{-- Filter Bar --}}
-                <x-ui.filter-bar
-                    id="qcHistoryFilterBar"
-                    mode="live"
-                    variant="embedded"
-                    reset-id="resetHistoryStatusFilter"
-                    :reset-label="__('qc.copy.reset_filter')"
-                >
-                    <x-slot:hidden>
-                        <input type="hidden" id="historyStartDate" name="start_date" value="{{ request('start_date') }}">
-                        <input type="hidden" id="historyEndDate" name="end_date" value="{{ request('end_date') }}">
-                    </x-slot:hidden>
-
-                    <x-slot:filters>
-                        <label for="historyStatusFilter" class="tw:sr-only">{{ __('qc.copy.inspection_outcome_status') }}</label>
-                        <select id="historyStatusFilter" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-56" aria-label="{{ __('qc.copy.inspection_outcome_status') }}">
-                            <option value="">{{ __('qc.copy.all_statuses_ok_ng') }}</option>
-                            <option value="ok" @selected(request('status') === 'ok')>{{ __('qc.copy.ok_status_label') }}</option>
-                            <option value="ng" @selected(request('status') === 'ng')>{{ __('qc.copy.ng_status_label') }}</option>
-                        </select>
-                    </x-slot:filters>
-
-                    <x-slot:chips>
-                        <x-ui.filter-chips id="historyFilterChips" />
-                    </x-slot:chips>
-                </x-ui.filter-bar>
-
-                <x-ui.ag-grid
-                    id="historyTable"
-                    variant="index"
-                    mode="paginated"
-                    table-key="qc.inspections.history"
-                    :aria-label="__('qc.copy.inspection_history')"
-                    :data-url="route('qc.inspections.history.grid-data')"
-                    :views-endpoint="$historyTableViewPayload['views_endpoint']"
-                    :initial-view="$historyTableViewPayload['initial_view']"
-                    :saved-views="$historyTableViewPayload['saved_views']"
-                    :can-share-team-views="$historyTableViewPayload['can_share_team_views']"
-                    :columns="$historyGridColumns"
-                    :page-size="$pageSize"
-                    filter-bar-selector="#qcHistoryFilterBar"
-                    filter-chips-selector="#historyFilterChips"
-                />
-            </div>
+        <div @class(['tab-pane', 'active' => $activeTab === 'history']) id="history" role="tabpanel" aria-labelledby="history-tab" tabindex="0" @if($activeTab !== 'history') hidden @endif>
+            <x-ui.ag-grid
+                id="historyTable"
+                variant="index"
+                table-key="qc.inspections.history"
+                :title="__('qc.copy.inspection_history')"
+                :data-url="route('qc.inspections.history.grid-data')"
+                :views-endpoint="$historyTableViewPayload['views_endpoint']"
+                :initial-view="$historyTableViewPayload['initial_view']"
+                :saved-views="$historyTableViewPayload['saved_views']"
+                :can-share-team-views="$historyTableViewPayload['can_share_team_views']"
+                :columns="$historyGridColumns"
+                :page-size="$pageSize"
+                :initial-filters="$historyInitialFilters"
+                :scope-chips="$historyScopeChips"
+                command-bar
+                searchable
+                :search-placeholder="__('qc.copy.search_history_placeholder')"
+                :search-label="__('qc.copy.search_history_label')"
+            >
+                <x-slot:export>
+                    <x-export.grid-menu export-key="qc.inspections" />
+                </x-slot:export>
+                <x-slot:help>{{ __('qc.copy.process_arrived_shipments_waiting_for_quality_evaluation_and_review_completed_inspection_history') }}</x-slot:help>
+            </x-ui.ag-grid>
         </div>
     </div>
+
+    {{-- Rendered outside the grid section so grid shortcuts never fire from inside the dialog. --}}
+    <x-export.advanced-modal
+        export-key="qc.inspections"
+        :action="route('qc.export.inspections')"
+        triggers="external"
+        grid-source="#historyTable"
+        :grid-map="['status' => 'status']"
+    />
 </div>
 @endsection
-
-@push('scripts')
-<script>
-(() => {
-    const bootQcInspectionsIndex = () => {
-        const historyTabBtn = document.querySelector('button[data-ui-tab-target="#history"]');
-        const waitingTabBtn = document.querySelector('button[data-ui-tab-target="#waiting"]');
-        const exportLinkEl = document.getElementById('inspectionExportLink');
-
-        historyTabBtn?.addEventListener('adasi:tab-shown', () => {
-            exportLinkEl?.classList.remove('tw:hidden');
-        });
-
-        waitingTabBtn?.addEventListener('adasi:tab-shown', () => {
-            exportLinkEl?.classList.add('tw:hidden');
-        });
-
-        const updateInspectionFilterState = function() {
-            const status = document.getElementById('historyStatusFilter')?.value ?? '';
-            const url = new URL(window.location.href);
-
-            if (status) {
-                url.searchParams.set('status', status);
-            } else {
-                url.searchParams.delete('status');
-            }
-
-            window.history.replaceState({}, '', url.toString());
-        };
-
-        window.AdasiFilterBar?.bindLive?.('#qcHistoryFilterBar', {
-            fields: [
-                { key: 'status', label: @json(__('qc.copy.status')), selector: '#historyStatusFilter', type: 'select' },
-            ],
-            onFilterChange: updateInspectionFilterState,
-        });
-
-        @if(request('status'))
-            if (historyTabBtn) {
-                window.AdasiTabs?.show?.(historyTabBtn);
-            }
-        @endif
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootQcInspectionsIndex, { once: true });
-    } else {
-        bootQcInspectionsIndex();
-    }
-})();
-</script>
-@endpush

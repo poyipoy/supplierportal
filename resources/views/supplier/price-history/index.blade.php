@@ -5,12 +5,7 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('purchasing.breadcrumbs.price_history') => null,
-    ]" />
-
+    {{-- Compact Page Header --}}
     <x-ui.page-header
         :title="__('supplier.copy.purchase_price_history')"
         :eyebrow="__('supplier.copy.commercial_intelligence')"
@@ -42,7 +37,7 @@
     <x-ui.ag-grid
         id="overviewTable"
         variant="index"
-        mode="infinite"
+        mode="records"
         height="clamp(24rem, 58dvh, 44rem)"
         table-key="supplier.price_history"
         :title="__('supplier.copy.materials_and_latest_pricing')"

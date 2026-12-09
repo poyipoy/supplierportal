@@ -23,6 +23,7 @@ use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaRelationSuggestions;
 use App\Services\Payment\ManualPaymentVoucherService;
 use App\Services\Payment\VoucherPdfRenderer;
+use App\Services\RegionalDisplayFormatter;
 use App\Support\BusinessTime;
 use App\Support\Export\ExportOptionsResolver;
 use App\Support\ExportConfirmation;
@@ -97,7 +98,7 @@ trait HandlesManualPaymentVouchers
 
             $ssr = $gridBuilder->claimsSsr($request, $this->routePrefix(), $filters, $selectedClaimDepartment);
 
-            return $this->renderPaymentVoucherIndex($request, array_merge($ssr, [
+            return $this->renderPaymentVoucherIndex($request, array_merge($ssr, $this->gridFirstIndexState('claims', $filters, $selectedClaimDepartment), [
                 'tab' => 'claims',
                 'vouchers' => null,
                 'filters' => $filters,
@@ -129,7 +130,7 @@ trait HandlesManualPaymentVouchers
 
         $ssr = $gridBuilder->vouchersSsr($request, $this->routePrefix(), $filters, $selectedPayeeDepartment);
 
-        return $this->renderPaymentVoucherIndex($request, array_merge($ssr, [
+        return $this->renderPaymentVoucherIndex($request, array_merge($ssr, $this->gridFirstIndexState('vouchers', $filters, $selectedPayeeDepartment), [
             'tab' => 'vouchers',
             'claims' => null,
             'filters' => $filters,
@@ -146,6 +147,54 @@ trait HandlesManualPaymentVouchers
             'drafts' => $drafts,
             'claimTypes' => GaClaim::CLAIM_TYPES,
         ]));
+    }
+
+    /**
+     * Grid-first deep links: status (and the voucher department / claim type) land in their filter
+     * cells; criteria without a column (payee source, department hash, date window) become scope chips.
+     *
+     * @param  array<string, mixed>  $filters  Validated index filters for the active tab.
+     * @return array{initialFilters: array<string, array{op: string, val: string}>, initialSearch: string, scopeChips: list<array{name: string, value: string, label: string, valueLabel: string}>}
+     */
+    private function gridFirstIndexState(string $tab, array $filters, ?Department $department): array
+    {
+        $formatter = app(RegionalDisplayFormatter::class);
+        $cells = $tab === 'claims'
+            ? ['status' => 'status', 'claim_type' => 'claim_type']
+            : ['status' => 'status', 'department' => 'source_department'];
+        $initialFilters = [];
+        foreach ($cells as $param => $column) {
+            if (! empty($filters[$param])) {
+                $initialFilters[$column] = ['op' => 'eq', 'val' => (string) $filters[$param]];
+            }
+        }
+
+        $scopeChips = [];
+        if ($tab === 'vouchers' && ! empty($filters['payee_type'])) {
+            $scopeChips[] = ['name' => 'payee_type', 'value' => (string) $filters['payee_type'], 'label' => __('payment_voucher.filters.payee_type'), 'valueLabel' => PaymentVoucher::payeeTypeLabel((string) $filters['payee_type'])];
+        }
+        if ($department instanceof Department) {
+            $scopeChips[] = $tab === 'claims'
+                ? ['name' => 'department', 'value' => (string) $department->hash, 'label' => __('departments.filters.department_label'), 'valueLabel' => (string) $department->name]
+                : ['name' => 'payee_department', 'value' => (string) $department->hash, 'label' => __('departments.filters.payee_department_label'), 'valueLabel' => (string) $department->name];
+        }
+        foreach (['date_from', 'date_to'] as $key) {
+            if (! empty($filters[$key])) {
+                $date = BusinessTime::parseDate((string) $filters[$key]);
+                $scopeChips[] = [
+                    'name' => $key,
+                    'value' => $date->toDateString(),
+                    'label' => __('payment_voucher.filters.'.($tab === 'claims' ? 'claim_' : 'voucher_').$key),
+                    'valueLabel' => (string) $formatter->date($date),
+                ];
+            }
+        }
+
+        return [
+            'initialFilters' => $initialFilters,
+            'initialSearch' => trim((string) ($filters['q'] ?? '')),
+            'scopeChips' => $scopeChips,
+        ];
     }
 
     public function gridData(Request $request, PaymentVoucherGridBuilder $gridBuilder): GridResponse

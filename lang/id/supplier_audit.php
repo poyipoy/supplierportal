@@ -75,6 +75,7 @@ return [
 
     'actions' => [
         'assign' => 'Tugaskan Audit',
+        'new_command' => 'Baru: Audit Supplier',
         'fill' => 'Isi Form',
         'continue' => 'Lanjutkan',
         'view' => 'Lihat',

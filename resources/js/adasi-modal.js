@@ -4,7 +4,7 @@ const bootedDocuments = new WeakSet();
 const TOP_DIALOG_BLOCKER_SELECTOR = '.swal2-container, [data-session-expired-modal][open]';
 const INNER_POPUP_SELECTOR = '.ui-calendar-panel:not([hidden]), .ui-time-panel:not([hidden])';
 const INNER_GRID_POPUP_SELECTOR = '.ag-popup-child';
-const INNER_SELECT_POPOVER_SELECTOR = '.ui-custom-select__popover[data-ui-select-open="true"], .ui-custom-select__popover.is-open, .ui-searchable-select__popover[data-ui-searchable-select-open="true"], .ui-searchable-select__popover.is-open';
+const INNER_SELECT_POPOVER_SELECTOR = '.ui-custom-select__popover[data-ui-select-open="true"], .ui-custom-select__popover.is-open, .ui-searchable-select__popover[data-ui-searchable-select-open="true"], .ui-searchable-select__popover.is-open, .ui-ag-operator-menu[data-ui-op-menu-open="true"], [data-ui-status-filter-open="true"]';
 
 function normalizeModalTargetSelector(trigger, attrName) {
     const raw = (trigger?.getAttribute?.(attrName) || '').trim();
@@ -30,6 +30,17 @@ function resolveElement(target, doc = typeof document !== 'undefined' ? document
         }
     }
     return typeof target === 'object' ? target : null;
+}
+
+function resolvePopoverInvoker(popover, doc) {
+    const id = popover?.id;
+    if (!id || !doc?.querySelector) return null;
+    const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
+    try {
+        return doc.querySelector(`[popovertarget="${escaped}"]`) || doc.querySelector(`[aria-controls="${escaped}"]`) || null;
+    } catch {
+        return null;
+    }
 }
 
 function getWindow(el) {
@@ -137,7 +148,7 @@ export class AdasiModal {
         return Boolean(this.el.open || this.el.hasAttribute?.('open'));
     }
 
-    show(relatedTarget = null) {
+    show(relatedTarget = null, { returnFocus = null } = {}) {
         if (this.isOpen()) return this;
 
         const doc = this._doc;
@@ -155,7 +166,7 @@ export class AdasiModal {
 
         const activeEl = doc?.activeElement;
         const fallbackFocus = activeEl && activeEl !== doc?.body && !this.el.contains?.(activeEl) ? activeEl : null;
-        this._returnFocusEl = normalizedTrigger || fallbackFocus;
+        this._returnFocusEl = returnFocus || normalizedTrigger || fallbackFocus;
         this._activeRelatedTarget = normalizedTrigger;
         this._trackedOpen = true;
         this._suppressNextHideEvent = false;
@@ -401,7 +412,11 @@ export function bootAdasiModals(root = typeof document !== 'undefined' ? documen
             openPopover.hidePopover();
         }
 
-        AdasiModal.getOrCreateInstance(dialogEl)?.show(openTrigger);
+        // A menu item inside a popover is hidden once the popover closes, so focus would fall to
+        // <body> when the dialog closes (WCAG 2.4.3). Return focus to the popover's invoker instead;
+        // relatedTarget stays the clicked item because show listeners read its data attributes.
+        const returnFocus = resolvePopoverInvoker(openPopover, doc);
+        AdasiModal.getOrCreateInstance(dialogEl)?.show(openTrigger, returnFocus ? { returnFocus } : {});
     });
 
     // Ensure raw <dialog.ui-native-dialog> elements closed natively emit lifecycle cleanup even before explicit JS instantiation.

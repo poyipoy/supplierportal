@@ -1,5 +1,6 @@
 import { createColumnDesigner } from './export-column-designer.js';
 import { yieldToMain } from './task-yield.js';
+import { readGridExportState, resolveExportTrigger, visibleFocusTarget } from './advanced-export-grid.js';
 
 const controllers = new WeakMap();
 const formatForms = new WeakSet();
@@ -13,7 +14,8 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
     const modal = root.querySelector('dialog.ui-native-dialog, .ui-export-designer-modal');
     const form = root.querySelector('[data-advanced-export-form]');
     const submit = root.querySelector('[data-export-submit]');
-    const quick = root.querySelector('[data-export-quick]');
+    // Grid-first pages render the Export menu in the grid command bar (`triggers="external"`).
+    const quick = resolveExportTrigger(root, document, 'data-export-quick');
     const status = root.querySelector('[data-export-status]');
     const error = root.querySelector('[data-export-error]');
     const select = root.querySelector('[data-export-preset]');
@@ -86,7 +88,14 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
     let previewState = null;
     form?.setAttribute?.('data-managed-submit', '');
     form?.setAttribute?.('data-no-loader', '');
-    let opener = root.querySelector('[data-export-open]');
+    let opener = resolveExportTrigger(root, document, 'data-export-open');
+    const gridWarning = root.querySelector('[data-export-grid-warning]');
+    let gridUnmapped = [];
+    const syncGridWarning = () => {
+        if (!gridWarning) return;
+        gridWarning.hidden = gridUnmapped.length === 0;
+        gridWarning.textContent = gridUnmapped.length ? text('grid_unmapped_filters', { columns: gridUnmapped.join(', ') }) : '';
+    };
     const renderPreview = () => {
         if (!previewEl) return;
         const baseClass = 'ui-export-preview tw:mr-auto tw:text-ui-xs ui-tabular-nums';
@@ -161,7 +170,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
             teamReadonlyHint.hidden = !(selected && selected.scope === 'team' && !editable);
         }
         select.disabled = !available;
-        quick.disabled = Boolean(pending || exportFlight || disposed);
+        if (quick) quick.disabled = Boolean(pending || exportFlight || disposed);
         if (retry) retry.disabled = Boolean(pending || exportFlight || disposed);
         syncCsvDelimiter();
         designer.setEnabled(available);
@@ -273,6 +282,11 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
                 values[name] = input.value;
             }
         });
+        // The grid on screen wins over URL and initial values (Grid-First Workspace Contract, D4).
+        const grid = readGridExportState({ root, doc: document, win: window, knownFilters: definition?.filters });
+        gridUnmapped = grid?.unmappedLabels || [];
+        syncGridWarning();
+        if (grid) Object.assign(values, grid.values);
         if (!values.search) {
             const legacySearch = values.po_number || values.pr_number || values.shipment_number;
             if (legacySearch) values.search = legacySearch;
@@ -466,7 +480,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         }
         select.replaceChildren(defaultOpt, ...presets.map((preset) => option(preset.name, preset.id)));
     };
-    const applyPreset = (preset) => {
+    const applyPreset = (preset, { currentFiltersOnly = false } = {}) => {
         // A presented preset is already normalized by the server. Reject a
         // mismatch instead of silently repairing order/required membership.
         try {
@@ -478,7 +492,8 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
             ready = false;
             throw new Error(text('invalid_columns'));
         }
-        setFilters(preset?.filters || currentFilters());
+        // Quick Export keeps the preset's columns/format but always exports what is filtered on screen.
+        setFilters(!currentFiltersOnly && preset?.filters ? preset.filters : currentFilters());
         select.value = preset?.id || '';
         formatSelect.value = preset?.format || 'xlsx';
         if (delimiterSelect) {
@@ -634,7 +649,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         opening = true;
         shown = false;
         if (preserveOnShow) { preserveOnShow = false; return; }
-        opener = event.relatedTarget || event.detail?.relatedTarget || root.querySelector('[data-export-open]');
+        opener = event.relatedTarget || event.detail?.relatedTarget || resolveExportTrigger(root, document, 'data-export-open');
         return runLoad(begin('load'));
     });
     listen(modal, 'adasi:modal-shown', () => {
@@ -644,14 +659,16 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         else root.querySelector('.modal-title')?.focus();
     });
     listen(modal, 'adasi:modal-hide', () => { opening = false; shown = false; closing = true; invalidate(); ready = false; previewState = null; renderPreview(); designer.suspend(); updateControls(); });
-    listen(modal, 'adasi:modal-hidden', () => { closing = false; if (!disposed) opener?.focus(); });
+    listen(modal, 'adasi:modal-hidden', () => { closing = false; if (!disposed) visibleFocusTarget(opener, document)?.focus?.(); });
     listen(quick, 'click', async () => {
         if (quick.disabled) return;
         opener = quick;
         const operation = begin('quick', quick);
         try {
             if (!await load(operation) || !current(operation)) return;
-            applyPreset(presets.find((preset) => preset.is_default && preset.scope !== 'team'));
+            applyPreset(presets.find((preset) => preset.is_default && preset.scope !== 'team'), { currentFiltersOnly: true });
+            // A grid filter the export cannot apply would widen the file silently: show the designer instead.
+            if (gridUnmapped.length) { revealFailure(); return; }
             await dispatch(operation);
         } catch (e) { if (current(operation)) { showError(e.message || text('failed'), !ready); revealFailure(); } }
         finally { finish(operation); }

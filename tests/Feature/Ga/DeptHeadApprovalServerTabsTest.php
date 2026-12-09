@@ -107,7 +107,7 @@ class DeptHeadApprovalServerTabsTest extends TestCase
         $this->assertSame(2, preg_match_all('/data-server-tab\s+data-tab-name="(?:pending|history)"/', $html));
         $this->assertMatchesRegularExpression('/data-tab-name="pending"\s+aria-current="page"/', $html);
         $this->assertDoesNotMatchRegularExpression('/data-tab-name="history"\s+aria-current="page"/', $html);
-        $this->assertStringContainsString('data-server-tabs-form', $html);
+        $this->assertStringContainsString('data-grid-command-bar', $html);
         $this->assertStringContainsString('name="tab" value="pending"', $html);
         $this->assertStringContainsString("const containerSelector = '#deptHeadApprovalsTabsContainer';", $html);
         $this->assertStringContainsString('AdasiServerTabs.init(containerSelector, options)', $html);
@@ -147,7 +147,8 @@ class DeptHeadApprovalServerTabsTest extends TestCase
         $this->assertStringContainsString('private', $cacheControl);
 
         $fragment = (string) $response->json('html');
-        $this->assertStringContainsString('id="deptHeadApprovalsFilterForm"', $fragment);
+        $this->assertStringContainsString('id="deptHeadApprovalsGrid"', $fragment);
+        $this->assertStringContainsString('data-grid-command-bar', $fragment);
         $this->assertStringContainsString('name="tab" value="history"', $fragment);
         $this->assertStringContainsString($historyClaim->claim_number, $fragment);
         $this->assertStringNotContainsString($pendingClaim->claim_number, $fragment);
@@ -192,7 +193,9 @@ class DeptHeadApprovalServerTabsTest extends TestCase
         $this->assertStringNotContainsString('unknown_param', $nav);
 
         $fragment = (string) $response->json('html');
-        $this->assertStringContainsString('data-server-tabs-reset', $fragment);
+        $this->assertStringContainsString('data-adasi-grid-scope-chip="department"', $fragment);
+        $this->assertStringContainsString('data-adasi-grid-scope-chip="category"', $fragment);
+        $this->assertStringContainsString('data-adasi-grid-clear-all', $fragment);
     }
 
     public function test_fragment_request_enforces_authorization_validation_and_hashid_safety(): void

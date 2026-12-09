@@ -1,10 +1,20 @@
 @if(! empty($gridDataUrl ?? null) && ! empty($gridTableKey ?? null))
+    @php
+        // Grid-first opt-in (PR-6). Every key is optional; omitting them all renders the legacy grid
+        // bound to #invoiceFilterForm. `gridSearchable` moves `q` into the grid Find and drops the
+        // external filter bar, so it is only for callers that no longer include local-invoices.filters.
+        $gridCommandBar = (bool) ($gridCommandBar ?? false);
+        $gridSearchable = $gridCommandBar && (bool) ($gridSearchable ?? false);
+        $gridReferences = $gridCommandBar ? ($gridReferences ?? []) : [];
+        $gridCreate = $gridCommandBar ? ($gridCreate ?? null) : null;
+        $gridExportKey = $gridCommandBar ? ($gridExportKey ?? null) : null;
+        $gridHelp = $gridCommandBar ? ($gridHelp ?? ($gridDescription ?? null)) : null;
+    @endphp
     <x-ui.ag-grid
         :id="$gridId ?? 'localInvoicesGrid'"
         variant="index"
-        mode="paginated"
         :title="$gridTitle ?? null"
-        :description="$gridDescription ?? null"
+        :description="$gridCommandBar ? null : ($gridDescription ?? null)"
         :aria-label="$gridAriaLabel ?? ($gridTitle ?? __('local_invoice.list.title'))"
         :table-key="$gridTableKey"
         :data-url="$gridDataUrl"
@@ -20,9 +30,48 @@
         :page-size="$gridPageSize ?? 25"
         :empty-title="__('local_invoice.empty.invoice')"
         :empty-description="__('local_invoice.empty.search_hint')"
-        filter-bar-selector="#invoiceFilterForm"
-        filter-chips-selector="#invoiceFilterChips"
-    />
+        :filter-bar-selector="$gridSearchable ? null : '#invoiceFilterForm'"
+        :filter-chips-selector="$gridSearchable ? null : '#invoiceFilterChips'"
+        :initial-filters="$gridInitialFilters ?? []"
+        :scope-chips="$gridScopeChips ?? []"
+        :command-bar="$gridCommandBar"
+        :searchable="$gridSearchable"
+        :search-name="$gridSearchable ? 'q' : 'search'"
+        :initial-search="$gridSearchable ? (string) ($gridInitialSearch ?? '') : ''"
+        :search-placeholder="$gridSearchable ? __('local_invoice.filters.search') : null"
+        :search-label="$gridSearchable ? __('local_invoice.actions.search') : null"
+    >
+        @if($gridCreate)
+            <x-slot:create>
+                <x-ui.grid-command
+                    create
+                    :href="$gridCreate['href']"
+                    :disabled="(bool) ($gridCreate['disabled'] ?? false)"
+                    :aria-label="$gridCreate['label']"
+                    :title="($gridCreate['disabled'] ?? false) ? ($gridCreate['tooltip'] ?? null) : null"
+                    :data-ui-tooltip="($gridCreate['disabled'] ?? false) ? ($gridCreate['tooltip'] ?? null) : null"
+                    :aria-describedby="($gridCreate['disabled'] ?? false) ? ($gridCreate['describedby'] ?? null) : null"
+                />
+            </x-slot:create>
+        @endif
+        @if($gridExportKey)
+            <x-slot:export>
+                <x-export.grid-menu :export-key="$gridExportKey" />
+            </x-slot:export>
+        @endif
+        @if($gridReferences !== [])
+            <x-slot:references>
+                @foreach($gridReferences as $gridReference)
+                    <x-ui.grid-command-item :icon="$gridReference['icon']" :href="$gridReference['href']">
+                        {{ $gridReference['label'] }}
+                    </x-ui.grid-command-item>
+                @endforeach
+            </x-slot:references>
+        @endif
+        @if($gridHelp)
+            <x-slot:help>{{ $gridHelp }}</x-slot:help>
+        @endif
+    </x-ui.ag-grid>
 @else
 <div class="tw:hidden tw:md:block">
     <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">

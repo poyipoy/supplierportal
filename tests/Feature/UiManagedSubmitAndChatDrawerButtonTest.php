@@ -200,18 +200,15 @@ class UiManagedSubmitAndChatDrawerButtonTest extends TestCase
         );
     }
 
-    public function test_quotations_index_filter_form_has_data_managed_submit(): void
+    public function test_quotations_index_has_no_filter_form_to_submit(): void
     {
-        $response = $this->actingAs($this->purchasingUser)
-            ->get(route('purchasing.quotations.index'));
+        // Grid-First Workspace: the grid's filter cells and Find replace the submitted filter form.
+        $content = $this->actingAs($this->purchasingUser)
+            ->get(route('purchasing.quotations.index'))
+            ->assertOk()
+            ->getContent();
 
-        $response->assertOk();
-        $content = $response->getContent();
-
-        $this->assertMatchesRegularExpression(
-            '/<form[^>]*id="quotationFilterForm"[^>]*data-managed-submit|<form[^>]*data-managed-submit[^>]*id="quotationFilterForm"/',
-            $content,
-            'Quotation index filter form must declare data-managed-submit'
-        );
+        $this->assertStringNotContainsString('id="quotationFilterForm"', $content);
+        $this->assertStringContainsString('data-grid-command-bar', $content);
     }
 }

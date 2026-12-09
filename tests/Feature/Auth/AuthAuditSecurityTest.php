@@ -119,9 +119,16 @@ class AuthAuditSecurityTest extends TestCase
             $page = $this->actingAs($admin)->get(route('admin.auth-audit-logs.index'));
             $page->assertOk();
 
+            preg_match('/<script[^>]*data-adasi-grid-config[^>]*>(.*?)<\/script>/s', $page->getContent(), $configMatch);
+            $gridConfig = json_decode(html_entity_decode($configMatch[1] ?? '', ENT_QUOTES | ENT_HTML5), true);
+            $this->assertIsArray($gridConfig);
+            $eventCol = collect($gridConfig['columns'] ?? [])->firstWhere('field', 'event');
+            $this->assertIsArray($eventCol);
+            $eventOptions = collect($eventCol['filterOptions'] ?? [])->pluck('label', 'value')->all();
+
             foreach (AuthAuditLog::EVENTS as $event) {
-                $page->assertSee('value="'.$event.'"', false)
-                    ->assertSee(__("security.audit_events.{$event}", [], $locale));
+                $this->assertArrayHasKey($event, $eventOptions);
+                $this->assertSame(__("security.audit_events.{$event}", [], $locale), $eventOptions[$event]);
             }
 
             $response = $this->getJson(route('admin.auth-audit-logs.grid-data', [

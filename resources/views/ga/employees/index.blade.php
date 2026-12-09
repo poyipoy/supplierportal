@@ -30,73 +30,11 @@
         }
     }
 
-    $employeesResetUrl = route($resolvedPrefix.'.index');
-    $employeesRemoveUrl = static function (array $dropKeys) use ($employeesResetUrl): string {
-        $query = request()->query();
-        foreach ($dropKeys as $key) {
-            unset($query[$key]);
-        }
-
-        return $query === [] ? $employeesResetUrl : $employeesResetUrl.'?'.http_build_query($query);
-    };
-
-    $searchFilter = is_string(request('search')) ? trim(request('search')) : '';
-    $rawStatusFilter = request('status');
-    $statusFilter = is_string($rawStatusFilter) && in_array($rawStatusFilter, ['active', 'inactive'], true)
-        ? $rawStatusFilter
-        : '';
-
-    $employeesChips = [];
-    if ($searchFilter !== '') {
-        $employeesChips[] = [
-            'key' => 'search',
-            'label' => __('local_invoice.actions.search'),
-            'value' => $searchFilter,
-            'removeUrl' => $employeesRemoveUrl(['search']),
-        ];
-    }
-    if ($statusFilter !== '') {
-        $employeesChips[] = [
-            'key' => 'status',
-            'label' => __('ga.labels.employee_status'),
-            'value' => $statusFilter === 'active' ? __('local_invoice.labels.active') : __('common.labels_review.inactive'),
-            'removeUrl' => $employeesRemoveUrl(['status']),
-        ];
-    }
-    if (isset($selectedDepartment) && $selectedDepartment) {
-        $employeesChips[] = [
-            'key' => 'department',
-            'label' => __('departments.filters.department_label'),
-            'value' => $selectedDepartment->name,
-            'removeUrl' => $employeesRemoveUrl(['department']),
-        ];
-    }
-
-    $employeesInitialExtraParams = array_filter([
-        'status' => $statusFilter,
-        'department' => isset($selectedDepartment) && $selectedDepartment ? $selectedDepartment->hash : null,
-    ], static fn ($value) => $value !== null && $value !== '');
-
     $firstEmployeeForToggle = $employees->first();
 @endphp
 
-<div class="tw:grid tw:gap-6"@if($reopenEmployeeModalId) data-reopen-employee-modal="{{ $reopenEmployeeModalId }}"@endif>
-    <x-ui.page-header
-        :title="__('ga.labels.master')"
-        :description="__('ga.review.employee_help')"
-        :eyebrow="__('ga.dashboard.operational')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="$backHref" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ $backLabel }}</span>
-            </x-ui.button>
-            <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#addEmployeeModal">
-                <x-ui.icon name="plus" size="sm" />
-                <span>{{ __('ga.actions.add_employee') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:gap-4"@if($reopenEmployeeModalId) data-reopen-employee-modal="{{ $reopenEmployeeModalId }}"@endif>
+    <x-ui.grid-page-title :title="__('ga.labels.master')" />
 
     @if(session('success'))
         <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
@@ -119,76 +57,38 @@
     <x-ui.ag-grid
         id="gaEmployeesGrid"
         :title="__('ga.labels.employee_register')"
-        :description="__('ga.labels.bank_help')"
         variant="index"
-        mode="paginated"
         table-key="ga.employees"
         :data-url="route($resolvedPrefix.'.grid-data')"
-        filter-bar-selector="#gaEmployeesFilterForm"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"
-        :initial-search="$searchFilter"
-        :initial-extra-params="$employeesInitialExtraParams"
+        :initial-search="$initialSearch ?? ''"
+        :initial-filters="$initialFilters ?? []"
+        :scope-chips="$scopeChips ?? []"
         :page-size="$gridPageSize"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :empty-description="__('ga.empty.employees')"
+        command-bar
+        searchable
+        search-name="search"
+        :search-placeholder="__('ga.filters.employee_search')"
+        :search-label="__('table.search.employees_label')"
     >
-        <x-slot:filters>
-            <x-ui.filter-bar
-                id="gaEmployeesFilterForm"
-                :action="$employeesResetUrl"
-                variant="embedded"
-                :has-active-filters="count($employeesChips) > 0"
-                :reset-url="$employeesResetUrl"
-                :reset-label="__('common.actions.reset')"
-                :submit-label="__('local_invoice.actions.search')"
-            >
-                <x-slot:search>
-                    <label for="ga-employee-search" class="tw:sr-only">{{ __('local_invoice.actions.search') }}</label>
-                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                    <input
-                        type="search"
-                        id="ga-employee-search"
-                        name="search"
-                        class="ui-input ui-input--sm ui-filter-bar__search-input"
-                        placeholder="{{ __('ga.filters.employee_search') }}"
-                        value="{{ $searchFilter }}"
-                        autocomplete="off"
-                        autocorrect="off"
-                        autocapitalize="none"
-                        spellcheck="false"
-                        enterkeyhint="search"
-                    >
-                </x-slot:search>
-
-                <x-slot:filters>
-                    <label for="employee-department-filter" class="tw:sr-only">{{ __('departments.filters.department_label') }}</label>
-                    <select id="employee-department-filter" name="department" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-52">
-                        <option value="">{{ __('departments.filters.all_departments') }}</option>
-                        @foreach(($filterDepartments ?? collect()) as $deptOption)
-                            <option value="{{ $deptOption->hash }}" @selected(isset($selectedDepartment) && $selectedDepartment && (int) $selectedDepartment->id === (int) $deptOption->id)>
-                                {{ $deptOption->name }}@if(! $deptOption->is_active) ({{ __('departments.status.inactive') }})@endif
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <label for="employee-status-filter" class="tw:sr-only">{{ __('ga.labels.employee_status') }}</label>
-                    <select id="employee-status-filter" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44">
-                        <option value="">{{ __('local_invoice.labels.all_statuses') }}</option>
-                        <option value="active" @selected($statusFilter === 'active')>{{ __('local_invoice.labels.active') }}</option>
-                        <option value="inactive" @selected($statusFilter === 'inactive')>{{ __('common.labels_review.inactive') }}</option>
-                    </select>
-                </x-slot:filters>
-
-                <x-slot:chips>
-                    <x-ui.filter-chips :items="$employeesChips" :clear-url="$employeesResetUrl" />
-                </x-slot:chips>
-            </x-ui.filter-bar>
-        </x-slot:filters>
+        <x-slot:create>
+            <x-ui.grid-command
+                create
+                modal="#addEmployeeModal"
+                :aria-label="__('table.toolbar.new').': '.__('ga.actions.add_employee')"
+            />
+        </x-slot:create>
+        <x-slot:references>
+            <x-ui.grid-command-item :href="$backHref" icon="arrow-left">{{ $backLabel }}</x-ui.grid-command-item>
+        </x-slot:references>
+        <x-slot:help>{{ __('ga.review.employee_help') }}</x-slot:help>
     </x-ui.ag-grid>
 
     {{-- Reusable accessible toggle-status form hydrated by AG Grid row actions across all pages --}}
@@ -584,10 +484,11 @@
         const linkedTemplate = @json(__('ga.account.currently_linked', ['email' => ':email', 'role' => ':role']));
         const inactiveLabel = @json(__('departments.status.inactive'));
 
-        function openNativeDialog(dialog) {
+        function openNativeDialog(dialog, triggerEl = null) {
             if (!dialog) return;
-            if (window.AdasiModal && typeof window.AdasiModal.open === 'function') {
-                window.AdasiModal.open(dialog);
+            const instance = window.AdasiModal?.getOrCreateInstance?.(dialog);
+            if (instance && typeof instance.show === 'function') {
+                instance.show(triggerEl);
             } else if (typeof dialog.showModal === 'function' && !dialog.open) {
                 dialog.showModal();
             }
@@ -622,7 +523,7 @@
             }
         }
 
-        function hydrateAndOpenDynamicEdit(payload) {
+        function hydrateAndOpenDynamicEdit(payload, triggerEl = null) {
             const dialog = document.getElementById('editEmployeeModalDynamic');
             const form = document.getElementById('editEmployeeDynamicForm');
             if (!dialog || !form || !payload) return;
@@ -692,7 +593,7 @@
                 if (input) input.value = '';
             });
             syncDynamicAccountMode();
-            openNativeDialog(dialog);
+            openNativeDialog(dialog, triggerEl);
         }
 
         document.addEventListener('change', function (event) {
@@ -717,10 +618,10 @@
                     }
                 });
                 if (ssrDialog) {
-                    openNativeDialog(ssrDialog);
+                    openNativeDialog(ssrDialog, detail.buttonEl || null);
                     return;
                 }
-                hydrateAndOpenDynamicEdit(rowData.meta?.edit_payload || null);
+                hydrateAndOpenDynamicEdit(rowData.meta?.edit_payload || null, detail.buttonEl || null);
                 return;
             }
 
@@ -835,8 +736,9 @@
         if (!reopenSelector) return;
         const openModal = function () {
             const dialog = document.querySelector(reopenSelector);
-            if (dialog && window.AdasiModal && typeof window.AdasiModal.open === 'function') {
-                window.AdasiModal.open(dialog);
+            const instance = dialog ? window.AdasiModal?.getOrCreateInstance?.(dialog) : null;
+            if (instance && typeof instance.show === 'function') {
+                instance.show();
             } else if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
                 dialog.showModal();
             }

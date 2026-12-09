@@ -899,3 +899,68 @@ test('isolates wheel scrolling inside open popover so AG Grid sticky headers and
     select.dispatchEvent(afterDestroyWheel);
     assert.equal(ancestorWheelCount, 1);
 });
+
+test('locks fixed viewport coordinates, clamps away from AG Grid pinned columns, and avoids ancestor horizontal scrollIntoView', () => {
+    const { doc, win, makeSelect } = createMockEnv({ anchorSupported: true, viewport: { width: 1024, height: 768 } });
+
+    const headerRow = doc.createElement('div');
+    headerRow.className = 'ag-header-row';
+    const pinnedLeft = doc.createElement('div');
+    pinnedLeft.className = 'ag-grid-pinned-left-cells';
+    pinnedLeft._rect = { left: 24, right: 174, top: 24, bottom: 88, width: 150, height: 64 };
+    const scrollingCells = doc.createElement('div');
+    scrollingCells.className = 'ag-grid-scrolling-cells';
+    const pinnedRight = doc.createElement('div');
+    pinnedRight.className = 'ag-grid-pinned-right-cells';
+    pinnedRight._rect = { left: 824, right: 944, top: 24, bottom: 88, width: 120, height: 64 };
+
+    const select = makeSelect({
+        id: 'grid_hs_cat',
+        attrs: { 'data-select-fixed-position': 'true' },
+        options: Array.from({ length: 14 }, (_, idx) => ({ value: `cat_${idx}`, label: `Category Item ${idx}` })),
+    });
+    scrollingCells.appendChild(select);
+    headerRow.appendChild(pinnedLeft);
+    headerRow.appendChild(scrollingCells);
+    headerRow.appendChild(pinnedRight);
+    doc.body.appendChild(headerRow);
+
+    const inst = AdasiSelect.enhance(select);
+    assert.equal(inst.popover.getAttribute('data-select-fixed-position'), 'true');
+
+    // Trigger is scrolled partially left behind pinned left column (24..174)
+    inst.trigger._rect = { left: 68, right: 290, top: 62, bottom: 88, width: 222, height: 26 };
+    inst.popover._rect = { left: 0, top: 0, right: 230, bottom: 320, width: 230, height: 320 };
+
+    inst.open();
+    assert.equal(inst.popover.style.position, 'fixed');
+    const lockedLeft = parseInt(inst.popover.style.left, 10);
+    const lockedTop = parseInt(inst.popover.style.top, 10);
+    assert.ok(lockedLeft >= 174, `popover left (${lockedLeft}) must clamp right of pinned left column (174)`);
+    assert.equal(lockedTop, 92, 'popover opens below trigger top');
+
+    // Horizontal table scroll happens behind open dropdown -> coordinates stay fixed on screen and popover stays open
+    inst.trigger._rect = { left: -90, right: 132, top: 62, bottom: 88, width: 222, height: 26 };
+    win.dispatchEvent(new win.Event('scroll', { bubbles: false }));
+    assert.equal(inst.isOpen(), true);
+    assert.equal(parseInt(inst.popover.style.left, 10), lockedLeft, 'horizontal scroll must not move fixed popover');
+    assert.equal(parseInt(inst.popover.style.top, 10), lockedTop, 'scroll must not move fixed popover');
+
+    // Filtering options in search box preserves locked coordinates
+    inst.searchInput.value = 'Category';
+    inst.searchInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+    assert.equal(parseInt(inst.popover.style.left, 10), lockedLeft, 'search filtering must preserve locked left coordinate');
+
+    // Option highlighting scrolls listEl vertically without calling Element.scrollIntoView (which scrolls horizontal ancestors)
+    inst.listEl.scrollTop = 0;
+    inst.listEl._rect = { top: 138, bottom: 418, left: 174, right: 404, width: 230, height: 280 };
+    const optionNodes = inst.listEl.querySelectorAll('.ui-custom-select__option');
+    let scrollIntoViewCalls = 0;
+    optionNodes.forEach((opt, i) => {
+        opt._rect = { top: 138 + i * 32, bottom: 170 + i * 32, left: 174, right: 404, width: 230, height: 32 };
+        opt.scrollIntoView = () => { scrollIntoViewCalls += 1; };
+    });
+    inst.searchInput.dispatchEvent(Object.assign(new win.Event('keydown', { bubbles: true }), { key: 'End', ctrlKey: true }));
+    assert.equal(scrollIntoViewCalls, 0, 'option highlight must adjust listEl.scrollTop directly instead of calling scrollIntoView');
+    assert.ok(inst.listEl.scrollTop > 0, 'highlighting bottom option must scroll listEl vertically');
+});

@@ -92,7 +92,7 @@ class TableCoreUiContractTest extends TestCase
 
         $this->assertStringNotContainsString('ui-data-table__scroll', $blade);
         $this->assertStringContainsString('<x-ui.ag-grid', $blade);
-        $this->assertStringContainsString('mode="infinite"', $blade);
+        $this->assertStringContainsString('mode="records"', $blade); // Infor LN server record window
         $this->assertStringContainsString('id="authAuditTable"', $blade);
     }
 

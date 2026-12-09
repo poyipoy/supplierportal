@@ -48,7 +48,32 @@ class UserController extends Controller
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'admin.users', $request);
         $gridColumns = $this->gridColumnDefinitions();
 
-        return view('admin.users.index', compact('pageSize', 'tableViewPayload', 'gridColumns'));
+        $initialSearch = GridRequest::queryString($request, 'search');
+        if ($initialSearch === '') {
+            $initialSearch = GridRequest::queryString($request, 'q');
+        }
+
+        $initialFilters = [];
+        $allowedRoles = ['admin', 'purchasing', 'supplier', 'qc', 'accounting', 'finance', 'ga', 'employee'];
+        $roleFilter = GridRequest::queryString($request, 'role');
+        if ($roleFilter !== '' && in_array($roleFilter, $allowedRoles, true)) {
+            $initialFilters['role'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => $roleFilter];
+        }
+
+        $statusFilter = GridRequest::queryString($request, 'status');
+        if (in_array($statusFilter, ['1', 'active'], true)) {
+            $initialFilters['status'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => 'active'];
+        } elseif (in_array($statusFilter, ['0', 'inactive'], true)) {
+            $initialFilters['status'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => 'inactive'];
+        }
+
+        return view('admin.users.index', compact(
+            'pageSize',
+            'tableViewPayload',
+            'gridColumns',
+            'initialSearch',
+            'initialFilters',
+        ));
     }
 
     /**

@@ -254,15 +254,18 @@ class ShipmentUiAndExportTest extends TestCase
             ->assertSee('data-adasi-date-picker', false)
             ->assertSee('id="actual_arrival_date"', false);
 
+        // Grid-first: Purchasing filters shipment dates in the grid's date filter cells, not a filter bar.
         $purchasingIndexResponse = $this->actingAs($this->purchasing)->get(route('purchasing.shipments.index'));
         $purchasingIndexResponse->assertOk()
-            ->assertSee('id="shipmentDateRange"', false)
-            ->assertSee('data-adasi-date-range', false);
+            ->assertSee('data-grid-command-bar', false)
+            ->assertDontSee('id="shipmentDateRange"', false);
+        $this->assertMatchesRegularExpression('/"field":"shipment_date"[^}]*"filter":"date"/', $purchasingIndexResponse->getContent());
 
         $supplierIndexResponse = $this->actingAs($this->supplierA)->get(route('supplier.shipments.index'));
         $supplierIndexResponse->assertOk()
-            ->assertSee('id="supplierShipmentDateRange"', false)
-            ->assertSee('data-adasi-date-range', false);
+            ->assertSee('data-grid-command-bar', false)
+            ->assertDontSee('id="supplierShipmentDateRange"', false);
+        $this->assertMatchesRegularExpression('/"field":"shipment_date"[^}]*"filter":"date"/', $supplierIndexResponse->getContent());
     }
 
     public function test_supplier_shipment_submission_triggers_confirmation_alert_guard(): void

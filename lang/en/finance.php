@@ -9,7 +9,7 @@ return [
         'create_ga' => 'Create New DRP Claim Batch',
         'ga_help' => 'Select Ready to Pay employee claims from Payment Vouchers. Bank transfer fees for DRP Claim remain zero.',
         'empty_ga' => 'No eligible Ready to Pay employee claims.',
-        'search_ga' => 'Claim / Voucher Number / Employee', 'all_types' => 'All Claim Types',
+        'search_ga' => 'Claim / Voucher Number / Employee', 'search_ga_label' => 'Search claim candidates', 'all_types' => 'All Claim Types',
     ],
     'closure.plafon_minimum' => 'Minimum PO amount: Rp :amount (total active invoices).',
     'closure.remaining_settlement' => 'Matches Remaining Settlement',
@@ -105,6 +105,12 @@ return [
     ],
 
     'drp_surface' => [
+        'created_column' => 'Created',
+        'created_from' => 'Created from',
+        'created_to' => 'Created to',
+        'open_overpayments_alert' => '{1} :count supplier overpayment refund is still open.|[2,*] :count supplier overpayment refunds are still open.',
+        'review_open_overpayments' => 'Show batches with open refunds',
+        'paid_search_label' => 'Search DRP batches',
         'ga_help' => 'Select Ready to Pay employee claims from Payment Vouchers, create a DRP Claim batch, finalize it, export transfers, and mark payments as Paid.',
         'ga_workflow' => 'DRP Claim Workflow',
         'batch_number' => 'Batch Number',

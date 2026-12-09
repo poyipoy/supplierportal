@@ -12,7 +12,9 @@ use App\Models\LocalPurchaseOrder;
 use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\LocalInvoice\InvoiceSubmissionService;
 use App\Services\LocalInvoice\LocalPoReferenceService;
+use App\Services\RegionalDisplayFormatter;
 use App\Services\SupplierAudit\SupplierAuditInvoiceGate;
+use App\Support\BusinessTime;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\LocalInvoiceGridBuilder;
 use App\Support\PortalPath;
@@ -39,7 +41,59 @@ class InvoiceController extends Controller
             owner: (int) $request->user()->id,
         );
 
-        return view('local-supplier.invoices.index', $gridData);
+        return view('local-supplier.invoices.index', array_merge($gridData, $this->indexCommandBarState($request->validated())));
+    }
+
+    /**
+     * Grid-first deep links (PR-6): legacy filter-bar parameters land in the matching QBE cell
+     * (status, submission date) or, without a supplier-visible column, a removable scope chip.
+     * Built only from validated values so array or malformed input never reaches the view.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{initialFilters: array<string, array<string, string>>, scopeChips: list<array{name: string, value: string, label: string, valueLabel: string}>, initialSearch: string}
+     */
+    private function indexCommandBarState(array $filters): array
+    {
+        $string = static fn (string $key): ?string => isset($filters[$key]) && is_string($filters[$key]) && $filters[$key] !== '' ? $filters[$key] : null;
+
+        $initialFilters = [];
+        if (($status = $string('status')) !== null) {
+            $initialFilters['status'] = ['op' => 'eq', 'val' => $status];
+        }
+        $from = $string('from');
+        $to = $string('to');
+        $submitted = match (true) {
+            $from !== null && $to !== null => ['op' => 'between', 'val' => $from, 'val_to' => $to],
+            $from !== null => ['op' => 'gte', 'val' => $from],
+            $to !== null => ['op' => 'lte', 'val' => $to],
+            default => null,
+        };
+        if ($submitted !== null) {
+            $initialFilters['submitted_at'] = $submitted;
+        }
+
+        $formatter = app(RegionalDisplayFormatter::class);
+        $scopeChips = [];
+        foreach (['due_from' => 'local_invoice.filters.due_from', 'due_to' => 'local_invoice.filters.due_to'] as $key => $labelKey) {
+            if (($date = $string($key)) !== null) {
+                $scopeChips[] = ['name' => $key, 'value' => $date, 'label' => __($labelKey), 'valueLabel' => (string) $formatter->date(BusinessTime::parseDate($date), 'human')];
+            }
+        }
+        $overpayment = strtolower((string) $string('overpayment_status'));
+        if (in_array($overpayment, ['open', 'settled'], true)) {
+            $scopeChips[] = [
+                'name' => 'overpayment_status',
+                'value' => $overpayment,
+                'label' => __('finance.refund.status'),
+                'valueLabel' => $overpayment === 'open' ? __('local_invoice.filters.refund_open') : __('finance.refund.completed_status'),
+            ];
+        }
+
+        return [
+            'initialFilters' => $initialFilters,
+            'scopeChips' => $scopeChips,
+            'initialSearch' => trim((string) $string('q')),
+        ];
     }
 
     public function gridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse

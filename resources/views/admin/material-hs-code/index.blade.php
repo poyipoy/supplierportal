@@ -4,8 +4,8 @@
 @section('page-title', __('admin.copy.master_material_hs_code'))
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header :title="__('admin.copy.master_material_and_hs_code')" :description="__('admin.copy.maintain_material_mappings_deterministic_hs_code_rules_and_master_data_quality_signals')" :eyebrow="__('admin.copy.admin_master_data')" />
+<div class="tw:grid tw:gap-4">
+    <x-ui.grid-page-title :title="__('admin.copy.master_material_and_hs_code')" />
 
     <x-ui.tab-list
         :label="__('admin.copy.master_data_workspace')"
@@ -22,10 +22,8 @@
             <x-ui.ag-grid
                 id="materialsTable"
                 variant="index"
-                mode="paginated"
                 table-key="admin.material_masters"
                 :title="__('admin.copy.material_register')"
-                :description="__('admin.copy.searchable_operational_codes_and_their_calculation_and_hs_mapping_attributes')"
                 :data-url="route($masterRoutePrefix.'.material-masters.grid-data')"
                 :views-endpoint="$materialsTableViewPayload['views_endpoint']"
                 :initial-view="$materialsTableViewPayload['initial_view']"
@@ -33,82 +31,20 @@
                 :can-share-team-views="$materialsTableViewPayload['can_share_team_views']"
                 :columns="$materialsGridColumns"
                 :page-size="$pageSize"
-                filter-bar-selector="#materialsFilterBar"
-                filter-chips-selector="#materialFilterChips"
+                command-bar
+                searchable
+                search-name="search"
+                :search-placeholder="__('admin.copy.search_material_code_or_category')"
+                :search-label="__('admin.copy.search_materials')"
             >
-                <x-slot:actions>
-                    <x-ui.button type="button" size="sm" id="btnAddMaterial">
-                        <x-ui.icon name="plus" size="sm" />
-                        <span>{{ __('admin.copy.add_material') }}</span>
-                    </x-ui.button>
-                </x-slot:actions>
-                <x-slot:filters>
-                    <x-ui.filter-bar
-                        id="materialsFilterBar"
-                        mode="live"
-                        variant="embedded"
-                        class="tw:w-full"
-                        :aria-label="__('admin.copy.material_master_controls')"
-                        advanced-id="materialMoreFilters"
-                        :advanced-label="__('admin.copy.more_filters')"
-                        reset-id="resetMaterialFilters"
-                        :reset-label="__('admin.copy.reset')"
-                    >
-                        <x-slot:search>
-                            <label for="materialSearch" class="tw:sr-only">{{ __('admin.copy.search_materials') }}</label>
-                            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                            <input
-                                name="search"
-                                id="materialSearch"
-                                type="search"
-                                placeholder="{{ __('admin.copy.search_material_code_or_category') }}"
-                                aria-label="{{ __('admin.copy.search_materials') }}"
-                                autocomplete="off"
-                                class="ui-input ui-input--sm ui-filter-bar__search-input"
-                            />
-                        </x-slot:search>
-                        <x-slot:filters>
-                            <label for="materialStatusFilter" class="tw:sr-only">{{ __('admin.copy.status') }}</label>
-                            <select id="materialStatusFilter" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('admin.copy.status') }}">
-                                <option value="">{{ __('admin.copy.all_statuses') }}</option>
-                                <option value="active">{{ __('admin.copy.active') }}</option>
-                                <option value="inactive">{{ __('admin.copy.inactive') }}</option>
-                            </select>
-                        </x-slot:filters>
-                        <x-slot:advanced>
-                            <div>
-                                <label for="materialCategoryFilter" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('admin.copy.hs_category') }}</label>
-                                <select id="materialCategoryFilter" name="category" class="ui-select ui-select--sm tw:w-full">
-                                    <option value="">{{ __('admin.copy.all_hs_categories') }}</option>
-                                    @foreach($hsCategories as $category)
-                                        <option value="{{ $category }}">{{ \App\Models\MaterialMaster::hsCategoryLabel($category) }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div>
-                                <label for="materialDensityFilter" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('admin.copy.density_profile') }}</label>
-                                <select id="materialDensityFilter" name="density" class="ui-select ui-select--sm tw:w-full">
-                                    <option value="">{{ __('admin.copy.all_density_profiles') }}</option>
-                                    @foreach($densityProfiles as $density)
-                                        <option value="{{ $density }}">{{ \App\Models\MaterialMaster::densityProfileLabel($density) }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div>
-                                <label for="materialManufacturerFilter" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('admin.copy.manufacturer_scope') }}</label>
-                                <select id="materialManufacturerFilter" name="manufacturer" class="ui-select ui-select--sm tw:w-full">
-                                    <option value="">{{ __('admin.copy.all_manufacturer_scopes') }}</option>
-                                    @foreach($manufacturerScopes as $scope)
-                                        <option value="{{ $scope }}">{{ \App\Models\MaterialMaster::manufacturerScopeLabel($scope) }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </x-slot:advanced>
-                        <x-slot:chips>
-                            <x-ui.filter-chips id="materialFilterChips" />
-                        </x-slot:chips>
-                    </x-ui.filter-bar>
-                </x-slot:filters>
+                <x-slot:create>
+                    <x-ui.grid-command
+                        create
+                        id="btnAddMaterial"
+                        :aria-label="__('table.toolbar.new').': '.__('admin.copy.add_material')"
+                    />
+                </x-slot:create>
+                <x-slot:help>{{ __('admin.copy.searchable_operational_codes_and_their_calculation_and_hs_mapping_attributes') }}</x-slot:help>
             </x-ui.ag-grid>
         </div>
 
@@ -116,10 +52,8 @@
             <x-ui.ag-grid
                 id="rulesTable"
                 variant="index"
-                mode="paginated"
                 table-key="admin.hs_code_rules"
                 :title="__('admin.copy.hs_code_rule_register')"
-                :description="__('admin.copy.prioritized_dimensional_rules_used_by_the_deterministic_hs_code_mapping_workflow')"
                 :data-url="route($masterRoutePrefix.'.hs-code-rules.grid-data')"
                 :views-endpoint="$rulesTableViewPayload['views_endpoint']"
                 :initial-view="$rulesTableViewPayload['initial_view']"
@@ -127,78 +61,25 @@
                 :can-share-team-views="$rulesTableViewPayload['can_share_team_views']"
                 :columns="$rulesGridColumns"
                 :page-size="$pageSize"
-                filter-bar-selector="#rulesFilterBar"
-                filter-chips-selector="#ruleFilterChips"
+                command-bar
+                searchable
+                search-name="search"
+                :search-placeholder="__('admin.copy.search_hs_code_or_category')"
+                :search-label="__('admin.copy.search_hs_code_rules')"
             >
-                <x-slot:actions>
-                    <x-ui.button type="button" size="sm" id="btnAddRule">
-                        <x-ui.icon name="plus" size="sm" />
-                        <span>{{ __('admin.copy.add_rule') }}</span>
-                    </x-ui.button>
-                </x-slot:actions>
-                <x-slot:filters>
-                    <x-ui.filter-bar
-                        id="rulesFilterBar"
-                        mode="live"
-                        variant="embedded"
-                        class="tw:w-full"
-                        :aria-label="__('admin.copy.hs_code_rule_controls')"
-                        advanced-id="ruleMoreFilters"
-                        :advanced-label="__('admin.copy.more_filters')"
-                        reset-id="resetRuleFilters"
-                        :reset-label="__('admin.copy.reset')"
-                    >
-                        <x-slot:search>
-                            <label for="ruleSearch" class="tw:sr-only">{{ __('admin.copy.search_hs_code_rules') }}</label>
-                            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                            <input
-                                name="search"
-                                id="ruleSearch"
-                                type="search"
-                                placeholder="{{ __('admin.copy.search_hs_code_or_category') }}"
-                                aria-label="{{ __('admin.copy.search_hs_code_rules') }}"
-                                autocomplete="off"
-                                class="ui-input ui-input--sm ui-filter-bar__search-input"
-                            />
-                        </x-slot:search>
-                        <x-slot:filters>
-                            <label for="ruleStatusFilter" class="tw:sr-only">{{ __('admin.copy.status') }}</label>
-                            <select id="ruleStatusFilter" name="status" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('admin.copy.status') }}">
-                                <option value="">{{ __('admin.copy.all_statuses') }}</option>
-                                <option value="active">{{ __('admin.copy.active') }}</option>
-                                <option value="inactive">{{ __('admin.copy.inactive') }}</option>
-                                <option value="conflict">{{ __('admin.copy.conflict') }}</option>
-                            </select>
-                        </x-slot:filters>
-                        <x-slot:advanced>
-                            <div>
-                                <label for="ruleCategoryFilter" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('admin.copy.category') }}</label>
-                                <select id="ruleCategoryFilter" name="category" class="ui-select ui-select--sm tw:w-full">
-                                    <option value="">{{ __('admin.copy.all_categories') }}</option>
-                                    @foreach($hsCategories as $category)
-                                        <option value="{{ $category }}">{{ \App\Models\MaterialMaster::hsCategoryLabel($category) }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div>
-                                <label for="ruleShapeFilter" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('admin.copy.shape') }}</label>
-                                <select id="ruleShapeFilter" name="shape" class="ui-select ui-select--sm tw:w-full">
-                                    <option value="">{{ __('admin.copy.all_shapes') }}</option>
-                                    @foreach($shapes as $shape)
-                                        <option value="{{ $shape }}">{{ \App\Models\PrItem::shapeLabel($shape) }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </x-slot:advanced>
-                        <x-slot:chips>
-                            <x-ui.filter-chips id="ruleFilterChips" />
-                        </x-slot:chips>
-                    </x-ui.filter-bar>
-                </x-slot:filters>
+                <x-slot:create>
+                    <x-ui.grid-command
+                        create
+                        id="btnAddRule"
+                        :aria-label="__('table.toolbar.new').': '.__('admin.copy.add_rule')"
+                    />
+                </x-slot:create>
+                <x-slot:help>{{ __('admin.copy.prioritized_dimensional_rules_used_by_the_deterministic_hs_code_mapping_workflow') }}</x-slot:help>
             </x-ui.ag-grid>
         </div>
 
         <div id="data-quality" role="tabpanel" aria-labelledby="data-quality-tab" tabindex="0" hidden>
+            <h2 class="tw:sr-only">{{ __('admin.copy.data_quality') }}</h2>
             <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-3 tw:shell:p-4">
                 <x-ui.inline-loader id="qualityLoading" :label="__('admin.copy.analyzing_master_data')" class="tw:py-12" />
                 <div id="qualityContent" class="tw:hidden">

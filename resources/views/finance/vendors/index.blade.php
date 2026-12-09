@@ -3,19 +3,8 @@
 @section('page-title', __('local_procurement.labels.vendor_data'))
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header
-        :title="__('local_procurement.labels.vendor_data')"
-        :description="__('local_procurement.vendor_ui.index_help')"
-        :eyebrow="__('finance.labels.finance_ap')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="route('finance.dashboard')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('common.labels_review.dashboard') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:gap-3">
+    <x-ui.grid-page-title :title="__('local_procurement.labels.vendor_data')" />
 
     {{-- Pending Change Requests Card --}}
     @if($pendingRequests->isNotEmpty())
@@ -110,7 +99,7 @@
                                     @csrf
                                     <div class="modal-content">
                                         <div class="modal-header">
-                                            <h5 id="approveReqModalTitle-{{ $req->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.approve_title') }}</h5>
+                                            <h2 id="approveReqModalTitle-{{ $req->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.approve_title') }}</h2>
                                             <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                                         </div>
                                         <div class="modal-body tw:space-y-3">
@@ -148,7 +137,7 @@
                                 @csrf
                                 <div class="modal-content">
                                     <div class="modal-header">
-                                        <h5 id="rejectReqModalTitle-{{ $req->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.reject_title') }}</h5>
+                                        <h2 id="rejectReqModalTitle-{{ $req->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.reject_title') }}</h2>
                                         <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                                     </div>
                                     <div class="modal-body">
@@ -171,83 +160,35 @@
     @endif
 
     {{-- Daftar Master Supplier Lokal --}}
-    @php
-        $vendorResetUrl = route('finance.vendor-master.index');
-        $vendorCategory = request('vendor_category');
-        $vendorPkp = request('is_pkp');
-        $vendorSearch = (string) request('q', '');
-        $vendorHasActive = filled($vendorSearch) || filled($vendorCategory) || ($vendorPkp === '1' || $vendorPkp === '0');
-        $vendorInitialExtraParams = array_filter([
-            'vendor_category' => $vendorCategory,
-            'is_pkp' => ($vendorPkp === '1' || $vendorPkp === '0') ? $vendorPkp : null,
-        ], static fn ($value) => $value !== null && $value !== '');
-    @endphp
-
     <x-ui.ag-grid
         id="financeVendorsGrid"
         :title="__('local_procurement.labels.vendor_register_old')"
-        :description="__('local_invoice.labels.company_data')"
         variant="index"
-        mode="paginated"
         table-key="finance.vendors"
         :data-url="route('finance.vendor-master.grid-data')"
-        filter-bar-selector="#financeVendorFilterForm"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"
-        :initial-search="$vendorSearch"
-        :initial-extra-params="$vendorInitialExtraParams"
+        :initial-search="$initialSearch ?? ''"
+        :initial-filters="$initialFilters ?? []"
         :page-size="$gridPageSize"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :empty-description="__('local_procurement.vendor_ui.empty')"
+        command-bar
+        searchable
+        search-name="q"
+        :search-placeholder="__('local_procurement.vendor_ui.company_vendor')"
+        :search-label="__('table.search.vendors_label')"
     >
-        <x-slot:filters>
-            <x-ui.filter-bar
-                id="financeVendorFilterForm"
-                :action="$vendorResetUrl"
-                variant="embedded"
-                :aria-label="__('local_procurement.labels.vendor_register_old')"
-                :has-active-filters="$vendorHasActive"
-                :reset-url="$vendorResetUrl"
-                :reset-label="__('common.actions.reset')"
-                :submit-label="__('common.filters.apply')"
-            >
-                <x-slot:search>
-                    <label for="financeVendorSearch" class="tw:sr-only">{{ __('local_invoice.actions.search') }}</label>
-                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                    <input
-                        id="financeVendorSearch"
-                        type="search"
-                        name="q"
-                        value="{{ $vendorSearch }}"
-                        placeholder="{{ __('local_procurement.vendor_ui.company_vendor') }}"
-                        maxlength="120"
-                        autocomplete="off"
-                        class="ui-input ui-input--sm ui-filter-bar__search-input"
-                    >
-                </x-slot:search>
-
-                <x-slot:filters>
-                    <label for="financeVendorCategoryFilter" class="tw:sr-only">{{ __('common.fields.category') }}</label>
-                    <select id="financeVendorCategoryFilter" name="vendor_category" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-40">
-                        <option value="">{{ __('common.filters.all') }}</option>
-                        <option value="Barang" @selected($vendorCategory === 'Barang')>{{ __('local_procurement.vendor_ui.goods') }}</option>
-                        <option value="Jasa" @selected($vendorCategory === 'Jasa')>{{ __('local_procurement.vendor_ui.services') }}</option>
-                        <option value="Lainnya" @selected($vendorCategory === 'Lainnya')>{{ __('local_procurement.vendor_ui.other') }}</option>
-                    </select>
-
-                    <label for="financeVendorPkpFilter" class="tw:sr-only">{{ __('local_invoice.labels.tax_status') }}</label>
-                    <select id="financeVendorPkpFilter" name="is_pkp" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-36">
-                        <option value="">{{ __('local_invoice.labels.tax_status') }}</option>
-                        <option value="1" @selected($vendorPkp === '1')>PKP</option>
-                        <option value="0" @selected($vendorPkp === '0')>Non-PKP</option>
-                    </select>
-                </x-slot:filters>
-            </x-ui.filter-bar>
-        </x-slot:filters>
+        <x-slot:references>
+            <x-ui.grid-command-item icon="arrow-left" :href="route('finance.dashboard')">
+                {{ __('common.labels_review.dashboard') }}
+            </x-ui.grid-command-item>
+        </x-slot:references>
+        <x-slot:help>{{ __('local_procurement.vendor_ui.index_help') }}</x-slot:help>
     </x-ui.ag-grid>
 </div>
 @endsection

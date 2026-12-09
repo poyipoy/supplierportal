@@ -451,7 +451,7 @@ export function createAdasiAgDateInputClass({
             this.toggleYearPanel(false);
             this.renderDays();
 
-            const layerHost = this.gui?.closest?.('dialog[open]') || this.ownerDoc?.body || null;
+            const layerHost = this.gui?.closest?.('.ui-ag-operator-menu, dialog[open]') || this.ownerDoc?.body || null;
             if (layerHost && this.panel.parentNode !== layerHost) {
                 layerHost.appendChild(this.panel);
             }

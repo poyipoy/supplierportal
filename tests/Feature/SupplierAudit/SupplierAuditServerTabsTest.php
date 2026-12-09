@@ -23,7 +23,8 @@ class SupplierAuditServerTabsTest extends SupplierAuditTestCase
             ->assertSee('data-server-tabs-container', false)
             ->assertSee('data-server-tabs-nav', false)
             ->assertSee('data-server-tabs-content', false)
-            ->assertSee('data-server-tabs-form', false)
+            ->assertSee('data-grid-command-bar', false)
+            ->assertSee('name="queue" value="review"', false)
             ->assertSee('data-tab-name="review"', false)
             ->assertSee('data-tab-name="late"', false)
             ->assertSee('data-server-tab', false);
@@ -42,7 +43,8 @@ class SupplierAuditServerTabsTest extends SupplierAuditTestCase
         $this->assertSame($url, $response->json('url'));
         $this->assertStringContainsString(route('purchasing.supplier-audits.show', $late, false), $response->json('html'));
         $this->assertStringNotContainsString(route('purchasing.supplier-audits.show', $onTime, false), $response->json('html'));
-        $this->assertStringContainsString('data-server-tabs-form', $response->json('html'));
+        $this->assertStringContainsString('data-grid-command-bar', $response->json('html'));
+        $this->assertStringContainsString('name="queue" value="late"', $response->json('html'));
         $this->assertStringNotContainsString('<html', $response->json('html'));
         $this->assertMatchesRegularExpression('/aria-current="page"\s+data-queue-tab="late"/', $response->json('nav'));
         $this->assertStringContainsString('data-queue-count="waiting">2<', $response->json('nav'));

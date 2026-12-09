@@ -75,6 +75,7 @@ return [
 
     'actions' => [
         'assign' => 'Assign Audit',
+        'new_command' => 'New supplier audit',
         'fill' => 'Fill in Form',
         'continue' => 'Continue',
         'view' => 'View',

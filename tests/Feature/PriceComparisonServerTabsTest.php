@@ -309,7 +309,7 @@ class PriceComparisonServerTabsTest extends TestCase
         $malformedSearch->assertOk();
 
         $response->assertSee('data-adasi-ag-grid', false);
-        $response->assertSee('data-grid-mode="infinite"', false);
+        $response->assertSee('data-grid-mode="records"', false);
         $response->assertDontSee('cdn.datatables.net/3.1.5', false);
 
         $scripts = file_get_contents(resource_path('views/purchasing/comparison/_scripts.blade.php'));

@@ -3,26 +3,20 @@
 @section('page-title', $title)
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header
-        :title="$title"
-        :description="__('finance.labels.invoice_filter_help')"
-        :eyebrow="__('accounting.review.audience')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="route('accounting.dashboard')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('common.labels_review.dashboard') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-3 tw:min-w-0">
+    <x-ui.grid-page-title :title="$title" />
 
+    {{-- Filter bar kept: `overdue`/`history` have no QBE column or chip yet (Wave E allowlist candidate). --}}
     @include('local-invoices.filters', ['gridMode' => true, 'statusLocked' => $statusLocked ?? false])
 
     @include('local-invoices.table', [
         'portal' => 'accounting',
         'gridTitle' => $title,
-        'gridDescription' => trans_choice('local_invoice.list.summary', $invoices->total()),
+        'gridCommandBar' => true,
+        'gridReferences' => [
+            ['icon' => 'layout-dashboard', 'href' => route('accounting.dashboard'), 'label' => __('common.labels_review.dashboard')],
+        ],
+        'gridHelp' => __('finance.labels.invoice_filter_help'),
     ])
 </div>
 @endsection

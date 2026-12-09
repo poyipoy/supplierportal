@@ -146,6 +146,8 @@ return [
         'shape_specs' => 'Bentuk & Spesifikasi',
         'ship_all_remaining_quantity' => 'Kirim seluruh jumlah tersisa',
         'shipment_date' => 'Tanggal Pengiriman',
+        'shipment_date_from' => 'Tanggal pengiriman dari',
+        'shipment_date_to' => 'Tanggal pengiriman sampai',
         'shipment_eta' => 'Perkiraan Kedatangan Pengiriman',
         'shipment_no' => 'Nomor Pengiriman',
         'shipped_qty' => 'Jumlah Dikirim',

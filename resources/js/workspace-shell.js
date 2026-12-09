@@ -6340,6 +6340,19 @@ export function bootWorkspaceShell() {
         return null;
     };
 
+    // Bookmark / Favorite targets for the grid toolbar inside an embedded frame. Same rules as the tab
+    // context menu: the bookmark is the frame URL, the favorite is the frame's module (catalog) path.
+    const frameShortcutTargets = (frameWin) => {
+        const frameId = frameIdForWindow(frameWin);
+        const ctx = frameId ? store.getFrameContext(frameId) : null;
+        if (!ctx) return null;
+        return {
+            ctx,
+            bookmarkUrl: canonicalizeBookmarkUrl(ctx.frame.url),
+            favoritePath: findCatalogEntryForGroup(ctx.group)?.normalizedPath || '',
+        };
+    };
+
     const api = Object.freeze({
         whenInitialFrameReady: () => initialReadyPromise,
         openUrl(url, options = {}) {
@@ -6449,6 +6462,32 @@ export function bootWorkspaceShell() {
                 }
             }
             return dirty;
+        },
+        getFrameShortcutState(frameWin) {
+            const target = frameShortcutTargets(frameWin);
+            if (!target) return null;
+            return {
+                canBookmark: target.bookmarkUrl !== '',
+                bookmarked: target.bookmarkUrl !== '' && isBookmarkedUrl(target.bookmarkUrl),
+                canFavorite: target.favoritePath !== '',
+                favorite: target.favoritePath !== '' && isFavoritePath(target.favoritePath),
+            };
+        },
+        /** Returns true when added, false when removed, null when the frame cannot be bookmarked. */
+        toggleFrameBookmark(frameWin) {
+            const target = frameShortcutTargets(frameWin);
+            if (!target?.bookmarkUrl) return null;
+            return toggleBookmarkEntry({
+                url: target.bookmarkUrl,
+                label: formatTopbarTitle(target.ctx.frame, target.ctx.group) || target.ctx.frame.title,
+                moduleKey: target.ctx.group.moduleKey,
+            });
+        },
+        /** Returns true when added, false when removed, null when the frame has no module to favorite. */
+        toggleFrameFavorite(frameWin) {
+            const target = frameShortcutTargets(frameWin);
+            if (!target?.favoritePath) return null;
+            return toggleFavoritePath(target.favoritePath);
         },
         notifyMutation(frameWin) {
             const frameId = frameIdForWindow(frameWin);

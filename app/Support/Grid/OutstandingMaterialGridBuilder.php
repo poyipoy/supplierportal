@@ -108,6 +108,7 @@ final class OutstandingMaterialGridBuilder
 
         return [
             'rows' => $paginator,
+            'selectedSupplier' => $resolved['selectedSupplier'],
             'gridColumns' => $this->columnDefinitions($isSupplier),
             'gridInitialRows' => $resolved['rows'],
             'gridInitialPagination' => $page->pagination(),
@@ -117,7 +118,7 @@ final class OutstandingMaterialGridBuilder
     }
 
     /**
-     * @return array{page: GridPageResult, rows: list<array<string, mixed>>}
+     * @return array{page: GridPageResult, rows: list<array<string, mixed>>, selectedSupplier: ?User}
      */
     private function execute(Request $request, bool $isSupplier, ?int $defaultPerPage = null): array
     {
@@ -125,6 +126,7 @@ final class OutstandingMaterialGridBuilder
         $actor = $request->user();
         $scopedSupplier = $isSupplier ? $actor : null;
 
+        $selectedSupplier = null;
         $supplierFilterId = null;
         if (! $isSupplier) {
             $rawSupplier = $request->query('supplier_id');
@@ -132,6 +134,7 @@ final class OutstandingMaterialGridBuilder
                 abort_unless(is_string($rawSupplier) && ! ctype_digit($rawSupplier), 404);
                 $supplier = (new User)->resolveRouteBinding($rawSupplier);
                 abort_unless($supplier instanceof User && $supplier->role === 'supplier', 404);
+                $selectedSupplier = $supplier;
                 $supplierFilterId = (int) $supplier->id;
             }
         }
@@ -207,7 +210,7 @@ final class OutstandingMaterialGridBuilder
             $mappedRows[] = $this->mapRow($row, $isSupplier, $poShowRoute, $request, $offset + $index);
         }
 
-        return ['page' => $page, 'rows' => $mappedRows];
+        return ['page' => $page, 'rows' => $mappedRows, 'selectedSupplier' => $selectedSupplier];
     }
 
     /**
@@ -330,7 +333,9 @@ final class OutstandingMaterialGridBuilder
     private function matchesCriterion(array $row, string $key, GridFilterCriterion $criterion): bool
     {
         if ($key === 'status') {
-            $values = $criterion->values ?? ($criterion->val !== null ? [$criterion->val] : []);
+            $values = $criterion->op === GridFilterCriterion::OP_IN
+                ? $criterion->values
+                : ($criterion->val !== null ? [$criterion->val] : []);
             if ($values === []) {
                 return true;
             }

@@ -191,7 +191,16 @@ export function attachGridPersonalization({
         win,
         getCurrentColumnState: getColumnState,
         onApply: (agState) => {
-            applyColumnState({ state: agState, applyOrder: true });
+            const savedWidths = captureCurrentState()?.columns_widths || {};
+            const preservedAgState = Array.isArray(agState)
+                ? agState.map((entry) => {
+                    if (!entry || String(entry.colId || '').startsWith('ag-Grid-')) return entry;
+                    if (Object.prototype.hasOwnProperty.call(savedWidths, entry.colId)) return entry;
+                    const { width: _ignoredWidth, ...rest } = entry;
+                    return rest;
+                })
+                : agState;
+            applyColumnState({ state: preservedAgState, applyOrder: true });
             persistWorkingCache({ dirty: true });
         },
         announce,

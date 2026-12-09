@@ -39,6 +39,8 @@ return [
         'apply_filters' => 'Terapkan',
         'toggle_breakdown_show' => '+ PPN / PPh / Biaya Bank',
         'toggle_breakdown_hide' => '- Sembunyikan PPN / PPh / Biaya',
+        'new_command' => 'Baru: Voucher Bayar',
+        'new_employee_claim_command' => 'Baru: Klaim Karyawan',
     ],
     'filters' => [
         'search' => 'Cari Voucher / Penerima / Referensi',
@@ -52,6 +54,11 @@ return [
         'payee_type' => 'Sumber Penerima',
         'all_payee_types' => 'Semua Sumber',
         'date_range' => 'Rentang Tanggal Voucher',
+        'voucher_date_from' => 'Tanggal voucher dari',
+        'voucher_date_to' => 'Tanggal voucher sampai',
+        'claim_date_from' => 'Tanggal klaim dari',
+        'claim_date_to' => 'Tanggal klaim sampai',
+        'claim_search' => 'Cari klaim',
     ],
     'departments' => [
         'finance' => 'Finance',

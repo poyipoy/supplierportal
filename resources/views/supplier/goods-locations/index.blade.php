@@ -90,12 +90,6 @@
         window.AdasiUnsaved?.resetSnapshot?.(document.getElementById('goodsLocationModalForm'));
     }"
 >
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('purchasing.breadcrumbs.shipments') => route('supplier.shipments.index'),
-        __('shipments.preshipment.locations_title') => null,
-    ]" />
-
     <x-ui.page-header
         :title="__('shipments.preshipment.locations_title')"
         :eyebrow="__('shipments.preshipment.title')"
@@ -250,6 +244,16 @@
                                         <button type="button" class="ui-data-action ui-data-action--primary ui-focus-ring" @click="openEdit(@js($editPayload))">
                                             {{ __('shipments.preshipment.locations_edit') }}
                                         </button>
+                                        @if($loc->is_default)
+                                            {{-- The default location has one action (remove), so it shows as a button instead of a one-item menu. --}}
+                                            <form method="POST" action="{{ route('supplier.goods-locations.destroy', $loc) }}" class="tw:m-0 goods-location-delete-form">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="button" class="ui-data-action ui-data-action--danger ui-focus-ring btn-delete-location" aria-label="{{ __('shipments.mtc.remove') }} {{ $loc->name }}">
+                                                    {{ __('shipments.mtc.remove') }}
+                                                </button>
+                                            </form>
+                                        @else
                                         <div class="dropdown">
                                             <button
                                                 type="button"
@@ -285,6 +289,7 @@
                                                 </li>
                                             </ul>
                                         </div>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

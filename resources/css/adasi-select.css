@@ -253,7 +253,7 @@
 }
 
 @supports (position-area: block-end) {
-    .ui-custom-select__popover[popover]:popover-open {
+    .ui-custom-select__popover[popover]:popover-open:not([data-select-fixed-position="true"]) {
         position: fixed;
         inset: auto;
         margin-block: 0.25rem;
@@ -265,10 +265,16 @@
         max-width: min(max(anchor-size(width), 26rem), calc(100vw - 1rem));
     }
 
-    .ui-custom-select__popover--compact[popover]:popover-open {
+    .ui-custom-select__popover--compact[popover]:popover-open:not([data-select-fixed-position="true"]) {
         min-width: max(anchor-size(width), 5.5rem);
         max-width: min(max(anchor-size(width), 14rem), calc(100vw - 1rem));
     }
+}
+
+.ui-custom-select__popover[data-select-fixed-position="true"][popover]:is(:popover-open, .\:popover-open, .is-open) {
+    position: fixed;
+    inset: auto;
+    margin: 0;
 }
 
 /* Searchable Select Popover (Top-Layer Popover + CSS Anchor Positioning) */

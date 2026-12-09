@@ -64,7 +64,7 @@ class PurchaseRequisitionController extends Controller
      */
     public function index(Request $request, UserPreferenceService $preferences)
     {
-        RequisitionExportFilters::validated($request);
+        $filters = RequisitionExportFilters::validated($request);
 
         $periods = Period::orderByDesc('year')->orderByRaw('month IS NULL DESC')->orderByDesc('month')->get();
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
@@ -72,11 +72,26 @@ class PurchaseRequisitionController extends Controller
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'purchasing.purchase_requisitions', $request);
         $gridColumns = $this->gridColumnDefinitions();
 
+        // Grid-first deep links: a status link lands in the Status filter cell; a period link has no
+        // exact column (the Period cell is free text), so it becomes a removable scope chip.
+        $initialFilters = isset($filters['status']) ? ['status' => ['op' => 'eq', 'val' => $filters['status']]] : [];
+        $initialSearch = trim((string) ($filters['search'] ?? ''));
+        $scopeChips = [];
+        if (! empty($filters['period_id'])) {
+            $period = $periods->firstWhere('id', (int) $filters['period_id']);
+            if ($period instanceof Period) {
+                $scopeChips[] = ['name' => 'period_id', 'value' => (string) $period->id, 'label' => __('purchasing.copy.period'), 'valueLabel' => (string) $period->display_label];
+            }
+        }
+
         return view('purchasing.pr.index', compact(
             'periods',
             'pageSize',
             'tableViewPayload',
             'gridColumns',
+            'initialFilters',
+            'initialSearch',
+            'scopeChips',
         ));
     }
 

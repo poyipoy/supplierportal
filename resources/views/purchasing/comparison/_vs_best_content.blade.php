@@ -140,7 +140,7 @@
 <x-ui.ag-grid
     id="vsBestTable"
     variant="detail"
-    mode="infinite"
+    mode="records"
     height="clamp(26rem, 62dvh, 48rem)"
     table-key="purchasing.comparison.vs_best"
     :title="__('purchasing.copy.price_benchmark_details')"

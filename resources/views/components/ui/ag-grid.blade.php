@@ -3,7 +3,7 @@
     'title' => null,
     'description' => null,
     'variant' => 'index',
-    'mode' => 'paginated',
+    'mode' => 'auto',
     'dataUrl' => '',
     'columns' => [],
     'initialRows' => null,
@@ -12,6 +12,7 @@
     'initialSort' => [],
     'initialSearch' => '',
     'initialExtraParams' => [],
+    'initialFilters' => [],
     'pageSize' => null,
     'pageSizes' => [10, 25, 50, 100],
     'selectable' => false,
@@ -30,12 +31,23 @@
     'emptyTitle' => null,
     'emptyDescription' => null,
     'ariaLabel' => null,
+    'commandBar' => false,
+    'searchable' => false,
+    'searchName' => 'search',
+    'searchPlaceholder' => null,
+    'searchLabel' => null,
+    'scopeChips' => [],
 ])
 
 @php
     $resolvedId = $id ?: ($attributes->get('id') ?: 'ui-ag-grid-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6)));
     $resolvedVariant = strtolower((string) $variant) === 'detail' ? 'detail' : 'index';
-    $resolvedMode = strtolower((string) $mode) === 'infinite' ? 'infinite' : 'paginated';
+    // `auto` (default) becomes Infor LN `records` scrolling in the browser when this is the only index
+    // grid in its section; otherwise `paginated` (resources/js/grid/adasi-ag-records.js resolveGridMode).
+    $resolvedMode = in_array(strtolower((string) $mode), ['auto', 'paginated', 'infinite', 'records'], true)
+        ? strtolower((string) $mode)
+        : 'auto';
+    $isPagedMode = in_array($resolvedMode, ['auto', 'paginated'], true);
     $resolvedPageSize = $pageSize !== null && in_array((int) $pageSize, [10, 25, 50, 100], true) ? (int) $pageSize : null;
     $resolvedHeight = is_string($height) && trim($height) !== '' ? trim($height) : 'clamp(22rem, 62dvh, 46rem)';
     $titleId = $title ? $resolvedId.'-title' : null;
@@ -47,6 +59,31 @@
         : __('table.selection.bulk_actions');
     $shortcutsDialogId = $resolvedId.'-shortcuts';
     $shortcutsTitleId = $resolvedId.'-shortcuts-title';
+
+    // Command bar (Grid-First Workspace Contract): one Infor-style bar replaces the title block,
+    // the external filter bar, and page-header actions. Opt-in until every grid page has migrated.
+    $isCommandBar = (bool) $commandBar;
+    $resolvedSearchName = in_array($searchName, ['search', 'q'], true) ? $searchName : 'search';
+    $isSearchable = $isCommandBar && (bool) $searchable;
+    $resolvedScopeChips = collect(is_array($scopeChips) ? $scopeChips : [])
+        ->filter(fn ($chip) => is_array($chip)
+            && is_string($chip['name'] ?? null) && preg_match('/^[a-z][a-z0-9_]{0,63}$/', $chip['name']) === 1
+            && trim((string) ($chip['value'] ?? '')) !== '')
+        ->map(fn ($chip) => [
+            'name' => $chip['name'],
+            'value' => trim((string) $chip['value']),
+            'label' => (string) ($chip['label'] ?? $chip['name']),
+            'valueLabel' => (string) ($chip['valueLabel'] ?? $chip['value']),
+        ])
+        ->values()
+        ->all();
+    $hasFindHost = $isCommandBar && ($isSearchable || $resolvedScopeChips !== [] || isset($scope));
+    $findId = $resolvedId.'-find';
+    $findInputId = $resolvedId.'-find-input';
+    $commandsLabel = $resolvedLabel
+        ? __('table.toolbar.commands_label', ['title' => $resolvedLabel])
+        : __('table.toolbar.commands_label_generic');
+    $hasHelp = $isCommandBar && isset($help);
 
     $gridConfig = [
         'id' => $resolvedId,
@@ -62,7 +99,7 @@
         'columns' => array_values(is_array($columns) ? $columns : []),
         'pageSize' => $resolvedPageSize,
         'pageSizes' => array_values(is_array($pageSizes) ? $pageSizes : [10, 25, 50, 100]),
-        'selectable' => (bool) $selectable && $resolvedMode === 'paginated',
+        'selectable' => (bool) $selectable && $isPagedMode,
         'qbe' => (bool) $qbe,
         'qbeOpen' => (bool) $qbe && (bool) $qbeOpen,
         'autoLoad' => (bool) $autoLoad,
@@ -76,6 +113,10 @@
         'initialSort' => is_array($initialSort) ? array_values($initialSort) : [],
         'initialSearch' => is_string($initialSearch) ? trim($initialSearch) : '',
         'initialExtraParams' => is_array($initialExtraParams) ? $initialExtraParams : [],
+        // Deep-link QBE criteria keyed by column; the grid keeps only filterable columns and known operators.
+        'initialFilters' => collect(is_array($initialFilters) ? $initialFilters : [])
+            ->filter(fn ($criterion, $key) => is_string($key) && preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key) === 1 && is_array($criterion))
+            ->all(),
         'emptyTitle' => $emptyTitle,
         'emptyDescription' => $emptyDescription,
     ];
@@ -91,10 +132,229 @@
     data-grid-url="{{ $dataUrl }}"
     data-qbe-open="{{ $qbe && $qbeOpen ? 'true' : 'false' }}"
     @if($tableKey) data-grid-table-key="{{ $tableKey }}" @endif
+    @if($isCommandBar) data-grid-command-bar @endif
     aria-busy="false"
     @if($titleId) aria-labelledby="{{ $titleId }}" @else aria-label="{{ $ariaLabel ?? __('table.a11y.grid_region') }}" @endif
     {{ $attributes->except('id')->class(['ui-ag-grid ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-clip tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface']) }}
 >
+    @if($isCommandBar)
+    <header class="ui-data-table__header ui-ag-grid__header ui-ag-grid__header--commands tw:grid tw:border-b tw:border-outline-variant">
+        @if($titleId)
+            <h2 id="{{ $titleId }}" class="tw:sr-only">{{ $title }}</h2>
+        @endif
+
+        <div class="ui-ag-commands" role="group" aria-label="{{ $commandsLabel }}" data-adasi-grid-commands>
+            @isset($create)
+                <div class="ui-ag-commands__group" data-command-group="record">{{ $create }}</div>
+            @endisset
+
+            <div class="ui-ag-commands__group" data-command-group="data">
+                <button
+                    type="button"
+                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                    aria-label="{{ __('table.toolbar.refresh') }}"
+                    data-ui-tooltip="{{ __('table.toolbar.refresh') }} (u)"
+                    data-adasi-grid-refresh
+                >
+                    <x-ui.icon name="refresh-cw" size="sm" aria-hidden="true" />
+                </button>
+
+                @isset($export)
+                    {{ $export }}
+                @endisset
+
+                @if($isSearchable)
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.find') }}"
+                        aria-controls="{{ $findId }}"
+                        aria-expanded="{{ $initialSearch !== '' ? 'true' : 'false' }}"
+                        data-ui-tooltip="{{ __('table.toolbar.find') }} (f)"
+                        data-adasi-grid-find-toggle
+                    >
+                        <x-ui.icon name="search" size="sm" aria-hidden="true" />
+                    </button>
+                @endif
+
+                @if($hasFindHost)
+                    <search
+                        id="{{ $findId }}"
+                        class="ui-ag-find"
+                        aria-label="{{ $searchLabel ?? __('table.toolbar.search_label') }}"
+                        data-adasi-grid-find
+                        @if(! $isSearchable || trim((string) $initialSearch) === '') hidden @endif
+                    >
+                        @if($isSearchable)
+                            <label for="{{ $findInputId }}" class="tw:sr-only">{{ $searchLabel ?? __('table.toolbar.search_label') }}</label>
+                            <input
+                                id="{{ $findInputId }}"
+                                type="search"
+                                name="{{ $resolvedSearchName }}"
+                                value="{{ trim((string) $initialSearch) }}"
+                                class="ui-ag-find__input ui-focus-ring"
+                                placeholder="{{ $searchPlaceholder ?? __('table.toolbar.search_placeholder') }}"
+                                maxlength="200"
+                                autocomplete="off"
+                                spellcheck="false"
+                                enterkeyhint="search"
+                                data-adasi-grid-find-input
+                            >
+                        @endif
+                        @foreach($resolvedScopeChips as $chip)
+                            <input type="hidden" name="{{ $chip['name'] }}" value="{{ $chip['value'] }}" data-adasi-grid-scope-input>
+                        @endforeach
+                        @isset($scope)
+                            {{ $scope }}
+                        @endisset
+                    </search>
+                @endif
+
+                {{-- Infor LN "Filter" (shortcut `-`): a toggle button whose name comes from sr-only text, so the
+                     pressed state is the only thing that changes (GridSingleSearchContractTest). --}}
+                @if($qbe)
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-pressed="{{ $qbeOpen ? 'true' : 'false' }}"
+                        data-ui-tooltip="{{ __('table.toolbar.filter_row') }} (-)"
+                        data-adasi-grid-qbe-toggle
+                    >
+                        <x-ui.icon name="filter" size="sm" aria-hidden="true" />
+                        <span class="tw:sr-only">{{ __('table.toolbar.filter_row') }}</span>
+                    </button>
+                @endif
+
+                <button
+                    type="button"
+                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                    aria-label="{{ __('table.toolbar.clear_filters') }}"
+                    aria-disabled="true"
+                    data-ui-tooltip="{{ __('table.toolbar.clear_filters') }}"
+                    data-adasi-grid-clear-all
+                >
+                    <x-ui.icon name="filter-x" size="sm" aria-hidden="true" />
+                </button>
+            </div>
+
+            {{-- Infor LN First / Previous / Next / Last set. Hidden until rows exist (adasi-ag-toolbar.js). --}}
+            @if($resolvedMode !== 'infinite')
+                <div class="ui-ag-commands__group" role="group" aria-label="{{ __('table.toolbar.navigate_label') }}" data-command-group="navigate" hidden>
+                    @foreach([
+                        ['first', 'chevron-first', 'first_records', 'Home'],
+                        ['previous', 'chevron-left', 'previous_records', 'PgUp'],
+                        ['next', 'chevron-right', 'next_records', 'PgDn'],
+                        ['last', 'chevron-last', 'last_records', 'End'],
+                    ] as [$navKind, $navIcon, $navLabel, $navKey])
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.'.$navLabel) }}"
+                            aria-disabled="true"
+                            data-ui-tooltip="{{ __('table.toolbar.'.$navLabel) }} ({{ $navKey }})"
+                            data-adasi-grid-nav="{{ $navKind }}"
+                        >
+                            <x-ui.icon :name="$navIcon" size="sm" aria-hidden="true" />
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+
+            {{-- Infor LN Bookmark / Favorite: only inside the workspace shell, which owns both lists. --}}
+            <div class="ui-ag-commands__group" data-command-group="personal" hidden>
+                <button
+                    type="button"
+                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                    aria-pressed="false"
+                    data-ui-tooltip="{{ __('table.toolbar.bookmark') }} (b)"
+                    data-adasi-grid-bookmark
+                    hidden
+                >
+                    <x-ui.icon name="bookmark" size="sm" aria-hidden="true" />
+                    <span class="tw:sr-only">{{ __('table.toolbar.bookmark') }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                    aria-pressed="false"
+                    data-ui-tooltip="{{ __('table.toolbar.favorite') }}"
+                    data-adasi-grid-favorite
+                    hidden
+                >
+                    <x-ui.icon name="star" size="sm" aria-hidden="true" />
+                    <span class="tw:sr-only">{{ __('table.toolbar.favorite') }}</span>
+                </button>
+            </div>
+
+            @if($tableKey || isset($references) || isset($commands))
+                <div class="ui-ag-commands__group" data-command-group="menus">
+                    @if($tableKey)
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-motion ui-focus-ring dropdown-toggle"
+                            data-adasi-grid-views-trigger
+                            aria-expanded="false"
+                        >
+                            <span class="ui-ag-command__label" data-adasi-grid-views-label>{{ __('table.toolbar.views') }}</span>
+                        </button>
+                    @endif
+                    @isset($references)
+                        <x-ui.grid-command-menu :id="$resolvedId.'-references'" :label="__('table.toolbar.references')">{{ $references }}</x-ui.grid-command-menu>
+                    @endisset
+                    @isset($commands)
+                        <x-ui.grid-command-menu :id="$resolvedId.'-commands'" :label="__('table.toolbar.commands')">{{ $commands }}</x-ui.grid-command-menu>
+                    @endisset
+                </div>
+            @endif
+
+            <div class="ui-ag-commands__group ui-ag-commands__group--end" data-command-group="help">
+                <button
+                    type="button"
+                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                    aria-label="{{ __('table.toolbar.help') }}"
+                    aria-haspopup="dialog"
+                    data-ui-tooltip="{{ __('table.toolbar.help') }} (?)"
+                    data-adasi-grid-shortcuts-trigger
+                >
+                    <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                </button>
+                @if($tableKey)
+                    <x-ui.grid-command-menu :id="$resolvedId.'-settings'" :label="__('table.toolbar.settings')" icon="settings" icon-only align="end">
+                        <x-ui.grid-command-item icon="sliders-horizontal" data-adasi-grid-columns-trigger>{{ __('table.toolbar.personalize_columns') }}</x-ui.grid-command-item>
+                    </x-ui.grid-command-menu>
+                @endif
+            </div>
+        </div>
+
+        <div
+            class="ui-filter-chips ui-ag-grid__scope-chips"
+            data-adasi-grid-scope-chips
+            @if($resolvedScopeChips === []) hidden @endif
+        >
+            @foreach($resolvedScopeChips as $chip)
+                <span class="ui-filter-chip" data-adasi-grid-scope-chip="{{ $chip['name'] }}">
+                    <span class="ui-filter-chip__key">{{ $chip['label'] }}:</span>
+                    <span class="ui-filter-chip__value">{{ $chip['valueLabel'] }}</span>
+                    <button
+                        type="button"
+                        class="ui-filter-chip__remove ui-focus-ring"
+                        aria-label="{{ __('table.qbe.clear_filter', ['label' => $chip['label'].': '.$chip['valueLabel']]) }}"
+                        data-adasi-grid-scope-remove="{{ $chip['name'] }}"
+                    >&times;</button>
+                </span>
+            @endforeach
+        </div>
+
+        <div
+            class="ui-filter-chips ui-ag-grid__qbe-chips tw:hidden"
+            data-adasi-grid-qbe-chips
+            data-active-label="{{ __('table.qbe.active_filters') }}"
+            data-clear-label="{{ __('table.qbe.clear_all') }}"
+            data-remove-template="{{ __('table.qbe.clear_filter', ['label' => ':label']) }}"
+            hidden
+        ></div>
+    </header>
+    @else
     <header class="ui-data-table__header ui-ag-grid__header tw:grid tw:border-b tw:border-outline-variant">
         <div class="tw:flex tw:flex-col tw:gap-2.5 tw:shell:flex-row tw:shell:items-center tw:shell:justify-between">
             <div class="tw:min-w-0">
@@ -179,8 +439,9 @@
             hidden
         ></div>
     </header>
+    @endif
 
-    @if($selectable && $resolvedMode === 'paginated')
+    @if($selectable && $isPagedMode)
         <div
             class="ui-ag-grid__bulk-bar tw:hidden tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:bg-primary-container tw:px-4 tw:py-2"
             role="region"
@@ -268,7 +529,7 @@
         </button>
     </div>
 
-    @php($reserveFooter = $dataUrl !== '' && (bool) $autoLoad)
+    @php $reserveFooter = $dataUrl !== '' && (bool) $autoLoad; @endphp
     <footer
         class="ui-data-table__footer ui-ag-grid__footer {{ $reserveFooter ? '' : 'tw:hidden' }} tw:border-t tw:border-outline-variant tw:bg-surface-low"
         data-adasi-grid-footer
@@ -289,12 +550,14 @@
         aria-labelledby="{{ $shortcutsTitleId }}"
         data-adasi-grid-shortcuts-dialog
     >
-        <div class="modal-dialog tw:max-w-md">
+        <div class="modal-dialog">
             <div class="modal-content tw:rounded-ui-md tw:border tw:border-outline tw:bg-dialog tw:text-on-surface">
                 <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:px-4 tw:py-3">
                     <div class="tw:min-w-0">
-                        <h3 id="{{ $shortcutsTitleId }}" class="modal-title tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('table.shortcuts.title') }}</h3>
-                        <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __('table.shortcuts.description') }}</p>
+                        <h3 id="{{ $shortcutsTitleId }}" class="modal-title tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ $isCommandBar ? __('table.toolbar.help') : __('table.shortcuts.title') }}</h3>
+                        @unless($isCommandBar)
+                            <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __('table.shortcuts.description') }}</p>
+                        @endunless
                     </div>
                     <x-ui.icon-button
                         icon="x"
@@ -304,41 +567,87 @@
                         data-ui-modal-close
                     />
                 </div>
-                <div class="modal-body tw:px-4 tw:py-3">
-                    <dl class="ui-ag-shortcuts-list">
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">/</kbd></dt>
-                            <dd>{{ __('table.shortcuts.focus_search') }}</dd>
+                {{-- Wide dialog: the shortcut groups sit side by side so the whole reference fits without scrolling. --}}
+                <div class="modal-body tw:grid tw:content-start tw:gap-4 tw:px-4 tw:py-3">
+                    @if($hasHelp)
+                        <section class="ui-ag-help__about" aria-labelledby="{{ $resolvedId }}-help-about">
+                            <h4 id="{{ $resolvedId }}-help-about" class="tw:m-0 tw:mb-1 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('table.toolbar.about_page') }}</h4>
+                            <div class="tw:text-ui-sm tw:text-on-surface-variant">{{ $help }}</div>
+                        </section>
+                    @endif
+                    <section @if($isCommandBar) aria-labelledby="{{ $resolvedId }}-help-shortcuts" @endif>
+                    @if($isCommandBar)
+                        <h4 id="{{ $resolvedId }}-help-shortcuts" class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('table.shortcuts.title') }}</h4>
+                        <p class="tw:m-0 tw:mb-2 tw:text-ui-xs tw:text-on-surface-variant">{{ __('table.shortcuts.description') }}</p>
+                    @endif
+                    @php
+                        // Infor LN shortcut reference, filtered to what this grid can actually do. A chunk that
+                        // starts with "~" is a plain-text separator, every other chunk renders as <kbd>.
+                        $findLabel = $isSearchable ? 'open_find' : ($isCommandBar ? null : 'focus_search');
+                        $hasRecordSets = $resolvedMode !== 'infinite';
+                        $shortcutGroups = [
+                            'group_general' => [
+                                [['?'], 'open_help'],
+                                [['Alt + D'], 'back_dashboard'],
+                                $isCommandBar ? [['g', '~'.__('table.shortcuts.key_then'), 't'], 'focus_toolbar'] : null,
+                                $qbe ? [['/'], 'focus_filter_row'] : ($findLabel ? [['/'], $findLabel] : null),
+                            ],
+                            'group_actions' => [
+                                isset($create) ? [['c'], 'new_record'] : null,
+                                [['Enter'], 'open_record'],
+                                $findLabel ? [['f'], $findLabel] : null,
+                                $qbe ? [['-'], 'toggle_qbe'] : null,
+                                [['u'], 'refresh'],
+                                isset($export) ? [['p'], 'print'] : null,
+                                $isCommandBar ? [['b'], 'bookmark'] : null,
+                            ],
+                            'group_navigation' => [
+                                $hasRecordSets ? [['j', '~/', 'k'], 'next_previous_record'] : null,
+                                $hasRecordSets ? [['PgDn', '~/', 'PgUp'], 'next_previous_set'] : null,
+                                $hasRecordSets ? [['Ctrl + Home', '~/', 'Ctrl + End'], 'first_last_set'] : null,
+                                [['↑ ↓ ← →'], 'navigate_cells'],
+                                [['Shift + Click'], 'multi_sort'],
+                                $selectable && $isPagedMode ? [['Space'], 'select_row'] : null,
+                                [['Tab'], 'exit_grid'],
+                            ],
+                        ];
+                    @endphp
+                    <div class="ui-ag-shortcuts-columns">
+                    @foreach($shortcutGroups as $groupKey => $groupRows)
+                        <div class="ui-ag-shortcuts-column">
+                        <h5 class="ui-ag-shortcuts-group">{{ __('table.shortcuts.'.$groupKey) }}</h5>
+                        <dl class="ui-ag-shortcuts-list">
+                            @foreach(array_filter($groupRows) as [$chunks, $labelKey])
+                                <div class="ui-ag-shortcuts-list__row">
+                                    <dt>
+                                        @foreach($chunks as $chunk)
+                                            @if(str_starts_with($chunk, '~'))
+                                                <span class="ui-ag-kbd-sep">{{ substr($chunk, 1) }}</span>
+                                            @else
+                                                <kbd class="ui-ag-kbd">{{ $chunk }}</kbd>
+                                            @endif
+                                        @endforeach
+                                    </dt>
+                                    <dd>{{ __('table.shortcuts.'.$labelKey) }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
                         </div>
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">f</kbd></dt>
-                            <dd>{{ __('table.shortcuts.toggle_qbe') }}</dd>
+                    @endforeach
+                    </div>
+                    <div class="ui-ag-shortcuts-switch">
+                        <x-ui.switch
+                            :id="$resolvedId.'-single-key'"
+                            :checked="true"
+                            aria-describedby="{{ $resolvedId }}-single-key-hint"
+                            data-adasi-grid-shortcuts-enabled
+                        />
+                        <div class="tw:min-w-0">
+                            <label for="{{ $resolvedId }}-single-key" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('table.shortcuts.single_key_toggle') }}</label>
+                            <p id="{{ $resolvedId }}-single-key-hint" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('table.shortcuts.single_key_hint') }}</p>
                         </div>
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">r</kbd></dt>
-                            <dd>{{ __('table.shortcuts.refresh') }}</dd>
-                        </div>
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">?</kbd></dt>
-                            <dd>{{ __('table.shortcuts.open_help') }}</dd>
-                        </div>
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">Arrow</kbd></dt>
-                            <dd>{{ __('table.shortcuts.navigate_cells') }}</dd>
-                        </div>
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">Shift + Click</kbd></dt>
-                            <dd>{{ __('table.shortcuts.multi_sort') }}</dd>
-                        </div>
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">Space</kbd></dt>
-                            <dd>{{ __('table.shortcuts.select_row') }}</dd>
-                        </div>
-                        <div class="ui-ag-shortcuts-list__row">
-                            <dt><kbd class="ui-ag-kbd">Tab</kbd></dt>
-                            <dd>{{ __('table.shortcuts.exit_grid') }}</dd>
-                        </div>
-                    </dl>
+                    </div>
+                    </section>
                 </div>
             </div>
         </div>
@@ -360,6 +669,7 @@
         <template data-adasi-grid-icon="chevron-left"><x-ui.icon name="chevron-left" size="xs" /></template>
         <template data-adasi-grid-icon="chevron-right"><x-ui.icon name="chevron-right" size="xs" /></template>
         <template data-adasi-grid-icon="chevron-down"><x-ui.icon name="chevron-down" size="xs" /></template>
+        <template data-adasi-grid-icon="chevron-up"><x-ui.icon name="chevron-up" size="xs" /></template>
         <template data-adasi-grid-icon="calendar-days"><x-ui.icon name="calendar-days" size="xs" /></template>
         <template data-adasi-grid-icon="panel-right"><x-ui.icon name="panel-right" size="xs" /></template>
         <template data-adasi-grid-icon="external-link"><x-ui.icon name="external-link" size="xs" /></template>
@@ -373,6 +683,7 @@
         <template data-adasi-grid-icon="truck"><x-ui.icon name="truck" size="xs" /></template>
         <template data-adasi-grid-icon="clock"><x-ui.icon name="clock" size="xs" /></template>
         <template data-adasi-grid-icon="ban"><x-ui.icon name="ban" size="xs" /></template>
+        <template data-adasi-grid-icon="search"><x-ui.icon name="search" size="xs" /></template>
         <template data-adasi-grid-icon="x"><x-ui.icon name="x" size="xs" /></template>
         <template data-adasi-grid-icon="rotate-ccw"><x-ui.icon name="rotate-ccw" size="xs" /></template>
         <template data-adasi-grid-icon="pin"><x-ui.icon name="pin" size="xs" /></template>
@@ -384,6 +695,7 @@
         <template data-adasi-grid-icon="printer"><x-ui.icon name="printer" size="xs" /></template>
         <template data-adasi-grid-icon="shield-alert"><x-ui.icon name="shield-alert" size="xs" /></template>
         <template data-adasi-grid-icon="list"><x-ui.icon name="list" size="xs" /></template>
+        <template data-adasi-grid-icon="list-filter"><x-ui.icon name="list-filter" size="xs" /></template>
         <template data-adasi-grid-icon="send"><x-ui.icon name="send" size="xs" /></template>
         <template data-adasi-grid-icon="plus"><x-ui.icon name="plus" size="xs" /></template>
         <template data-adasi-grid-icon="package"><x-ui.icon name="package" size="xs" /></template>

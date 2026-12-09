@@ -17,6 +17,7 @@ use App\Support\Grid\SupplierRegistrationGridBuilder;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class SupplierRegistrationReviewController extends Controller
@@ -30,7 +31,18 @@ class SupplierRegistrationReviewController extends Controller
      */
     public function index(Request $request, SupplierRegistrationGridBuilder $grid)
     {
-        $statusFilter = strtoupper((string) $request->input('status', 'ALL'));
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', Rule::in([
+                'ALL',
+                'all',
+                ...SupplierRegistrationGridBuilder::ALLOWED_STATUSES,
+                ...array_map('strtolower', SupplierRegistrationGridBuilder::ALLOWED_STATUSES),
+            ])],
+            'search' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:120'],
+        ]);
+        $statusFilter = strtoupper((string) ($validated['status'] ?? 'ALL'));
+        $initialSearch = trim((string) ($validated['search'] ?? $validated['q'] ?? ''));
         $ssr = $grid->ssrPayload($request, $statusFilter);
 
         $counts = [
@@ -44,6 +56,7 @@ class SupplierRegistrationReviewController extends Controller
         $viewData = [
             ...$ssr,
             'statusFilter' => $statusFilter,
+            'initialSearch' => $initialSearch,
             'counts' => $counts,
         ];
 
@@ -62,6 +75,17 @@ class SupplierRegistrationReviewController extends Controller
 
     public function gridData(Request $request, SupplierRegistrationGridBuilder $grid): GridResponse
     {
+        $request->validate([
+            'status' => ['nullable', 'string', Rule::in([
+                'ALL',
+                'all',
+                ...SupplierRegistrationGridBuilder::ALLOWED_STATUSES,
+                ...array_map('strtolower', SupplierRegistrationGridBuilder::ALLOWED_STATUSES),
+            ])],
+            'search' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:120'],
+        ]);
+
         return $grid->gridResponse($request);
     }
 

@@ -18,6 +18,8 @@ export function bootLocalPoGrTable(root = document) {
 
     const readOnly = element.dataset.readOnly === '1';
     const filter = root.querySelector('#poGrStatusFilter');
+    const resolveFallbackFocus = () => filter || element.querySelector('[data-adasi-grid-refresh], [data-adasi-grid-find-toggle]');
+    const resolveReturnTarget = (triggerEl) => (triggerEl?.isConnected ? triggerEl : resolveFallbackFocus());
 
     if (root.querySelector('#poGrFilterBar') && typeof window.AdasiFilterBar?.bindLive === 'function') {
         const statusLabel = filter?.getAttribute('aria-label') || 'Status';
@@ -60,7 +62,7 @@ export function bootLocalPoGrTable(root = document) {
             }
         });
         modal.addEventListener('adasi:modal-hidden', () => {
-            (modal.recoveryTrigger?.isConnected ? modal.recoveryTrigger : filter)?.focus();
+            resolveReturnTarget(modal.recoveryTrigger)?.focus();
         });
         if (modal.dataset.recoveryReopen === '1') window.AdasiModal?.getOrCreateInstance?.(modal)?.show();
     }
@@ -83,8 +85,8 @@ export function bootLocalPoGrTable(root = document) {
         modal.addEventListener('adasi:modal-shown', () => {
             (modal.querySelector('[aria-invalid="true"]') || form?.querySelector('input[type="file"]'))?.focus();
         }, { once: true });
-        modal.addEventListener('adasi:modal-hidden', () => (triggerEl?.isConnected ? triggerEl : filter)?.focus(), { once: true });
-        window.AdasiModal?.getOrCreateInstance?.(modal)?.show(triggerEl || null);
+        modal.addEventListener('adasi:modal-hidden', () => resolveReturnTarget(triggerEl)?.focus(), { once: true });
+        window.AdasiModal?.getOrCreateInstance?.(modal)?.show(resolveReturnTarget(triggerEl));
     };
 
     const openRestoreModal = (restoreUrl, grNumber, grHash, triggerEl) => {
@@ -124,8 +126,14 @@ export function bootLocalPoGrTable(root = document) {
             }
             window.AdasiCalendar?.reset?.(form.querySelector('[name="gr_date"]'));
         }
-        modal.addEventListener('adasi:modal-hidden', () => (triggerEl?.isConnected ? triggerEl : filter)?.focus(), { once: true });
-        window.AdasiModal?.getOrCreateInstance?.(modal)?.show(triggerEl || null);
+        modal.addEventListener('adasi:modal-shown', () => {
+            const firstTarget = isEdit
+                ? (modal.querySelector('#editPoGrNumber') || form.querySelector('input:not([type="hidden"])'))
+                : (modal.querySelector('[data-ui-modal-close]') || form.querySelector('button[type="submit"]'));
+            firstTarget?.focus();
+        }, { once: true });
+        modal.addEventListener('adasi:modal-hidden', () => resolveReturnTarget(triggerEl)?.focus(), { once: true });
+        window.AdasiModal?.getOrCreateInstance?.(modal)?.show(resolveReturnTarget(triggerEl));
     };
 
     // Wire ADASI AG Grid row actions (variant="detail" renders ui-col-data-name on Goods Description).
@@ -133,7 +141,7 @@ export function bootLocalPoGrTable(root = document) {
         if (readOnly) return;
         const key = event.detail?.action?.key;
         const meta = event.detail?.rowData?.meta || {};
-        const triggerEl = event.detail?.buttonEl || null;
+        const triggerEl = event.detail?.triggerEl || event.detail?.buttonEl || null;
 
         if (key === 'edit_gr' && meta.edit_data) {
             event.preventDefault();

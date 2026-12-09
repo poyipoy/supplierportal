@@ -6,6 +6,7 @@
  */
 
 import { cloneGridIcon, formatTemplate } from './adasi-ag-dom.js';
+import { syncFloatingFilterActiveIndicator } from './adasi-ag-qbe-indicators.js';
 
 function appendSelectOptions(selectEl, options, allOptionLabel, ownerDoc) {
     const blankOpt = ownerDoc.createElement('option');
@@ -46,6 +47,7 @@ export function createAdasiSelectFloatingFilterClass({
             const select = ownerDoc.createElement('select');
             select.className = 'ui-ag-select-filter__input ui-focus-ring';
             select.setAttribute('aria-label', filterLabel);
+            select.setAttribute('data-select-fixed-position', 'true');
             appendSelectOptions(select, options, allOptionLabel, ownerDoc);
 
             // Kept strictly as non-JS fallback indicator; hidden whenever AdasiSelect enhances the select.
@@ -57,6 +59,8 @@ export function createAdasiSelectFloatingFilterClass({
 
             this.params = params;
             this.win = ownerWin;
+            this.doc = ownerDoc;
+            this.iconHost = hostEl || params.eGridDiv;
             this.select = select;
             this.chevron = chevron;
             this.gui = wrap;
@@ -67,6 +71,7 @@ export function createAdasiSelectFloatingFilterClass({
             this.onChange = () => {
                 const nextVal = select.value;
                 this.gui.setAttribute('data-has-value', nextVal ? 'true' : 'false');
+                this.syncActiveIndicator(Boolean(nextVal));
                 const nextModel = nextVal ? { filterType: 'text', type: 'equals', filter: nextVal } : null;
                 if (typeof params.onModelChange === 'function') {
                     params.onModelChange(nextModel);
@@ -77,10 +82,32 @@ export function createAdasiSelectFloatingFilterClass({
                     });
                 }
             };
+            this.onKeyDown = (event) => {
+                if (event.key !== 'Backspace' && event.key !== 'Delete') return;
+                if (this.select?.disabled || !this.select?.value) return;
+                if (event.target?.closest?.('.ui-custom-select__search-input')) return;
+                const openTrigger = this.gui?.querySelector?.('[data-ui-select-open="true"]');
+                if (openTrigger) return;
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                this.select.value = '';
+                this.onChange();
+                this.win?.AdasiSelect?.sync?.(this.select);
+            };
             select.addEventListener('change', this.onChange);
+            wrap.addEventListener('keydown', this.onKeyDown);
 
-            this.syncFromModel(params.model);
             this.ensureEnhanced();
+            this.syncFromModel(params.model);
+        }
+
+        syncActiveIndicator(isActive) {
+            const target = this.gui?.closest?.('.ag-header-cell') || this.gui;
+            syncFloatingFilterActiveIndicator(target, {
+                isActive: Boolean(isActive),
+                hostEl: this.iconHost,
+                doc: this.doc,
+            });
         }
 
         ensureEnhanced() {
@@ -105,6 +132,7 @@ export function createAdasiSelectFloatingFilterClass({
             }
             this.ensureEnhanced();
             adasiSelect?.sync?.(this.select);
+            this.syncActiveIndicator(Boolean(this.select?.value));
         }
 
         syncFromModel(model) {
@@ -115,6 +143,7 @@ export function createAdasiSelectFloatingFilterClass({
             }
             this.gui?.setAttribute?.('data-has-value', nextVal ? 'true' : 'false');
             this.win?.AdasiSelect?.sync?.(this.select);
+            this.syncActiveIndicator(Boolean(nextVal));
         }
 
         onParentModelChanged(parentModel) {
@@ -133,6 +162,9 @@ export function createAdasiSelectFloatingFilterClass({
         destroy() {
             if (this.select && this.onChange) {
                 this.select.removeEventListener('change', this.onChange);
+            }
+            if (this.gui && this.onKeyDown) {
+                this.gui.removeEventListener('keydown', this.onKeyDown);
             }
             if (this.select && this.selectEnhanced && typeof this.win?.AdasiSelect?.destroy === 'function') {
                 this.win.AdasiSelect.destroy(this.select);

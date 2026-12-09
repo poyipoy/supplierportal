@@ -5,12 +5,7 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('purchasing.breadcrumbs.negotiations') => null,
-    ]" />
-
+    {{-- Compact Page Header --}}
     <x-ui.page-header
         :title="__('supplier.copy.negotiations_with_purchasing')"
         :eyebrow="__('supplier.copy.commercial_negotiation')"

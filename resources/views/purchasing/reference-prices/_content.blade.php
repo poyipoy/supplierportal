@@ -11,7 +11,7 @@
             <x-ui.card class="{{ $preview['valid'] ? 'tw:border-primary' : 'tw:border-error' }} tw:mb-4">
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:mb-3">
                     <div>
-                        <h3 class="tw:text-ui-base tw:font-semibold tw:m-0">{{ __($rp.'.rules.preview_title') }}</h3>
+                        <h2 class="tw:text-ui-base tw:font-semibold tw:m-0">{{ __($rp.'.rules.preview_title') }}</h2>
                         <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">
                             {{ $importFilename }} (Mode: {{ strtoupper($preview['mode']) }}) &bull;
                             {{ __($rp.'.rules.preview_summary', [
@@ -84,96 +84,92 @@
             id="referencePriceRulesGrid"
             :title="__($rp.'.rules.title')"
             variant="index"
-            mode="paginated"
             table-key="purchasing.reference_prices"
-            :data-url="route($prefix.'.grid-data', ['tab' => 'rules'])"
+            :data-url="route($prefix.'.grid-data')"
             :columns="$rulesGridColumns ?? []"
             :initial-rows="$rulesGridInitialRows ?? []"
             :initial-pagination="$rulesGridInitialPagination ?? null"
-            :initial-extra-params="['tab' => 'rules']"
+            :initial-search="$filters['search'] ?? ''"
             :page-size="$rulesGridPageSize ?? 25"
             :views-endpoint="$rulesTableViewPayload['views_endpoint'] ?? null"
             :initial-view="$rulesTableViewPayload['initial_view'] ?? null"
             :saved-views="$rulesTableViewPayload['saved_views'] ?? []"
             :can-share-team-views="$rulesTableViewPayload['can_share_team_views'] ?? false"
             :empty-description="__('common.states.empty')"
-        />
+            command-bar
+            searchable
+            search-name="search"
+            :search-placeholder="__('table.search.reference_rules_placeholder')"
+            :search-label="__('table.search.reference_rules_label')"
+        >
+            <x-slot:create>
+                <x-ui.grid-command
+                    create
+                    modal="#referencePriceAddCategoryModal"
+                    :aria-label="__($rp.'.rules.new_category_command')"
+                />
+            </x-slot:create>
+            <x-slot:commands>
+                <x-ui.grid-command-item icon="upload" data-open-ui-dialog="referencePriceImportDialog">
+                    {{ __($rp.'.rules.import_excel_command') }}
+                </x-ui.grid-command-item>
+            </x-slot:commands>
+            <x-slot:scope>
+                <input type="hidden" name="tab" value="rules" data-filter-bar-preserve="true">
+            </x-slot:scope>
+            <x-slot:help>{{ __($rp.'.rules.description') }}</x-slot:help>
+        </x-ui.ag-grid>
 
     {{-- TAB 2: HISTORICAL BENCHMARK --}}
     @elseif($activeTab === 'benchmark' || $activeTab === 'historical')
         @php
-            $historicalItems = $historicalLines ?? collect();
             $poStatusFilter = $poStatusFilter ?? ($filters['po_status'] ?? 'completed');
             $sourceFilter = $sourceFilter ?? ($filters['source'] ?? 'all');
             $targetCurrency = $targetCurrency ?? ($filters['currency'] ?? 'IDR');
             $benchmarkPreviewData = $benchmarkPreview ?? null;
             $benchmarkPreviewCounts = $benchmarkPreviewData['counts'] ?? ['new' => 0, 'updated' => 0, 'unchanged' => 0, 'removed' => 0, 'warnings' => 0];
-            $benchmarkResetUrl = route($prefix.'.index', ['tab' => 'benchmark']);
-            $benchmarkRemoveUrl = static function (array $dropKeys) use ($prefix): string {
-                $query = array_merge(request()->query(), ['tab' => 'benchmark']);
-                foreach ($dropKeys as $key) {
-                    unset($query[$key]);
-                }
-
-                return route($prefix.'.index', $query);
-            };
-            $benchmarkLinkAttrs = ['data-server-tab' => '', 'data-tab-name' => 'benchmark'];
-            $benchmarkPoStatusLabels = [
-                'completed' => __('purchasing.copy.completed'),
-                'all' => __('common.filters.all'),
-                'active' => __('purchasing.copy.active'),
-                'waiting_qc' => __('purchasing.copy.waiting_qc'),
-            ];
             $benchmarkSourceLabels = [
                 'all' => __($rp.'.historical_import.source_all'),
                 'portal_po' => __($rp.'.historical_import.source_portal_po'),
                 'imported' => __($rp.'.historical_import.source_imported'),
             ];
 
-            $benchmarkChips = [];
-            if (! empty($filters['search'])) {
-                $benchmarkChips[] = [
-                    'key' => 'search',
-                    'label' => __($rp.'.material_code'),
-                    'value' => (string) $filters['search'],
-                    'removeUrl' => $benchmarkRemoveUrl(['search']),
-                    'removeAttrs' => $benchmarkLinkAttrs,
+            $benchmarkInitialFilters = [];
+            if ($poStatusFilter === 'completed') {
+                $benchmarkInitialFilters['po_status'] = [
+                    'op' => 'in',
+                    'values' => ['completed', 'imported'],
+                ];
+            } elseif ($poStatusFilter !== 'all') {
+                $benchmarkInitialFilters['po_status'] = [
+                    'op' => 'eq',
+                    'val' => (string) $poStatusFilter,
+                ];
+            }
+
+            $benchmarkScopeChips = [];
+            if ($sourceFilter !== 'all') {
+                $benchmarkScopeChips[] = [
+                    'name' => 'source',
+                    'value' => (string) $sourceFilter,
+                    'label' => __($rp.'.historical_import.source_filter_label'),
+                    'valueLabel' => $benchmarkSourceLabels[$sourceFilter] ?? (string) $sourceFilter,
                 ];
             }
             if (! empty($filters['shape'])) {
-                $benchmarkChips[] = [
-                    'key' => 'shape',
-                    'label' => __($rp.'.shape'),
+                $benchmarkScopeChips[] = [
+                    'name' => 'shape',
                     'value' => (string) $filters['shape'],
-                    'removeUrl' => $benchmarkRemoveUrl(['shape']),
-                    'removeAttrs' => $benchmarkLinkAttrs,
-                ];
-            }
-            if ($sourceFilter !== 'all') {
-                $benchmarkChips[] = [
-                    'key' => 'source',
-                    'label' => __($rp.'.historical_import.source_filter_label'),
-                    'value' => $benchmarkSourceLabels[$sourceFilter] ?? (string) $sourceFilter,
-                    'removeUrl' => $benchmarkRemoveUrl(['source']),
-                    'removeAttrs' => $benchmarkLinkAttrs,
-                ];
-            }
-            if ($poStatusFilter !== 'completed') {
-                $benchmarkChips[] = [
-                    'key' => 'po_status',
-                    'label' => __('purchasing.copy.status'),
-                    'value' => $benchmarkPoStatusLabels[$poStatusFilter] ?? (string) $poStatusFilter,
-                    'removeUrl' => $benchmarkRemoveUrl(['po_status']),
-                    'removeAttrs' => $benchmarkLinkAttrs,
+                    'label' => __($rp.'.shape'),
+                    'valueLabel' => (string) $filters['shape'],
                 ];
             }
             if ($targetCurrency !== 'IDR') {
-                $benchmarkChips[] = [
-                    'key' => 'currency',
-                    'label' => __($rp.'.currency'),
+                $benchmarkScopeChips[] = [
+                    'name' => 'currency',
                     'value' => (string) $targetCurrency,
-                    'removeUrl' => $benchmarkRemoveUrl(['currency']),
-                    'removeAttrs' => $benchmarkLinkAttrs,
+                    'label' => __($rp.'.currency'),
+                    'valueLabel' => (string) $targetCurrency,
                 ];
             }
         @endphp
@@ -182,7 +178,7 @@
             <x-ui.card class="{{ !empty($benchmarkPreviewData['valid']) ? 'tw:border-primary' : 'tw:border-error' }} tw:mb-4">
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:mb-3">
                     <div>
-                        <h3 class="tw:text-ui-base tw:font-semibold tw:m-0">{{ __($rp.'.historical_import.preview_title') }}</h3>
+                        <h2 class="tw:text-ui-base tw:font-semibold tw:m-0">{{ __($rp.'.historical_import.preview_title') }}</h2>
                         <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0 ui-tabular-nums">
                             {{ $benchmarkImportFilename }} (Mode: {{ strtoupper((string) ($benchmarkPreviewData['mode'] ?? 'merge')) }}) &bull;
                             {{ __($rp.'.historical_import.preview_summary', [
@@ -311,273 +307,122 @@
             </x-ui.card>
         @endif
 
-        <x-ui.filter-bar
-            id="benchmarkRefFilterForm"
-            :action="route($prefix.'.index')"
-            :server-tabs="true"
-            :aria-label="__($rp.'.historical.title')"
-            :has-active-filters="count($benchmarkChips) > 0"
-            :reset-url="$benchmarkResetUrl"
-            :reset-label="__($rp.'.reset')"
-            :reset-attrs="$benchmarkLinkAttrs"
-            :submit-label="__($rp.'.filter')"
-            class="tw:mb-4"
-        >
-            <x-slot:hidden>
-                <input type="hidden" name="tab" value="benchmark">
-            </x-slot:hidden>
-
-            <x-slot:search>
-                <label for="historicalRefSearch" class="tw:sr-only">{{ __($rp.'.material_code') }}</label>
-                <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                <input
-                    type="search"
-                    name="search"
-                    id="historicalRefSearch"
-                    value="{{ $filters['search'] ?? '' }}"
-                    placeholder="{{ __($rp.'.search_placeholder') }}"
-                    class="ui-input ui-input--sm ui-filter-bar__search-input"
-                    autocomplete="off"
-                >
-            </x-slot:search>
-
-            <x-slot:filters>
-                <label for="historicalRefSourceFilter" class="tw:sr-only">{{ __($rp.'.historical_import.source_filter_label') }}</label>
-                <select name="source" id="historicalRefSourceFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44">
-                    <option value="all" @selected($sourceFilter === 'all')>{{ __($rp.'.historical_import.source_all') }}</option>
-                    <option value="portal_po" @selected($sourceFilter === 'portal_po')>{{ __($rp.'.historical_import.source_portal_po') }}</option>
-                    <option value="imported" @selected($sourceFilter === 'imported')>{{ __($rp.'.historical_import.source_imported') }}</option>
-                </select>
-
-                <label for="historicalRefShapeFilter" class="tw:sr-only">{{ __($rp.'.shape') }}</label>
-                <select name="shape" id="historicalRefShapeFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-40">
-                    <option value="">{{ __($rp.'.all_shapes') }}</option>
-                    @foreach($shapes as $shape)
-                        <option value="{{ $shape }}" @selected(($filters['shape'] ?? '') === $shape)>{{ $shape }}</option>
-                    @endforeach
-                </select>
-
-                <label for="historicalRefPoStatusFilter" class="tw:sr-only">{{ __('purchasing.copy.status') }}</label>
-                <select name="po_status" id="historicalRefPoStatusFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44">
-                    <option value="completed" @selected($poStatusFilter === 'completed')>{{ __('purchasing.copy.completed') }}</option>
-                    <option value="all" @selected($poStatusFilter === 'all')>{{ __('common.filters.all') }}</option>
-                    <option value="active" @selected($poStatusFilter === 'active')>{{ __('purchasing.copy.active') }}</option>
-                    <option value="waiting_qc" @selected($poStatusFilter === 'waiting_qc')>{{ __('purchasing.copy.waiting_qc') }}</option>
-                </select>
-
-                <label for="historicalRefCurrencyFilter" class="tw:sr-only">{{ __($rp.'.currency') }}</label>
-                <select name="currency" id="historicalRefCurrencyFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-32">
-                    @foreach($currencies as $currency)
-                        <option value="{{ $currency }}" @selected($targetCurrency === $currency)>{{ $currency }}</option>
-                    @endforeach
-                </select>
-            </x-slot:filters>
-
-            <x-slot:chips>
-                <x-ui.filter-chips
-                    :items="$benchmarkChips"
-                    :clear-url="$benchmarkResetUrl"
-                    :clear-attrs="$benchmarkLinkAttrs"
-                    :server-tabs="true"
-                />
-            </x-slot:chips>
-        </x-ui.filter-bar>
-
-        @php
-            $benchmarkInitialExtraParams = array_filter([
-                'tab' => 'benchmark',
-                'shape' => $filters['shape'] ?? null,
-                'source' => $sourceFilter,
-                'po_status' => $poStatusFilter,
-                'currency' => $targetCurrency,
-            ], static fn ($value) => $value !== null && $value !== '');
-        @endphp
+        <div class="tw:p-3 tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:mb-3">
+            <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">{{ __($rp.'.historical.description') }}</p>
+            <x-ui.status-chip tone="info" size="md">
+                <x-ui.icon name="globe" size="xs" class="tw:inline tw:mr-1" aria-hidden="true" />
+                {{ __($rp.'.historical.company_wide_badge') }}
+            </x-ui.status-chip>
+        </div>
 
         <x-ui.ag-grid
             id="referencePriceBenchmarkGrid"
             :title="__($rp.'.historical.title')"
-            :description="__($rp.'.historical.description')"
             variant="index"
-            mode="paginated"
             table-key="purchasing.reference_prices.benchmark"
             :data-url="route($prefix.'.grid-data')"
-            filter-bar-selector="#benchmarkRefFilterForm"
             :columns="$benchmarkGridColumns ?? []"
             :initial-rows="$benchmarkGridInitialRows ?? []"
             :initial-pagination="$benchmarkGridInitialPagination ?? null"
-            :initial-extra-params="$benchmarkInitialExtraParams"
+            :initial-search="$filters['search'] ?? ''"
+            :initial-filters="$benchmarkInitialFilters"
+            :scope-chips="$benchmarkScopeChips"
             :page-size="$benchmarkGridPageSize ?? 25"
             :views-endpoint="$benchmarkTableViewPayload['views_endpoint'] ?? null"
             :initial-view="$benchmarkTableViewPayload['initial_view'] ?? null"
             :saved-views="$benchmarkTableViewPayload['saved_views'] ?? []"
             :can-share-team-views="$benchmarkTableViewPayload['can_share_team_views'] ?? false"
             :empty-description="__($rp.'.historical.no_data')"
+            command-bar
+            searchable
+            search-name="search"
+            :search-placeholder="__('table.search.reference_benchmark_placeholder')"
+            :search-label="__('table.search.reference_benchmark_label')"
         >
-            <x-slot:actions>
-                <x-ui.status-chip tone="info" size="md">
-                    <x-ui.icon name="globe" size="xs" class="tw:inline tw:mr-1" />
-                    {{ __($rp.'.historical.company_wide_badge') }}
-                </x-ui.status-chip>
-            </x-slot:actions>
+            <x-slot:commands>
+                <x-ui.grid-command-item icon="upload" modal="#benchmarkImportModal">
+                    {{ __($rp.'.historical_import.import_command') }}
+                </x-ui.grid-command-item>
+                <x-ui.grid-command-item icon="download" :href="route($prefix.'.benchmark.template')" download data-no-loader>
+                    {{ __($rp.'.historical_import.download_template') }}
+                </x-ui.grid-command-item>
+            </x-slot:commands>
+            <x-slot:scope>
+                <input type="hidden" name="tab" value="benchmark" data-filter-bar-preserve="true">
+            </x-slot:scope>
+            <x-slot:help>{{ __($rp.'.historical.description') }}</x-slot:help>
         </x-ui.ag-grid>
 
     {{-- TAB 3: LEGACY ARCHIVE --}}
     @elseif($activeTab === 'legacy')
-        <div class="tw:p-3 tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant tw:flex tw:items-center tw:gap-3 tw:mb-4">
-            <x-ui.icon name="info" size="sm" class="tw:text-primary tw:shrink-0" />
+        <div class="tw:p-3 tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant tw:flex tw:items-center tw:gap-3 tw:mb-3">
+            <x-ui.icon name="info" size="sm" class="tw:text-primary tw:shrink-0" aria-hidden="true" />
             <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">{{ __($rp.'.legacy.notice') }}</p>
         </div>
 
         @php
             $legacyStatus = $filters['status'] ?? 'active';
-            $legacyResetUrl = route($prefix.'.index', ['tab' => 'legacy']);
-            $legacyRemoveUrl = static function (array $dropKeys) use ($prefix): string {
-                $query = array_merge(request()->query(), ['tab' => 'legacy']);
-                foreach ($dropKeys as $key) {
-                    unset($query[$key]);
-                }
-
-                return route($prefix.'.index', $query);
-            };
-            $legacyLinkAttrs = ['data-server-tab' => '', 'data-tab-name' => 'legacy'];
-            $legacyStatusLabels = [
-                'active' => __($rp.'.status_active'),
-                'void' => __($rp.'.status_void'),
-                'all' => __($rp.'.status_all'),
-            ];
-
-            $legacyChips = [];
-            if (! empty($filters['search'])) {
-                $legacyChips[] = [
-                    'key' => 'search',
-                    'label' => __($rp.'.material_code'),
-                    'value' => (string) $filters['search'],
-                    'removeUrl' => $legacyRemoveUrl(['search']),
-                    'removeAttrs' => $legacyLinkAttrs,
-                ];
-            }
+            $legacyInitialFilters = [];
             if (! empty($filters['shape'])) {
-                $legacyChips[] = [
-                    'key' => 'shape',
-                    'label' => __($rp.'.shape'),
-                    'value' => (string) $filters['shape'],
-                    'removeUrl' => $legacyRemoveUrl(['shape']),
-                    'removeAttrs' => $legacyLinkAttrs,
+                $legacyInitialFilters['shape'] = [
+                    'op' => 'eq',
+                    'val' => (string) $filters['shape'],
                 ];
             }
+            if ($legacyStatus !== 'all') {
+                $legacyInitialFilters['status'] = [
+                    'op' => 'eq',
+                    'val' => (string) $legacyStatus,
+                ];
+            }
+
+            $legacyScopeChips = [];
             if (! empty($filters['currency'])) {
-                $legacyChips[] = [
-                    'key' => 'currency',
-                    'label' => __($rp.'.currency'),
+                $legacyScopeChips[] = [
+                    'name' => 'currency',
                     'value' => (string) $filters['currency'],
-                    'removeUrl' => $legacyRemoveUrl(['currency']),
-                    'removeAttrs' => $legacyLinkAttrs,
+                    'label' => __($rp.'.currency'),
+                    'valueLabel' => (string) $filters['currency'],
                 ];
             }
-            if ($legacyStatus !== 'active') {
-                $legacyChips[] = [
-                    'key' => 'status',
-                    'label' => __($rp.'.status'),
-                    'value' => $legacyStatusLabels[$legacyStatus] ?? (string) $legacyStatus,
-                    'removeUrl' => $legacyRemoveUrl(['status']),
-                    'removeAttrs' => $legacyLinkAttrs,
-                ];
-            }
-        @endphp
-
-        <x-ui.filter-bar
-            id="legacyRefFilterForm"
-            :action="route($prefix.'.index')"
-            :server-tabs="true"
-            :aria-label="__($rp.'.legacy.title')"
-            :has-active-filters="count($legacyChips) > 0"
-            :reset-url="$legacyResetUrl"
-            :reset-label="__($rp.'.reset')"
-            :reset-attrs="$legacyLinkAttrs"
-            :submit-label="__($rp.'.filter')"
-            class="tw:mb-4"
-        >
-            <x-slot:hidden>
-                <input type="hidden" name="tab" value="legacy">
-            </x-slot:hidden>
-
-            <x-slot:search>
-                <label for="referencePriceSearch" class="tw:sr-only">{{ __($rp.'.material_code') }}</label>
-                <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                <input
-                    type="search"
-                    name="search"
-                    id="referencePriceSearch"
-                    value="{{ $filters['search'] ?? '' }}"
-                    placeholder="{{ __($rp.'.search_placeholder') }}"
-                    class="ui-input ui-input--sm ui-filter-bar__search-input"
-                    autocomplete="off"
-                >
-            </x-slot:search>
-
-            <x-slot:filters>
-                <label for="referencePriceShapeFilter" class="tw:sr-only">{{ __($rp.'.shape') }}</label>
-                <select name="shape" id="referencePriceShapeFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-40">
-                    <option value="">{{ __($rp.'.all_shapes') }}</option>
-                    @foreach($shapes as $shape)
-                        <option value="{{ $shape }}" @selected(($filters['shape'] ?? '') === $shape)>{{ $shape }}</option>
-                    @endforeach
-                </select>
-
-                <label for="referencePriceCurrencyFilter" class="tw:sr-only">{{ __($rp.'.currency') }}</label>
-                <select name="currency" id="referencePriceCurrencyFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-36">
-                    <option value="">{{ __($rp.'.all_currencies') }}</option>
-                    @foreach($currencies as $currency)
-                        <option value="{{ $currency }}" @selected(($filters['currency'] ?? '') === $currency)>{{ $currency }}</option>
-                    @endforeach
-                </select>
-
-                <label for="referencePriceStatusFilter" class="tw:sr-only">{{ __($rp.'.status') }}</label>
-                <select name="status" id="referencePriceStatusFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-40">
-                    <option value="active" @selected($legacyStatus === 'active')>{{ __($rp.'.status_active') }}</option>
-                    <option value="void" @selected($legacyStatus === 'void')>{{ __($rp.'.status_void') }}</option>
-                    <option value="all" @selected($legacyStatus === 'all')>{{ __($rp.'.status_all') }}</option>
-                </select>
-            </x-slot:filters>
-
-            <x-slot:chips>
-                <x-ui.filter-chips
-                    :items="$legacyChips"
-                    :clear-url="$legacyResetUrl"
-                    :clear-attrs="$legacyLinkAttrs"
-                    :server-tabs="true"
-                />
-            </x-slot:chips>
-        </x-ui.filter-bar>
-
-        @php
-            $legacyInitialExtraParams = array_filter([
-                'tab' => 'legacy',
-                'shape' => $filters['shape'] ?? null,
-                'currency' => $filters['currency'] ?? null,
-                'status' => $legacyStatus,
-            ], static fn ($value) => $value !== null && $value !== '');
         @endphp
 
         <x-ui.ag-grid
             id="referencePriceLegacyGrid"
             :title="__($rp.'.legacy.title')"
             variant="index"
-            mode="paginated"
             table-key="purchasing.reference_prices.legacy"
             :data-url="route($prefix.'.grid-data')"
-            filter-bar-selector="#legacyRefFilterForm"
             :columns="$legacyGridColumns ?? []"
             :initial-rows="$legacyGridInitialRows ?? []"
             :initial-pagination="$legacyGridInitialPagination ?? null"
-            :initial-extra-params="$legacyInitialExtraParams"
+            :initial-search="$filters['search'] ?? ''"
+            :initial-filters="$legacyInitialFilters"
+            :scope-chips="$legacyScopeChips"
             :page-size="$legacyGridPageSize ?? 25"
             :views-endpoint="$legacyTableViewPayload['views_endpoint'] ?? null"
             :initial-view="$legacyTableViewPayload['initial_view'] ?? null"
             :saved-views="$legacyTableViewPayload['saved_views'] ?? []"
             :can-share-team-views="$legacyTableViewPayload['can_share_team_views'] ?? false"
             :empty-description="__($rp.'.empty')"
-        />
+            command-bar
+            searchable
+            search-name="search"
+            :search-placeholder="__($rp.'.search_placeholder')"
+            :search-label="__('table.search.reference_legacy_label')"
+        >
+            <x-slot:create>
+                <x-ui.grid-command
+                    create
+                    modal="#referencePriceCreateModal"
+                    :aria-label="__($rp.'.new_command')"
+                />
+            </x-slot:create>
+            <x-slot:scope>
+                <input type="hidden" name="tab" value="legacy" data-filter-bar-preserve="true">
+            </x-slot:scope>
+            <x-slot:help>{{ __($rp.'.legacy.notice') }}</x-slot:help>
+        </x-ui.ag-grid>
     @endif
 </div>
 

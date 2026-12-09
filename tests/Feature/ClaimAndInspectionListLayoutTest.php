@@ -65,15 +65,19 @@ class ClaimAndInspectionListLayoutTest extends TestCase
         }
     }
 
-    public function test_the_qc_history_pane_keeps_its_export_filter_toolbar_and_modal_hook(): void
+    public function test_the_qc_history_grid_owns_the_export_menu_and_the_designer_reads_its_filters(): void
     {
         $html = $this->actingAs(User::factory()->create(['role' => 'qc']))->get(route('qc.inspections.index'))->assertOk()->getContent();
         $xpath = $this->xpath($html);
 
-        $this->assertSame(1, $xpath->query('//div[@id="history"]//select[@id="historyStatusFilter"]')->length);
-        $this->assertSame(1, $xpath->query('//div[@id="history"]//button[@id="resetHistoryStatusFilter"]')->length);
-        $this->assertSame(1, $xpath->query('//div[@id="inspectionExportLink"][contains(@class, "tw:hidden")]')->length);
-        $this->assertStringContainsString('table="#historyTable"', file_get_contents(resource_path('views/qc/inspections/index.blade.php')));
+        // Grid-First Workspace: no filter bar and no tab-toggled header export; the History grid's
+        // command bar carries the export menu, and the Waiting grid has none.
+        $this->assertSame(0, $xpath->query('//*[@data-adasi-filter-bar]')->length);
+        $this->assertSame(0, $xpath->query('//*[@id="inspectionExportLink"]')->length);
+        $this->assertSame(1, $xpath->query('//div[@id="history"]//*[@data-export-quick][@data-export-for="qc.inspections"]')->length);
+        $this->assertSame(0, $xpath->query('//div[@id="waiting"]//*[@data-export-quick]')->length);
+        $this->assertSame(1, $xpath->query('//*[@data-export-triggers="external"][@data-export-grid-source="#historyTable"]')->length);
+        $this->assertSame(0, $xpath->query('//div[@id="history"]//*[@data-export-triggers="external"]')->length);
     }
 
     public function test_the_tab_list_component_marks_one_tab_selected_and_tones_only_non_zero_counts(): void

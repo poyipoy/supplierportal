@@ -3,115 +3,32 @@
 @section('page-title', __('finance.drp.supplier_heading'))
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header
-        :title="__('finance.drp.supplier_title')"
-        :description="__('finance.drp_surface.supplier_help')"
-        :eyebrow="__('finance.labels.finance_ap')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="route('finance.dashboard')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('common.labels_review.dashboard') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('finance.drp.ga')" variant="outline" size="sm">
-                <x-ui.icon name="credit-card" size="sm" />
-                <span>{{ __('finance.drp.open_ga') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-6 tw:min-w-0">
+    <x-ui.grid-page-title :title="__('finance.drp.supplier_title')" />
 
     {{-- Section 1: Eligible Supplier Invoices for New DRP Batch --}}
-    <div class="tw:grid tw:gap-3">
+    <div class="tw:grid tw:min-w-0 tw:gap-3">
         @php
-            $drpSupplierBaseUrl = route('finance.drp.supplier');
-            $drpSupplierResetUrl = $candidateSort || $candidateDirection
-                ? $drpSupplierBaseUrl.'?'.http_build_query(array_filter(['sort' => $candidateSort, 'direction' => $candidateDirection]))
-                : $drpSupplierBaseUrl;
-            $drpSupplierRemoveUrl = static function (array $dropKeys) use ($drpSupplierBaseUrl): string {
-                $query = request()->query();
-                foreach ($dropKeys as $key) {
-                    unset($query[$key]);
-                }
-
-                return $query === [] ? $drpSupplierBaseUrl : $drpSupplierBaseUrl.'?'.http_build_query($query);
+            // Old filter-bar deep links keep working: date ranges become QBE criteria, the supplier hashid a scope chip.
+            $candidateRange = static function (?string $from, ?string $to): ?array {
+                return match (true) {
+                    $from !== null && $to !== null => ['op' => 'between', 'val' => $from, 'val_to' => $to],
+                    $from !== null => ['op' => 'gte', 'val' => $from],
+                    $to !== null => ['op' => 'lte', 'val' => $to],
+                    default => null,
+                };
             };
-
-            $drpSupplierAdvancedCount = collect([
-                request()->filled('due_date_from') || request()->filled('due_date_to'),
-                request()->filled('verification_date_from') || request()->filled('verification_date_to'),
-            ])->filter()->count();
-
-            $drpSupplierChips = [];
-            if ($supplierFilter) {
-                $drpSupplierChips[] = [
-                    'key' => 'supplier_id',
-                    'label' => __('finance.drp_surface.supplier_filter'),
-                    'value' => $supplierFilter->supplier?->company_name ?: $supplierFilter->name,
-                    'removeUrl' => $drpSupplierRemoveUrl(['supplier_id']),
-                ];
-            }
-            if (request()->filled('due_date_from') || request()->filled('due_date_to')) {
-                $dueRangeVal = request()->filled('due_date_from') && request()->filled('due_date_to')
-                    ? request('due_date_from').' - '.request('due_date_to')
-                    : (string) (request('due_date_from') ?: request('due_date_to'));
-                $drpSupplierChips[] = [
-                    'key' => 'due_date_range',
-                    'label' => __('local_invoice.filters.due_range'),
-                    'value' => $dueRangeVal,
-                    'removeUrl' => $drpSupplierRemoveUrl(['due_date_from', 'due_date_to']),
-                ];
-            }
-            if (request()->filled('verification_date_from') || request()->filled('verification_date_to')) {
-                $verRangeVal = request()->filled('verification_date_from') && request()->filled('verification_date_to')
-                    ? request('verification_date_from').' - '.request('verification_date_to')
-                    : (string) (request('verification_date_from') ?: request('verification_date_to'));
-                $drpSupplierChips[] = [
-                    'key' => 'verification_date_range',
-                    'label' => __('local_invoice.labels.date'),
-                    'value' => $verRangeVal,
-                    'removeUrl' => $drpSupplierRemoveUrl(['verification_date_from', 'verification_date_to']),
-                ];
-            }
+            $candidateInitialFilters = array_filter([
+                'due_date' => $candidateRange($candidateFilters['due_date_from'] ?? null, $candidateFilters['due_date_to'] ?? null),
+                'verification_date' => $candidateRange($candidateFilters['verification_date_from'] ?? null, $candidateFilters['verification_date_to'] ?? null),
+            ]);
+            $candidateScopeChips = $supplierFilter ? [[
+                'name' => 'supplier_id',
+                'value' => (string) $supplierFilter->hash,
+                'label' => __('finance.drp_surface.supplier_filter'),
+                'valueLabel' => (string) ($supplierFilter->supplier?->company_name ?: $supplierFilter->name),
+            ]] : [];
         @endphp
-
-        <x-ui.filter-bar
-            id="drpSupplierCandidateFilterForm"
-            :action="$drpSupplierBaseUrl"
-            variant="embedded"
-            advanced-id="drpSupplierMoreFilters"
-            :advanced-count="$drpSupplierAdvancedCount"
-            :advanced-open="$drpSupplierAdvancedCount > 0"
-            :has-active-filters="count($drpSupplierChips) > 0"
-            :reset-url="$drpSupplierBaseUrl"
-            :reset-label="__('finance.candidates.reset')"
-            :submit-label="__('common.labels_review.filter')"
-        >
-            <x-slot:filters>
-                <label for="candidate_supplier" class="tw:sr-only">{{ __('finance.drp_surface.supplier_filter') }}</label>
-                <select id="candidate_supplier" name="supplier_id" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-56">
-                    <option value="">{{ __('finance.drp_surface.local_suppliers') }}</option>
-                    @foreach(($suppliers ?? []) as $supplier)
-                        <option value="{{ $supplier->hash }}" @selected($supplierFilter?->id === $supplier->id)>{{ $supplier->supplier?->company_name ?: $supplier->name }}</option>
-                    @endforeach
-                </select>
-            </x-slot:filters>
-
-            <x-slot:advanced>
-                <div>
-                    <label class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('local_invoice.filters.due_range') }}</label>
-                    <x-ui.date-range-picker id="candidate-due-range" start-name="due_date_from" end-name="due_date_to" :start-label="__('finance.candidates.due_from')" :end-label="__('finance.candidates.due_to')" :start-value="request('due_date_from')" :end-value="request('due_date_to')" :compact="true" />
-                </div>
-                <div>
-                    <label class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('local_invoice.labels.date') }}</label>
-                    <x-ui.date-range-picker id="candidate-verification-range" start-name="verification_date_from" end-name="verification_date_to" :start-label="__('finance.candidates.verification_from')" :end-label="__('finance.candidates.verification_to')" :start-value="request('verification_date_from')" :end-value="request('verification_date_to')" :compact="true" />
-                </div>
-            </x-slot:advanced>
-
-            <x-slot:chips>
-                <x-ui.filter-chips id="drpSupplierCandidateChips" :items="$drpSupplierChips" :clear-url="$drpSupplierResetUrl" />
-            </x-slot:chips>
-        </x-ui.filter-bar>
 
         <p id="drpCandidatesSortStatus" class="tw:sr-only" role="status" aria-live="polite" aria-atomic="true">
             {{ __('common.table.sorted_status', [
@@ -128,14 +45,10 @@
         <x-ui.ag-grid
             id="drpSupplierCandidateGrid"
             :title="__('finance.drp.create_supplier')"
-            :description="__('common.final_review.ready_invoice_help')"
             variant="index"
-            mode="paginated"
             :selectable="true"
             table-key="finance.drp.supplier_candidates"
             :data-url="route('finance.drp.supplier.candidates.grid-data')"
-            filter-bar-selector="#drpSupplierCandidateFilterForm"
-            filter-chips-selector="#drpSupplierCandidateChips"
             data-bulk-form-selector="#drpSupplierCreateForm"
             data-bulk-input-name="invoice_ids[]"
             :columns="$candidateGridColumns"
@@ -149,7 +62,22 @@
             :saved-views="$candidateTableViewPayload['saved_views']"
             :can-share-team-views="$candidateTableViewPayload['can_share_team_views']"
             :empty-description="__('finance.drp.empty_supplier_candidates')"
+            :initial-filters="$candidateInitialFilters"
+            :scope-chips="$candidateScopeChips"
+            command-bar
         >
+            <x-slot:references>
+                <x-ui.grid-command-item icon="layout-dashboard" :href="route('finance.dashboard')">
+                    {{ __('common.labels_review.dashboard') }}
+                </x-ui.grid-command-item>
+                <x-ui.grid-command-item icon="credit-card" :href="route('finance.drp.ga')">
+                    {{ __('navigation.drp_ga') }}
+                </x-ui.grid-command-item>
+                <x-ui.grid-command-item icon="badge-check" :href="route('finance.drp.paid.index')">
+                    {{ __('navigation.drp_paid') }}
+                </x-ui.grid-command-item>
+            </x-slot:references>
+            <x-slot:help>{{ __('finance.drp_surface.supplier_help') }} {{ __('common.final_review.ready_invoice_help') }}</x-slot:help>
             <x-slot:bulkActions>
                 <form id="drpSupplierCreateForm" method="POST" action="{{ route('finance.drp.supplier.create') }}" class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                     @csrf
@@ -174,9 +102,7 @@
     <x-ui.ag-grid
         id="drpSupplierBatchGrid"
         :title="__('finance.drp.supplier_list')"
-        :description="__('finance.drp_surface.supplier_history')"
         variant="index"
-        mode="paginated"
         :selectable="true"
         table-key="finance.drp.supplier_batches"
         :data-url="route('finance.drp.supplier.batches.grid-data')"
@@ -190,7 +116,9 @@
         :saved-views="$batchTableViewPayload['saved_views']"
         :can-share-team-views="$batchTableViewPayload['can_share_team_views']"
         :empty-description="__('finance.drp.empty_supplier')"
+        command-bar
     >
+        <x-slot:help>{{ __('finance.drp_surface.supplier_history') }}</x-slot:help>
         <x-slot:bulkActions>
             <x-ui.button
                 type="button"
@@ -209,26 +137,3 @@
     </x-ui.ag-grid>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-(() => {
-    const bootDrpSupplier = () => {
-        window.AdasiFilterBar?.bindLive?.('#drpSupplierCandidateFilterForm', {
-            debounceMs: 250,
-            fields: [
-                { key: 'supplier_id', label: @json(__('finance.drp_surface.supplier_filter')), selector: '#candidate_supplier', type: 'select' },
-                { key: 'due_date_range', label: @json(__('local_invoice.filters.due_range')), startSelector: 'input[name="due_date_from"]', endSelector: 'input[name="due_date_to"]', type: 'date-range', advanced: true },
-                { key: 'verification_date_range', label: @json(__('local_invoice.labels.date')), startSelector: 'input[name="verification_date_from"]', endSelector: 'input[name="verification_date_to"]', type: 'date-range', advanced: true },
-            ],
-        });
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', bootDrpSupplier, { once: true });
-    } else {
-        bootDrpSupplier();
-    }
-})();
-</script>
-@endpush

@@ -368,6 +368,19 @@ class ReferencePriceRuleImportService
     public function commit(ReferencePriceImport $import, array $candidateRules, User $actor): Collection
     {
         $committed = DB::transaction(function () use ($import, $candidateRules, $actor) {
+            $lockedImport = ReferencePriceImport::query()
+                ->whereKey($import->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (
+                $lockedImport->import_type !== ReferencePriceImport::TYPE_RULES
+                || (int) $lockedImport->uploaded_by !== (int) $actor->id
+                || $lockedImport->status !== ReferencePriceImport::STATUS_PREVIEWED
+            ) {
+                throw new InvalidArgumentException('Import session has expired or was already confirmed.');
+            }
+
             // Validate no overlaps
             $overlapErrors = $this->validateRuleIntervals($candidateRules);
             if (! empty($overlapErrors)) {
@@ -376,7 +389,7 @@ class ReferencePriceRuleImportService
 
             $candidateKeys = collect($candidateRules)->pluck('category_key')->all();
 
-            if ($import->import_mode === ReferencePriceImport::MODE_REPLACE) {
+            if ($lockedImport->import_mode === ReferencePriceImport::MODE_REPLACE) {
                 ReferencePriceRule::whereNotIn('category_key', $candidateKeys)->delete();
             }
 
@@ -396,7 +409,7 @@ class ReferencePriceRuleImportService
             }
 
             // Update import status
-            $import->update([
+            $lockedImport->update([
                 'status' => ReferencePriceImport::STATUS_CONFIRMED,
                 'confirmed_at' => now(),
             ]);

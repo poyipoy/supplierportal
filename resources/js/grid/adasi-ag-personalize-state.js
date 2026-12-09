@@ -619,6 +619,8 @@ export function gridFiltersToAgFilterModel(qbeFilters = {}, columnMetaMap = {}) 
                 } else {
                     model[colKey] = { filterType: 'text', type: 'equals', filter: String(single) };
                 }
+            } else if (vals.length > 1) {
+                model[colKey] = { filterType: 'text', type: 'in', values: vals.map((v) => String(v)) };
             }
             continue;
         }

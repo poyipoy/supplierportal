@@ -10,7 +10,6 @@ use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
-use App\Models\User;
 use App\Services\Payment\PaymentBatchService;
 use App\Services\Payment\PaymentTransferGuard;
 use App\Services\Payment\PaymentVoucherService;
@@ -48,7 +47,7 @@ class FinanceDrpController extends Controller
 
         return view('finance.drp.supplier', array_merge($candidateGrid, $batchGrid, [
             'supplierFilter' => $supplier,
-            'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(),
+            'candidateFilters' => $filters,
             'candidateSort' => $sort,
             'candidateDirection' => $direction,
         ]));
@@ -83,17 +82,22 @@ class FinanceDrpController extends Controller
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
-            'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
+            'claim_type' => ['nullable', 'string', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
 
         $candidateGrid = $gridBuilder->gaCandidatesSsr($request, $filters);
         $batchGrid = $gridBuilder->gaBatchesSsr($request);
 
-        return view('finance.drp.ga', array_merge($candidateGrid, $batchGrid));
+        return view('finance.drp.ga', array_merge($candidateGrid, $batchGrid, ['filters' => $filters]));
     }
 
     public function gaCandidatesGridData(Request $request, FinanceDrpGridBuilder $gridBuilder): GridResponse
     {
+        $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'claim_type' => ['nullable', 'string', Rule::in(GaClaim::CLAIM_TYPES)],
+        ]);
+
         return $gridBuilder->gaCandidatesGridResponse($request);
     }
 

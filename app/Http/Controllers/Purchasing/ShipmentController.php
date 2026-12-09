@@ -31,6 +31,7 @@ use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -44,10 +45,10 @@ class ShipmentController extends Controller
     /**
      * Display a listing of all shipments.
      */
-    public function index(Request $request, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences, RegionalDisplayFormatter $regionalFormatter)
     {
         Gate::authorize('viewAny', Shipment::class);
-        ShipmentExportFilters::validated($request);
+        $filters = ShipmentExportFilters::validated($request);
 
         $suppliers = User::importEligible()
             ->orWhereIn('id', DB::table('purchase_orders')->distinct()->pluck('supplier_id'))
@@ -58,12 +59,50 @@ class ShipmentController extends Controller
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'purchasing.shipments', $request);
         $gridColumns = $this->gridColumnDefinitions();
 
+        // Grid-first deep links: a status link lands in the Status filter cell; supplier and the
+        // shipment-date window (legacy date_from/date_to included) become removable scope chips.
+        $initialFilters = isset($filters['status']) ? ['status' => ['op' => 'eq', 'val' => $filters['status']]] : [];
+        $initialSearch = trim((string) ($filters['search'] ?? $filters['shipment_number'] ?? ''));
+        $scopeChips = $this->indexScopeChips($filters, $suppliers, $regionalFormatter);
+
         return view('purchasing.shipments.index', compact(
             'suppliers',
             'pageSize',
             'tableViewPayload',
             'gridColumns',
+            'initialFilters',
+            'initialSearch',
+            'scopeChips',
         ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters  Output of ShipmentExportFilters::validated() (supplier already resolved).
+     * @return list<array{name: string, value: string, label: string, valueLabel: string}>
+     */
+    private function indexScopeChips(array $filters, Collection $suppliers, RegionalDisplayFormatter $regionalFormatter): array
+    {
+        $chips = [];
+        if (! empty($filters['supplier_id'])) {
+            $supplier = $suppliers->firstWhere('id', (int) $filters['supplier_id'])
+                ?? User::query()->find((int) $filters['supplier_id']);
+            if ($supplier instanceof User) {
+                $chips[] = ['name' => 'supplier_id', 'value' => (string) $supplier->getRouteKey(), 'label' => __('shipments.copy.supplier'), 'valueLabel' => (string) $supplier->name];
+            }
+        }
+        foreach (['start_date' => 'shipment_date_from', 'end_date' => 'shipment_date_to'] as $key => $labelKey) {
+            if (! empty($filters[$key])) {
+                $date = BusinessTime::parseDate((string) $filters[$key]);
+                $chips[] = [
+                    'name' => $key,
+                    'value' => $date->toDateString(),
+                    'label' => __('shipments.copy.'.$labelKey),
+                    'valueLabel' => (string) $regionalFormatter->date($date),
+                ];
+            }
+        }
+
+        return $chips;
     }
 
     /**

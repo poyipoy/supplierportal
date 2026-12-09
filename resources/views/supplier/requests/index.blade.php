@@ -16,11 +16,6 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('supplier_requests.title') => null,
-    ]" />
-
     <x-ui.page-header
         :title="__('supplier_requests.title')"
         :eyebrow="__('supplier_requests.eyebrow')"

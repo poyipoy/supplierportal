@@ -18,6 +18,7 @@ use App\Services\Ga\GaClaimService;
 use App\Services\Ga\GaRelationSuggestions;
 use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\BusinessTime;
+use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\SelfServiceClaimGridBuilder;
 use App\Support\Security\InlinePreviewResponse;
@@ -45,6 +46,7 @@ class SelfServiceClaimController extends Controller
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
+            'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::in(GaClaimStatus::values())],
             'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
@@ -53,13 +55,22 @@ class SelfServiceClaimController extends Controller
         $ssr = $grid->ssrPayload($request, $user, $employee, $routePrefix, $filters);
         $drafts = FormDraft::where('user_id', $user->id)->where('form_key', FormDraft::FORM_GA_CLAIM)->latest('updated_at')->limit(50)->get();
 
+        $initialSearch = trim((string) ($filters['q'] ?? $filters['search'] ?? ''));
+        $initialFilters = [];
+        if (! empty($filters['status'])) {
+            $initialFilters['status'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => (string) $filters['status']];
+        }
+        if (! empty($filters['claim_type'])) {
+            $initialFilters['claim_type'] = ['op' => GridFilterCriterion::OP_EQ, 'val' => (string) $filters['claim_type']];
+        }
+
         return view('employee.claims.index', [
             ...$ssr,
             'drafts' => $drafts,
             'employee' => $employee,
-            'filters' => $filters,
             'routePrefix' => $routePrefix,
-            'claimTypes' => GaClaim::CLAIM_TYPES,
+            'initialSearch' => $initialSearch,
+            'initialFilters' => $initialFilters,
         ]);
     }
 

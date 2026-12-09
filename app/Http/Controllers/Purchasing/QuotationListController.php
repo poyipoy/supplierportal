@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Purchasing;
 
 use App\Enums\QuotationStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Export\Filters\QuotationExportFilters;
 use App\Models\Conversation;
 use App\Models\ExchangeRate;
+use App\Models\Period;
 use App\Models\PrItem;
 use App\Models\PrItemAward;
 use App\Models\PrItemAwardEvent;
@@ -18,6 +20,8 @@ use App\Services\Pricing\ReferencePriceResolver;
 use App\Services\PrItemAwardService;
 use App\Services\Procurement\QuotationStateEngine;
 use App\Services\PurchaseOrderGenerationService;
+use App\Services\RegionalDisplayFormatter;
+use App\Support\BusinessTime;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\PurchasingQuotationGridBuilder;
 use App\Support\NotificationCategory;
@@ -29,6 +33,7 @@ use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -41,8 +46,9 @@ class QuotationListController extends Controller
     /**
      * List all incoming quotations for Purchasing.
      */
-    public function index(Request $request, PurchasingQuotationGridBuilder $gridBuilder)
+    public function index(Request $request, PurchasingQuotationGridBuilder $gridBuilder, RegionalDisplayFormatter $regionalFormatter)
     {
+        $filters = QuotationExportFilters::validated($request);
         $ssr = $gridBuilder->ssrPayload($request);
         $quotations = $ssr['quotations'];
 
@@ -55,7 +61,51 @@ class QuotationListController extends Controller
             ->orWhereIn('id', DB::table('quotations')->distinct()->pluck('supplier_id'))
             ->orderBy('name')->get();
 
-        return view('purchasing.quotations.index', array_merge($ssr, compact('suppliers')));
+        // Grid-first deep links: status, currency and PR number land in their filter cells; criteria
+        // without a column (supplier, period, submitted month) become removable scope chips.
+        $initialFilters = array_filter([
+            'status' => isset($filters['status']) ? ['op' => 'eq', 'val' => $filters['status']] : null,
+            'currency' => isset($filters['currency']) ? ['op' => 'eq', 'val' => $filters['currency']] : null,
+            'pr_number' => trim((string) ($filters['pr_number'] ?? '')) !== '' ? ['op' => 'contains', 'val' => trim((string) $filters['pr_number'])] : null,
+        ]);
+        $initialSearch = trim((string) ($filters['search'] ?? ''));
+        $scopeChips = $this->indexScopeChips($filters, $suppliers, $regionalFormatter);
+
+        return view('purchasing.quotations.index', array_merge($ssr, compact('suppliers', 'initialFilters', 'initialSearch', 'scopeChips')));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters  Output of QuotationExportFilters::validated() (supplier already resolved).
+     * @return list<array{name: string, value: string, label: string, valueLabel: string}>
+     */
+    private function indexScopeChips(array $filters, Collection $suppliers, RegionalDisplayFormatter $regionalFormatter): array
+    {
+        $chips = [];
+        if (! empty($filters['supplier_id'])) {
+            $supplier = $suppliers->firstWhere('id', (int) $filters['supplier_id'])
+                ?? User::query()->find((int) $filters['supplier_id']);
+            if ($supplier instanceof User) {
+                $chips[] = ['name' => 'supplier_id', 'value' => (string) $supplier->getRouteKey(), 'label' => __('purchasing.copy.supplier'), 'valueLabel' => (string) $supplier->name];
+            }
+        }
+        if (! empty($filters['period_id'])) {
+            $period = Period::query()->find((int) $filters['period_id']);
+            if ($period instanceof Period) {
+                $chips[] = ['name' => 'period_id', 'value' => (string) $period->id, 'label' => __('purchasing.copy.period'), 'valueLabel' => (string) $period->name];
+            }
+        }
+        foreach (['date_from' => 'from_month', 'date_to' => 'to_month'] as $key => $labelKey) {
+            if (! empty($filters[$key])) {
+                $chips[] = [
+                    'name' => $key,
+                    'value' => (string) $filters[$key],
+                    'label' => __('purchasing.copy.'.$labelKey),
+                    'valueLabel' => $regionalFormatter->monthYear(BusinessTime::parseDate($filters[$key].'-01')),
+                ];
+            }
+        }
+
+        return $chips;
     }
 
     public function gridData(Request $request, PurchasingQuotationGridBuilder $gridBuilder): GridResponse

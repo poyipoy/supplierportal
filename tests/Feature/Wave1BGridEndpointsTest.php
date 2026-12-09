@@ -568,7 +568,7 @@ class Wave1BGridEndpointsTest extends TestCase
             ->get(route('admin.auth-audit-logs.index'))
             ->assertOk()
             ->assertSee('data-grid-table-key="admin.auth_audit_logs"', false)
-            ->assertSee('data-grid-mode="infinite"', false)
+            ->assertSee('data-grid-mode="records"', false)
             ->assertDontSee('cdn.datatables.net/3.1.5', false);
 
         // Raw integer user_id MUST return 404 (Hashids only!)
@@ -694,7 +694,7 @@ class Wave1BGridEndpointsTest extends TestCase
             ->assertOk()
             ->assertSee('id="vsBestTable"', false)
             ->assertSee('data-grid-table-key="purchasing.comparison.vs_best"', false)
-            ->assertSee('data-grid-mode="infinite"', false)
+            ->assertSee('data-grid-mode="records"', false)
             ->assertDontSee('cdn.datatables.net/3.1.5', false);
 
         // Unfiltered infinite request returns meta.summary + warms unfiltered summary cache + applies real multi-sort columns
@@ -896,7 +896,7 @@ class Wave1BGridEndpointsTest extends TestCase
             ->assertOk()
             ->assertSee('data-grid-table-key="qc.inspections.waiting"', false)
             ->assertSee('data-grid-table-key="qc.inspections.history"', false)
-            ->assertSee('id="inspectionExportLink"', false)
+            ->assertSee('data-export-grid-source="#historyTable"', false)
             ->assertDontSee('cdn.datatables.net/3.1.5', false);
 
         $qcWait = $this->actingAs($this->qc)
@@ -1004,7 +1004,7 @@ class Wave1BGridEndpointsTest extends TestCase
             ->get(route('supplier.price-history.index'))
             ->assertOk()
             ->assertSee('data-grid-table-key="supplier.price_history"', false)
-            ->assertSee('data-grid-mode="infinite"', false)
+            ->assertSee('data-grid-mode="records"', false)
             ->assertDontSee('cdn.datatables.net/3.1.5', false);
 
         $priceHist = $this->actingAs($this->importSupplierA)

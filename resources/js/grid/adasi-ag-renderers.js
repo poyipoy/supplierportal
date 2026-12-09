@@ -185,7 +185,7 @@ function createLinkCell(cell, hostEl, doc, win) {
     return wrap;
 }
 
-function buildStatusChipElement({ label, tone = 'neutral', icon = null, tooltip = null }, hostEl, doc) {
+export function buildStatusChipElement({ label, tone = 'neutral', icon = null, tooltip = null }, hostEl, doc) {
     const normalizedTone = normalizeStatusTone(tone);
     const chip = doc.createElement('span');
     chip.className = `ui-status-chip ui-status-chip--${normalizedTone}`;

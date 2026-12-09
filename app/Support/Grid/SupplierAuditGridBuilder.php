@@ -100,9 +100,11 @@ final class SupplierAuditGridBuilder
         if ($value === null || $value === '') {
             return null;
         }
-        abort_unless(is_string($value) && ! ctype_digit($value), 404);
-        $supplier = (new User)->resolveRouteBinding($value);
-        abort_unless($supplier instanceof User && $supplier->isSupplier(), 404);
+        abort_unless(is_string($value), 404);
+        $trimmed = trim($value);
+        abort_unless($trimmed !== '' && ! ctype_digit($trimmed), 404);
+        $supplier = (new User)->resolveRouteBinding($trimmed);
+        abort_unless($supplier instanceof User && $supplier->isLocalEligible(), 404);
 
         return $supplier;
     }

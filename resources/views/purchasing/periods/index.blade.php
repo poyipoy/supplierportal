@@ -4,27 +4,15 @@
 
 @section('content')
     <div class="tw:grid tw:gap-4">
-        {{-- 1. Compact Page Header --}}
-        <x-ui.page-header
-            :title="__('purchasing.copy.quotation_periods')"
-            :eyebrow="__('purchasing.copy.purchasing')"
-            :description="__('purchasing.copy.open_and_close_annual_procurement_periods_that_control_when_requisitions_and_supplier_quotations_can')"
-        >
-            <x-slot:actions>
-                <x-ui.button type="button" size="sm" data-ui-modal-open="#createModal">
-                    <x-ui.icon name="plus-circle" size="sm" />
-                    <span>{{ __('purchasing.copy.add_period') }}</span>
-                </x-ui.button>
-            </x-slot:actions>
-        </x-ui.page-header>
+        {{-- 1. Page Title --}}
+        <x-ui.grid-page-title :title="__('purchasing.copy.quotation_periods')" />
 
         {{-- 2. Periods AG Grid --}}
         <x-ui.ag-grid
             id="periodsTable"
             variant="index"
-            mode="paginated"
             table-key="purchasing.periods"
-            :aria-label="__('purchasing.copy.quotation_periods')"
+            :title="__('purchasing.copy.quotation_periods')"
             :data-url="route('purchasing.periods.grid-data')"
             :views-endpoint="$tableViewPayload['views_endpoint']"
             :initial-view="$tableViewPayload['initial_view']"
@@ -32,7 +20,21 @@
             :can-share-team-views="$tableViewPayload['can_share_team_views']"
             :columns="$gridColumns"
             :page-size="$pageSize"
-        />
+            command-bar
+            searchable
+            search-name="search"
+            :search-label="__('table.search.periods_label')"
+            :search-placeholder="__('table.search.periods_placeholder')"
+        >
+            <x-slot:create>
+                <x-ui.grid-command
+                    create
+                    modal="#createModal"
+                    :aria-label="__('table.toolbar.new').': '.__('purchasing.copy.add_period')"
+                />
+            </x-slot:create>
+            <x-slot:help>{{ __('purchasing.copy.open_and_close_annual_procurement_periods_that_control_when_requisitions_and_supplier_quotations_can') }}</x-slot:help>
+        </x-ui.ag-grid>
     </div>
 
     {{-- Create Modal --}}

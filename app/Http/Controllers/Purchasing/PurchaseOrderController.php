@@ -39,6 +39,7 @@ use App\Support\ServerTabsResponse;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -50,9 +51,9 @@ class PurchaseOrderController extends Controller
     /**
      * List all POs.
      */
-    public function index(Request $request, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences, RegionalDisplayFormatter $regionalFormatter)
     {
-        PurchaseOrderExportFilters::validated($request, index: true);
+        $filters = PurchaseOrderExportFilters::validated($request, index: true);
 
         $suppliers = User::importEligible()
             ->orWhereIn('id', DB::table('purchase_orders')->distinct()->pluck('supplier_id'))
@@ -63,12 +64,49 @@ class PurchaseOrderController extends Controller
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'purchasing.purchase_orders', $request);
         $gridColumns = $this->gridColumnDefinitions();
 
+        // Grid-first deep links: a status link lands in the Status filter cell; criteria without a
+        // column (supplier, created date) become removable scope chips sent as grid parameters.
+        $initialFilters = isset($filters['status']) ? ['status' => ['op' => 'eq', 'val' => $filters['status']]] : [];
+        $initialSearch = trim((string) ($filters['search'] ?? $filters['po_number'] ?? ''));
+        $scopeChips = $this->indexScopeChips($filters, $suppliers, $regionalFormatter);
+
         return view('purchasing.po.index', compact(
             'suppliers',
             'pageSize',
             'tableViewPayload',
             'gridColumns',
+            'initialFilters',
+            'initialSearch',
+            'scopeChips',
         ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters  Output of PurchaseOrderExportFilters::validated() (supplier already resolved).
+     * @return list<array{name: string, value: string, label: string, valueLabel: string}>
+     */
+    private function indexScopeChips(array $filters, Collection $suppliers, RegionalDisplayFormatter $regionalFormatter): array
+    {
+        $chips = [];
+        if (! empty($filters['supplier_id'])) {
+            $supplier = $suppliers->firstWhere('id', (int) $filters['supplier_id'])
+                ?? User::query()->find((int) $filters['supplier_id']);
+            if ($supplier instanceof User) {
+                $chips[] = ['name' => 'supplier_id', 'value' => (string) $supplier->getRouteKey(), 'label' => __('purchasing.copy.supplier'), 'valueLabel' => (string) $supplier->name];
+            }
+        }
+        foreach (['start_date', 'end_date'] as $key) {
+            if (! empty($filters[$key])) {
+                $chips[] = [
+                    'name' => $key,
+                    'value' => (string) $filters[$key],
+                    'label' => __('purchasing.copy.'.$key),
+                    'valueLabel' => (string) $regionalFormatter->date(BusinessTime::parseDate((string) $filters[$key])),
+                ];
+            }
+        }
+
+        return $chips;
     }
 
     /**

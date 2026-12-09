@@ -1,9 +1,6 @@
-{{-- Swapped by server tabs: per-tab filters, table, pagination and empty state. --}}
+{{-- Swapped by server tabs: one grid per tab, each with its own command bar (Grid-First Workspace). --}}
 @php
-    use App\Enums\GaClaimStatus;
-    use App\Models\GaClaim;
     use App\Models\PaymentVoucher;
-    use App\Support\StatusHelper;
 
     $activeTab = ($tab ?? 'vouchers') === 'claims' ? 'claims' : 'vouchers';
 @endphp
@@ -25,430 +22,89 @@
             <p class="tw:m-0 tw:mt-2 tw:text-ui-xs tw:text-on-surface-variant">{{ __('ga.nominative_export.help') }}</p>
         </x-ui.card>
     @endif
-    @php
-        $claimsResetUrl = route($routePrefix.'.index', ['tab' => 'claims']);
-        $claimsBuildRemoveUrl = static function (array $dropKeys) use ($routePrefix): string {
-            $query = request()->query();
-            $query['tab'] = 'claims';
-            foreach ($dropKeys as $key) {
-                unset($query[$key]);
-            }
-
-            return route($routePrefix.'.index', $query);
-        };
-
-        $claimsAdvancedCount = collect([
-            ! empty($filters['date_from']) || ! empty($filters['date_to']),
-        ])->filter()->count();
-
-        $claimsActiveChips = [];
-        if (! empty($filters['q'])) {
-            $claimsActiveChips[] = [
-                'key' => 'q',
-                'label' => __('payment_voucher.filters.search'),
-                'value' => (string) $filters['q'],
-                'removeUrl' => $claimsBuildRemoveUrl(['q']),
-            ];
-        }
-        if (! empty($filters['status'])) {
-            $claimsActiveChips[] = [
-                'key' => 'status',
-                'label' => __('payment_voucher.filters.status'),
-                'value' => StatusHelper::gaClaimLabel((string) $filters['status']),
-                'removeUrl' => $claimsBuildRemoveUrl(['status']),
-            ];
-        }
-        if (! empty($filters['claim_type'])) {
-            $claimsActiveChips[] = [
-                'key' => 'claim_type',
-                'label' => __('ga.labels.claim_type'),
-                'value' => GaClaim::claimTypeLabel((string) $filters['claim_type']),
-                'removeUrl' => $claimsBuildRemoveUrl(['claim_type']),
-            ];
-        }
-        if (! empty($selectedClaimDepartment)) {
-            $claimsActiveChips[] = [
-                'key' => 'department',
-                'label' => __('departments.filters.department_label'),
-                'value' => $selectedClaimDepartment->name,
-                'removeUrl' => $claimsBuildRemoveUrl(['department']),
-            ];
-        }
-        if (! empty($filters['date_from']) || ! empty($filters['date_to'])) {
-            $claimDateValue = ! empty($filters['date_from']) && ! empty($filters['date_to'])
-                ? $filters['date_from'].' - '.$filters['date_to']
-                : (string) ($filters['date_from'] ?: $filters['date_to']);
-            $claimsActiveChips[] = [
-                'key' => 'date_range',
-                'label' => __('payment_voucher.filters.date_range'),
-                'value' => $claimDateValue,
-                'removeUrl' => $claimsBuildRemoveUrl(['date_from', 'date_to']),
-            ];
-        }
-    @endphp
-
-    @php
-        $claimsInitialExtraParams = array_filter([
-            'tab' => 'claims',
-            'status' => $filters['status'] ?? null,
-            'claim_type' => $filters['claim_type'] ?? null,
-            'department' => $selectedClaimDepartment?->hash ?? null,
-            'date_from' => $filters['date_from'] ?? null,
-            'date_to' => $filters['date_to'] ?? null,
-        ], static fn ($value) => $value !== null && $value !== '');
-    @endphp
-
+    {{-- Grid-First Workspace: the grid command bar carries New and Find; the Status and Claim Type
+         filter cells and the scope chips replace the former filter bar. --}}
     <x-ui.ag-grid
         id="paymentVoucherClaimsGrid"
         :title="__('payment_voucher.tabs.employee_claims')"
-        :description="__('ga.list.summary', ['count' => $claims->total()])"
         variant="index"
-        mode="paginated"
         :table-key="$gridTableKey"
         :data-url="route($routePrefix.'.grid-data')"
-        filter-bar-selector="#pvClaimsFilterForm"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"
         :initial-totals="$gridInitialTotals"
-        :initial-extra-params="$claimsInitialExtraParams"
         :page-size="$gridPageSize"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :empty-title="__('ga.list.empty')"
+        :initial-search="$initialSearch"
+        :initial-filters="$initialFilters"
+        :scope-chips="$scopeChips"
+        command-bar
+        searchable
+        search-name="q"
+        :search-placeholder="__('ga.filters.claim_search_placeholder')"
+        :search-label="__('payment_voucher.filters.claim_search')"
     >
-        <x-slot:filters>
-            <x-ui.filter-bar
-                id="pvClaimsFilterForm"
-                :action="route($routePrefix.'.index')"
-                :aria-label="__('payment_voucher.tabs.employee_claims')"
-                variant="embedded"
-                :server-tabs="true"
-                advanced-id="pvClaimsMoreFilters"
-                :advanced-count="$claimsAdvancedCount"
-                :advanced-open="$claimsAdvancedCount > 0"
-                :has-active-filters="count($claimsActiveChips) > 0"
-                :reset-url="$claimsResetUrl"
-                :reset-label="__('payment_voucher.actions.reset_filters')"
-                :submit-label="__('payment_voucher.actions.apply_filters')"
-            >
-                <x-slot:hidden>
-                    <input type="hidden" name="tab" value="claims">
-                </x-slot:hidden>
-
-                <x-slot:search>
-                    <label for="pv-claims-q" class="tw:sr-only">{{ __('payment_voucher.filters.search') }}</label>
-                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                    <input
-                        id="pv-claims-q"
-                        type="search"
-                        name="q"
-                        value="{{ $filters['q'] ?? '' }}"
-                        placeholder="{{ __('ga.filters.claim_search_placeholder') }}"
-                        maxlength="120"
-                        autocomplete="off"
-                        class="ui-input ui-input--sm ui-filter-bar__search-input"
-                    >
-                </x-slot:search>
-
-                <x-slot:filters>
-                    <label for="pv-claims-status" class="tw:sr-only">{{ __('payment_voucher.filters.status') }}</label>
-                    <select
-                        id="pv-claims-status"
-                        name="status"
-                        class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-auto tw:sm:min-w-[170px]"
-                    >
-                        <option value="">{{ __('payment_voucher.filters.all_statuses') }}</option>
-                        @foreach(GaClaimStatus::cases() as $claimStatus)
-                            <option value="{{ $claimStatus->value }}" @selected(($filters['status'] ?? '') === $claimStatus->value)>
-                                {{ $claimStatus->label() }}
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <label for="pv-claims-type" class="tw:sr-only">{{ __('ga.labels.claim_type') }}</label>
-                    <select
-                        id="pv-claims-type"
-                        name="claim_type"
-                        class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-auto tw:sm:min-w-[170px]"
-                    >
-                        <option value="">{{ __('ga.filters.all_claim_types') }}</option>
-                        @foreach($claimTypes as $typeOption)
-                            <option value="{{ $typeOption }}" @selected(($filters['claim_type'] ?? '') === $typeOption)>
-                                {{ GaClaim::claimTypeLabel($typeOption) }}
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <label for="pv-claims-department" class="tw:sr-only">{{ __('departments.filters.department_label') }}</label>
-                    <select
-                        id="pv-claims-department"
-                        name="department"
-                        class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-auto tw:sm:min-w-[180px]"
-                    >
-                        <option value="">{{ __('departments.filters.all_departments') }}</option>
-                        @foreach(($filterDepartments ?? collect()) as $deptOption)
-                            <option value="{{ $deptOption->hash }}" @selected(($selectedClaimDepartment?->id ?? null) === $deptOption->id)>
-                                {{ $deptOption->name }}@if(! $deptOption->is_active) ({{ __('departments.status.inactive') }})@endif
-                            </option>
-                        @endforeach
-                    </select>
-                </x-slot:filters>
-
-                <x-slot:advanced>
-                    <div>
-                        <span class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">
-                            {{ __('payment_voucher.filters.date_range') }}
-                        </span>
-                        <x-ui.date-range-picker
-                            id="pv-claims-date-range"
-                            startName="date_from"
-                            endName="date_to"
-                            :startValue="$filters['date_from'] ?? null"
-                            :endValue="$filters['date_to'] ?? null"
-                            compact
-                            class="tw:w-full"
-                        />
-                    </div>
-                </x-slot:advanced>
-
-                <x-slot:chips>
-                    <x-ui.filter-chips :items="$claimsActiveChips" :clear-url="$claimsResetUrl" :server-tabs="true" />
-                </x-slot:chips>
-            </x-ui.filter-bar>
-        </x-slot:filters>
+        <x-slot:create>
+            <x-ui.grid-command create :href="route($routePrefix.'.create', ['payee_type' => PaymentVoucher::PAYEE_EMPLOYEE])" :aria-label="__('payment_voucher.actions.new_employee_claim_command')" />
+        </x-slot:create>
+        <x-slot:scope>
+            {{-- Selects the claims dataset on grid-data; never cleared by Clear filters. --}}
+            <input type="hidden" name="tab" value="claims" data-filter-bar-preserve="true">
+        </x-slot:scope>
+        <x-slot:help>{{ __('payment_voucher.list.description') }}</x-slot:help>
     </x-ui.ag-grid>
 @else
-    @php
-        $pvResetUrl = route($routePrefix.'.index');
-        $pvBuildRemoveUrl = static function (array $dropKeys) use ($pvResetUrl): string {
-            $query = request()->query();
-            foreach ($dropKeys as $key) {
-                unset($query[$key]);
-            }
-
-            return $query === [] ? $pvResetUrl : $pvResetUrl.'?'.http_build_query($query);
-        };
-
-        $pvAdvancedCount = collect([
-            ! empty($filters['payee_type']),
-            ! empty($selectedPayeeDepartment),
-            ! empty($filters['date_from']) || ! empty($filters['date_to']),
-        ])->filter()->count();
-
-        $pvActiveChips = [];
-        if (! empty($filters['q'])) {
-            $pvActiveChips[] = [
-                'key' => 'q',
-                'label' => __('payment_voucher.filters.search'),
-                'value' => (string) $filters['q'],
-                'removeUrl' => $pvBuildRemoveUrl(['q']),
-            ];
-        }
-        if (! empty($filters['status'])) {
-            $pvActiveChips[] = [
-                'key' => 'status',
-                'label' => __('payment_voucher.filters.status'),
-                'value' => StatusHelper::localFinanceLabel((string) $filters['status']),
-                'removeUrl' => $pvBuildRemoveUrl(['status']),
-            ];
-        }
-        if (! empty($filters['department'])) {
-            $pvActiveChips[] = [
-                'key' => 'department',
-                'label' => __('payment_voucher.filters.department'),
-                'value' => PaymentVoucher::departmentLabel((string) $filters['department']),
-                'removeUrl' => $pvBuildRemoveUrl(['department']),
-            ];
-        }
-        if (! empty($filters['payee_type'])) {
-            $pvActiveChips[] = [
-                'key' => 'payee_type',
-                'label' => __('payment_voucher.filters.payee_type'),
-                'value' => PaymentVoucher::payeeTypeLabel((string) $filters['payee_type']),
-                'removeUrl' => $pvBuildRemoveUrl(['payee_type']),
-            ];
-        }
-        if (! empty($selectedPayeeDepartment)) {
-            $pvActiveChips[] = [
-                'key' => 'payee_department',
-                'label' => __('departments.filters.payee_department_label'),
-                'value' => $selectedPayeeDepartment->name,
-                'removeUrl' => $pvBuildRemoveUrl(['payee_department']),
-            ];
-        }
-        if (! empty($filters['date_from']) || ! empty($filters['date_to'])) {
-            $pvDateValue = ! empty($filters['date_from']) && ! empty($filters['date_to'])
-                ? $filters['date_from'].' - '.$filters['date_to']
-                : (string) ($filters['date_from'] ?: $filters['date_to']);
-            $pvActiveChips[] = [
-                'key' => 'date_range',
-                'label' => __('payment_voucher.filters.date_range'),
-                'value' => $pvDateValue,
-                'removeUrl' => $pvBuildRemoveUrl(['date_from', 'date_to']),
-            ];
-        }
-        $hasActiveFilters = count($pvActiveChips) > 0;
-    @endphp
-
-    @php
-        $vouchersInitialExtraParams = array_filter([
-            'tab' => 'vouchers',
-            'status' => $filters['status'] ?? null,
-            'department' => $filters['department'] ?? null,
-            'payee_type' => $filters['payee_type'] ?? null,
-            'payee_department' => $selectedPayeeDepartment?->hash ?? null,
-            'date_from' => $filters['date_from'] ?? null,
-            'date_to' => $filters['date_to'] ?? null,
-        ], static fn ($value) => $value !== null && $value !== '');
-    @endphp
-
+    {{-- Grid-First Workspace: the grid command bar carries New, Find and Export; the Status and
+         Department filter cells and the scope chips replace the former filter bar. --}}
     <x-ui.ag-grid
         id="paymentVouchersGrid"
         :title="__('payment_voucher.list.table_title')"
-        :description="__('payment_voucher.list.summary', ['count' => $vouchers->total()])"
         variant="index"
-        mode="paginated"
         :table-key="$gridTableKey"
         :data-url="route($routePrefix.'.grid-data')"
-        filter-bar-selector="#pvFilterForm"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"
         :initial-totals="$gridInitialTotals"
-        :initial-extra-params="$vouchersInitialExtraParams"
         :page-size="$gridPageSize"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :empty-title="__('payment_voucher.list.empty')"
+        :initial-search="$initialSearch"
+        :initial-filters="$initialFilters"
+        :scope-chips="$scopeChips"
+        command-bar
+        searchable
+        search-name="q"
+        :search-placeholder="__('payment_voucher.filters.search_placeholder')"
+        :search-label="__('payment_voucher.filters.search')"
     >
-        <x-slot:filters>
-            <x-ui.filter-bar
-                id="pvFilterForm"
-                :action="$pvResetUrl"
-                :aria-label="__('payment_voucher.title')"
-                variant="embedded"
-                :server-tabs="true"
-                advanced-id="pvMoreFilters"
-                :advanced-count="$pvAdvancedCount"
-                :advanced-open="$pvAdvancedCount > 0"
-                :has-active-filters="$hasActiveFilters"
-                :reset-url="$pvResetUrl"
-                :reset-label="__('payment_voucher.actions.reset_filters')"
-                :submit-label="__('payment_voucher.actions.apply_filters')"
-            >
-                <x-slot:hidden>
-                    <input type="hidden" name="tab" value="vouchers">
-                </x-slot:hidden>
-
-                <x-slot:search>
-                    <label for="pv-filter-q" class="tw:sr-only">{{ __('payment_voucher.filters.search') }}</label>
-                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                    <input
-                        id="pv-filter-q"
-                        type="search"
-                        name="q"
-                        value="{{ $filters['q'] ?? '' }}"
-                        placeholder="{{ __('payment_voucher.filters.search_placeholder') }}"
-                        maxlength="120"
-                        autocomplete="off"
-                        class="ui-input ui-input--sm ui-filter-bar__search-input"
-                    >
-                </x-slot:search>
-
-                <x-slot:filters>
-                    <label for="pv-filter-status" class="tw:sr-only">{{ __('payment_voucher.filters.status') }}</label>
-                    <select
-                        id="pv-filter-status"
-                        name="status"
-                        class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-auto tw:sm:min-w-[160px]"
-                    >
-                        <option value="">{{ __('payment_voucher.filters.all_statuses') }}</option>
-                        @foreach(PaymentVoucher::STATUSES as $status)
-                            <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>
-                                {{ StatusHelper::localFinanceLabel($status) }}
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <label for="pv-filter-dept" class="tw:sr-only">{{ __('payment_voucher.filters.department') }}</label>
-                    <select
-                        id="pv-filter-dept"
-                        name="department"
-                        class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-auto tw:sm:min-w-[160px]"
-                    >
-                        <option value="">{{ __('payment_voucher.filters.all_departments') }}</option>
-                        @foreach(PaymentVoucher::DEPARTMENTS as $dept)
-                            <option value="{{ $dept }}" @selected(($filters['department'] ?? '') === $dept)>
-                                {{ PaymentVoucher::departmentLabel($dept) }}
-                            </option>
-                        @endforeach
-                    </select>
-                </x-slot:filters>
-
-                <x-slot:advanced>
-                    <div>
-                        <label for="pv-filter-payee" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">
-                            {{ __('payment_voucher.filters.payee_type') }}
-                        </label>
-                        <select
-                            id="pv-filter-payee"
-                            name="payee_type"
-                            class="ui-select ui-select--sm tw:w-full"
-                        >
-                            <option value="">{{ __('payment_voucher.filters.all_payee_types') }}</option>
-                            @foreach(PaymentVoucher::PAYEE_TYPES as $payeeType)
-                                <option value="{{ $payeeType }}" @selected(($filters['payee_type'] ?? '') === $payeeType)>
-                                    {{ PaymentVoucher::payeeTypeLabel($payeeType) }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label for="pv-filter-payee-dept" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">
-                            {{ __('departments.filters.payee_department_label') }}
-                        </label>
-                        <select
-                            id="pv-filter-payee-dept"
-                            name="payee_department"
-                            class="ui-select ui-select--sm tw:w-full"
-                        >
-                            <option value="">{{ __('departments.filters.all_payee_departments') }}</option>
-                            @foreach(($filterDepartments ?? collect()) as $deptOption)
-                                <option value="{{ $deptOption->hash }}" @selected(($selectedPayeeDepartment?->id ?? null) === $deptOption->id)>
-                                    {{ $deptOption->name }}@if(! $deptOption->is_active) ({{ __('departments.status.inactive') }})@endif
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <span class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">
-                            {{ __('payment_voucher.filters.date_range') }}
-                        </span>
-                        <x-ui.date-range-picker
-                            id="pv-filter-date-range"
-                            startName="date_from"
-                            startId="pv-filter-date-from"
-                            endName="date_to"
-                            endId="pv-filter-date-to"
-                            :startValue="$filters['date_from'] ?? null"
-                            :endValue="$filters['date_to'] ?? null"
-                            compact
-                            class="tw:w-full"
-                        />
-                    </div>
-                </x-slot:advanced>
-
-                <x-slot:chips>
-                    <x-ui.filter-chips :items="$pvActiveChips" :clear-url="$pvResetUrl" :server-tabs="true" />
-                </x-slot:chips>
-            </x-ui.filter-bar>
-        </x-slot:filters>
+        <x-slot:create>
+            <x-ui.grid-command create :href="route($routePrefix.'.create')" :aria-label="__('payment_voucher.actions.new_command')" />
+        </x-slot:create>
+        <x-slot:export>
+            <x-export.grid-menu :export-key="$routePrefix" />
+        </x-slot:export>
+        <x-slot:scope>
+            <input type="hidden" name="tab" value="vouchers" data-filter-bar-preserve="true">
+        </x-slot:scope>
+        <x-slot:help>{{ __('payment_voucher.list.description') }}</x-slot:help>
     </x-ui.ag-grid>
+
+    {{-- Inside the swapped region so it re-binds with the grid; outside the grid section so grid
+         shortcuts never fire from inside the dialog. --}}
+    <x-export.advanced-modal
+        :export-key="$routePrefix"
+        :action="route($routePrefix.'.export')"
+        triggers="external"
+        grid-source="#paymentVouchersGrid"
+        :grid-map="['status' => 'status', 'source_department' => 'department', '@search' => 'q', '@param:tab' => false]"
+    />
 @endif

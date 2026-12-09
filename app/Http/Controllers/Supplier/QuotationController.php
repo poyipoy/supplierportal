@@ -136,7 +136,7 @@ class QuotationController extends Controller
     public function period(Request $request, $period_id, UserPreferenceService $preferences)
     {
         Gate::authorize('viewAny', Quotation::class);
-        QuotationExportFilters::validated($request, supplier: true);
+        $validated = QuotationExportFilters::validated($request, supplier: true);
         $period = Period::findOrFail($period_id);
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
@@ -144,11 +144,28 @@ class QuotationController extends Controller
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'supplier.quotations.period', $request);
         $gridColumns = $this->periodGridColumnDefinitions();
 
+        $initialSearch = trim((string) ($validated['search'] ?? ''));
+        $initialFilters = [];
+        if (! empty($validated['pr_number'])) {
+            $initialFilters['pr_number'] = [
+                'op' => GridFilterCriterion::OP_CONTAINS,
+                'val' => trim((string) $validated['pr_number']),
+            ];
+        }
+        if (! empty($validated['status'])) {
+            $initialFilters['status'] = [
+                'op' => GridFilterCriterion::OP_EQ,
+                'val' => (string) $validated['status'],
+            ];
+        }
+
         return view('supplier.quotations.period', compact(
             'period',
             'pageSize',
             'tableViewPayload',
             'gridColumns',
+            'initialSearch',
+            'initialFilters',
         ));
     }
 

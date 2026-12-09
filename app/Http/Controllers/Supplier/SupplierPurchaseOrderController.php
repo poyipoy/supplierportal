@@ -14,6 +14,7 @@ use App\Services\MaterialProgressService;
 use App\Services\Procurement\PoAcknowledgementService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
+use App\Support\BusinessTime;
 use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
 use App\Support\Grid\GridColumn;
@@ -37,19 +38,39 @@ class SupplierPurchaseOrderController extends Controller
     /**
      * Supplier: View accepted POs (read-only).
      */
-    public function index(Request $request, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences, RegionalDisplayFormatter $regionalFormatter)
     {
-        PurchaseOrderExportFilters::validated($request, supplier: true, index: true);
+        $filters = PurchaseOrderExportFilters::validated($request, supplier: true, index: true);
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'supplier.purchase_orders', $request);
         $gridColumns = $this->gridColumnDefinitions();
 
+        // Grid-first deep links: a status link lands in the Status filter cell; the created-date
+        // window becomes removable scope chips sent as grid parameters.
+        $initialFilters = isset($filters['status']) ? ['status' => ['op' => 'eq', 'val' => $filters['status']]] : [];
+        $initialSearch = trim((string) ($filters['search'] ?? $filters['po_number'] ?? ''));
+        $scopeChips = [];
+        foreach (['start_date', 'end_date'] as $key) {
+            if (! empty($filters[$key])) {
+                $date = BusinessTime::parseDate((string) $filters[$key]);
+                $scopeChips[] = [
+                    'name' => $key,
+                    'value' => $date->toDateString(),
+                    'label' => __('purchasing.copy.'.$key),
+                    'valueLabel' => (string) $regionalFormatter->date($date),
+                ];
+            }
+        }
+
         return view('supplier.po.index', compact(
             'pageSize',
             'tableViewPayload',
             'gridColumns',
+            'initialFilters',
+            'initialSearch',
+            'scopeChips',
         ));
     }
 

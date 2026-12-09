@@ -8,39 +8,10 @@
 @endphp
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header :title="__($rp.'.title')" :description="__($rp.'.description')" :eyebrow="__('navigation.master_data')">
-        <x-slot:actions>
-            <span data-reference-prices-rules-action @if($activeTab !== 'rules') hidden @endif class="tw:inline-flex tw:items-center tw:gap-2">
-                <x-ui.button type="button" size="sm" variant="outline" data-ui-modal-open="#referencePriceAddCategoryModal">
-                    <x-ui.icon name="plus" size="sm" />
-                    <span>{{ __($rp.'.rules.add_category') }}</span>
-                </x-ui.button>
-                <x-ui.button type="button" size="sm" variant="primary" @click="$dispatch('open-ui-dialog', 'referencePriceImportDialog')">
-                    <x-ui.icon name="upload" size="sm" />
-                    <span>{{ __($rp.'.rules.import_excel') }}</span>
-                </x-ui.button>
-            </span>
-            <span data-reference-prices-benchmark-action @if($activeTab !== 'benchmark' && $activeTab !== 'historical') hidden @endif class="tw:inline-flex tw:items-center tw:gap-2">
-                <x-ui.button variant="outline" size="sm" :href="route($prefix.'.benchmark.template')" download data-no-loader>
-                    <x-ui.icon name="download" size="sm" />
-                    <span>{{ __($rp.'.historical_import.download_template') }}</span>
-                </x-ui.button>
-                <x-ui.button type="button" size="sm" variant="primary" data-ui-modal-open="#benchmarkImportModal">
-                    <x-ui.icon name="upload" size="sm" />
-                    <span>{{ __($rp.'.historical_import.import_button') }}</span>
-                </x-ui.button>
-            </span>
-            <span data-reference-prices-legacy-action @if($activeTab !== 'legacy') hidden @endif>
-                <x-ui.button type="button" size="sm" variant="primary" data-ui-modal-open="#referencePriceCreateModal">
-                    <x-ui.icon name="plus" size="sm" />
-                    <span>{{ __($rp.'.add') }}</span>
-                </x-ui.button>
-            </span>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:gap-3">
+    <x-ui.grid-page-title :title="__($rp.'.title')" />
 
-    <div id="referencePricesWorkspace" class="tw:grid tw:min-w-0 tw:gap-6" data-server-tabs-container>
+    <div id="referencePricesWorkspace" class="tw:grid tw:min-w-0 tw:gap-3" data-server-tabs-container>
         <nav class="tw:inline-flex tw:w-full tw:sm:w-auto tw:gap-1.5 tw:overflow-x-auto tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5 tw:shadow-ui-surface" data-server-tabs-nav aria-label="{{ __($rp.'.title') }}">
             @include('purchasing.reference-prices._tabs')
         </nav>
@@ -58,7 +29,7 @@
             <option value="{{ \App\Models\ReferencePriceImport::MODE_REPLACE }}">{{ __($rp.'.rules.mode_replace') }}</option>
             <option value="{{ \App\Models\ReferencePriceImport::MODE_MERGE }}">{{ __($rp.'.rules.mode_merge') }}</option>
         </x-ui.select>
-        <x-ui.input name="sheet_name" :label="'Worksheet Name'" value="Kategori" required />
+        <x-ui.input name="sheet_name" :label="__($rp.'.rules.sheet_name')" value="Kategori" required />
         <x-ui.file-upload
             name="file"
             id="referencePriceUploadFile"
@@ -168,7 +139,7 @@
             <input type="hidden" name="form_mode" value="create">
             <div class="modal-header">
                 <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="addCatModalLabel">{{ __($rp.'.rules.add_category') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="Close"></button>
+                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('common.actions.close') }}"></button>
             </div>
             <div class="modal-body tw:grid tw:gap-3">
                 @if(session('error') && old('form_mode') === 'create')
@@ -198,7 +169,7 @@
             <input type="hidden" name="rule_id" id="editRuleId" value="{{ old('form_mode') === 'edit' ? old('rule_id') : '' }}">
             <div class="modal-header">
                 <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="editCatModalLabel">{{ __($rp.'.rules.edit_category') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="Close"></button>
+                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('common.actions.close') }}"></button>
             </div>
             <div class="modal-body tw:grid tw:gap-3">
                 @if(session('error') && old('form_mode') === 'edit')
@@ -534,6 +505,7 @@
             workspace.addEventListener('adasi:ag-grid:action', function (event) {
                 const actionKey = event.detail?.action?.key;
                 const meta = event.detail?.rowData?.meta || {};
+                const triggerEl = event.detail?.triggerEl || event.detail?.buttonEl || null;
                 if (actionKey === 'edit_rule') {
                     event.preventDefault();
                     const ruleIdInput = document.getElementById('editRuleId');
@@ -547,7 +519,7 @@
                     if (minInput) minInput.value = meta.dimension_min ?? '';
                     if (maxInput) maxInput.value = meta.dimension_max ?? '';
                     const modal = document.getElementById('referencePriceEditCategoryModal');
-                    if (modal) window.AdasiModal?.getOrCreateInstance?.(modal)?.show();
+                    if (modal) window.AdasiModal?.getOrCreateInstance?.(modal)?.show(triggerEl);
                     return;
                 }
                 if (actionKey === 'edit_notes' || actionKey === 'supersede_price' || actionKey === 'void_price') {
@@ -570,21 +542,18 @@
                     if (notesInput && actionKey === 'edit_notes') {
                         notesInput.value = meta.notes || '';
                     }
-                    window.AdasiModal?.getOrCreateInstance?.(modal)?.show();
+                    window.AdasiModal?.getOrCreateInstance?.(modal)?.show(triggerEl);
+                }
+            });
+            workspace.addEventListener('click', function (event) {
+                const dialogTrigger = event.target.closest('[data-open-ui-dialog]');
+                if (!dialogTrigger) return;
+                const dialogName = dialogTrigger.getAttribute('data-open-ui-dialog');
+                if (dialogName) {
+                    window.dispatchEvent(new CustomEvent('open-ui-dialog', { detail: dialogName }));
                 }
             });
         }
-
-        // React to server-tabs update to toggle action buttons in header
-        document.addEventListener('adasi:server-tabs:updated', function (event) {
-            const tab = event.detail?.tab;
-            const rulesAction = document.querySelector('[data-reference-prices-rules-action]');
-            const benchmarkAction = document.querySelector('[data-reference-prices-benchmark-action]');
-            const legacyAction = document.querySelector('[data-reference-prices-legacy-action]');
-            if (rulesAction) rulesAction.hidden = (tab !== 'rules');
-            if (benchmarkAction) benchmarkAction.hidden = (tab !== 'benchmark' && tab !== 'historical');
-            if (legacyAction) legacyAction.hidden = (tab !== 'legacy');
-        });
 
         @if(($errors->any() || session('error')) && old('form_mode') === 'create')
         window.AdasiModal?.getOrCreateInstance?.(document.getElementById('referencePriceAddCategoryModal'))?.show();
