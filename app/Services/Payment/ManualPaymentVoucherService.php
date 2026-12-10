@@ -12,6 +12,7 @@ use App\Models\PaymentVoucherDocument;
 use App\Models\User;
 use App\Services\Drafts\FormDraftService;
 use App\Services\FileSecurity\FileInspectionService;
+use App\Services\Ga\DeptHeadApprovalPolicyService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Support\BankList;
 use App\Support\BusinessTime;
@@ -342,6 +343,15 @@ class ManualPaymentVoucherService
             ->with(['activeBankAccounts', 'departmentRef.head.user'])
             ->orderBy('name')
             ->get();
+        $employeeIds = $employees->pluck('id')->all();
+        $openAdvancesByEmployee = $employeeIds === []
+            ? collect()
+            : GaClaim::query()
+                ->openAdvanceRequests()
+                ->whereIn('employee_id', $employeeIds)
+                ->orderByDesc('id')
+                ->get(['id', 'employee_id', 'claim_number'])
+                ->groupBy('employee_id');
         $employeeOptions = [];
         $employeeMap = [];
 
@@ -374,7 +384,7 @@ class ManualPaymentVoucherService
             ])->values()->all();
 
             $keywords = array_filter(array_merge(
-                [$emp->name, $emp->department, $primaryBankName, $primaryHolder],
+                [$emp->name, $emp->npk, $emp->department, $primaryBankName, $primaryHolder],
                 $activeBanks->flatMap(static fn (EmployeeBankAccount $acc): array => [
                     $acc->bank_name,
                     $acc->account_holder_name,
@@ -385,7 +395,7 @@ class ManualPaymentVoucherService
             $employeeOptions[] = [
                 'value' => (string) $emp->id,
                 'label' => $emp->name,
-                'sublabel' => $emp->department.' · '.$accountDetail,
+                'sublabel' => (filled($emp->npk) ? 'NPK '.$emp->npk.' · ' : '').$emp->department.' · '.$accountDetail,
                 'badge' => $activeBanks->count() > 1
                     ? $primaryBankName.' (+'.($activeBanks->count() - 1).')'
                     : $primaryBankName,
@@ -395,11 +405,13 @@ class ManualPaymentVoucherService
 
             $department = $emp->departmentRef;
             $deptHeadValid = $department !== null && $department->is_active && $department->hasValidHead();
-            $deptHeadPolicy = app(\App\Services\Ga\DeptHeadApprovalPolicyService::class);
+            $deptHeadPolicy = app(DeptHeadApprovalPolicyService::class);
             $deptHeadRequiredTypes = array_values(array_filter(
                 GaClaim::CLAIM_TYPES,
                 static fn (string $type): bool => $deptHeadPolicy->requiresFor($type, $department, null)
             ));
+
+            $employeeOpenAdvances = $openAdvancesByEmployee->get($emp->id, collect());
 
             $employeeMap[(string) $emp->id] = [
                 'name' => $emp->name,
@@ -409,6 +421,11 @@ class ManualPaymentVoucherService
                 'account_number' => $primaryAccountNumber,
                 'account_holder_name' => $primaryHolder,
                 'bank_accounts' => $bankAccountsPayload,
+                'open_advance' => [
+                    'has_open' => $employeeOpenAdvances->isNotEmpty(),
+                    'count' => $employeeOpenAdvances->count(),
+                    'numbers' => $employeeOpenAdvances->pluck('claim_number')->values()->all(),
+                ],
                 'dept_head' => [
                     'has_department' => $department !== null && $department->is_active,
                     'department_name' => $department?->name ?? $emp->department,

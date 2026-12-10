@@ -256,47 +256,25 @@
     </x-ui.card>
 
     {{-- 4. Shipped Line Items Table --}}
-    <x-ui.data-table
+    @php
+        $supplierShipmentItemsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::supplierShipmentItems($shipment->items, $regionalFormatter, request());
+    @endphp
+    <x-ui.card
         :title="__('shipments.copy.included_material_items')"
         :description="__('shipments.copy.line_item_breakdown_of_quantities_dispatched_in_this_consignment')"
+        padding="none"
     >
-            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-                <thead>
-                    <tr>
-                        <th scope="col" style="width: 44px;" class="tw:text-center">{{ __('shipments.copy.no') }}</th>
-                        <th scope="col">{{ __('shipments.copy.po_reference') }}</th>
-                        <th scope="col">{{ __('shipments.copy.material_name') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('shipments.copy.shipped_qty') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('shipments.copy.actual_weight') }}</th>
-                        <th scope="col">{{ __('shipments.copy.item_notes') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($shipment->items as $idx => $item)
-                        <tr>
-                            <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums">{{ $idx + 1 }}</td>
-                            <td class="tw:font-bold">
-                                <a href="{{ route('supplier.purchase-orders.show', $item->purchaseOrder) }}" class="tw:text-primary tw:no-underline">
-                                    {{ $item->purchaseOrder->po_number }}
-                                </a>
-                            </td>
-                            <td class="tw:font-semibold ui-col-data-name">
-                                {{ $item->quotationItem->prItem->material_name ?? __('shipments.copy.material') }}
-                            </td>
-                            <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums">
-                                {{ $regionalFormatter->number(number_format($item->shipped_qty), 'international') }} pcs
-                            </td>
-                            <td class="tw:text-end ui-tabular-nums tw:text-on-surface-variant">
-                                {{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($item->actual_weight_kg), 'decimal') }} Kg
-                            </td>
-                            <td class="tw:text-on-surface-variant ui-col-data-name">
-                                {{ $item->notes ?: '-' }}
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-    </x-ui.data-table>
+        <x-ui.ag-grid
+            id="supplierShipmentItemsGrid"
+            variant="detail"
+            mode="local"
+            :columns="$supplierShipmentItemsLocal['columns']"
+            :initial-rows="$supplierShipmentItemsLocal['rows']"
+            :local-total="$supplierShipmentItemsLocal['total']"
+            :local-truncated="$supplierShipmentItemsLocal['truncated']"
+            :aria-label="__('shipments.copy.included_material_items')"
+        />
+    </x-ui.card>
 
     {{-- 5. Shared Shipping Documents Hub --}}
     <x-ui.card

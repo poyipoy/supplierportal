@@ -23,7 +23,8 @@
     $initialEntertainmentItems = ClaimRules::initialEntertainmentItemsForForm(old(), $duplicatePrefill);
     $initialUpdItems = ClaimRules::initialUpdItemsForForm(old(), $duplicatePrefill);
     $initialUpdPeriod = (string) old('upd_period', $duplicatePrefill['upd_period'] ?? substr((string) $defaultDate, 0, 7));
-    $initialUpdNpk = (string) old('upd_npk', $duplicatePrefill['upd_npk'] ?? ($employeeMap[(string) $initialEmployeeId]['npk'] ?? ''));
+    $prefilledUpdNpk = $duplicatePrefill['upd_npk'] ?? null;
+    $initialUpdNpk = (string) old('upd_npk', filled($prefilledUpdNpk) ? $prefilledUpdNpk : ($employeeMap[(string) $initialEmployeeId]['npk'] ?? ''));
     $gaJsLabels = [
         'eventHeading' => __('ga.entertainment.event_heading', ['index' => ':index']),
         'removeEvent' => __('ga.entertainment.remove_event_aria', ['index' => ':index']),
@@ -40,7 +41,7 @@
     ];
 @endphp
 
-<div class="tw:mx-auto tw:w-full tw:max-w-5xl tw:pb-20">
+<div class="{{ \App\Support\Ui\Surface::flush() ? 'tw:w-full tw:pb-20' : 'tw:mx-auto tw:w-full tw:max-w-5xl tw:pb-20' }}">
     <x-ui.page-header
         :title="__('payment_voucher.actions.new')"
         :description="__('payment_voucher.list.description')"
@@ -214,6 +215,14 @@
                                 <p id="pv-claim-type-error" class="ui-field-error tw:m-0" role="alert">{{ $message }}</p>
                             @enderror
                         </div>
+                    </div>
+
+                    <div x-show="selectedEmployeeOpenAdvance.has_open" x-cloak aria-live="polite">
+                        <x-ui.alert tone="warning" :title="__('ga.advance.open_warning_title')">
+                            <span x-text="@js(__('ga.advance.open_employee_notice', ['count' => '__COUNT__', 'numbers' => '__NUMBERS__']))
+                                .replace('__COUNT__', String(selectedEmployeeOpenAdvance.count))
+                                .replace('__NUMBERS__', selectedEmployeeOpenAdvance.numbers.join(', '))"></span>
+                        </x-ui.alert>
                     </div>
 
                     <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:min-w-0" x-show="isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ADVANCE_PAYMENT)" x-cloak x-bind:disabled="!(isEmployeeClaim && claimType === @js(\App\Models\GaClaim::TYPE_ADVANCE_PAYMENT))">
@@ -582,13 +591,15 @@
             </div>
         </x-ui.form-section>
 
-        {{-- Section 4: Supporting Document (mandatory on submit except Advance Payment requests) --}}
+        {{-- Section 4: Supporting Document (mandatory except Entertainment, UPD Employee/Sales, and Advance Payment) --}}
         <x-ui.form-section
             :title="__('payment_voucher.sections.supporting')"
             :description="__('payment_voucher.sections.supporting_help')"
         >
-            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isAdvanceEmployeeClaim" x-cloak>
-                {{ __('ga.form.digital_supporting_advance_optional_note') }}
+            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isSupportingOptionalEmployeeClaim" x-cloak>
+                <span x-text="isAdvanceEmployeeClaim ? @js(__('ga.form.digital_supporting_advance_optional_note')) : @js(__('ga.form.digital_supporting_optional_note'))">
+                    {{ __('ga.form.digital_supporting_optional_note') }}
+                </span>
             </p>
             <x-ui.file-upload
                 name="supporting"
@@ -600,8 +611,8 @@
                 :multiple="true"
                 :maxFiles="(int) config('ga_claims.evidence_max_files', 5)"
                 :existingFiles="$draftFiles ?? []"
-                :required="! ($resolvedPayeeType === PaymentVoucher::PAYEE_EMPLOYEE && $initialClaimType === \App\Models\GaClaim::TYPE_ADVANCE_PAYMENT)"
-                required-when="!isAdvanceEmployeeClaim"
+                :required="! ($resolvedPayeeType === PaymentVoucher::PAYEE_EMPLOYEE && ! \App\Support\Ga\ClaimRules::requiresSupportingAttachment($initialClaimType))"
+                required-when="requiresSupportingDocument"
             />
         </x-ui.form-section>
 

@@ -341,7 +341,7 @@ class GridFirstPR5PagesTest extends TestCase
             $claimsXpath->query('//section[@id="financeGaClaimsGrid"]//*[@data-adasi-grid-commands]//a[@href="'.route('finance.drp.ga').'"]')->length
         );
 
-        // Finance Vendor Master & Purchasing Local Vendors
+        // Finance Vendor Master & Purchasing Local Vendors (P3 W4: Vendors + Pending Change Requests tabs = 2 grids)
         foreach ([
             [$finance, 'finance.vendor-master.index', 'financeVendorsGrid', route('finance.dashboard')],
             [$purchasing, 'purchasing.local-vendors.index', 'purchasingLocalVendorsGrid', route('purchasing.dashboard')],
@@ -350,7 +350,7 @@ class GridFirstPR5PagesTest extends TestCase
                 ->get(route($routeName, ['q' => 'Bersih', 'vendor_category' => 'Barang', 'is_pkp' => '1']))
                 ->assertOk()
                 ->getContent();
-            $xpath = $this->assertGridFirstShell($html, 1);
+            $xpath = $this->assertGridFirstShell($html, 2);
             $config = $this->gridConfigs($xpath)[$gridId];
             $this->assertSame('Bersih', $config['initialSearch']);
             $this->assertSame([

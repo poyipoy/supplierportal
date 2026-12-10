@@ -117,6 +117,7 @@
         <env name="PORTAL_LINK_PROJECTION_ENABLED" value="false" force="true"/>
         <env name="AUTH_SPLASH_ENABLED" value="false" force="true"/>
         <env name="WORKSPACE_SHELL_ENABLED" value="false" force="true"/>
+        <env name="UI_FLUSH_LAYOUT_ENABLED" value="true" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="HASH_DRIVER" value="argon2id"/>
         <env name="ARGON_MEMORY" value="1024"/>

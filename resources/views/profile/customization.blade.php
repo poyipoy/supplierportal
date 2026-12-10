@@ -128,18 +128,18 @@
             <input type="hidden" name="supplier_context" value="{{ $supplierContext ?? '' }}">
 
             {{-- Appearance & display ----------------------------------------------------- --}}
-            <section id="appearance" data-settings-section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="appearance-title">
-                <header class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:px-5 tw:py-4">
-                    <div class="tw:min-w-0 tw:flex-1">
-                        <h2 id="appearance-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.appearance') }}</h2>
-                        <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sections.appearance_help') }}</p>
-                    </div>
+            <x-ui.card id="appearance" data-settings-section aria-labelledby="appearance-title">
+                <x-slot:header>
+                    <h2 id="appearance-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.appearance') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sections.appearance_help') }}</p>
+                </x-slot:header>
+                <x-slot:actions>
                     <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('appearance')">
                         <x-ui.icon name="rotate-ccw" size="xs" />
                         <span>{{ __('customization.reset_section') }}</span>
                     </x-ui.button>
-                </header>
-                <div class="tw:grid tw:gap-5 tw:p-5">
+                </x-slot:actions>
+                <div class="tw:grid tw:gap-5">
                     {{-- Sub-group 1: Theme & Shell Style (aligned horizontal control baseline) --}}
                     <div class="tw:grid tw:grid-cols-1 tw:items-start tw:gap-5 tw:md:grid-cols-2">
                         <fieldset class="tw:m-0 tw:grid tw:min-w-0 tw:content-start tw:gap-1.5 tw:border-0 tw:p-0" aria-describedby="theme-help @error('theme') theme-error @enderror">
@@ -313,21 +313,21 @@
                         </fieldset>
                     </div>
                 </div>
-            </section>
+            </x-ui.card>
 
             {{-- Language & region ----------------------------------------------------------- --}}
-            <section id="language-region" data-settings-section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="language-region-title">
-                <header class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:px-5 tw:py-4">
-                    <div class="tw:min-w-0 tw:flex-1">
-                        <h2 id="language-region-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.region') }}</h2>
-                        <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sections.region_help') }}</p>
-                    </div>
+            <x-ui.card id="language-region" data-settings-section aria-labelledby="language-region-title">
+                <x-slot:header>
+                    <h2 id="language-region-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.region') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sections.region_help') }}</p>
+                </x-slot:header>
+                <x-slot:actions>
                     <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('region')">
                         <x-ui.icon name="rotate-ccw" size="xs" />
                         <span>{{ __('customization.reset_section') }}</span>
                     </x-ui.button>
-                </header>
-                <div class="ui-density-settings-body tw:grid">
+                </x-slot:actions>
+                <div class="ui-density-settings-body tw:grid tw:p-0">
                     <div class="tw:grid tw:grid-cols-1 tw:items-start tw:gap-5 tw:md:grid-cols-2">
                         <fieldset class="tw:m-0 tw:grid tw:min-w-0 tw:content-start tw:gap-1.5 tw:border-0 tw:p-0" aria-describedby="language-help @error('locale') language-error @enderror">
                             <legend class="tw:p-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.language.label') }}</legend>
@@ -415,31 +415,29 @@
                         </div>
                     @endif
                 </div>
-            </section>
+            </x-ui.card>
 
             {{-- Dashboard layout --------------------------------------------------------------- --}}
             @php
                 $hasDashboardErrors = $errors->has('dashboard') || $errors->has('dashboard.*');
             @endphp
-            <section id="dashboard-layout" data-settings-section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="dashboard-layout-title" data-dashboard-section>
-                <header class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:px-5 tw:py-4">
-                    <div class="tw:min-w-0 tw:flex-1">
-                        <h2 id="dashboard-layout-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.dashboard_layout') }}</h2>
-                        <p id="dashboard-layout-help" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.dashboard_help') }}</p>
-                    </div>
-                    @if(count($dashboardRows))
-                        <div class="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2">
-                            @if($dashboardAudience !== null)
-                                <x-ui.button :href="route(config('dashboard_widgets.audiences')[$dashboardAudience]['route'], ['customize' => 1])" variant="outline" size="sm"><x-ui.icon name="square-pen" size="xs" />{{ __('customization.dashboard_edit_on_dashboard') }}</x-ui.button>
-                            @endif
-                            <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('dashboard')">
-                                <x-ui.icon name="rotate-ccw" size="xs" />
-                                <span>{{ __('customization.reset_section') }}</span>
-                            </x-ui.button>
-                        </div>
-                    @endif
-                </header>
-                <div class="ui-density-settings-body tw:grid">
+            <x-ui.card id="dashboard-layout" data-settings-section aria-labelledby="dashboard-layout-title" data-dashboard-section>
+                <x-slot:header>
+                    <h2 id="dashboard-layout-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.dashboard_layout') }}</h2>
+                    <p id="dashboard-layout-help" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.dashboard_help') }}</p>
+                </x-slot:header>
+                @if(count($dashboardRows))
+                    <x-slot:actions>
+                        @if($dashboardAudience !== null)
+                            <x-ui.button :href="route(config('dashboard_widgets.audiences')[$dashboardAudience]['route'], ['customize' => 1])" variant="outline" size="sm"><x-ui.icon name="square-pen" size="xs" />{{ __('customization.dashboard_edit_on_dashboard') }}</x-ui.button>
+                        @endif
+                        <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('dashboard')">
+                            <x-ui.icon name="rotate-ccw" size="xs" />
+                            <span>{{ __('customization.reset_section') }}</span>
+                        </x-ui.button>
+                    </x-slot:actions>
+                @endif
+                <div class="ui-density-settings-body tw:grid tw:p-0">
                     @if(count($dashboardRows))
                         <fieldset class="tw:m-0 tw:min-w-0 tw:border-0 tw:p-0" aria-describedby="dashboard-layout-help{{ $hasDashboardErrors ? ' dashboard-layout-error' : '' }}">
                             <legend class="tw:sr-only">{{ __('customization.panels') }}</legend>
@@ -508,11 +506,11 @@
                     @endif
                     <p class="tw:sr-only" role="status" aria-live="polite" aria-atomic="true" data-dashboard-status></p>
                 </div>
-            </section>
+            </x-ui.card>
 
             {{-- Shortcuts ------------------------------------------------------------------------ --}}
-            <section id="quick-access" data-settings-section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="quick-access-title">
-                <header class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:px-5 tw:py-4">
+            <x-ui.card id="quick-access" data-settings-section aria-labelledby="quick-access-title">
+                <x-slot:header>
                     <div class="tw:grid tw:min-w-0 tw:flex-1 tw:gap-1">
                         <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                             <h2 id="quick-access-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.quick_access') }}</h2>
@@ -523,14 +521,16 @@
                             <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-warning">{{ __('customization.choose_portal') }}</p>
                         @endif
                     </div>
-                    @if(count($quickAccessChoices))
+                </x-slot:header>
+                @if(count($quickAccessChoices))
+                    <x-slot:actions>
                         <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('quick_access')">
                             <x-ui.icon name="rotate-ccw" size="xs" />
                             <span>{{ __('customization.reset_section') }}</span>
                         </x-ui.button>
-                    @endif
-                </header>
-                <div class="ui-density-settings-body tw:grid">
+                    </x-slot:actions>
+                @endif
+                <div class="ui-density-settings-body tw:grid tw:p-0">
                     @if(count($quickAccessChoices))
                         <p class="tw:m-0 tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-error/30 tw:bg-error-container tw:px-3 tw:py-2 tw:text-ui-xs tw:font-semibold tw:text-on-error-container" x-show="quickAccessSelectedCount >= quickAccessLimit" x-cloak>
                             <x-ui.icon name="circle-alert" size="xs" />
@@ -550,7 +550,7 @@
                     @endif
                     @error('quick_access')<p id="quick-access-error" class="tw:m-0 tw:text-ui-xs tw:text-error" role="alert">{{ $message }}</p>@enderror
                 </div>
-            </section>
+            </x-ui.card>
 
             <p class="tw:sr-only" role="status" aria-live="polite" aria-atomic="true" data-settings-status></p>
 

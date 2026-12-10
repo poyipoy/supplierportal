@@ -10,6 +10,7 @@
         id="usersTable"
         variant="index"
         table-key="admin.users"
+        drill-action="edit"
         :title="__('admin.copy.user_directory')"
         :data-url="route('admin.users.grid-data')"
         :views-endpoint="$tableViewPayload['views_endpoint']"

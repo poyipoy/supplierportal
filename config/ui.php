@@ -26,6 +26,13 @@ return [
         'server_tabs_timeout_ms' => (int) env('UI_SERVER_TABS_TIMEOUT_MS', 30000),
     ],
 
+    // Infor LN "flush session" surface: pages render edge-to-edge inside the
+    // workspace panel instead of cards on a grey canvas. Off restores the card
+    // layout byte-for-byte; run config:cache after changing it.
+    'flush_layout' => [
+        'enabled' => (bool) env('UI_FLUSH_LAYOUT_ENABLED', true),
+    ],
+
     'environment_tag' => [
         'enabled' => (bool) env('UI_ENVIRONMENT_TAG_ENABLED', false),
         'label' => env('UI_ENVIRONMENT_TAG_LABEL'),

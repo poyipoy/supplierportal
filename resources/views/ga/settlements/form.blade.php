@@ -33,7 +33,7 @@
     $selectedBank = (string) old('shortfall_bank_account_id', $prefill['shortfall_bank_account_id'] ?? $claim->employee_bank_account_id);
 @endphp
 
-<div class="tw:mx-auto tw:w-full {{ $isEntertainment ? 'tw:max-w-6xl' : 'tw:max-w-4xl' }} tw:grid tw:gap-6 tw:pb-20">
+<div class="{{ \App\Support\Ui\Surface::flush() ? 'tw:w-full tw:grid tw:gap-6 tw:pb-20' : 'tw:mx-auto tw:w-full '.($isEntertainment ? 'tw:max-w-6xl' : 'tw:max-w-4xl').' tw:grid tw:gap-6 tw:pb-20' }}">
     <x-ui.page-header :title="__('ga.settlement.title')" :description="$claim->claim_number.' · '.$claim->typeDisplay()" :eyebrow="__('navigation.claim_vouchers')">
         <x-slot:status>
             @if($settlement)
@@ -139,7 +139,7 @@
                         <span class="tw:block tw:mt-0.5 tw:text-on-surface-variant">{{ $refundAccount['account_holder'] ?? '' }}</span>
                     </div>
                     <x-ui.date-picker name="refund_transfer_date" id="stl-refund-date" :label="__('ga.settlement.refund_transfer_date')" :value="old('refund_transfer_date', $prefill['refund_transfer_date'] ?? '')" :max="$today" required />
-                    <x-ui.file-upload name="refund_proof" :label="__('ga.settlement.refund_proof')" accept=".pdf,.jpg,.jpeg,.png" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.refund_proof_max_files', 2)" :existingFiles="$existingFiles['refund_proof'] ?? []" :required="true" required-when="outcome === 'REFUND'" />
+                    <x-ui.file-upload name="refund_proof" :label="__('ga.settlement.refund_proof')" :helper="__('ga.settlement.refund_proof_optional_help')" accept=".pdf,.jpg,.jpeg,.png" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.refund_proof_max_files', 2)" :existingFiles="$existingFiles['refund_proof'] ?? []" :required="false" />
                 </fieldset>
 
                 <fieldset class="tw:m-0 tw:p-0 tw:border-0 tw:grid tw:gap-4" x-show="outcome === 'SHORTFALL'" x-cloak x-bind:disabled="outcome !== 'SHORTFALL'">
@@ -166,7 +166,7 @@
             </x-ui.form-section>
 
             <x-ui.form-section :title="__('ga.settlement.receipts')" :description="__('ga.settlement.receipts_help')">
-                <x-ui.file-upload name="settlement_receipt" :label="__('ga.settlement.receipts')" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'doc', 'docx']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.settlement_receipt_max_files', 10)" :existingFiles="$existingFiles['settlement_receipt'] ?? []" required />
+                <x-ui.file-upload name="settlement_receipt" :label="__('ga.settlement.receipts')" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx" :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'doc', 'docx']" :maxSizeMb="10" :multiple="true" :maxFiles="(int) config('ga_claims.settlement_receipt_max_files', 10)" :existingFiles="$existingFiles['settlement_receipt'] ?? []" :required="false" />
                 <x-ui.textarea name="remarks" :label="__('ga.settlement.remarks')" :value="old('remarks', $prefill['remarks'] ?? '')" rows="2" maxlength="1000" />
             </x-ui.form-section>
 

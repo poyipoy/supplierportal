@@ -23,12 +23,15 @@ use App\Services\Pricing\ReferencePriceRuleImportService;
 use App\Services\Pricing\ReferencePriceRuleResolver;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\ReferencePriceGridBuilder;
+use App\Support\Procurement\ProcurementFeatures;
 use App\Support\ServerTabsResponse;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -39,8 +42,23 @@ use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class MaterialReferencePriceController extends Controller
+class MaterialReferencePriceController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(static function (Request $request, \Closure $next) {
+                abort_unless(
+                    ProcurementFeatures::legacyReferencePriceWritesEnabled(),
+                    403,
+                    __('materials.reference_prices.legacy.read_only_error'),
+                );
+
+                return $next($request);
+            }, only: ['store', 'supersede', 'void', 'notes']),
+        ];
+    }
+
     public function __construct(
         private readonly MaterialReferencePriceService $prices,
         private readonly ReferencePriceRuleImportService $ruleImportService,

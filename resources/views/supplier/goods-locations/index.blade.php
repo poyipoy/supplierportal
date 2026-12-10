@@ -18,8 +18,62 @@
     ])->values()->all();
 @endphp
 
+<div class="tw:grid tw:gap-3">
+    <x-ui.grid-page-title :title="__('shipments.preshipment.locations_title')">
+        @if($atLimit)
+            <x-slot:status>
+                <x-ui.alert tone="warning" band>
+                    {{ __('shipments.preshipment.location_limit_reached', ['max' => $maxLocations]) }}
+                </x-ui.alert>
+            </x-slot:status>
+        @endif
+    </x-ui.grid-page-title>
+
+    <x-ui.ag-grid
+        id="goodsLocationsGrid"
+        variant="index"
+        table-key="supplier.goods_locations"
+        :title="__('shipments.preshipment.locations_title')"
+        :data-url="route('supplier.goods-locations.grid-data')"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="false"
+        :columns="$gridColumns"
+        :page-size="$pageSize"
+        :initial-search="$initialSearch"
+        :empty-title="__('shipments.preshipment.locations_empty_title')"
+        :empty-description="__('shipments.preshipment.locations_empty_description')"
+        command-bar
+        searchable
+        :search-placeholder="__('table.search.goods_locations_placeholder')"
+        :search-label="__('table.search.goods_locations_label')"
+    >
+        <x-slot:create>
+            @unless($atLimit)
+                <button
+                    type="button"
+                    class="ui-ag-command ui-ag-command--primary ui-motion ui-focus-ring"
+                    data-adasi-grid-create
+                    data-open-goods-location-create
+                    aria-label="{{ __('table.toolbar.new').': '.__('shipments.preshipment.locations_add') }}"
+                >
+                    <x-ui.icon name="plus" size="sm" aria-hidden="true" />
+                    <span>{{ __('shipments.preshipment.locations_add') }}</span>
+                </button>
+            @endunless
+        </x-slot:create>
+        <x-slot:references>
+            <x-ui.grid-command-item icon="arrow-left" :href="route('supplier.shipments.index')">
+                {{ __('shipments.copy.back_to_shipments') }}
+            </x-ui.grid-command-item>
+        </x-slot:references>
+        <x-slot:help>{{ __('shipments.preshipment.locations_description') }} ({{ __('shipments.preshipment.locations_count', ['count' => $activeCount, 'max' => $maxLocations]) }})</x-slot:help>
+    </x-ui.ag-grid>
+</div>
+
+{{-- Dialog rendered outside the grid section so shortcuts never fire from inside the form --}}
 <div
-    class="tw:grid tw:gap-4"
     x-data="{
         mode: @js($oldFormMode),
         formAction: @js($oldFormMode === 'edit' && $oldEditHash ? route('supplier.goods-locations.update', $oldEditHash) : route('supplier.goods-locations.store')),
@@ -85,227 +139,13 @@
             this.$dispatch('open-ui-dialog', 'goods-location-form');
         }
     }"
+    x-on:goods-location-open-create.window="openCreate()"
+    x-on:goods-location-open-edit.window="if ($event.detail) { openEdit($event.detail); }"
     x-on:close-ui-dialog.window="if ($event.detail === 'goods-location-form' || $event.detail?.name === 'goods-location-form') {
         clearValidation();
         window.AdasiUnsaved?.resetSnapshot?.(document.getElementById('goodsLocationModalForm'));
     }"
 >
-    <x-ui.page-header
-        :title="__('shipments.preshipment.locations_title')"
-        :eyebrow="__('shipments.preshipment.title')"
-        :description="__('shipments.preshipment.locations_description')"
-    >
-        <x-slot:actions>
-            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                <span class="ui-status-chip ui-status-chip--neutral ui-tabular-nums">
-                    {{ __('shipments.preshipment.locations_count', ['count' => $activeCount, 'max' => $maxLocations]) }}
-                </span>
-                <x-ui.button :href="route('supplier.shipments.index')" variant="outline" size="sm">
-                    <x-slot:leading><x-ui.icon name="arrow-left" size="sm" /></x-slot:leading>
-                    <span>{{ __('shipments.copy.back_to_shipments') }}</span>
-                </x-ui.button>
-                <x-ui.button type="button" variant="primary" size="sm" @click="openCreate()" :disabled="$atLimit">
-                    <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
-                    <span>{{ __('shipments.preshipment.locations_add') }}</span>
-                </x-ui.button>
-            </div>
-        </x-slot:actions>
-    </x-ui.page-header>
-
-    @if($atLimit)
-        <x-ui.alert tone="warning">
-            {{ __('shipments.preshipment.location_limit_reached', ['max' => $maxLocations]) }}
-        </x-ui.alert>
-    @endif
-
-    @php
-        $goodsLocResetUrl = route('supplier.goods-locations.index');
-        $goodsLocChips = [];
-        if ($search !== '') {
-            $goodsLocChips[] = [
-                'key' => 'search',
-                'label' => __('shipments.copy.search'),
-                'value' => (string) $search,
-                'removeUrl' => $goodsLocResetUrl,
-            ];
-        }
-    @endphp
-
-    <x-ui.data-table :title="__('shipments.preshipment.locations_title')">
-        <x-slot:filters>
-            <x-ui.filter-bar
-                id="goodsLocationsFilterForm"
-                :action="$goodsLocResetUrl"
-                variant="embedded"
-                :has-active-filters="$search !== ''"
-                :reset-url="$goodsLocResetUrl"
-                :reset-label="__('shipments.copy.reset')"
-                :submit-label="__('shipments.copy.search')"
-            >
-                <x-slot:search>
-                    <label for="goodsLocationsSearch" class="tw:sr-only">{{ __('shipments.copy.search') }}</label>
-                    <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                    <input
-                        type="search"
-                        id="goodsLocationsSearch"
-                        name="search"
-                        value="{{ $search }}"
-                        class="ui-input ui-input--sm ui-filter-bar__search-input"
-                        placeholder="{{ __('shipments.preshipment.locations_search_placeholder') }}"
-                    >
-                </x-slot:search>
-
-                <x-slot:chips>
-                    <x-ui.filter-chips :items="$goodsLocChips" :clear-url="$goodsLocResetUrl" />
-                </x-slot:chips>
-            </x-ui.filter-bar>
-        </x-slot:filters>
-
-        @if($locations->isEmpty())
-            @if($search !== '')
-                <x-ui.empty-state
-                    icon="search"
-                    :title="__('shipments.preshipment.locations_search_empty_title')"
-                    :description="__('shipments.preshipment.locations_search_empty_description')"
-                >
-                    <x-ui.button :href="route('supplier.goods-locations.index')" variant="outline" size="sm">
-                        <span>{{ __('shipments.copy.reset') }}</span>
-                    </x-ui.button>
-                </x-ui.empty-state>
-            @else
-                <x-ui.empty-state
-                    icon="map-pin"
-                    :title="__('shipments.preshipment.locations_empty_title')"
-                    :description="__('shipments.preshipment.locations_empty_description')"
-                >
-                    @unless($atLimit)
-                        <x-ui.button type="button" variant="primary" size="sm" @click="openCreate()">
-                            <x-slot:leading><x-ui.icon name="plus" size="sm" /></x-slot:leading>
-                            <span>{{ __('shipments.preshipment.locations_add') }}</span>
-                        </x-ui.button>
-                    @endunless
-                </x-ui.empty-state>
-            @endif
-        @else
-            <div class="ui-data-table__scroll">
-                <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-                    <thead>
-                        <tr>
-                            <th scope="col">{{ __('shipments.preshipment.name') }}</th>
-                            <th scope="col">{{ __('shipments.preshipment.address') }}</th>
-                            <th scope="col">{{ __('shipments.preshipment.city') }} / {{ __('shipments.preshipment.country') }}</th>
-                            <th scope="col">{{ __('shipments.preshipment.contact') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('shipments.copy.action') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($locations as $loc)
-                            @php
-                                $normalizedLocCountry = \App\Support\CountryCatalog::normalizeCode($loc->country);
-                                $editPayload = [
-                                    'hash' => $loc->getRouteKey(),
-                                    'update_url' => route('supplier.goods-locations.update', $loc),
-                                    'name' => $loc->name,
-                                    'contact' => $loc->contact,
-                                    'address' => $loc->address,
-                                    'city' => $loc->city,
-                                    'country' => $normalizedLocCountry ?? '',
-                                    'country_unmapped' => $loc->country && $normalizedLocCountry === null ? $loc->country : '',
-                                    'telephone' => $loc->telephone,
-                                    'mobile' => $loc->mobile,
-                                    'fax' => $loc->fax,
-                                    'email' => $loc->email,
-                                    'is_default' => (bool) $loc->is_default,
-                                ];
-                            @endphp
-                            <tr>
-                                <td>
-                                    <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
-                                        <span class="tw:font-semibold tw:text-on-surface">{{ $loc->name }}</span>
-                                        @if($loc->is_default)
-                                            <x-ui.status-chip tone="info" size="sm">{{ __('shipments.preshipment.location_default_tag') }}</x-ui.status-chip>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td class="tw:text-ui-xs tw:text-on-surface-variant" style="max-width: 24rem;">
-                                    <div class="tw:break-words">{{ $loc->address }}</div>
-                                </td>
-                                <td class="tw:text-ui-xs tw:text-on-surface">
-                                    {{ $loc->city }}, {{ \App\Support\CountryCatalog::label($loc->country) }}
-                                </td>
-                                <td class="tw:text-ui-xs tw:text-on-surface-variant">
-                                    <div>{{ $loc->contact ?: '-' }}</div>
-                                    @if($loc->telephone || $loc->email)
-                                        <div class="tw:text-on-surface-variant">{{ implode(' · ', array_filter([$loc->telephone, $loc->email])) }}</div>
-                                    @endif
-                                </td>
-                                <td class="tw:text-end">
-                                    <div class="tw:inline-flex tw:items-center tw:justify-end tw:gap-1">
-                                        <button type="button" class="ui-data-action ui-data-action--primary ui-focus-ring" @click="openEdit(@js($editPayload))">
-                                            {{ __('shipments.preshipment.locations_edit') }}
-                                        </button>
-                                        @if($loc->is_default)
-                                            {{-- The default location has one action (remove), so it shows as a button instead of a one-item menu. --}}
-                                            <form method="POST" action="{{ route('supplier.goods-locations.destroy', $loc) }}" class="tw:m-0 goods-location-delete-form">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="button" class="ui-data-action ui-data-action--danger ui-focus-ring btn-delete-location" aria-label="{{ __('shipments.mtc.remove') }} {{ $loc->name }}">
-                                                    {{ __('shipments.mtc.remove') }}
-                                                </button>
-                                            </form>
-                                        @else
-                                        <div class="dropdown">
-                                            <button
-                                                type="button"
-                                                class="ui-data-action ui-focus-ring dropdown-toggle"
-                                                data-ui-dropdown-trigger
-                                                popovertarget="dd-loc-{{ $loc->id }}"
-                                                aria-controls="dd-loc-{{ $loc->id }}"
-                                                aria-haspopup="menu"
-                                                aria-expanded="false"
-                                                aria-label="{{ __('shipments.copy.more') }} {{ $loc->name }}"
-                                            >
-                                                {{ __('shipments.copy.more') }}
-                                            </button>
-                                            <ul id="dd-loc-{{ $loc->id }}" popover="auto" data-ui-dropdown-menu class="dropdown-menu dropdown-menu-end">
-                                                @unless($loc->is_default)
-                                                    <li>
-                                                        <form method="POST" action="{{ route('supplier.goods-locations.default', $loc) }}" class="tw:m-0">
-                                                            @csrf
-                                                            <button type="submit" class="dropdown-item">
-                                                                {{ __('shipments.preshipment.locations_set_default') }}
-                                                            </button>
-                                                        </form>
-                                                    </li>
-                                                @endunless
-                                                <li>
-                                                    <form method="POST" action="{{ route('supplier.goods-locations.destroy', $loc) }}" class="tw:m-0 goods-location-delete-form">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="button" class="dropdown-item tw:text-error btn-delete-location">
-                                                            {{ __('shipments.mtc.remove') }}
-                                                        </button>
-                                                    </form>
-                                                </li>
-                                            </ul>
-                                        </div>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-
-            @if($locations->hasPages())
-                <div class="tw:p-3 tw:border-t tw:border-outline-variant">
-                    {{ $locations->links() }}
-                </div>
-            @endif
-        @endif
-    </x-ui.data-table>
-
     <x-ui.dialog
         name="goods-location-form"
         :title="__('shipments.preshipment.locations_title')"
@@ -455,30 +295,19 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.btn-delete-location').forEach((button) => {
-        button.addEventListener('click', () => {
-            const form = button.closest('form');
-            if (!form) return;
+    const gridEl = document.getElementById('goodsLocationsGrid');
+    const createBtn = document.querySelector('[data-open-goods-location-create]');
+    createBtn?.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('goods-location-open-create'));
+    });
 
-            const title = @js(__('shipments.preshipment.locations_delete_confirm_title'));
-            const text = @js(__('shipments.preshipment.locations_delete_confirm_body'));
-
-            if (window.AdasiAlert) {
-                window.AdasiAlert.confirm({
-                    title,
-                    text,
-                    confirmText: @js(__('shipments.mtc.remove')),
-                    cancelText: @js(__('shipments.copy.cancel')),
-                    confirmTone: 'danger',
-                }, true).then((result) => {
-                    if (result.isConfirmed) {
-                        form.submit();
-                    }
-                });
-            } else if (confirm(`${title}\n\n${text}`)) {
-                form.submit();
-            }
-        });
+    gridEl?.addEventListener('adasi:ag-grid:action', (event) => {
+        if (event.detail?.action?.key !== 'edit_location') return;
+        event.preventDefault();
+        const loc = event.detail?.rowData?.meta?.location;
+        if (loc) {
+            window.dispatchEvent(new CustomEvent('goods-location-open-edit', { detail: loc }));
+        }
     });
 });
 </script>

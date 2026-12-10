@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Ga;
 
-use App\Exceptions\BusinessRuleException;
 use App\Exports\GaEntertainmentNominativeExport;
 use App\Models\Department;
 use App\Models\Employee;
@@ -171,7 +170,7 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
         $this->assertSame(0, GaClaim::count());
     }
 
-    public function test_advance_request_issues_voucher_without_receipts_and_blocks_a_second_open_advance(): void
+    public function test_advance_request_issues_voucher_without_receipts_and_warns_without_blocking_next_submission(): void
     {
         $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
             'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
@@ -179,22 +178,38 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
             'claim_date' => '2026-11-24',
             'amount' => '5000000.00',
             'description' => 'Perjalanan audit site Cikarang',
-        ])->assertOk();
+        ])->assertOk()->assertSessionMissing('warning');
 
         $advance = GaClaim::sole();
         $this->assertSame(GaClaim::STATUS_PENDING_DEPT_HEAD, $advance->status);
         $this->assertSame(PaymentVoucher::STATUS_PENDING_APPROVAL, $advance->paymentVoucher->status);
         $this->assertSame(GaClaim::ADVANCE_PERSONAL, $advance->advance_category);
 
-        // Still open while not yet disbursed.
-        $this->expectException(BusinessRuleException::class);
-        app(GaClaimService::class)->submitClaim($this->employeeUser, [
+        // Self-service create form renders warning unconditionally across all claim types (including awaiting disbursement).
+        $createHtml = $this->actingAs($this->employeeUser)
+            ->get(route('employee.claims.create'))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString($advance->claim_number, (string) $createHtml);
+        $this->assertStringNotContainsString('<div x-show="isAdvance" x-cloak>'."\n                                <x-ui.alert tone=\"warning\"", (string) $createHtml);
+
+        // Second submission (whether Advance Payment or other claim types) succeeds with post-submit warning flash.
+        $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
             'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
             'advance_category' => GaClaim::ADVANCE_PERSONAL,
             'claim_date' => '2026-11-25',
             'amount' => '1000000.00',
-            'description' => 'Advance kedua',
-        ]);
+            'description' => 'Advance kedua tetap boleh diajukan',
+        ])->assertOk()->assertSessionHas('warning');
+
+        // Any other claim type (e.g. Reimburse/Claim) also triggers the warning flash.
+        $this->actingAs($this->employeeUser)->postJson(route('employee.claims.store'), [
+            'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
+            'claim_date' => '2026-11-25',
+            'amount' => '125000.00',
+            'description' => 'Klaim alat tulis kantor',
+            'supporting' => [NativeFileFixtures::upload('nota-atk.pdf', 20)],
+        ])->assertOk()->assertSessionHas('warning');
     }
 
     public function test_personal_refund_settlement_completes_on_finance_approval_and_releases_the_block(): void
@@ -220,20 +235,26 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
         $this->assertFalse(GaClaim::openAdvanceRequestsFor($this->employee->id)->exists());
     }
 
-    public function test_refund_requires_transfer_proof_and_date(): void
+    public function test_refund_requires_transfer_date_but_proof_and_receipts_are_optional(): void
     {
         $advance = $this->advance(GaClaim::ADVANCE_PERSONAL);
 
         try {
-            app(GaAdvanceSettlementService::class)->submit($this->employeeUser, $advance, ['realization_amount' => '400000'], [
-                'settlement_receipt' => [NativeFileFixtures::upload('nota.pdf', 20)],
-            ]);
-            $this->fail('Refund without proof must be rejected.');
+            app(GaAdvanceSettlementService::class)->submit($this->employeeUser, $advance, ['realization_amount' => '400000'], []);
+            $this->fail('Refund without transfer date must be rejected.');
         } catch (ValidationException $e) {
-            $this->assertArrayHasKey('refund_proof', $e->errors());
+            $this->assertArrayNotHasKey('refund_proof', $e->errors());
+            $this->assertArrayNotHasKey('settlement_receipt', $e->errors());
             $this->assertArrayHasKey('refund_transfer_date', $e->errors());
         }
         $this->assertSame(0, GaAdvanceSettlement::count());
+
+        $settlement = app(GaAdvanceSettlementService::class)->submit($this->employeeUser, $advance, [
+            'realization_amount' => '400000',
+            'refund_transfer_date' => '2026-11-28',
+        ], []);
+        $this->assertSame(GaAdvanceSettlement::OUTCOME_REFUND, $settlement->outcome);
+        $this->assertSame(0, GaClaimDocument::where('ga_advance_settlement_id', $settlement->id)->count());
     }
 
     public function test_personal_shortfall_is_paid_through_drp_and_completes_the_settlement(): void
@@ -460,7 +481,7 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString("outcome === 'REFUND'", (string) $html);
-        $this->assertStringContainsString('aria-required="true"', (string) $html);
+        $this->assertStringNotContainsString('aria-required="true"', (string) $html);
         $this->assertStringContainsString('data-file-upload-trigger', (string) $html);
 
         // Draft save stays unrestricted without files (A3).
@@ -471,25 +492,12 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
             ])
             ->assertOk();
 
-        // Zero realization still requires both refund_proof AND settlement_receipt (e.g. cancellation memo, A2).
+        // Zero realization allows submitting without uploading refund_proof or settlement_receipt (Decision #1: optional).
         $this->actingAs($this->employeeUser)
             ->postJson(route('employee.claims.settlement.store', $advance), [
                 'intent' => 'submit',
                 'realization_amount' => '0.00',
                 'refund_transfer_date' => '2026-11-29',
-                'refund_proof' => [NativeFileFixtures::upload('bukti-refund-penuh.pdf', 20)],
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('settlement_receipt');
-
-        // Providing both refund_proof and cancellation memo succeeds.
-        $this->actingAs($this->employeeUser)
-            ->postJson(route('employee.claims.settlement.store', $advance), [
-                'intent' => 'submit',
-                'realization_amount' => '0.00',
-                'refund_transfer_date' => '2026-11-29',
-                'refund_proof' => [NativeFileFixtures::upload('bukti-refund-penuh.pdf', 20)],
-                'settlement_receipt' => [NativeFileFixtures::upload('memo-pembatalan.pdf', 20)],
             ])
             ->assertOk()
             ->assertJson(['redirect' => route('employee.claims.show', $advance)]);
@@ -497,7 +505,7 @@ class AdvanceAndEntertainmentClaimTest extends TestCase
         $settlement = $advance->fresh()->advanceSettlement;
         $this->assertSame(GaAdvanceSettlement::OUTCOME_REFUND, $settlement->outcome);
         $this->assertSame('0.00', (string) $settlement->realization_amount);
-        $this->assertSame(2, $advance->documents()->where('ga_advance_settlement_id', $settlement->id)->count());
+        $this->assertSame(0, $advance->documents()->where('ga_advance_settlement_id', $settlement->id)->count());
     }
 
     public function test_forged_kept_document_ids_cannot_bypass_mandatory_supporting_upload(): void

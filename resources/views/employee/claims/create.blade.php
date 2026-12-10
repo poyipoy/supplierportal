@@ -16,7 +16,8 @@
     $initialEntertainmentItems = ClaimRules::initialEntertainmentItemsForForm(old(), $prefill);
     $initialUpdItems = ClaimRules::initialUpdItemsForForm(old(), $prefill);
     $initialUpdPeriod = (string) old('upd_period', $prefill['upd_period'] ?? substr((string) $defaultDate, 0, 7));
-    $initialUpdNpk = (string) old('upd_npk', $prefill['upd_npk'] ?? $employee?->npk ?? '');
+    $prefilledUpdNpk = $prefill['upd_npk'] ?? null;
+    $initialUpdNpk = (string) old('upd_npk', filled($prefilledUpdNpk) ? $prefilledUpdNpk : ($employee?->npk ?? ''));
     $deptHeadRequiredTypes = (array) ($deptHeadInfo['required_types'] ?? [GaClaim::TYPE_ADVANCE_PAYMENT]);
     $jsLabels = [
         'eventHeading' => __('ga.entertainment.event_heading', ['index' => ':index']),
@@ -42,9 +43,11 @@
 @endphp
 
 <div
-    class="tw:mx-auto tw:w-full tw:grid tw:gap-6 tw:pb-20 {{ $isExpandedInitial ? 'tw:max-w-6xl' : 'tw:max-w-4xl' }}"
+    class="{{ \App\Support\Ui\Surface::flush() ? 'tw:w-full tw:grid tw:gap-6 tw:pb-20' : 'tw:mx-auto tw:w-full tw:grid tw:gap-6 tw:pb-20 '.($isExpandedInitial ? 'tw:max-w-6xl' : 'tw:max-w-4xl') }}"
     x-data="{ expanded: @js($isExpandedInitial) }"
-    x-bind:class="expanded ? 'tw:max-w-6xl' : 'tw:max-w-4xl'"
+    @if(! \App\Support\Ui\Surface::flush())
+        x-bind:class="expanded ? 'tw:max-w-6xl' : 'tw:max-w-4xl'"
+    @endif
     x-on:change="if ($event.target.name === 'claim_type') expanded = [@js(GaClaim::TYPE_ENTERTAINMENT_SALES), @js(GaClaim::TYPE_UPD_EMPLOYEE), @js(GaClaim::TYPE_UPD_SALES)].includes($event.target.value)"
 >
     <x-ui.page-header
@@ -127,10 +130,14 @@
                     );
                 @endphp
                 <x-ui.form-section :title="__('ga.self_service.payee_section')" :description="__('ga.self_service.payee_section_help')">
-                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5 tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-3 tw:text-ui-xs">
+                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5 tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-3 tw:text-ui-xs">
                         <div class="tw:min-w-0">
                             <span class="tw:block tw:text-on-surface-variant">{{ __('ga.labels.employee') }}</span>
                             <strong class="tw:block tw:mt-0.5 tw:text-ui-sm tw:text-on-surface">{{ $employee->name }}</strong>
+                        </div>
+                        <div class="tw:min-w-0">
+                            <span class="tw:block tw:text-on-surface-variant">{{ __('ga.upd.npk') }}</span>
+                            <strong class="tw:block tw:mt-0.5 tw:text-ui-sm tw:text-on-surface ui-tabular-nums">{{ filled($employee->npk) ? $employee->npk : '-' }}</strong>
                         </div>
                         <div class="tw:min-w-0">
                             <span class="tw:block tw:text-on-surface-variant">{{ __('local_invoice.labels.department') }}</span>
@@ -233,11 +240,23 @@
                             </div>
                         @endif
 
-                        @if($openAdvance)
-                            <div x-show="isAdvance" x-cloak>
-                                <x-ui.alert tone="warning">
-                                    {{ __('ga.advance.open_notice', ['number' => $openAdvance->claim_number]) }}
-                                    <a href="{{ route($routePrefix.'.show', $openAdvance) }}" class="tw:underline">{{ $openAdvance->claim_number }}</a>
+                        @php $openAdvanceList = $openAdvances ?? ($openAdvance ? collect([$openAdvance]) : collect()); @endphp
+                        @if($openAdvanceList->isNotEmpty())
+                            <div>
+                                <x-ui.alert tone="warning" :title="__('ga.advance.open_warning_title')">
+                                    <p class="tw:m-0">
+                                        {{ __('ga.advance.open_notice', [
+                                            'count' => $openAdvanceList->count(),
+                                            'number' => $openAdvanceList->first()->claim_number,
+                                        ]) }}
+                                    </p>
+                                    <div class="tw:mt-1.5 tw:flex tw:flex-wrap tw:gap-2">
+                                        @foreach($openAdvanceList as $openAdv)
+                                            <a href="{{ route($routePrefix.'.show', $openAdv) }}" class="tw:font-semibold tw:underline">
+                                                {{ $openAdv->claim_number }}
+                                            </a>
+                                        @endforeach
+                                    </div>
                                 </x-ui.alert>
                             </div>
                         @endif
@@ -314,8 +333,10 @@
                 </div>
 
                 <x-ui.form-section :title="__('ga.labels.supporting_documents')" :description="__('ga.form.digital_supporting_mandatory_note')">
-                    <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isAdvance" x-cloak>
-                        {{ __('ga.form.digital_supporting_advance_optional_note') }}
+                    <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" x-show="isSupportingOptional" x-cloak>
+                        <span x-text="isAdvance ? @js(__('ga.form.digital_supporting_advance_optional_note')) : @js(__('ga.form.digital_supporting_optional_note'))">
+                            {{ __('ga.form.digital_supporting_optional_note') }}
+                        </span>
                     </p>
                     <x-ui.file-upload
                         name="supporting"
@@ -327,8 +348,8 @@
                         :multiple="true"
                         :maxFiles="(int) config('ga_claims.evidence_max_files', 5)"
                         :existingFiles="$draftFiles ?? []"
-                        :required="$selectedType !== GaClaim::TYPE_ADVANCE_PAYMENT"
-                        required-when="!isAdvance"
+                        :required="\App\Support\Ga\ClaimRules::requiresSupportingAttachment($selectedType)"
+                        required-when="!isSupportingOptional"
                     />
                 </x-ui.form-section>
 

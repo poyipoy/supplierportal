@@ -6,39 +6,40 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\VendorMaster\UpdateSupplierPaymentTermRequest;
 use App\Models\LocalInvoice;
 use App\Models\SupplierChangeRequest;
-use App\Models\SupplierMasterDocument;
 use App\Models\User;
 use App\Services\VendorMaster\VendorChangeRequestService;
 use App\Services\VendorMaster\VendorMasterService;
 use App\Support\Grid\FinanceVendorGridBuilder;
 use App\Support\Grid\GridResponse;
+use App\Support\Grid\VendorChangeRequestGridBuilder;
 use Illuminate\Http\Request;
 
 class FinanceVendorController extends Controller
 {
-    public function index(Request $request, FinanceVendorGridBuilder $grid)
+    public function index(Request $request, FinanceVendorGridBuilder $grid, VendorChangeRequestGridBuilder $changeRequests)
     {
         $ssr = $grid->ssrPayload($request);
-
-        $pendingRequests = SupplierChangeRequest::where('status', SupplierChangeRequest::STATUS_PENDING)
-            ->excludingContact()
-            ->whereHas('supplier', fn ($q) => $q->localEligible())
-            ->with(['supplier.supplier', 'requester'])
-            ->latest('id')
-            ->get();
-        $pendingRequests->load(['supplier.supplier.masterDocuments' => fn ($query) => $query
-            ->where('document_type', SupplierMasterDocument::TYPE_SURAT_PERNYATAAN_REKENING)
-            ->select(['id', 'supplier_id', 'document_type', 'original_filename'])]);
+        $crSsr = $changeRequests->ssrPayload($request, 'finance.vendor_change_requests');
 
         return view('finance.vendors.index', [
             ...$ssr,
-            'pendingRequests' => $pendingRequests,
+            ...$crSsr,
         ]);
     }
 
     public function gridData(Request $request, FinanceVendorGridBuilder $grid): GridResponse
     {
         return $grid->gridResponse($request);
+    }
+
+    public function changeRequestsGridData(Request $request, VendorChangeRequestGridBuilder $changeRequests): GridResponse
+    {
+        return $changeRequests->gridResponse(
+            request: $request,
+            vendorShowRoute: 'finance.vendor-master.show',
+            approveRoute: 'finance.vendor-change-requests.approve',
+            rejectRoute: 'finance.vendor-change-requests.reject',
+        );
     }
 
     public function show(User $vendor)
@@ -84,7 +85,12 @@ class FinanceVendorController extends Controller
         ]);
         $service->approve($request, $req->user(), $validated['notes'] ?? null, $validated['bank_confirmation_document_id'] ?? null);
 
-        return back()->with('success', __('finance.feedback.vendor_approved'));
+        $message = __('finance.feedback.vendor_approved');
+        if ($req->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => $message]);
+        }
+
+        return back()->with('success', $message);
     }
 
     public function rejectChange(SupplierChangeRequest $request, Request $req, VendorChangeRequestService $service)
@@ -92,6 +98,11 @@ class FinanceVendorController extends Controller
         $req->validate(['notes' => 'required|string|max:1000']);
         $service->reject($request, $req->user(), $req->input('notes'));
 
-        return back()->with('success', __('finance.feedback.vendor_rejected'));
+        $message = __('finance.feedback.vendor_rejected');
+        if ($req->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => $message]);
+        }
+
+        return back()->with('success', $message);
     }
 }

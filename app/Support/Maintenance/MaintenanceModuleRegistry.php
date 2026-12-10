@@ -172,6 +172,7 @@ final class MaintenanceModuleRegistry
         'local-supplier.vendor-profile.*' => 'local.vendor_profile',
         'supplier-master-documents.*' => 'local.vendor_profile',
         'local-supplier.supplier-audits.*' => 'local.supplier_audit',
+        'local-supplier.information.*' => 'local.adasi_information',
 
         // Staff side of supplier-facing business areas.
         'purchasing.requisitions.*' => 'import.purchase_requests',

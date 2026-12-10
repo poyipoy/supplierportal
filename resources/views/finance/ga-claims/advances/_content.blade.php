@@ -41,6 +41,7 @@
     :title="__('ga.monitoring.queues.'.$queue)"
     variant="index"
     table-key="finance.ga_advances"
+    drill-action="detail"
     :data-url="route('finance.ga-claims.advances.grid-data')"
     :columns="$gridColumns"
     :initial-rows="$gridInitialRows"

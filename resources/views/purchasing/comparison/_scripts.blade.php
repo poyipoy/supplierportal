@@ -1311,6 +1311,193 @@
     };
 
     // ─── 2. HISTORICAL LOGIC ──────────────────────────────────────────────────
+    window.AdasiRenderCompanyReferencePanel = function(items, options = {}) {
+        const panel = document.getElementById('historicalCompanyReferencePanel');
+        const body = document.getElementById('historicalCompanyReferenceBody');
+        const i18nEl = document.getElementById('companyReferenceI18n');
+        if (!panel || !body || !i18nEl) return;
+
+        let i18n = {};
+        try {
+            i18n = JSON.parse(i18nEl.textContent || '{}');
+        } catch (e) {
+            return;
+        }
+
+        const list = Array.isArray(items) ? items.filter(Boolean) : [];
+        if (list.length === 0) {
+            body.replaceChildren();
+            panel.classList.add('tw:hidden');
+            return;
+        }
+
+        const currency = options.currency || 'IDR';
+        const decimals = String(currency).toUpperCase() === 'IDR' ? 2 : 4;
+        const formatMoney = (val) => val === null || val === undefined
+            ? '—'
+            : (window.formatAnalyticMoney ? window.formatAnalyticMoney(val, currency, decimals) : `${currency} ${val}`);
+        const formatNum = (val) => val === null || val === undefined
+            ? '—'
+            : (window.AdasiPreferences?.displayNumber ? window.AdasiPreferences.displayNumber(String(Number(val)), 'decimal') : String(val));
+        const tpl = (str, params) => Object.entries(params).reduce((acc, [k, v]) => acc.replaceAll(`:${k}`, String(v ?? '')), String(str || ''));
+
+        const el = (tag, className, text) => {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined && text !== null) node.textContent = String(text);
+            return node;
+        };
+
+        const articles = list.map((item, idx) => {
+            const article = el('article', 'tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low/40 tw:p-3.5 tw:space-y-3');
+            article.dataset.companyRefItem = '';
+
+            const header = el('div', 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2');
+            const titleCol = el('div', 'tw:min-w-0');
+            titleCol.append(el('div', 'tw:text-ui-sm tw:font-semibold tw:text-on-surface', item.material_label || '-'));
+            const subtitleText = item.category_key
+                ? `${item.category_name || item.category_key}${item.dimension_range ? ` (${item.dimension_range})` : ''}`
+                : (i18n.reasons?.[item.reason] || item.reason || '');
+            titleCol.append(el('div', 'tw:text-ui-xs tw:text-on-surface-variant', subtitleText));
+            header.append(titleCol);
+
+            if (!options.prMode && !i18n.prMode && Array.isArray(item.available_rules) && item.available_rules.length > 1) {
+                const ruleWrap = el('div', 'tw:flex tw:items-center tw:gap-2');
+                const selectId = `historicalCompanyRefRuleSelect_${idx}`;
+                const lbl = el('label', 'ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant', i18n.categoryLabel || '');
+                lbl.setAttribute('for', selectId);
+                const select = el('select', 'ui-input ui-input--sm tw:min-h-8 tw:w-auto ui-focus-ring');
+                select.id = selectId;
+                select.dataset.companyRefRuleSelect = '';
+                item.available_rules.forEach((ruleOpt) => {
+                    const opt = document.createElement('option');
+                    opt.value = ruleOpt.hash;
+                    opt.textContent = `${ruleOpt.category_name} (${ruleOpt.dimension_range})`;
+                    if (ruleOpt.hash === item.selected_rule_hash) opt.selected = true;
+                    select.append(opt);
+                });
+                select.addEventListener('change', () => {
+                    if (typeof options.onRuleChange === 'function') {
+                        options.onRuleChange(select.value);
+                    }
+                });
+                ruleWrap.append(lbl, select);
+                header.append(ruleWrap);
+            }
+            article.append(header);
+
+            const ytd = item.ytd_summary;
+            if (ytd && ytd.matched) {
+                const kpiGrid = el('div', 'tw:grid tw:grid-cols-2 sm:tw:grid-cols-4 tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-3');
+                const kpi1 = el('div');
+                kpi1.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', tpl(i18n.ytdAvgTemplate, { year: item.ytd_year ?? '' })));
+                kpi1.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-lg tw:font-bold tw:text-primary', formatMoney(ytd.weighted_average)));
+                kpi1.append(el('div', 'tw:text-ui-2xs tw:text-on-surface-variant ui-tabular-nums', tpl(i18n.basisTemplate, { pos: ytd.po_count ?? 0, kg: formatNum(ytd.total_kg ?? '0') })));
+
+                const kpi2 = el('div');
+                kpi2.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', i18n.bestPrice));
+                kpi2.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-success', formatMoney(ytd.lowest)));
+
+                const kpi3 = el('div');
+                kpi3.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', i18n.highestPrice));
+                kpi3.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-on-surface', formatMoney(ytd.highest)));
+
+                const kpi4 = el('div');
+                kpi4.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', i18n.lastPurchase));
+                kpi4.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-on-surface', formatMoney(ytd.last_purchase)));
+
+                kpiGrid.append(kpi1, kpi2, kpi3, kpi4);
+                article.append(kpiGrid);
+            } else {
+                article.append(el('div', 'tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant', tpl(i18n.noYtdTemplate, { year: item.ytd_year ?? '' })));
+            }
+
+            if (Array.isArray(item.yearly_summaries) && item.yearly_summaries.length > 0) {
+                const tableWrap = el('div', 'tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface');
+                const table = el('table', 'ui-table ui-table--sm ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs');
+                table.append(el('caption', 'tw:sr-only', tpl(i18n.captionTemplate, { material: item.material_label || '-' })));
+                const thead = document.createElement('thead');
+                const headTr = document.createElement('tr');
+                [
+                    [i18n.year, 'tw:text-start'],
+                    [i18n.weightedAverage, 'tw:text-end'],
+                    [i18n.bestPrice, 'tw:text-end'],
+                    [i18n.highestPrice, 'tw:text-end'],
+                    [i18n.lastPurchase, 'tw:text-end'],
+                    [i18n.volume, 'tw:text-end'],
+                ].forEach(([label, cls]) => {
+                    const th = el('th', cls, label);
+                    th.scope = 'col';
+                    headTr.append(th);
+                });
+                thead.append(headTr);
+                const tbody = document.createElement('tbody');
+                item.yearly_summaries.forEach((yrRow) => {
+                    const tr = document.createElement('tr');
+                    const th = el('th', 'tw:text-start tw:font-semibold tw:whitespace-nowrap');
+                    th.scope = 'row';
+                    th.append(document.createTextNode(String(yrRow.year)));
+                    if (yrRow.is_ytd) {
+                        const badge = el('span', 'ui-status-chip ui-status-chip--info tw:ms-1', 'YTD');
+                        th.append(badge);
+                    }
+                    tr.append(
+                        th,
+                        el('td', 'tw:text-end tw:font-semibold tw:text-primary ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.weighted_average)),
+                        el('td', 'tw:text-end tw:text-success ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.lowest)),
+                        el('td', 'tw:text-end ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.highest)),
+                        el('td', 'tw:text-end ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.last_purchase)),
+                        el('td', 'tw:text-end tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap', tpl(i18n.basisTemplate, { pos: yrRow.po_count ?? 0, kg: formatNum(yrRow.total_kg ?? '0') })),
+                    );
+                    tbody.append(tr);
+                });
+                table.append(thead, tbody);
+                tableWrap.append(table);
+                article.append(tableWrap);
+            }
+
+            const sources = Array.isArray(item.source_lines) ? item.source_lines : [];
+            if (sources.length > 0) {
+                const details = el('details', 'tw:mt-1 tw:text-start');
+                details.dataset.referenceSources = '';
+                details.append(el('summary', 'tw:cursor-pointer tw:text-ui-2xs tw:font-medium tw:text-primary ui-focus-ring tw:inline-flex tw:items-center tw:min-h-6 tw:py-0.5', tpl(i18n.viewSourcesTemplate, { count: sources.length })));
+                const ul = el('ul', 'tw:mt-1 tw:space-y-1 tw:list-none tw:p-0 tw:m-0 tw:text-ui-2xs tw:text-on-surface-variant');
+                ul.style.minWidth = '15rem';
+                sources.forEach((src) => {
+                    const li = el('li', 'tw:rounded tw:bg-surface-container-low tw:px-2 tw:py-1');
+                    const row1 = el('div', 'tw:flex tw:items-center tw:justify-between tw:gap-2');
+                    const left = el('span', 'tw:font-semibold tw:text-on-surface');
+                    if ((src.source_type || 'portal_po') === 'portal_po' && src.po_url) {
+                        const a = el('a', 'tw:text-primary hover:tw:underline ui-focus-ring', src.po_number || 'PO');
+                        a.href = src.po_url;
+                        left.append(a);
+                    } else {
+                        left.append(document.createTextNode(`${src.po_number || '-'} `));
+                        left.append(el('span', 'ui-status-chip ui-status-chip--neutral', i18n.importedShort || ''));
+                    }
+                    row1.append(left, el('span', '', src.po_date_display || '—'));
+
+                    const row2 = el('div', 'tw:flex tw:items-center tw:justify-between tw:gap-2 tw:mt-0.5');
+                    row2.append(el('span', 'tw:truncate', src.supplier_name || '-'));
+                    if (!src.is_excluded && src.converted_price_per_kg !== null && src.converted_price_per_kg !== undefined) {
+                        row2.append(el('span', 'ui-tabular-nums tw:whitespace-nowrap', `${formatMoney(src.converted_price_per_kg)} · ${formatNum(src.kg)} kg`));
+                    } else {
+                        row2.append(el('span', 'ui-tabular-nums tw:whitespace-nowrap tw:text-warning', i18n.rateUnavailable || ''));
+                    }
+                    li.append(row1, row2);
+                    ul.append(li);
+                });
+                details.append(ul);
+                article.append(details);
+            }
+
+            return article;
+        });
+
+        body.replaceChildren(...articles);
+        panel.classList.remove('tw:hidden');
+    };
+
     window.initHistoricalComparison = function() {
         const configEl = document.getElementById('historicalConfig');
         if (!configEl) return;
@@ -2564,10 +2751,36 @@
             }
         }
 
+        let selectedRefRule = new URLSearchParams(window.location.search).get('ref_rule') || '';
+        const bindCompanyRefRuleSelects = () => {
+            document.querySelectorAll('[data-company-ref-rule-select]').forEach((select) => {
+                if (select.dataset.bound === '1') return;
+                select.dataset.bound = '1';
+                select.addEventListener('change', () => {
+                    selectedRefRule = select.value;
+                    if (hasSelectedMaterials()) {
+                        window.loadHistorycalPayloadFromFilters(1);
+                    }
+                });
+            });
+        };
+        bindCompanyRefRuleSelects();
+
         function renderPayload(payload, options = {}) {
             historicalCurrency = payload.currency || historicalCurrency;
             latestPagination = payload.pagination || null;
             renderSupportingFilterUI();
+            if (payload.companyReferenceBenchmarks) {
+                window.AdasiRenderCompanyReferencePanel?.(payload.companyReferenceBenchmarks.items || [], {
+                    currency: historicalCurrency,
+                    onRuleChange: (ruleHash) => {
+                        selectedRefRule = ruleHash || '';
+                        if (hasSelectedMaterials()) {
+                            window.loadHistorycalPayloadFromFilters(1);
+                        }
+                    },
+                });
+            }
             const annualRateList = document.querySelector('[data-annual-rate-list]');
             if (annualRateList && payload.evaluation?.annual_labels) {
                 annualRateList.replaceChildren(...payload.evaluation.annual_labels.map((rate) => {
@@ -2644,7 +2857,11 @@
                 }
             }
             supportingLib?.appendToParams(url.searchParams, appliedSupportingFilters);
+            if (selectedRefRule) {
+                url.searchParams.set('ref_rule', selectedRefRule);
+            }
             url.searchParams.set('view', 'json');
+            url.searchParams.set('include_reference', '1');
             if (Number(historyPage) > 1) {
                 url.searchParams.set('history_page', String(historyPage));
             }
@@ -2675,6 +2892,7 @@
                 renderPayload(payload, options);
 
                 url.searchParams.delete('view');
+                url.searchParams.delete('include_reference');
                 if (currentSortDir === 'desc') {
                     url.searchParams.delete('sort_dir');
                 } else {

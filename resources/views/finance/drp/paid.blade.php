@@ -15,11 +15,9 @@
         @endif
     </x-ui.grid-page-title>
 
-    <div class="tw:flex tw:max-w-full">
-        <nav aria-label="{{ __('finance.drp_surface.settlement_tabs') }}" class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-1.5 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5 tw:sm:inline-flex tw:sm:w-auto" data-server-tabs-nav>
-            @include('finance.drp._paid_status_nav', ['paidRoute' => 'finance.drp.paid.index'])
-        </nav>
-    </div>
+    <x-ui.server-tab-nav :label="__('finance.drp_surface.settlement_tabs')">
+        @include('finance.drp._paid_status_nav', ['paidRoute' => 'finance.drp.paid.index'])
+    </x-ui.server-tab-nav>
 
     <div id="drpPaidTableContent" class="tw:grid tw:min-w-0 tw:max-w-full" data-server-tabs-content>
         @include('finance.drp._paid_table_content')

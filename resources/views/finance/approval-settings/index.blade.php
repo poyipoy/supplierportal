@@ -17,18 +17,6 @@
         static fn (Department $dept): bool => $dept->deptHeadApprovalMode() !== Department::DEPT_HEAD_MODE_DEFAULT
     )->count();
 
-    $eligiblePendingHashes = [];
-    $notRequiredPendingHashes = [];
-    foreach ($pendingClaims as $pClaim) {
-        $meta = $pendingMeta[$pClaim->id] ?? ['still_required' => true, 'can_bypass' => false];
-        if ($meta['can_bypass']) {
-            $eligiblePendingHashes[] = $pClaim->hash;
-            if (! $meta['still_required']) {
-                $notRequiredPendingHashes[] = $pClaim->hash;
-            }
-        }
-    }
-
     $deptSearchIndex = $departments->mapWithKeys(static function (Department $dept): array {
         $haystack = mb_strtolower(trim($dept->name.' '.($dept->head?->name ?? '')));
 
@@ -545,259 +533,124 @@
         </x-ui.data-table>
     </div>
 
-    {{-- Section 3: Pending Department Head Queue + Audited Bypass --}}
-    @if($pendingClaims->isEmpty())
-        <x-ui.data-table
+    {{-- Section 3: Pending Department Head Queue (Paginated Tier 1 AG Grid) + Audited Bypass --}}
+    <div class="tw:grid tw:gap-4">
+        @if($notRequiredPendingCount > 0)
+            <x-ui.alert tone="warning">
+                {{ __('ga.approval_settings.bypass_not_required_notice', ['count' => $notRequiredPendingCount]) }}
+            </x-ui.alert>
+        @endif
+
+        <x-ui.ag-grid
+            id="pendingDeptHeadClaimsGrid"
+            variant="index"
+            mode="paginated"
+            table-key="finance.approval_settings.pending_claims"
+            drill-action="detail"
+            selectable
             :title="__('ga.approval_settings.bypass_section')"
-            :description="__('ga.approval_settings.bypass_help')"
-            :empty="true"
-            :scrollLabel="__('ga.approval_settings.bypass_section')"
+            :data-url="route('finance.approval-settings.pending-claims.grid-data')"
+            :views-endpoint="$pendingViewPayload['views_endpoint']"
+            :initial-view="$pendingViewPayload['initial_view']"
+            :saved-views="$pendingViewPayload['saved_views']"
+            :can-share-team-views="$pendingViewPayload['can_share_team_views']"
+            :columns="$pendingGridColumns"
+            :page-size="$pendingPageSize"
+            :empty-title="__('ga.approval_settings.bypass_empty_title')"
+            :empty-description="__('ga.approval_settings.bypass_empty')"
+            command-bar
+            searchable
+            :search-placeholder="__('table.search.pending_dept_head_claims_placeholder')"
+            :search-label="__('table.search.pending_dept_head_claims_label')"
         >
-            <x-slot:toolbar>
-                <x-ui.status-chip tone="success">
-                    {{ __('ga.approval_settings.pending_count_badge', ['count' => 0]) }}
-                </x-ui.status-chip>
-            </x-slot:toolbar>
-            <x-slot:emptyState>
-                <x-ui.empty-state
-                    icon="circle-check"
-                    :title="__('ga.approval_settings.bypass_empty_title')"
-                    :description="__('ga.approval_settings.bypass_empty')"
-                />
-            </x-slot:emptyState>
-        </x-ui.data-table>
-    @else
-        <form
-            id="deptHeadBypassForm"
-            method="POST"
-            action="{{ route('finance.approval-settings.bypass-dept-head') }}"
-            class="tw:grid tw:gap-4"
-            x-data="{
-                selected: @js((array) old('claim_hashes', [])),
-                eligible: @js($eligiblePendingHashes),
-                notRequired: @js($notRequiredPendingHashes),
-                selectedTpl: @js(__('ga.approval_settings.selected_claims_count', ['count' => ':count'])),
-                confirmTitle: @js(__('ga.approval_settings.bypass_confirm_title')),
-                confirmText: @js(__('ga.approval_settings.bypass_confirm_text')),
-                confirmYes: @js(__('ga.approval_settings.bypass_submit')),
-                confirmNo: @js(__('local_invoice.actions.cancel')),
-                get allEligibleSelected() {
-                    return this.eligible.length > 0 && this.eligible.every((h) => this.selected.includes(h));
-                },
-                toggleAllEligible(checked) {
-                    this.selected = checked ? [...this.eligible] : [];
-                },
-                selectAll() { this.selected = [...this.eligible]; },
-                selectNotRequired() { this.selected = [...this.notRequired]; },
-                clearAll() { this.selected = []; },
-                selectedLabel() {
-                    return this.selectedTpl.replace(':count', String(this.selected.length));
-                },
-                submitWithConfirm(form) {
-                    if (this.selected.length === 0) return;
-                    if (!form.reportValidity()) return;
-                    if (window.AdasiAlert && typeof window.AdasiAlert.confirm === 'function') {
-                        window.AdasiAlert.confirm({
-                            title: this.confirmTitle,
-                            text: this.confirmText,
-                            confirmText: this.confirmYes,
-                            cancelText: this.confirmNo,
-                        }).then((res) => {
-                            if (res && res.isConfirmed) {
-                                form.submit();
+            <x-slot:help>{{ __('ga.approval_settings.bypass_help') }} ({{ __('ga.approval_settings.pending_count_badge', ['count' => $pendingCount]) }})</x-slot:help>
+        </x-ui.ag-grid>
+
+        @if($pendingCount > 0)
+            <x-ui.card :title="__('ga.approval_settings.bypass_submit')">
+                <form
+                    id="deptHeadBypassForm"
+                    method="POST"
+                    action="{{ route('finance.approval-settings.bypass-dept-head') }}"
+                    class="tw:grid tw:gap-4"
+                    x-data="{
+                        selected: @js((array) old('claim_hashes', [])),
+                        selectedTpl: @js(__('ga.approval_settings.selected_claims_count', ['count' => ':count'])),
+                        confirmTitle: @js(__('ga.approval_settings.bypass_confirm_title')),
+                        confirmText: @js(__('ga.approval_settings.bypass_confirm_text')),
+                        confirmYes: @js(__('ga.approval_settings.bypass_submit')),
+                        confirmNo: @js(__('local_invoice.actions.cancel')),
+                        init() {
+                            const gridEl = document.getElementById('pendingDeptHeadClaimsGrid');
+                            if (!gridEl) return;
+                            gridEl.addEventListener('adasi:ag-grid:selection-change', (event) => {
+                                const rows = Array.isArray(event?.detail?.selectedRows) ? event.detail.selectedRows : [];
+                                this.selected = rows
+                                    .filter((row) => row?.meta?.can_bypass !== false && typeof row?.id === 'string' && row.id !== '')
+                                    .map((row) => row.id);
+                            });
+                        },
+                        selectedLabel() {
+                            return this.selectedTpl.replace(':count', String(this.selected.length));
+                        },
+                        submitWithConfirm(form) {
+                            if (this.selected.length === 0) return;
+                            if (!form.reportValidity()) return;
+                            if (window.AdasiAlert && typeof window.AdasiAlert.confirm === 'function') {
+                                window.AdasiAlert.confirm({
+                                    title: this.confirmTitle,
+                                    text: this.confirmText,
+                                    confirmText: this.confirmYes,
+                                    cancelText: this.confirmNo,
+                                }).then((res) => {
+                                    if (res && res.isConfirmed) {
+                                        form.submit();
+                                    }
+                                });
+                                return;
                             }
-                        });
-                        return;
-                    }
-                    form.submit();
-                }
-            }"
-            x-on:submit.prevent="submitWithConfirm($el)"
-        >
-            @csrf
+                            form.submit();
+                        }
+                    }"
+                    x-on:submit.prevent="submitWithConfirm($el)"
+                >
+                    @csrf
 
-            @if($notRequiredPendingCount > 0)
-                <x-ui.alert tone="warning">
-                    {{ __('ga.approval_settings.bypass_not_required_notice', ['count' => $notRequiredPendingCount]) }}
-                </x-ui.alert>
-            @endif
+                    <template x-for="hash in selected" :key="'bypass-hash-' + hash">
+                        <input type="hidden" name="claim_hashes[]" :value="hash">
+                    </template>
 
-            <x-ui.data-table
-                :title="__('ga.approval_settings.bypass_section')"
-                :description="__('ga.approval_settings.bypass_help')"
-                :scrollLabel="__('ga.approval_settings.bypass_section')"
-            >
-                <x-slot:toolbar>
-                    <x-ui.status-chip :tone="$notRequiredPendingCount > 0 ? 'warning' : 'neutral'">
-                        {{ __('ga.approval_settings.pending_count_badge', ['count' => $pendingClaims->count()]) }}
-                    </x-ui.status-chip>
-                    <x-ui.button type="button" variant="outline" size="sm" x-on:click="selectAll()">
-                        {{ __('ga.approval_settings.select_all') }}
-                    </x-ui.button>
-                    @if($notRequiredPendingCount > 0)
-                        <x-ui.button type="button" variant="outline-primary" size="sm" x-on:click="selectNotRequired()">
-                            {{ __('ga.approval_settings.select_not_required') }}
+                    <div class="tw:grid tw:gap-1.5">
+                        <label for="dept-head-bypass-reason" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            {{ __('ga.approval_settings.bypass_reason_label') }} <span class="tw:text-error" aria-hidden="true">*</span>
+                        </label>
+                        <textarea
+                            id="dept-head-bypass-reason"
+                            name="reason"
+                            rows="2"
+                            maxlength="1000"
+                            required
+                            placeholder="{{ __('ga.approval_settings.bypass_reason_placeholder') }}"
+                            class="ui-textarea @error('reason', 'deptHeadBypass') is-invalid @enderror"
+                            @error('reason', 'deptHeadBypass') aria-invalid="true" aria-describedby="dept-head-bypass-reason-error" @enderror
+                        >{{ old('reason') }}</textarea>
+                        @error('reason', 'deptHeadBypass')
+                            <p id="dept-head-bypass-reason-error" class="ui-field-error tw:m-0" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:pt-3">
+                        <span class="ui-tabular-nums tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" role="status" aria-live="polite" x-text="selectedLabel()">
+                            {{ __('ga.approval_settings.selected_claims_count', ['count' => count((array) old('claim_hashes', []))]) }}
+                        </span>
+                        <x-ui.button type="submit" variant="primary" size="md" x-bind:disabled="selected.length === 0">
+                            <x-slot:leading><x-ui.icon name="fast-forward" size="sm" /></x-slot:leading>
+                            {{ __('ga.approval_settings.bypass_submit') }}
                         </x-ui.button>
-                    @endif
-                    <x-ui.button type="button" variant="ghost" size="sm" x-show="selected.length > 0" x-cloak x-on:click="clearAll()">
-                        {{ __('ga.approval_settings.clear_selection') }}
-                    </x-ui.button>
-                </x-slot:toolbar>
-
-                <x-slot:cards>
-                    @foreach($pendingClaims as $pClaim)
-                        @php
-                            $meta = $pendingMeta[$pClaim->id] ?? ['still_required' => true, 'can_bypass' => false];
-                        @endphp
-                        <article class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-3.5 tw:grid tw:gap-2.5">
-                            <div class="tw:flex tw:items-start tw:justify-between tw:gap-3">
-                                <div class="tw:flex tw:items-start tw:gap-2.5 tw:min-w-0">
-                                    @if($meta['can_bypass'])
-                                        <input
-                                            id="bypass-claim-card-{{ $pClaim->hash }}"
-                                            type="checkbox"
-                                            value="{{ $pClaim->hash }}"
-                                            x-model="selected"
-                                            class="ui-check"
-                                            aria-label="{{ $pClaim->claim_number }}"
-                                        >
-                                    @endif
-                                    <div class="tw:min-w-0">
-                                        <a href="{{ route('finance.ga-claims.show', $pClaim) }}" class="ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-primary tw:no-underline tw:hover:underline ui-focus-ring tw:rounded-xs">
-                                            {{ $pClaim->claim_number }}
-                                        </a>
-                                        @if($pClaim->paymentVoucher)
-                                            <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">{{ $pClaim->paymentVoucher->voucher_number }}</div>
-                                        @endif
-                                    </div>
-                                </div>
-                                <span class="ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-on-surface tw:shrink-0">
-                                    Rp {{ $regionalFormatter->money($pClaim->amount, 2) }}
-                                </span>
-                            </div>
-
-                            <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-t tw:border-outline-variant tw:pt-2">
-                                <div class="tw:text-ui-xs">
-                                    <span class="tw:font-semibold tw:text-on-surface">{{ $pClaim->employee?->name ?? '-' }}</span>
-                                    <span class="tw:text-on-surface-variant"> · {{ $pClaim->resolvedDepartmentName() }} · {{ $pClaim->typeDisplay() }}</span>
-                                </div>
-                                @if(! $meta['can_bypass'])
-                                    <x-ui.status-chip tone="neutral">{{ __('ga.approval_settings.self_claim_cannot_bypass') }}</x-ui.status-chip>
-                                @elseif($meta['still_required'])
-                                    <x-ui.status-chip tone="warning">{{ __('ga.approval_settings.policy_match_required') }}</x-ui.status-chip>
-                                @else
-                                    <x-ui.status-chip tone="info">{{ __('ga.approval_settings.policy_match_exempt') }}</x-ui.status-chip>
-                                @endif
-                            </div>
-                        </article>
-                    @endforeach
-                </x-slot:cards>
-
-                <table class="ui-table ui-table--hover tw:w-full tw:m-0 tw:text-ui-sm">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="tw:w-10">
-                                <input
-                                    type="checkbox"
-                                    class="ui-check"
-                                    aria-label="{{ __('ga.approval_settings.select_all') }}"
-                                    x-bind:checked="allEligibleSelected"
-                                    x-on:change="toggleAllEligible($event.target.checked)"
-                                    @disabled(count($eligiblePendingHashes) === 0)
-                                >
-                            </th>
-                            <th scope="col">{{ __('ga.detail.number') }}</th>
-                            <th scope="col">{{ __('ga.labels.employee') }}</th>
-                            <th scope="col">{{ __('ga.labels.claim_type') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('ga.labels.claim_amount') }}</th>
-                            <th scope="col">{{ __('ga.approval_settings.effective_col') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($pendingClaims as $pClaim)
-                            @php
-                                $meta = $pendingMeta[$pClaim->id] ?? ['still_required' => true, 'can_bypass' => false];
-                            @endphp
-                            <tr>
-                                <td>
-                                    @if($meta['can_bypass'])
-                                        <input
-                                            id="bypass-claim-{{ $pClaim->hash }}"
-                                            type="checkbox"
-                                            name="claim_hashes[]"
-                                            value="{{ $pClaim->hash }}"
-                                            x-model="selected"
-                                            class="ui-check"
-                                            aria-label="{{ $pClaim->claim_number }}"
-                                        >
-                                    @else
-                                        <span class="tw:text-ui-xs tw:text-on-surface-variant" title="{{ __('ga.approval_settings.self_claim_cannot_bypass') }}">-</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <a href="{{ route('finance.ga-claims.show', $pClaim) }}" class="ui-tabular-nums tw:font-semibold tw:text-primary tw:no-underline tw:hover:underline ui-focus-ring tw:rounded-xs">
-                                        {{ $pClaim->claim_number }}
-                                    </a>
-                                    @if($pClaim->paymentVoucher)
-                                        <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">{{ $pClaim->paymentVoucher->voucher_number }}</div>
-                                    @endif
-                                </td>
-                                <td>
-                                    <div class="tw:font-semibold tw:text-on-surface">{{ $pClaim->employee?->name ?? '-' }}</div>
-                                    <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $pClaim->resolvedDepartmentName() }}</div>
-                                </td>
-                                <td>
-                                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ $pClaim->typeDisplay() }}</span>
-                                </td>
-                                <td class="tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface">
-                                    Rp {{ $regionalFormatter->money($pClaim->amount, 2) }}
-                                </td>
-                                <td>
-                                    @if(! $meta['can_bypass'])
-                                        <x-ui.status-chip tone="neutral">{{ __('ga.approval_settings.self_claim_cannot_bypass') }}</x-ui.status-chip>
-                                    @elseif($meta['still_required'])
-                                        <x-ui.status-chip tone="warning">{{ __('ga.approval_settings.policy_match_required') }}</x-ui.status-chip>
-                                    @else
-                                        <x-ui.status-chip tone="info">{{ __('ga.approval_settings.policy_match_exempt') }}</x-ui.status-chip>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </x-ui.data-table>
-
-            <section class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-4 tw:shadow-ui-surface tw:grid tw:gap-4">
-                <div class="tw:grid tw:gap-1.5">
-                    <label for="dept-head-bypass-reason" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                        {{ __('ga.approval_settings.bypass_reason_label') }} <span class="tw:text-error" aria-hidden="true">*</span>
-                    </label>
-                    <textarea
-                        id="dept-head-bypass-reason"
-                        name="reason"
-                        rows="2"
-                        maxlength="1000"
-                        required
-                        placeholder="{{ __('ga.approval_settings.bypass_reason_placeholder') }}"
-                        class="ui-textarea @error('reason', 'deptHeadBypass') is-invalid @enderror"
-                        @error('reason', 'deptHeadBypass') aria-invalid="true" aria-describedby="dept-head-bypass-reason-error" @enderror
-                    >{{ old('reason') }}</textarea>
-                    @error('reason', 'deptHeadBypass')
-                        <p id="dept-head-bypass-reason-error" class="ui-field-error tw:m-0" role="alert">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:pt-3">
-                    <span class="ui-tabular-nums tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" role="status" aria-live="polite" x-text="selectedLabel()">
-                        {{ __('ga.approval_settings.selected_claims_count', ['count' => count((array) old('claim_hashes', []))]) }}
-                    </span>
-                    <x-ui.button type="submit" variant="primary" size="md" x-bind:disabled="selected.length === 0">
-                        <x-slot:leading><x-ui.icon name="fast-forward" size="sm" /></x-slot:leading>
-                        {{ __('ga.approval_settings.bypass_submit') }}
-                    </x-ui.button>
-                </div>
-            </section>
-        </form>
-    @endif
+                    </div>
+                </form>
+            </x-ui.card>
+        @endif
+    </div>
 </div>
 @endsection

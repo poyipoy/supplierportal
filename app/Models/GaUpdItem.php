@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -28,6 +29,9 @@ class GaUpdItem extends Model
         'destination',
         'eligibility_code',
         'km_over_60',
+        'km_before',
+        'km_after',
+        'km_net',
         'amount',
     ];
 
@@ -37,8 +41,23 @@ class GaUpdItem extends Model
             'ga_claim_id' => 'integer',
             'sort_order' => 'integer',
             'item_date' => 'date',
+            'km_before' => 'decimal:2',
+            'km_after' => 'decimal:2',
+            'km_net' => 'decimal:2',
             'amount' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Authoritative BCMath net kilometer difference when both odometer readings exist.
+     */
+    public function computedNetKm(): ?string
+    {
+        if ($this->km_before === null || $this->km_after === null) {
+            return null;
+        }
+
+        return Money::subtract((string) $this->km_after, (string) $this->km_before, 2);
     }
 
     public function claim(): BelongsTo
@@ -46,4 +65,3 @@ class GaUpdItem extends Model
         return $this->belongsTo(GaClaim::class, 'ga_claim_id');
     }
 }
-

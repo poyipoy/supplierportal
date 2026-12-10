@@ -45,6 +45,8 @@ class ResubmitGaClaimRequest extends FormRequest
         $employeeId = $claim instanceof GaClaim ? (int) $claim->employee_id : 0;
         $claimType = (string) $this->input('claim_type');
         $isUpd = in_array($claimType, [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
+        $requiresSupporting = ClaimRules::requiresSupportingAttachment($claimType) && ! $hasDocument;
+        $fileRules = ['file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'];
 
         $rules = [
             'employee_bank_account_id' => [
@@ -58,14 +60,14 @@ class ResubmitGaClaimRequest extends FormRequest
             'claim_date' => ['required', 'date_format:Y-m-d'],
             'amount' => ['required', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
             'description' => ['nullable', 'string', 'max:1000'],
-            'supporting' => [
-                Rule::requiredIf(! $hasDocument),
-                'nullable',
-                'file',
-                'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx',
-                'max:10240',
-            ],
         ];
+
+        if (is_array($this->file('supporting'))) {
+            $rules['supporting'] = [Rule::requiredIf($requiresSupporting), 'nullable', 'array', 'max:'.(int) config('ga_claims.evidence_max_files', 5)];
+            $rules['supporting.*'] = $fileRules;
+        } else {
+            $rules['supporting'] = [Rule::requiredIf($requiresSupporting), 'nullable', ...$fileRules];
+        }
 
         return $isUpd ? array_merge($rules, ClaimRules::upd()) : $rules;
     }

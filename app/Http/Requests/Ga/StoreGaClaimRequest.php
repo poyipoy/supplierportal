@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\FormDraft;
 use App\Models\GaClaim;
 use App\Services\Drafts\FormDraftService;
+use App\Support\BusinessTime;
 use App\Support\Ga\ClaimRules;
 use App\Support\Pdf\FormDocument;
 use Illuminate\Foundation\Http\FormRequest;
@@ -61,7 +62,7 @@ class StoreGaClaimRequest extends FormRequest
             }
 
             if (! $this->filled('claim_date')) {
-                $merged['claim_date'] = ClaimRules::earliestUpdDate($items) ?? \App\Support\BusinessTime::today()->toDateString();
+                $merged['claim_date'] = ClaimRules::earliestUpdDate($items) ?? BusinessTime::today()->toDateString();
             }
 
             $this->merge($merged);
@@ -132,7 +133,7 @@ class StoreGaClaimRequest extends FormRequest
             (array) $request->input('kept_document_ids', []),
             'supporting',
         );
-        $requires = $required && $type !== GaClaim::TYPE_ADVANCE_PAYMENT && ! $keptDraft;
+        $requires = $required && ClaimRules::requiresSupportingAttachment($type) && ! $keptDraft;
         $fileRules = ['file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'];
 
         return is_array($request->file('supporting'))

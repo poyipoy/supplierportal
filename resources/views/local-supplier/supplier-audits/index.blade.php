@@ -63,42 +63,26 @@
         </x-ui.card>
     @endif
 
-    <x-ui.data-table :title="__('supplier_audit.labels.audit_history')" :empty="$history->isEmpty()">
-        <x-slot:emptyState>
-            <x-ui.empty-state icon="history" :title="__('supplier_audit.empty.history')" />
-        </x-slot:emptyState>
-
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-            <thead>
-                <tr>
-                    <th scope="col">{{ __('supplier_audit.fields.period') }}</th>
-                    <th scope="col">{{ __('supplier_audit.fields.status') }}</th>
-                    <th scope="col">{{ __('supplier_audit.fields.submitted_at') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($history as $audit)
-                    <tr>
-                        <td class="tw:font-semibold tw:text-on-surface">{{ $audit->period_label }}</td>
-                        <td><x-ui.status-chip :tone="\App\Support\StatusHelper::supplierAuditTone($audit->status)" size="sm">{{ \App\Support\StatusHelper::supplierAuditLabel($audit->status) }}</x-ui.status-chip></td>
-                        <td class="tw:whitespace-nowrap ui-tabular-nums">{{ $audit->submitted_at ? $regionalFormatter->timestamp($audit->submitted_at) : '—' }}</td>
-                        <td class="tw:text-end">
-                            <x-ui.row-action
-                                :href="route('local-supplier.supplier-audits.show', $audit)"
-                                :context="$audit->period_label"
-                            />
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-
-        @if($history->hasPages())
-            <x-slot:pagination>
-                {{ $history->links() }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+    <x-ui.ag-grid
+        id="localSupplierAuditsGrid"
+        variant="index"
+        table-key="local_supplier.supplier_audits"
+        drill-action="detail"
+        :title="__('supplier_audit.labels.audit_history')"
+        :data-url="route('local-supplier.supplier-audits.grid-data')"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="false"
+        :columns="$gridColumns"
+        :page-size="$pageSize"
+        :empty-title="__('supplier_audit.empty.history')"
+        command-bar
+        searchable
+        :search-placeholder="__('table.search.local_supplier_audits_placeholder')"
+        :search-label="__('table.search.local_supplier_audits_label')"
+    >
+        <x-slot:help>{{ __('supplier_audit.supplier_description') }}</x-slot:help>
+    </x-ui.ag-grid>
 </div>
 @endsection

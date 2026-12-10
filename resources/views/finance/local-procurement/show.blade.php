@@ -35,29 +35,33 @@
                 <span>{{ __('smart_panel.trigger') }}</span>
             </x-ui.button>
 
-            @if($purchaseOrder->latestPoDocument())
-                <x-ui.button :href="route('attachments.show', $purchaseOrder->latestPoDocument())" target="_blank" variant="outline" size="sm">
-                    <x-ui.icon name="file-text" size="sm" />
-                    <span>{{ __('local_procurement.labels.po_pdf') }}</span>
-                </x-ui.button>
+            @if(! \App\Support\Ui\Surface::flush())
+                @if($purchaseOrder->latestPoDocument())
+                    <x-ui.button :href="route('attachments.show', $purchaseOrder->latestPoDocument())" target="_blank" variant="outline" size="sm">
+                        <x-ui.icon name="file-text" size="sm" />
+                        <span>{{ __('local_procurement.labels.po_pdf') }}</span>
+                    </x-ui.button>
+                @endif
+
+                @if($purchaseOrder->status === 'OPEN')
+                    <x-ui.button :href="route($routePrefix.'.edit', $purchaseOrder)" variant="outline" size="sm">
+                        <x-ui.icon name="file-pen" size="sm" />
+                        <span>{{ __('local_procurement.actions.edit_po') }}</span>
+                    </x-ui.button>
+
+                    <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#closePoModal">
+                        <x-ui.icon name="lock" size="sm" />
+                        <span>{{ __('local_procurement.actions.close_po') }}</span>
+                    </x-ui.button>
+
+                    <x-ui.button type="button" variant="danger-outline" size="sm" data-ui-modal-open="#cancelPoModal">
+                        <x-ui.icon name="x-circle" size="sm" />
+                        <span>{{ __('local_procurement.actions.cancel_po') }}</span>
+                    </x-ui.button>
+                @endif
             @endif
 
             @if($purchaseOrder->status === 'OPEN')
-                <x-ui.button :href="route($routePrefix.'.edit', $purchaseOrder)" variant="outline" size="sm">
-                    <x-ui.icon name="file-pen" size="sm" />
-                    <span>{{ __('local_procurement.actions.edit_po') }}</span>
-                </x-ui.button>
-
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#closePoModal">
-                    <x-ui.icon name="lock" size="sm" />
-                    <span>{{ __('local_procurement.actions.close_po') }}</span>
-                </x-ui.button>
-
-                <x-ui.button type="button" variant="danger-outline" size="sm" data-ui-modal-open="#cancelPoModal">
-                    <x-ui.icon name="x-circle" size="sm" />
-                    <span>{{ __('local_procurement.actions.cancel_po') }}</span>
-                </x-ui.button>
-
                 <x-ui.button type="button" size="sm" variant="primary" data-ui-modal-open="#addGrModal">
                     <x-ui.icon name="plus" size="sm" />
                     <span>{{ __('local_procurement.actions.add_gr') }}</span>
@@ -68,6 +72,27 @@
                 @endcan
             @endif
         </x-slot:actions>
+        @if(\App\Support\Ui\Surface::flush() && ($purchaseOrder->latestPoDocument() || $purchaseOrder->status === 'OPEN'))
+            <x-slot:menu>
+                @if($purchaseOrder->latestPoDocument())
+                    <x-ui.grid-command-item :href="route('attachments.show', $purchaseOrder->latestPoDocument())" target="_blank" rel="noopener" icon="file-text">
+                        {{ __('local_procurement.labels.po_pdf') }}
+                    </x-ui.grid-command-item>
+                @endif
+                @if($purchaseOrder->status === 'OPEN')
+                    <x-ui.grid-command-item :href="route($routePrefix.'.edit', $purchaseOrder)" icon="file-pen">
+                        {{ __('local_procurement.actions.edit_po') }}
+                    </x-ui.grid-command-item>
+                    <x-ui.grid-command-item modal="#closePoModal" icon="lock">
+                        {{ __('local_procurement.actions.close_po') }}
+                    </x-ui.grid-command-item>
+                    <x-ui.grid-command-item separator />
+                    <x-ui.grid-command-item modal="#cancelPoModal" icon="x-circle" class="tw:text-error">
+                        {{ __('local_procurement.actions.cancel_po') }}
+                    </x-ui.grid-command-item>
+                @endif
+            </x-slot:menu>
+        @endif
     </x-ui.page-header>
 
     {{-- PO Information & Allocation Summary Card --}}

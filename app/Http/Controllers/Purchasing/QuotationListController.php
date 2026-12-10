@@ -16,7 +16,9 @@ use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
 use App\Services\NotificationService;
-use App\Services\Pricing\ReferencePriceResolver;
+use App\Services\Pricing\HistoricalReferencePriceService;
+use App\Services\Pricing\ReferencePriceBenchmarkResolver;
+use App\Services\Pricing\ReferencePriceRuleResolver;
 use App\Services\PrItemAwardService;
 use App\Services\Procurement\QuotationStateEngine;
 use App\Services\PurchaseOrderGenerationService;
@@ -25,7 +27,6 @@ use App\Support\BusinessTime;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\PurchasingQuotationGridBuilder;
 use App\Support\NotificationCategory;
-use App\Support\Pricing\EvaluationContext;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\Procurement\OrderSelectionInput;
 use App\Support\Procurement\ProcurementFeatures;
@@ -195,11 +196,29 @@ class QuotationListController extends Controller
             ?? __('purchasing.copy.supplier');
 
         $orderedQuantityWriteEnabled = ProcurementFeatures::orderedQuantityWriteEnabled();
-        // Mission 06B: live reference price at the request's evaluation date (never writes).
-        $referenceResolver = app(ReferencePriceResolver::class);
-        $referencePrices = $quotation->items
-            ->filter(fn (QuotationItem $item) => $item->is_available)
-            ->mapWithKeys(fn (QuotationItem $item) => [$item->id => $referenceResolver->resolve($item, EvaluationContext::current(), (string) $quotation->currency)]);
+        // Live Historical Rules reference price (Purchasing-only; current year YTD, never writes).
+        $availableItems = $quotation->items->filter(fn (QuotationItem $item): bool => $item->is_available);
+        $availableItems->each(fn (QuotationItem $item) => $item->setRelation('quotation', $quotation));
+        $prItemsForBenchmark = $availableItems->pluck('prItem')->filter()->values();
+
+        $historicalRefService = app(HistoricalReferencePriceService::class);
+        $historicalRefService->clearMemo();
+        app(ReferencePriceRuleResolver::class)->preload();
+        $historicalRefService->preloadForBenchmarkPairs($prItemsForBenchmark, $availableItems);
+
+        $benchmarkResolver = app(ReferencePriceBenchmarkResolver::class);
+        $referencePrices = $availableItems
+            ->mapWithKeys(fn (QuotationItem $item): array => [
+                $item->id => $item->prItem
+                    ? $benchmarkResolver->resolve(
+                        prItem: $item->prItem,
+                        quotationItem: $item,
+                        targetCurrency: (string) $quotation->currency,
+                        allYears: false,
+                    )
+                    : null,
+            ])
+            ->filter();
 
         $recordNav = PurchasingNavigation::recordWindowNavigation(
             'purchasing.quotations.index',

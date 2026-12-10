@@ -1,3 +1,14 @@
+export const OPTIONAL_SUPPORTING_TYPES = [
+    'Entertainment Sales',
+    'UPD Employee',
+    'UPD Sales',
+    'Advance Payment',
+];
+
+export function requiresSupportingAttachment(claimType) {
+    return !OPTIONAL_SUPPORTING_TYPES.includes(String(claimType || ''));
+}
+
 /**
  * Parse a decimal amount string/number into exact integer cents (2 decimal places).
  * Negative or malformed inputs safely return 0.
@@ -132,6 +143,7 @@ export function paymentVoucherForm(config = {}) {
             syncFromDom('select[name="payee_employee_id"]', 'employeeId');
             syncFromDom('select[name="claim_type"]', 'claimType');
             this.syncDefaultEmployeeBankAccount();
+            this.syncSelectedEmployeeNpk({ force: false });
         },
 
         syncDefaultEmployeeBankAccount() {
@@ -161,24 +173,29 @@ export function paymentVoucherForm(config = {}) {
             } else if (target.name === 'payee_employee_id') {
                 this.employeeId = String(target.value || '');
                 this.syncDefaultEmployeeBankAccount();
-                this.syncSelectedEmployeeNpk();
+                this.syncSelectedEmployeeNpk({ force: true });
             } else if (target.name === 'employee_bank_account_id') {
                 this.employeeBankAccountId = String(target.value || '');
             } else if (target.name === 'claim_type') {
                 this.claimType = String(target.value || '');
                 this.applyEntertainmentTotal();
                 this.applyUpdTotal();
-                this.syncSelectedEmployeeNpk();
+                this.syncSelectedEmployeeNpk({ force: false });
             }
         },
 
-        syncSelectedEmployeeNpk() {
+        syncSelectedEmployeeNpk({ force = false } = {}) {
             const npk = String(this.selectedEmployee?.npk || '');
             const input = this.$el?.querySelector?.('input[name="upd_npk"]');
-            if (input && npk !== '') {
-                input.value = npk;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
+            if (!input) {
+                return;
             }
+            const current = String(input.value || '').trim();
+            if (!force && (current !== '' || npk === '')) {
+                return;
+            }
+            input.value = npk;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
         },
 
         get isEmployeeClaim() {
@@ -195,6 +212,14 @@ export function paymentVoucherForm(config = {}) {
 
         get isUpdEmployeeClaim() {
             return this.isEmployeeClaim && ['UPD Employee', 'UPD Sales'].includes(this.claimType);
+        },
+
+        get isSupportingOptionalEmployeeClaim() {
+            return this.isEmployeeClaim && this.claimType !== '' && !requiresSupportingAttachment(this.claimType);
+        },
+
+        get requiresSupportingDocument() {
+            return !this.isSupportingOptionalEmployeeClaim;
         },
 
         get selectedEmployeeRequiresDeptHead() {
@@ -254,6 +279,18 @@ export function paymentVoucherForm(config = {}) {
             return this.employeeId && this.employeeMap[String(this.employeeId)]
                 ? this.employeeMap[String(this.employeeId)]
                 : null;
+        },
+
+        get selectedEmployeeOpenAdvance() {
+            const raw = this.isEmployeeClaim ? this.selectedEmployee?.open_advance : null;
+            if (!raw || !raw.has_open) {
+                return { has_open: false, count: 0, numbers: [] };
+            }
+            return {
+                has_open: true,
+                count: Number(raw.count || 0),
+                numbers: Array.isArray(raw.numbers) ? raw.numbers : [],
+            };
         },
 
         get selectedEmployeeBankAccounts() {

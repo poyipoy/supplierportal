@@ -5,6 +5,7 @@
     variant="index"
     :selectable="true"
     table-key="finance.drp.paid"
+    drill-action="detail"
     :data-url="route('finance.drp.paid.grid-data')"
     :columns="$paidGridColumns"
     :initial-rows="$paidGridInitialRows"

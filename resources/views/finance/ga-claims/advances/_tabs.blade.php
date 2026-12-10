@@ -30,14 +30,14 @@
     @endphp
     <a
         href="{{ route('finance.ga-claims.advances.index', ['queue' => $key, ...$carriedQuery]) }}"
-        class="tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:pointer-coarse:min-h-[var(--ui-control-height-md)] tw:grow tw:items-center tw:justify-center tw:gap-2 tw:sm:grow-0 tw:rounded-ui-sm tw:border tw:border-transparent tw:px-3.5 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:no-underline tw:text-on-surface-variant tw:not-aria-[current=page]:hover:bg-surface tw:not-aria-[current=page]:hover:text-on-surface tw:aria-[current=page]:bg-primary tw:aria-[current=page]:text-primary-foreground"
+        class="{{ \App\Support\Ui\ServerTabNav::linkClass('tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:pointer-coarse:min-h-[var(--ui-control-height-md)] tw:grow tw:items-center tw:justify-center tw:gap-2 tw:sm:grow-0 tw:rounded-ui-sm tw:border tw:border-transparent tw:px-3.5 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:no-underline tw:text-on-surface-variant tw:not-aria-[current=page]:hover:bg-surface tw:not-aria-[current=page]:hover:text-on-surface tw:aria-[current=page]:bg-primary tw:aria-[current=page]:text-primary-foreground') }}"
         data-server-tab
         data-tab-name="{{ $key }}"
         @if($queue === $key) aria-current="page" @endif
     >
         <x-ui.icon :name="$icon" size="sm" class="tw:shrink-0" />
         <span>{{ __('ga.monitoring.queues.'.$key) }}</span>
-        <span class="ui-tabular-nums tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-bold tw:leading-none {{ $pillTone }} tw:group-aria-[current=page]:bg-primary-foreground tw:group-aria-[current=page]:text-primary">
+        <span class="{{ \App\Support\Ui\ServerTabNav::countClass('ui-tabular-nums tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-bold tw:leading-none '.($pillTone).' tw:group-aria-[current=page]:bg-primary-foreground tw:group-aria-[current=page]:text-primary') }}">
             <span aria-hidden="true">{{ $countText }}</span>
             <span class="tw:sr-only">{{ __('ga.monitoring.tabs.count_hint', ['count' => $countText]) }}</span>
         </span>

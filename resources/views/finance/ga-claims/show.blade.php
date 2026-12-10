@@ -165,13 +165,16 @@
                     @php
                         $finResubmitPrefill = [
                             'upd_period' => $claim->upd_period ?? $claim->claim_date?->format('Y-m') ?? \App\Support\BusinessTime::today()->format('Y-m'),
-                            'upd_npk' => $claim->upd_npk ?? $claim->employee?->npk ?? '',
+                            'upd_npk' => filled($claim->upd_npk) ? $claim->upd_npk : ($claim->employee?->npk ?? ''),
                             'upd_items' => $claim->updItems->map(static fn ($it): array => [
                                 'item_date' => $it->item_date?->toDateString() ?? '',
                                 'claim_description' => (string) $it->claim_description,
                                 'destination' => (string) ($it->destination ?? ''),
                                 'eligibility_code' => (string) ($it->eligibility_code ?: 'E'),
                                 'km_over_60' => (string) ($it->km_over_60 ?? ''),
+                                'km_before' => $it->km_before !== null ? (string) $it->km_before : '',
+                                'km_after' => $it->km_after !== null ? (string) $it->km_after : '',
+                                'km_net' => $it->km_net !== null ? (string) $it->km_net : '',
                                 'amount' => (string) $it->amount,
                             ])->values()->all(),
                         ];
@@ -281,7 +284,8 @@
                                 accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx"
                                 :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'doc', 'docx']"
                                 :maxSizeMb="10"
-                                :required="$claim->documents->isEmpty()"
+                                :required="$claim->documents->isEmpty() && \App\Support\Ga\ClaimRules::requiresSupportingAttachment((string) old('claim_type', $claim->claim_type))"
+                                :required-when="$claim->documents->isEmpty() ? '!isSupportingOptional' : null"
                             />
 
                             <div class="tw:flex tw:justify-end">

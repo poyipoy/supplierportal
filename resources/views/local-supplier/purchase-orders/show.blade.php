@@ -27,7 +27,7 @@
                 <span>{{ __('smart_panel.trigger') }}</span>
             </x-ui.button>
 
-            @if($purchaseOrder->latestPoDocument())
+            @if(! \App\Support\Ui\Surface::flush() && $purchaseOrder->latestPoDocument())
                 <x-ui.button :href="route('attachments.show', $purchaseOrder->latestPoDocument())" target="_blank" variant="outline" size="sm">
                     <x-ui.icon name="file-text" size="sm" />
                     <span>{{ __('local_procurement.actions.download_po') }}</span>
@@ -41,6 +41,13 @@
                 </x-ui.button>
             @endif
         </x-slot:actions>
+        @if(\App\Support\Ui\Surface::flush() && $purchaseOrder->latestPoDocument())
+            <x-slot:menu>
+                <x-ui.grid-command-item :href="route('attachments.show', $purchaseOrder->latestPoDocument())" target="_blank" rel="noopener" icon="file-text">
+                    {{ __('local_procurement.actions.download_po') }}
+                </x-ui.grid-command-item>
+            </x-slot:menu>
+        @endif
     </x-ui.page-header>
 
     {{-- Summary Cards Grid --}}

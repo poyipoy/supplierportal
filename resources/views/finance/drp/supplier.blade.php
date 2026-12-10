@@ -105,6 +105,7 @@
         variant="index"
         :selectable="true"
         table-key="finance.drp.supplier_batches"
+        drill-action="detail"
         :data-url="route('finance.drp.supplier.batches.grid-data')"
         :columns="$batchGridColumns"
         :initial-rows="$batchGridInitialRows"

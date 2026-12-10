@@ -105,7 +105,6 @@ class InforTableNameStripingContractTest extends TestCase
         $requiredDetailFiles = [
             'resources/views/purchasing/po/show.blade.php',
             'resources/views/supplier/po/show.blade.php',
-            'resources/views/purchasing/pr/show.blade.php',
             'resources/views/admin/requisitions/show.blade.php',
             'resources/views/supplier/requests/show.blade.php',
             'resources/views/quotations/_items_readonly_table.blade.php',
@@ -115,16 +114,7 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/purchasing/comparison/_historical_pr_mode.blade.php',
             'resources/views/purchasing/comparison/_price_indicators.blade.php',
             'resources/views/purchasing/comparison/_scripts.blade.php',
-            'resources/views/purchasing/shipments/show.blade.php',
-            'resources/views/supplier/shipments/show.blade.php',
-            'resources/views/purchasing/drp/show.blade.php',
-            'resources/views/finance/drp/show.blade.php',
-            'resources/views/finance/invoices/show.blade.php',
-            'resources/views/finance/vendors/show.blade.php',
-            'resources/views/purchasing/local-vendors/show.blade.php',
-            'resources/views/local-supplier/vendor-profile/show.blade.php',
             'resources/views/local-supplier/purchase-orders/show.blade.php',
-            'resources/views/local-invoices/detail.blade.php',
             'resources/views/qc/inspections/show.blade.php',
             'resources/views/purchasing/import-suppliers/show.blade.php',
             'resources/views/admin/maintenance/show.blade.php',
@@ -132,9 +122,6 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/supplier-audits/_answers-readonly.blade.php',
             'resources/views/procurement/_reference_snapshot_panel.blade.php',
             'resources/views/shipments/_mtc_section.blade.php',
-            'resources/views/supplier-contact/_history.blade.php',
-            'resources/views/purchasing/po/_mmt_satellite_content.blade.php',
-            'resources/views/finance/local-procurement/_mmt_satellite_content.blade.php',
             'resources/views/finance/local-procurement/_gr_table.blade.php',
             'resources/js/local-po-gr-table.js',
         ];
@@ -143,6 +130,28 @@ class InforTableNameStripingContractTest extends TestCase
             $contents = file_get_contents(base_path($relativePath));
             $this->assertNotFalse($contents, "Missing file [$relativePath]");
             $this->assertStringContainsString('ui-col-data-name', $contents, "Expected .ui-col-data-name in Detail/Satellite/Comparison file [$relativePath]");
+        }
+
+        $localDetailGridFiles = [
+            'resources/views/purchasing/po/show.blade.php',
+            'resources/views/purchasing/pr/show.blade.php',
+            'resources/views/purchasing/shipments/show.blade.php',
+            'resources/views/supplier/shipments/show.blade.php',
+            'resources/views/purchasing/drp/show.blade.php',
+            'resources/views/finance/drp/show.blade.php',
+            'resources/views/finance/invoices/show.blade.php',
+            'resources/views/local-invoices/detail.blade.php',
+            'resources/views/finance/vendors/show.blade.php',
+            'resources/views/purchasing/local-vendors/show.blade.php',
+            'resources/views/local-supplier/vendor-profile/show.blade.php',
+            'resources/views/supplier-contact/_history.blade.php',
+        ];
+
+        foreach ($localDetailGridFiles as $relativePath) {
+            $contents = file_get_contents(base_path($relativePath));
+            $this->assertNotFalse($contents, "Missing file [$relativePath]");
+            $this->assertStringContainsString('variant="detail"', $contents, "Local detail grid [$relativePath] must use detail variant striping");
+            $this->assertStringContainsString('mode="local"', $contents, "Local detail grid [$relativePath] must use mode=\"local\"");
         }
 
         foreach (['resources/views/purchasing/po/show.blade.php', 'resources/views/supplier/po/show.blade.php'] as $multiPrFile) {
@@ -234,6 +243,15 @@ class InforTableNameStripingContractTest extends TestCase
         $grColumns = LocalGoodsReceiptTableController::gridColumnDefinitions(readOnly: false);
         $descCol = collect($grColumns)->firstWhere('field', 'description');
         $this->assertTrue((bool) ($descCol['nameColumn'] ?? false), 'Local GR description column must enable nameColumn for detail Hybrid Striping');
+
+        foreach ([
+            'resources/views/purchasing/po/_mmt_satellite_content.blade.php',
+            'resources/views/finance/local-procurement/_mmt_satellite_content.blade.php',
+        ] as $satelliteView) {
+            $blade = file_get_contents(base_path($satelliteView)) ?: '';
+            $this->assertStringContainsString('variant="detail"', $blade);
+            $this->assertStringContainsString('mode="local"', $blade);
+        }
 
         foreach ([
             'resources/views/local-invoices/table.blade.php',

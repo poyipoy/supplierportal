@@ -284,7 +284,7 @@
                                 rows="2"
                                 maxlength="1000"
                             />
-                            <div x-show="!(outcome === 'REFUND' && !@js($hasRefundProof))">
+                            <div>
                                 <x-ui.textarea
                                     name="notes"
                                     id="ga-edit-settlement-notes"
@@ -312,12 +312,10 @@
                                         {{ __('ga.ga_approval.edit.save_and_return') }}
                                     </x-ui.button>
                                 </template>
-                                <template x-if="!(outcome === 'REFUND' && !@js($hasRefundProof))">
-                                    <x-ui.button type="submit" name="save_action" value="save_and_approve" variant="primary" size="sm">
-                                        <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
-                                        {{ __('ga.ga_approval.edit.save_and_approve') }}
-                                    </x-ui.button>
-                                </template>
+                                <x-ui.button type="submit" name="save_action" value="save_and_approve" variant="primary" size="sm">
+                                    <x-slot:leading><x-ui.icon name="check-circle" size="sm" /></x-slot:leading>
+                                    {{ __('ga.ga_approval.edit.save_and_approve') }}
+                                </x-ui.button>
                             </div>
                         </div>
                     </form>

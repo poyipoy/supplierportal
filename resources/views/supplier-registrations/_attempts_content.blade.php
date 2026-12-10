@@ -11,6 +11,7 @@
     :title="__('local_procurement.registration.attempt_count', ['count' => $attempts->total()])"
     variant="index"
     table-key="supplier_registrations.attempts"
+    drill-action="review"
     :data-url="route('supplier-registrations.grid-data')"
     :columns="$gridColumns"
     :initial-rows="$gridInitialRows"

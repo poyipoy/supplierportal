@@ -56,6 +56,8 @@ class SurfaceHierarchyTest extends TestCase
             $this->assertStringNotContainsString('tw:shadow-ui-1', $source, "Static elevation remains in {$componentPath}");
         }
 
+        // Card surface (UI_FLUSH_LAYOUT_ENABLED=false) keeps today's boundaries and micro-elevation.
+        config(['ui.flush_layout.enabled' => false]);
         $dataTable = Blade::render('<x-ui.data-table title="Records"><table><tbody><tr><td>One</td></tr></tbody></table></x-ui.data-table>');
         $formSection = Blade::render('<x-ui.form-section title="Details"><x-ui.input name="name" label="Name" /></x-ui.form-section>');
         $metric = Blade::render('<x-ui.metric-card label="Open records" value="12" icon="clipboard-list" />');
@@ -70,6 +72,24 @@ class SurfaceHierarchyTest extends TestCase
         $this->assertStringContainsString('tw:bg-surface', $metric);
         $this->assertStringContainsString('tw:shadow-ui-surface', $metric);
         $this->assertStringNotContainsString('tw:bg-surface-container', $metric);
+
+        // Flush surface (Infor LN session): flat group boxes, no radius or card shadow.
+        config(['ui.flush_layout.enabled' => true]);
+        $flushTable = Blade::render('<x-ui.data-table title="Records"><table><tbody><tr><td>One</td></tr></tbody></table></x-ui.data-table>');
+        $flushSection = Blade::render('<x-ui.form-section title="Details"><x-ui.input name="name" label="Name" /></x-ui.form-section>');
+        $flushMetric = Blade::render('<x-ui.metric-card label="Open records" value="12" icon="clipboard-list" :active="true" />');
+
+        foreach (['data-table' => $flushTable, 'form-section' => $flushSection] as $name => $html) {
+            $this->assertStringContainsString('ui-surface--flush', $html, "{$name} must render the flush group box");
+            $this->assertStringContainsString('ui-flush-edge', $html, "{$name} must own its inline padding");
+            $this->assertStringNotContainsString('tw:shadow-ui-surface', $html, "{$name} must drop the card shadow");
+            $this->assertDoesNotMatchRegularExpression('/<section[^>]*tw:rounded-ui-md/', $html, "{$name} root must drop the card radius");
+        }
+        $this->assertStringContainsString('ui-surface__band', $flushSection);
+        $this->assertStringContainsString('tw:border-outline-strong', $flushSection);
+        $this->assertStringContainsString('ui-metric-card--flush', $flushMetric);
+        $this->assertStringContainsString('aria-current="true"', $flushMetric);
+        $this->assertStringNotContainsString('tw:ring-2', $flushMetric);
     }
 
     public function test_active_internal_views_do_not_bypass_surface_tokens_or_restore_static_card_shadows(): void

@@ -29,11 +29,24 @@ class VendorMasterViewsTest extends TestCase
         $request->update(['proposed_data' => ['bank_name' => 'BCA', 'account_number' => '77778888',
             'account_holder_name' => 'New Bank Holder', 'bank_confirmation_document_id' => $documents[0]->id]]);
 
-        foreach (['finance' => 'finance.vendor-master.index', 'purchasing' => 'purchasing.local-vendors.index'] as $role => $route) {
+        foreach ([
+            'finance' => ['finance.vendor-master.index', 'finance.vendor-change-requests.grid-data'],
+            'purchasing' => ['purchasing.local-vendors.index', 'purchasing.local-vendors.change-requests.grid-data'],
+        ] as $role => [$indexRoute, $gridRoute]) {
             session()->forget('password_hash_web');
-            $this->actingAs(User::factory()->create(['role' => $role]))->get(route($route))->assertOk()
-                ->assertSee('77778888')->assertSee('New Bank Holder')->assertSee('selected-bank.pdf')
-                ->assertSee(route('supplier-master-documents.show', $documents[0]), false)->assertDontSee('other-bank.pdf');
+            $actor = User::factory()->create(['role' => $role]);
+            $this->actingAs($actor)->get(route($indexRoute))->assertOk()->assertSee('data-adasi-ag-grid', false);
+
+            $gridRes = $this->actingAs($actor)->getJson(route($gridRoute))->assertOk();
+            $body = (string) $gridRes->getContent();
+            $this->assertStringContainsString('77778888', $body);
+            $this->assertStringContainsString('New Bank Holder', $body);
+            $this->assertStringContainsString('selected-bank.pdf', $body);
+            $this->assertSame(
+                route('supplier-master-documents.show', $documents[0], false),
+                $gridRes->json('data.0.cells.bank_document.href')
+            );
+            $this->assertStringNotContainsString('other-bank.pdf', $body);
         }
     }
 
@@ -107,12 +120,14 @@ class VendorMasterViewsTest extends TestCase
         $finance = User::factory()->create(['role' => 'finance']);
         [$supplierUser] = $this->createLocalSupplierWithFullMaster();
 
-        // Index
+        // Index + pending change-request queue grid
         $response = $this->actingAs($finance)->get(route('finance.vendor-master.index'));
         $response->assertOk();
         $response->assertSee('PT Baja Unggul V2');
         $response->assertSee('9988776655');
-        $response->assertSee('PT Baja Unggul Mega');
+
+        $crRes = $this->actingAs($finance)->getJson(route('finance.vendor-change-requests.grid-data'))->assertOk();
+        $this->assertStringContainsString('PT Baja Unggul Mega', (string) $crRes->getContent());
 
         // Show
         $responseShow = $this->actingAs($finance)->get(route('finance.vendor-master.show', $supplierUser));

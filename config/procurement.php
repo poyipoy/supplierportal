@@ -63,4 +63,7 @@ return [
 
     // D3: Document status updates happen only in Shipment menu; PO menu is read-only.
     'po_document_status_read_only' => (bool) env('PROCUREMENT_PO_DOCUMENTS_READ_ONLY', true),
+
+    // Legacy Archive reference prices are read-only archive after cutover to Historical Rules.
+    'legacy_reference_price_writes_enabled' => (bool) env('PROCUREMENT_LEGACY_REFERENCE_PRICE_WRITES_ENABLED', false),
 ];

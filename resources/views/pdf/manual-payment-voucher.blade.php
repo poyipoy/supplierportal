@@ -75,6 +75,12 @@
 @endphp
 @extends('pdf.layout')
 
+@section('document-watermark')
+    @if($voucher->isEditedByGa() && ($editedGaWatermark = FormDocument::editedGaWatermark()))
+        <div class="ga-watermark"><img src="{{ $editedGaWatermark }}" alt=""></div>
+    @endif
+@endsection
+
 @section('document')
     @if($voucher->isCancelled())
         <table style="width: 188.6mm; border-collapse: collapse; margin-bottom: 3mm">
@@ -173,10 +179,6 @@
 
     <div class="spacer-3"></div>
 
-    @if($voucher->isEditedByGa())
-        <div class="ga-edited-note">edited by GA</div>
-    @endif
-
     <table class="form-table">
         <thead>
             <tr>
@@ -223,6 +225,10 @@
             <td class="amount" style="width: 28%">Rp {{ number_format((float) $voucher->net_amount, 2, ',', '.') }}</td>
         </tr>
     </table>
+
+    @if($voucher->isEditedByGa())
+        <div class="ga-authorized-note">Full Authorized by HRGA Dept. Head</div>
+    @endif
 
     <table class="form-notes" style="margin-top: 3mm">
         <tr>

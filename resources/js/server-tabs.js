@@ -925,9 +925,10 @@ function updateTabActiveStates(container, activeTab) {
         const badge = tab.querySelector('[class~="tw:rounded-full"]');
         const isActive = tabName === activeTab;
 
-        // Tabs inside a server-rendered nav are styled through aria-current (aria-[current=page]: variants),
-        // so only the attribute moves; no page-specific class list lives in this file.
-        if (tab.closest('[data-server-tabs-nav]')) {
+        // Tabs inside a server-rendered nav or a flush underline strip ([data-tab-strip]) are styled through
+        // aria-current (aria-[current=page]: variants), so only the attribute moves; no page-specific class
+        // list lives in this file.
+        if (tab.closest('[data-server-tabs-nav]') || tab.closest('[data-tab-strip]')) {
             if (isActive) {
                 tab.setAttribute('aria-current', 'page');
             } else {
@@ -1056,6 +1057,9 @@ function reinitTooltips(container) {
 }
 
 function renderMmtError(target, message, retryUrl) {
+    target?.querySelectorAll?.('[data-adasi-ag-grid]')?.forEach?.((gridEl) => {
+        window.AdasiAgGrid?.destroy?.(gridEl);
+    });
     clearContainer(target);
     if (typeof document.createElement !== 'function') {
         return;

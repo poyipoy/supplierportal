@@ -408,13 +408,29 @@ trait HandlesManualPaymentVouchers
                 ? route('finance.ga-claims.show', $claim)
                 : route($this->routePrefix().'.claims.show', $claim);
 
+            $otherOpenAdvances = GaClaim::openAdvanceRequestsFor((int) $claim->employee_id)
+                ->whereKeyNot($claim->id)
+                ->latest('id')
+                ->pluck('claim_number');
+            $warning = $otherOpenAdvances->isNotEmpty()
+                ? __('ga.advance.open_post_submit_warning', [
+                    'count' => $otherOpenAdvances->count(),
+                    'numbers' => $otherOpenAdvances->implode(', '),
+                ])
+                : null;
+
             if ($request->expectsJson()) {
                 $request->session()->flash('success', $message);
+                if ($warning !== null) {
+                    $request->session()->flash('warning', $warning);
+                }
 
                 return response()->json(['redirect' => $redirect]);
             }
 
-            return redirect($redirect)->with('success', $message);
+            $response = redirect($redirect)->with('success', $message);
+
+            return $warning !== null ? $response->with('warning', $warning) : $response;
         }
 
         $voucher = $service->issue(

@@ -18,6 +18,7 @@
         variant="index"
         :selectable="false"
         table-key="purchasing.drp.ga"
+        drill-action="detail"
         :data-url="route('purchasing.drp.ga.grid-data')"
         :columns="$batchGridColumns"
         :initial-rows="$batchGridInitialRows"

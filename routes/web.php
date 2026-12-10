@@ -171,8 +171,15 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/vendor-profile/change-requests', [VendorProfileController::class, 'storeChangeRequest'])->name('vendor-profile.change-requests.store');
         Route::post('/vendor-profile/documents', [VendorProfileController::class, 'uploadDocument'])->name('vendor-profile.documents.upload');
         Route::get('/information', [InformationController::class, 'index'])->name('information');
+        Route::get('/information/grid-data', [InformationController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('information.grid-data');
+        Route::get('/information/{announcement}', [InformationController::class, 'show'])->name('information.show');
         // Supplier Audit
         Route::get('/supplier-audits', [LocalSupplierAuditController::class, 'index'])->name('supplier-audits.index');
+        Route::get('/supplier-audits/grid-data', [LocalSupplierAuditController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('supplier-audits.grid-data');
         Route::get('/supplier-audits/{supplierAudit}', [LocalSupplierAuditController::class, 'show'])->name('supplier-audits.show');
         Route::get('/supplier-audits/{supplierAudit}/edit', [LocalSupplierAuditController::class, 'edit'])->name('supplier-audits.edit');
         Route::put('/supplier-audits/{supplierAudit}', [LocalSupplierAuditController::class, 'update'])->middleware('throttle:30,1')->name('supplier-audits.update');
@@ -322,17 +329,20 @@ Route::prefix(PortalPath::prefix())->group(function () {
         // Master Department (shared with Admin and Purchasing)
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::get('/{department}', 'show')->name('show');
             Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
             Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
             Route::patch('/{department}/status', 'status')->middleware('throttle:30,1')->name('status');
             Route::delete('/{department}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+            Route::get('/{department}/members/grid-data', 'membersGridData')->middleware('no-store')->name('members.grid-data');
             Route::post('/{department}/members', 'addMember')->middleware('throttle:30,1')->name('members.store');
         });
 
         // Finance-configurable Department Head approval policy & audited bypass
         Route::prefix('approval-settings')->name('approval-settings.')->controller(ApprovalSettingController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/pending-claims/grid-data', 'pendingClaimsGridData')->middleware('no-store')->name('pending-claims.grid-data');
             Route::put('/', 'update')->middleware('throttle:30,1')->name('update');
             Route::patch('/departments/{department}', 'updateDepartment')->middleware('throttle:30,1')->name('departments.update');
             Route::post('/bypass-dept-head', 'bypassDeptHead')->middleware('throttle:30,1')->name('bypass-dept-head');
@@ -437,6 +447,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('password.confirm')->name('vendor-master.payment-term.edit');
         Route::put('/vendor-master/{vendor}/payment-term', [FinanceVendorController::class, 'updatePaymentTerm'])
             ->middleware(['password.confirm', 'throttle:30,1'])->name('vendor-master.payment-term.update');
+        Route::get('/vendor-change-requests/grid-data', [FinanceVendorController::class, 'changeRequestsGridData'])
+            ->middleware('no-store')
+            ->name('vendor-change-requests.grid-data');
         Route::post('/vendor-change-requests/{request}/approve', [FinanceVendorController::class, 'approveChange'])->name('vendor-change-requests.approve');
         Route::post('/vendor-change-requests/{request}/reject', [FinanceVendorController::class, 'rejectChange'])->name('vendor-change-requests.reject');
     });
@@ -632,6 +645,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         Route::middleware('role:admin,purchasing,supplier,qc,accounting,finance,ga')->group(function () {
             Route::get('/exports', [ExportDownloadController::class, 'index'])->name('exports.index');
+            Route::get('/exports/grid-data', [ExportDownloadController::class, 'gridData'])
+                ->middleware('no-store')
+                ->name('exports.grid-data');
             Route::post('/exports/preview-count', [ExportPreviewController::class, 'count'])
                 ->middleware(['throttle:30,1,exports.preview-count', 'no-store'])
                 ->name('exports.preview-count');
@@ -744,26 +760,35 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::resource('users', UserController::class)
             ->middlewareFor(['create', 'edit', 'store', 'update'], ['auth.session', 'password.confirm:password.confirm,900'])
             ->middlewareFor(['destroy'], ['auth.session', 'password.confirm:password.confirm,900', 'throttle:auth.security-action']);
+        Route::get('exchange-rates/grid-data', [ExchangeRateController::class, 'gridData'])->middleware('no-store')->name('exchange-rates.grid-data');
         Route::post('exchange-rates/annual', [ExchangeRateController::class, 'storeAnnual'])->name('exchange-rates.annual.store');
         Route::resource('exchange-rates', ExchangeRateController::class)->only(['index', 'store']);
 
         // Master Department (shared with Purchasing and Finance)
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::get('/{department}', 'show')->name('show');
             Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
             Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
             Route::patch('/{department}/status', 'status')->middleware('throttle:30,1')->name('status');
             Route::delete('/{department}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+            Route::get('/{department}/members/grid-data', 'membersGridData')->middleware('no-store')->name('members.grid-data');
             Route::post('/{department}/members', 'addMember')->middleware('throttle:30,1')->name('members.store');
         });
 
         // Pengumuman
+        Route::get('/announcements/grid-data', [AnnouncementController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('announcements.grid-data');
         Route::resource('announcements', AnnouncementController::class);
         Route::post('/announcements/{announcement}/toggle-publish', [AnnouncementController::class, 'togglePublish'])->name('announcements.toggle-publish');
 
         // Supplier Portal maintenance (Global / Module). The detail page also opens soft-deleted records.
         Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');
+        Route::get('/maintenance/grid-data', [MaintenanceController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('maintenance.grid-data');
         Route::get('/maintenance/create', [MaintenanceController::class, 'create'])->name('maintenance.create');
         Route::post('/maintenance', [MaintenanceController::class, 'store'])->name('maintenance.store');
         Route::get('/maintenance/{maintenance}', [MaintenanceController::class, 'show'])->withTrashed()->name('maintenance.show');
@@ -821,17 +846,20 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/reference-prices/{referencePrice}/supersede', [MaterialReferencePriceController::class, 'supersede'])->name('reference-prices.supersede');
         Route::post('/reference-prices/{referencePrice}/void', [MaterialReferencePriceController::class, 'void'])->name('reference-prices.void');
         Route::patch('/reference-prices/{referencePrice}/notes', [MaterialReferencePriceController::class, 'notes'])->name('reference-prices.notes');
+        Route::get('exchange-rates/grid-data', [ExchangeRateController::class, 'gridData'])->middleware('no-store')->name('exchange-rates.grid-data');
         Route::post('exchange-rates/annual', [ExchangeRateController::class, 'storeAnnual'])->name('exchange-rates.annual.store');
         Route::resource('exchange-rates', ExchangeRateController::class)->only(['index', 'store']);
 
         // Master Department (shared with Admin and Finance)
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
             Route::get('/{department}', 'show')->name('show');
             Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
             Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
             Route::patch('/{department}/status', 'status')->middleware('throttle:30,1')->name('status');
             Route::delete('/{department}', 'destroy')->middleware('throttle:30,1')->name('destroy');
+            Route::get('/{department}/members/grid-data', 'membersGridData')->middleware('no-store')->name('members.grid-data');
             Route::post('/{department}/members', 'addMember')->middleware('throttle:30,1')->name('members.store');
         });
     });
@@ -927,6 +955,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/claims/{id}/resolve', [MaterialClaimController::class, 'resolve'])->name('claims.resolve');
         // Conversations
         Route::get('/conversations', [ConversationController::class, 'index'])->name('conversations.index');
+        Route::get('/conversations/grid-data', [ConversationController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('conversations.grid-data');
         Route::get('/conversations/{id}', [ConversationController::class, 'show'])->name('conversations.show');
         Route::post('/conversations/start-pr/{pr_id}/{supplier_id}', [ConversationController::class, 'startFromPr'])->name('conversations.start.pr');
         Route::post('/conversations/start-po/{po_id}', [ConversationController::class, 'startFromPo'])->name('conversations.start.po');
@@ -984,12 +1015,18 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/local-vendors/grid-data', [PurchasingLocalVendorController::class, 'gridData'])
             ->middleware('no-store')
             ->name('local-vendors.grid-data');
+        Route::get('/local-vendors/change-requests/grid-data', [PurchasingLocalVendorController::class, 'changeRequestsGridData'])
+            ->middleware('no-store')
+            ->name('local-vendors.change-requests.grid-data');
         Route::get('/local-vendors/{vendor}', [PurchasingLocalVendorController::class, 'show'])->name('local-vendors.show');
         Route::post('/local-vendors/change-requests/{request}/approve', [PurchasingLocalVendorController::class, 'approveChange'])->name('local-vendors.change-requests.approve');
         Route::post('/local-vendors/change-requests/{request}/reject', [PurchasingLocalVendorController::class, 'rejectChange'])->name('local-vendors.change-requests.reject');
         Route::get('/local-invoices/{invoice}', [PurchasingLocalVendorController::class, 'showInvoice'])->name('local-invoices.show');
         // Import supplier directory & contact person review
         Route::get('/import-suppliers', [ImportSupplierController::class, 'index'])->name('import-suppliers.index');
+        Route::get('/import-suppliers/grid-data', [ImportSupplierController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('import-suppliers.grid-data');
         Route::get('/import-suppliers/create', [ImportSupplierController::class, 'create'])->name('import-suppliers.create');
         Route::post('/import-suppliers', [ImportSupplierController::class, 'store'])->middleware('throttle:20,1')->name('import-suppliers.store');
         Route::post('/import-suppliers/contact-requests/{changeRequest}/approve', [ImportSupplierController::class, 'approve'])->middleware('throttle:30,1')->name('import-suppliers.contact-requests.approve');
@@ -1112,6 +1149,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('no-store')
             ->name('quotations.period.grid-data');
         Route::get('/quotations/period/{period_id}', [QuotationController::class, 'period'])->name('quotations.period');
+        Route::get('/quotations/grid-data', [QuotationController::class, 'indexGridData'])
+            ->middleware('no-store')
+            ->name('quotations.grid-data');
         Route::get('/quotations/{pr_id}/import-template', [QuotationController::class, 'importTemplate'])->name('quotations.import-template');
         Route::post('/quotations/{pr_id}/import-preview', [QuotationController::class, 'importPreview'])
             ->middleware('throttle:15,1,supplier.quotations.import-preview')
@@ -1126,6 +1166,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/quotations/{pr_id}', [QuotationController::class, 'store'])->name('quotations.store');
         Route::resource('quotations', QuotationController::class)->only(['index', 'show']);
         Route::get('/requests', [PurchasingRequestController::class, 'index'])->name('requests.index');
+        Route::get('/requests/grid-data', [PurchasingRequestController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('requests.grid-data');
         Route::get('/requests/{pr_id}', [PurchasingRequestController::class, 'show'])->name('requests.show');
         Route::get('/purchase-orders', [SupplierPurchaseOrderController::class, 'index'])->name('purchase-orders.index');
         Route::get('/purchase-orders/grid-data', [SupplierPurchaseOrderController::class, 'gridData'])
@@ -1154,6 +1197,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/shipments/{id}/mtc', [SupplierShipmentController::class, 'storeMtc'])->name('shipments.mtc.store');
         Route::delete('/shipments/{id}/mtc/{attachment}', [SupplierShipmentController::class, 'destroyMtc'])->name('shipments.mtc.destroy');
         // Pre-Shipment Inspection: supplier-owned Goods Locations master
+        Route::get('/goods-locations/grid-data', [GoodsLocationController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('goods-locations.grid-data');
         Route::get('/goods-locations/options', [GoodsLocationController::class, 'options'])
             ->middleware('throttle:60,1')
             ->name('goods-locations.options');
@@ -1172,6 +1218,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/claims/{id}/respond', [ClaimController::class, 'respond'])->name('claims.respond');
         // Conversations
         Route::get('/conversations', [App\Http\Controllers\Supplier\ConversationController::class, 'index'])->name('conversations.index');
+        Route::get('/conversations/grid-data', [App\Http\Controllers\Supplier\ConversationController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('conversations.grid-data');
         Route::get('/conversations/{id}', [App\Http\Controllers\Supplier\ConversationController::class, 'show'])->name('conversations.show');
         // Riwayat Harga
         Route::get('/price-history', [SupplierPriceHistoryController::class, 'index'])->name('price-history.index');
@@ -1183,6 +1232,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::match(['get', 'post'], '/price-history/export', [SupplierPriceHistoryController::class, 'export'])->name('price-history.export');
         // Announcements
         Route::get('/announcements', [App\Http\Controllers\Supplier\AnnouncementController::class, 'index'])->name('announcements.index');
+        Route::get('/announcements/grid-data', [App\Http\Controllers\Supplier\AnnouncementController::class, 'gridData'])
+            ->middleware('no-store')
+            ->name('announcements.grid-data');
         Route::get('/announcements/{announcement}', [App\Http\Controllers\Supplier\AnnouncementController::class, 'show'])->name('announcements.show');
         // Company profile & contact person
         Route::get('/company-profile', [SupplierCompanyProfileController::class, 'show'])->name('company-profile.show');

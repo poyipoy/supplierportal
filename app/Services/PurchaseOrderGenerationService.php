@@ -6,7 +6,6 @@ use App\Enums\PoSalesContractStatus;
 use App\Enums\PurchaseRequisitionStatus;
 use App\Enums\QuotationStatus;
 use App\Exceptions\PoGenerationDisabledException;
-use App\Models\AwardReferencePriceSnapshot;
 use App\Models\ExchangeRate;
 use App\Models\PoDocument;
 use App\Models\PoItemProgressUpdate;
@@ -18,12 +17,12 @@ use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
-use App\Services\Pricing\ReferencePriceResolver;
+use App\Services\Pricing\ReferencePriceSnapshotService;
 use App\Services\Procurement\PurchaseRequisitionStateEngine;
 use App\Services\Procurement\QuotationStateEngine;
+use App\Support\BusinessTime;
 use App\Support\Money;
 use App\Support\NotificationCategory;
-use App\Support\Pricing\EvaluationContext;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\Procurement\ProcurementFeatures;
 use Illuminate\Support\Collection;
@@ -196,8 +195,10 @@ class PurchaseOrderGenerationService
             $createdPos = collect();
             $affectedPrIds = $lockedAwards->pluck('pr_id')->unique()->values()->all();
 
+            // Validate every supplier group's currency, logistics, and quotation uniqueness before inserting any PO.
+            $supplierPlans = [];
+            $currencyByAwardId = [];
             foreach ($groupedBySupplier as $supplierId => $supplierAwards) {
-                // Ensure all quotations in this supplier group share the same currency
                 $currencies = $supplierAwards->map(fn ($a) => $a->quotation?->currency)->filter()->unique();
                 if ($currencies->count() > 1) {
                     throw new InvalidArgumentException(__('purchasing.guard_copy.multiple_currencies', ['supplier' => $supplierId, 'currencies' => $currencies->implode(', ')]));
@@ -233,6 +234,37 @@ class PurchaseOrderGenerationService
                 if ($alreadyAssignedQuotations->isNotEmpty()) {
                     throw new InvalidArgumentException(__('purchasing.guard_copy.quotation_assigned', ['quotation' => $alreadyAssignedQuotations->first()]));
                 }
+
+                foreach ($supplierAwards as $award) {
+                    $currencyByAwardId[$award->id] = $currency;
+                }
+
+                $supplierPlans[$supplierId] = [
+                    'awards' => $supplierAwards,
+                    'currency' => $currency,
+                    'port_of_discharge' => $portOfDischarge,
+                    'incoterm' => $incoterm,
+                    'exchange_rate_id' => $exchangeRateId,
+                    'quotation_ids' => $quotationIds,
+                ];
+            }
+
+            // Capture Historical Rules calculation snapshots BEFORE inserting the first PO
+            // so batch POs never include themselves or peer POs created in the same batch.
+            $snapshotService = app(ReferencePriceSnapshotService::class);
+            $precomputedReferenceBatch = $snapshotService->precomputeForAwards(
+                $lockedAwards,
+                $currencyByAwardId,
+                BusinessTime::now(),
+            );
+
+            foreach ($supplierPlans as $supplierId => $plan) {
+                $supplierAwards = $plan['awards'];
+                $currency = $plan['currency'];
+                $portOfDischarge = $plan['port_of_discharge'];
+                $incoterm = $plan['incoterm'];
+                $exchangeRateId = $plan['exchange_rate_id'];
+                $quotationIds = $plan['quotation_ids'];
 
                 // Determine estimated arrival & notes
                 $estimatedArrival = $options['estimated_arrivals'][$supplierId]
@@ -295,11 +327,10 @@ class PurchaseOrderGenerationService
                     ]);
                 }
 
-                // 4c. M06B (§12.2, I-19, I-22): one immutable reference-price
-                // snapshot per award, in this transaction and in either
-                // write-path state; a miss is recorded as not_available.
+                // 4c. Historical Rules & immutable reference-price snapshot per award,
+                // linked to the precomputed calculation snapshot before PO insert.
                 foreach ($supplierAwards as $award) {
-                    $this->snapshotReferencePrice($award, $po);
+                    $snapshotService->persistAwardSnapshot($award, $po, $precomputedReferenceBatch);
                 }
 
                 // 5. Update quotation status to accepted for participating quotations
@@ -462,37 +493,6 @@ class PurchaseOrderGenerationService
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
-    }
-
-    /**
-     * The evaluation date is the generation business date (EvaluationContext);
-     * the resolver never blocks generation.
-     */
-    private function snapshotReferencePrice(PrItemAward $award, PurchaseOrder $po): void
-    {
-        $line = $award->quotationItem;
-        $line->setRelation('prItem', $award->prItem);
-        $result = app(ReferencePriceResolver::class)->resolve($line, EvaluationContext::current(), (string) $po->currency);
-
-        AwardReferencePriceSnapshot::create([
-            'pr_item_award_id' => $award->id,
-            'purchase_order_id' => $po->id,
-            'material_reference_price_id' => $result->reference?->id,
-            'status' => $result->isMatched() ? AwardReferencePriceSnapshot::STATUS_MATCHED : AwardReferencePriceSnapshot::STATUS_NOT_AVAILABLE,
-            'reason_code' => $result->reasonCode,
-            'evaluation_date' => $result->evaluationDate,
-            'dimension_field' => $result->dimensionField,
-            'dimension_value' => $result->dimensionValue,
-            'reference_currency' => $result->reference?->currency,
-            'reference_price_per_kg' => $result->reference === null ? null : (string) $result->reference->price_per_kg,
-            'po_currency' => $result->targetCurrency,
-            'reference_rate_id' => $result->referenceRateId,
-            'po_rate_id' => $result->targetRateId,
-            'converted_reference_price_per_kg' => $result->convertedReferencePricePerKg,
-            'offer_price_per_kg' => $result->offerPricePerKg,
-            'diff_amount_per_kg' => $result->diffAmountPerKg,
-            'diff_percent' => $result->diffPercent,
-        ]);
     }
 
     /**

@@ -412,9 +412,21 @@ class RegionalInvoiceDetailCalendarTest extends TestCase
 
     private function moneyTexts(string $html): array
     {
+        $xpath = $this->document($html);
         $texts = [];
-        foreach ($this->document($html)->query('//*[not(*) and contains(text(), "Rp ")]') as $node) {
+        foreach ($xpath->query('//*[not(self::script) and not(*) and contains(text(), "Rp ")]') as $node) {
             $texts[] = trim($node->textContent);
+        }
+        foreach ($xpath->query('//script[@data-adasi-grid-config]') as $script) {
+            $decoded = json_decode(trim($script->textContent), true);
+            $rows = is_array($decoded) ? ($decoded['initialRows'] ?? []) : [];
+            foreach ($rows as $row) {
+                foreach (($row['cells'] ?? []) as $cell) {
+                    if (is_array($cell) && ($cell['type'] ?? null) === 'money' && isset($cell['formatted'])) {
+                        $texts[] = trim((string) $cell['formatted']);
+                    }
+                }
+            }
         }
 
         return $texts;
@@ -448,9 +460,37 @@ class RegionalInvoiceDetailCalendarTest extends TestCase
 
     private function rowCell(string $html, string $key, int $cell): string
     {
-        $nodes = $this->document($html)->query('//tr[td[normalize-space(.)="'.$key.'"]]/td');
-        $this->assertGreaterThan($cell, $nodes->length, 'Missing row '.$key);
+        $xpath = $this->document($html);
+        $nodes = $xpath->query('//tr[td[normalize-space(.)="'.$key.'"]]/td');
+        if ($nodes !== false && $nodes->length > $cell) {
+            return trim($nodes->item($cell)->textContent);
+        }
 
-        return trim($nodes->item($cell)->textContent);
+        // Support local-mode AG Grid SSR JSON payloads.
+        $scripts = $xpath->query('//script[@data-adasi-grid-config]');
+        if ($scripts !== false) {
+            foreach ($scripts as $script) {
+                $decoded = json_decode(trim($script->textContent), true);
+                $rows = is_array($decoded) ? ($decoded['initialRows'] ?? []) : [];
+                if (! is_array($rows)) {
+                    continue;
+                }
+                foreach ($rows as $row) {
+                    $cells = $row['cells'] ?? [];
+                    if (! is_array($cells)) {
+                        continue;
+                    }
+                    $values = array_values(array_map(
+                        static fn ($c): string => is_array($c) ? trim((string) ($c['formatted'] ?? $c['label'] ?? $c['raw'] ?? '')) : trim((string) $c),
+                        $cells,
+                    ));
+                    if (in_array($key, $values, true) && array_key_exists($cell, $values)) {
+                        return $values[$cell];
+                    }
+                }
+            }
+        }
+
+        $this->fail('Missing row '.$key);
     }
 }

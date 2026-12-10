@@ -361,6 +361,7 @@ export function renderTypedCellElement({
     doc = typeof document !== 'undefined' ? document : null,
     win = typeof window !== 'undefined' ? window : null,
     fetchImpl = null,
+    skipActionKeys = [],
 } = {}) {
     if (!doc) return { el: null, cleanup: () => {} };
 
@@ -380,6 +381,7 @@ export function renderTypedCellElement({
             doc,
             win,
             fetchImpl,
+            skipKeys: skipActionKeys,
         });
     }
 
@@ -460,6 +462,7 @@ export function createAgCellRendererClass({
     doc = typeof document !== 'undefined' ? document : null,
     win = typeof window !== 'undefined' ? window : null,
     fetchImpl = null,
+    skipActionKeys = [],
 } = {}) {
     return class AdasiAgCellRenderer {
         init(params) {
@@ -493,6 +496,7 @@ export function createAgCellRendererClass({
                 doc: this.ownerDoc,
                 win: this.ownerWin,
                 fetchImpl,
+                skipActionKeys,
             });
 
             if (typeof this.gui.replaceChildren === 'function') {

@@ -48,10 +48,12 @@
     @endif
 
     {{-- U7: Langkah berikutnya — satu aksi utama sesuai status --}}
-    <section class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="next-step-title" data-next-step="{{ strtolower($audit->status) }}">
-        <header class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:px-4 tw:py-3">
+    <x-ui.card aria-labelledby="next-step-title" data-next-step="{{ strtolower($audit->status) }}">
+        <x-slot:header>
             <h2 id="next-step-title" class="tw:m-0 tw:text-ui-base tw:font-semibold tw:text-on-surface">{{ __('supplier_audit.next_step.title') }}</h2>
-            @if($canRevise || $canDeadline || $canCancel)
+        </x-slot:header>
+        @if($canRevise || $canDeadline || $canCancel)
+            <x-slot:actions>
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1" x-data>
                     <span class="tw:me-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('supplier_audit.next_step.more') }}:</span>
                     @if($canRevise)
@@ -70,10 +72,10 @@
                         </x-ui.button>
                     @endif
                 </div>
-            @endif
-        </header>
+            </x-slot:actions>
+        @endif
 
-        <div class="tw:p-4">
+        <div>
             @if($isSubmitted)
                 <ol class="tw:m-0 tw:grid tw:list-none tw:gap-5 tw:p-0 tw:md:grid-cols-3">
                     <li class="tw:grid tw:content-start tw:gap-2">
@@ -131,7 +133,7 @@
                 @endif
             @endif
         </div>
-    </section>
+    </x-ui.card>
 
     <div class="tw:grid tw:gap-5 tw:xl:grid-cols-[minmax(0,1fr)_20rem]">
         <section class="tw:grid tw:min-w-0 tw:content-start tw:gap-3" aria-labelledby="answers-title">
@@ -152,7 +154,7 @@
         </section>
 
         <aside class="tw:grid tw:content-start tw:gap-4">
-            <section class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4" aria-labelledby="assignment-title">
+            <x-ui.card aria-labelledby="assignment-title">
                 <h2 id="assignment-title" class="tw:m-0 tw:mb-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('supplier_audit.fields.template') }}</h2>
                 <dl class="tw:m-0 tw:grid tw:grid-cols-[auto_1fr] tw:gap-x-3 tw:gap-y-1 tw:text-ui-xs">
                     <dt class="tw:text-on-surface-variant">{{ __('supplier_audit.fields.assigned_by') }}</dt>
@@ -162,9 +164,9 @@
                     <dt class="tw:text-on-surface-variant">{{ __('supplier_audit.fields.template') }}</dt>
                     <dd class="tw:m-0 tw:text-on-surface">v{{ $audit->template?->version }}</dd>
                 </dl>
-            </section>
+            </x-ui.card>
 
-            <section class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4" aria-labelledby="history-title">
+            <x-ui.card aria-labelledby="history-title">
                 <h2 id="history-title" class="tw:m-0 tw:mb-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('supplier_audit.labels.history') }}</h2>
                 <ol class="tw:m-0 tw:list-none tw:divide-y tw:divide-outline-variant tw:p-0" data-supplier-audit-history>
                     @foreach($audit->statusHistories->reverse() as $history)
@@ -179,7 +181,7 @@
                         </li>
                     @endforeach
                 </ol>
-            </section>
+            </x-ui.card>
         </aside>
     </div>
 

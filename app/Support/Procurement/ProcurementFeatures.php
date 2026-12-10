@@ -71,6 +71,11 @@ final class ProcurementFeatures
         return (bool) config('procurement.po_document_status_read_only', true);
     }
 
+    public static function legacyReferencePriceWritesEnabled(): bool
+    {
+        return (bool) config('procurement.legacy_reference_price_writes_enabled', false);
+    }
+
     /**
      * Surplus requested without the write path that can order it.
      */

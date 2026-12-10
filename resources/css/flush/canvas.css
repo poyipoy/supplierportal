@@ -1,0 +1,50 @@
+/*
+ * Flush surface — canvas and workspace shell (PR 1.1).
+ *
+ * Pages sit directly in the workspace panel, the way an Infor LN UI session
+ * sits in its application panel: no grey canvas, no gutter, the active
+ * session tab joins the page. Every rule is scoped to html[data-surface="flush"]
+ * (set by layouts.app from App\Support\Ui\Surface) and lives inside
+ * @media screen, so print, auth, guest and public-document pages are untouched.
+ */
+@media screen {
+    /* One token turns the canvas, active tab, shell stage and iframe into the
+       page surface; --md-surface already follows light/dark. The override sits
+       on body, so :root keeps the canvas value for the Shortcuts home below. */
+    :root[data-surface="flush"] {
+        --ui-canvas-original: var(--ui-workspace-bg);
+        --ui-canvas-original-rgb: var(--ui-workspace-bg-rgb);
+        --ui-flush-inline: var(--ui-density-panel-inline, 1rem);
+        --ui-flush-block: var(--ui-density-panel-block, .875rem);
+    }
+
+    html[data-surface="flush"] body {
+        --ui-workspace-bg: var(--md-surface);
+        --ui-workspace-bg-rgb: var(--md-surface-rgb);
+        background-color: var(--md-surface);
+    }
+
+    /* Content area: no gutter. Flush components (.ui-flush-edge) carry their
+       own inline padding. Selectors repeat the base, density, embed and
+       customization rules with the attribute prefix so they win on
+       specificity (app.css .content-area rules, workspace-shell.css:32,59). */
+    html[data-surface="flush"] #main-content.content-area:not(.workspace-stage),
+    html[data-surface="flush"][data-workspace-embed="true"] #main-content.content-area:not(.workspace-stage),
+    html[data-surface="flush"] #main-content.content-area:not(.workspace-stage):has(#customizationForm) {
+        padding: 0;
+    }
+
+    /* Mobile: compact inline padding. */
+    @media (max-width: 991.98px) {
+        :root[data-surface="flush"] {
+            --ui-flush-inline: .75rem;
+        }
+    }
+
+    /* Shortcuts home keeps its original layout: card panes on the workspace
+       canvas, like the LN UI start page (a launcher, not a session). */
+    html[data-surface="flush"] .workspace-shortcuts-panel {
+        --ui-workspace-bg: var(--ui-canvas-original);
+        --ui-workspace-bg-rgb: var(--ui-canvas-original-rgb);
+    }
+}

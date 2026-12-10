@@ -62,6 +62,7 @@
         :title="__('ga.self_service.table_title')"
         variant="index"
         table-key="employee.claims"
+        drill-action="detail"
         :data-url="route($routePrefix.'.grid-data')"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"

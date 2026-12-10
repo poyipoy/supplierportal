@@ -282,7 +282,7 @@
                         :aria-labelledby="`{{ $id }}-${item._uid}-relations-caption`"
                         class="ui-focus-ring tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant"
                     >
-                        <table class="tw:w-full tw:border-collapse tw:text-ui-xs ga-relations-table">
+                        <table data-adasi-matrix class="ui-table ui-table--sm tw:w-full tw:border-collapse tw:text-ui-xs ga-relations-table">
                             <caption :id="`{{ $id }}-${item._uid}-relations-caption`" class="tw:sr-only">{{ __('ga.entertainment.section_relations') }}</caption>
                             <thead class="tw:bg-[var(--ui-table-header-bg)] tw:border-b tw:border-outline">
                                 <tr class="tw:text-left tw:text-on-surface">

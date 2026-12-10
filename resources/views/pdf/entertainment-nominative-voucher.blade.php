@@ -1,11 +1,13 @@
 {{-- Fixed Indonesian tax form: Lampiran SE-27/PJ.22/1986 (A4 Landscape, monochrome, locale-invariant). --}}
 @php
     use App\Support\Pdf\EntertainmentNominativePdf;
+    use App\Support\Pdf\FormDocument;
 
     $doc = EntertainmentNominativePdf::data($voucher, isset($branch) && is_string($branch) ? $branch : null);
     $fonts = $doc['fonts'];
     $letterhead = $doc['letterhead'];
     $cols = $doc['columns'];
+    $editedGaWatermark = $doc['is_edited_by_ga'] ? FormDocument::editedGaWatermark() : null;
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -39,13 +41,31 @@
         .title-block { width: 279mm; text-align: center; margin-top: 0.5mm; margin-bottom: 1.8mm; }
         .title-main { font-size: 8.8pt; font-weight: bold; line-height: 3.8mm; letter-spacing: 0.12pt; }
         .title-sub { font-size: 8.3pt; font-weight: bold; line-height: 3.6mm; }
-        .ga-edited-note {
+        .ga-watermark {
+            position: fixed;
+            top: 32mm;
+            left: 44.5mm;
+            width: 190mm;
+            text-align: center;
+            z-index: -1;
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .ga-watermark img {
+            width: 190mm;
+            height: auto;
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .ga-authorized-note {
             font-family: 'DejaVu Sans', Helvetica, sans-serif;
             font-style: italic;
-            font-size: 7.5pt;
+            font-size: 7.2pt;
             line-height: 3.4mm;
             text-align: left;
-            margin-bottom: 0.9mm;
+            margin-top: 1mm;
             color: #000;
         }
 
@@ -151,8 +171,8 @@
         <div class="title-sub">TAHUN PAJAK</div>
     </div>
 
-    @if($doc['is_edited_by_ga'])
-        <div class="ga-edited-note">edited by GA</div>
+    @if($editedGaWatermark)
+        <div class="ga-watermark"><img src="{{ $editedGaWatermark }}" alt=""></div>
     @endif
 
     <table class="nom-table">
@@ -229,6 +249,10 @@
             </tr>
         </tbody>
     </table>
+
+    @if($doc['is_edited_by_ga'])
+        <div class="ga-authorized-note">Full Authorized by HRGA Dept. Head</div>
+    @endif
 
     <table class="signatures">
         <tr>

@@ -10,6 +10,7 @@
     {{-- Grid-First Workspace: the grid command bar carries search and export; the Status, Currency
          and PR No. filter cells and the scope chips replace the former filter bar. --}}
     <x-ui.ag-grid
+        drill-action="detail"
         id="purchasingQuotationsGrid"
         :title="__('purchasing.copy.supplier_quotations')"
         variant="index"

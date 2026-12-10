@@ -213,6 +213,7 @@ export function createGridUiController({
     bulkBarEl,
     bulkCountEl,
     config,
+    mode = 'paginated',
     state,
     i18n,
     win,
@@ -302,7 +303,7 @@ export function createGridUiController({
         const filtered = hasActiveFiltering();
         if (emptyTitleEl) {
             emptyTitleEl.textContent = filtered
-                ? (i18n?.states?.empty_filtered_title || 'No matching records')
+                ? ((mode === 'local' ? i18n?.local?.no_match : null) || i18n?.states?.empty_filtered_title || 'No matching records')
                 : (config.emptyTitle || i18n?.states?.empty_title || 'No records found');
         }
         if (emptyDescEl) {

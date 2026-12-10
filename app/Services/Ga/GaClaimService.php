@@ -182,10 +182,6 @@ class GaClaimService
 
                 $pendingVoucher = ($requiresDeptHead || $requiresGa) && $issuesVoucherNow;
                 $immediate = $issuesVoucherNow && ! $requiresDeptHead && ! $requiresGa;
-
-                if ($claimType === GaClaim::TYPE_ADVANCE_PAYMENT && GaClaim::openAdvanceRequestsFor($employee->id)->exists()) {
-                    throw new BusinessRuleException(__('ga.advance.open_exists'));
-                }
                 $bankAccount = $this->resolveActiveBankAccount($employee, $data['employee_bank_account_id'] ?? null);
                 $suffix = $this->allocateClaimSuffix();
                 $initialStatus = match (true) {
@@ -532,7 +528,7 @@ class GaClaimService
         $rules = [
             'claim_type' => ['required', Rule::in($allowedTypes)],
             'company_branch' => ClaimRules::companyBranch(),
-            'supporting' => [Rule::requiredIf($isEntertainment && ! $hasDocument), 'array', 'max:'.(int) config('ga_claims.evidence_max_files', 5)],
+            'supporting' => ['nullable', 'array', 'max:'.(int) config('ga_claims.evidence_max_files', 5)],
             'supporting.*' => ['file', 'mimes:pdf,jpg,jpeg,png,xlsx,xls,doc,docx', 'max:10240'],
         ];
         if (! $isResubmit && $isEntertainment) {

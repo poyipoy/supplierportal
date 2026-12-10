@@ -44,7 +44,7 @@
                 :title="__('purchasing.copy.general_information')"
                 :description="__('purchasing.copy.set_the_procurement_period_specify_invited_suppliers_and_update_requisition_instructions')"
             >
-                <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
+                <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2 tw:lg:grid-cols-3' }}">
                     <x-ui.select name="period_id" id="period_id" :label="__('purchasing.copy.quotation_period')" class="pr-period-field" required>
                         <option value="">{{ __('purchasing.copy.select_period') }}</option>
                         @foreach($periods as $period)

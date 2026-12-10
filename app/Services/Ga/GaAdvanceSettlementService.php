@@ -111,9 +111,9 @@ class GaAdvanceSettlementService
             'shortfall_bank_account_id' => [Rule::requiredIf($outcome === GaAdvanceSettlement::OUTCOME_SHORTFALL), 'nullable', 'integer'],
             'shortfall_note' => ['nullable', 'string', 'max:1000'],
             'remarks' => ['nullable', 'string', 'max:1000'],
-            'settlement_receipt' => [Rule::requiredIf($receiptCount === 0), 'array', 'max:'.(int) config('ga_claims.settlement_receipt_max_files', 10)],
+            'settlement_receipt' => ['nullable', 'array', 'max:'.(int) config('ga_claims.settlement_receipt_max_files', 10)],
             'settlement_receipt.*' => $fileRules,
-            'refund_proof' => [Rule::requiredIf($outcome === GaAdvanceSettlement::OUTCOME_REFUND && $proofCount === 0), 'array', 'max:'.(int) config('ga_claims.refund_proof_max_files', 2)],
+            'refund_proof' => ['nullable', 'array', 'max:'.(int) config('ga_claims.refund_proof_max_files', 2)],
             'refund_proof.*' => $fileRules,
         ];
         Validator::make([...$data, ...$newFiles], $rules, [
@@ -321,9 +321,9 @@ class GaAdvanceSettlementService
             }
 
             if ($settlement->outcome === GaAdvanceSettlement::OUTCOME_REFUND
-                && ($settlement->refund_transfer_date === null || ! $settlement->documents()->where('document_type', 'refund_proof')->exists())) {
+                && $settlement->refund_transfer_date === null) {
                 throw ValidationException::withMessages([
-                    'refund_proof' => __('ga.ga_approval.edit.refund_proof_missing_for_approve'),
+                    'refund_transfer_date' => __('ga.settlement.refund_transfer_date_required'),
                 ]);
             }
 

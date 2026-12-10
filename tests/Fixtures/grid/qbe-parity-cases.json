@@ -1,0 +1,240 @@
+{
+  "business_timezone": "Asia/Jakarta",
+  "rows": [
+    {
+      "id": "r1",
+      "name": "Alpha Steel 100%",
+      "code": "MAT_01",
+      "qty": "10.5000",
+      "due_date": "2026-06-15",
+      "created_at": "2026-06-15T02:30:00Z",
+      "status": "open",
+      "is_active": true
+    },
+    {
+      "id": "r2",
+      "name": "Café Alloy",
+      "code": "MAT!02",
+      "qty": "25.0000",
+      "due_date": "2026-06-20",
+      "created_at": "2026-06-15T16:59:59Z",
+      "status": "closed",
+      "is_active": false
+    },
+    {
+      "id": "r3",
+      "name": "Beta Pipe",
+      "code": "PIPE\\03",
+      "qty": "25.0000",
+      "due_date": "2026-06-25",
+      "created_at": "2026-06-15T17:00:00Z",
+      "status": "open",
+      "is_active": true
+    },
+    {
+      "id": "r4",
+      "name": "",
+      "code": "EMPTY_04",
+      "qty": "0.0000",
+      "due_date": "2026-07-01",
+      "created_at": "2026-06-16T10:00:00Z",
+      "status": "draft",
+      "is_active": false
+    },
+    {
+      "id": "r5",
+      "name": "   ",
+      "code": "SPACE_05",
+      "qty": "-5.2500",
+      "due_date": null,
+      "created_at": null,
+      "status": "draft",
+      "is_active": null
+    },
+    {
+      "id": "r6",
+      "name": null,
+      "code": null,
+      "qty": null,
+      "due_date": "2026-06-15",
+      "created_at": "2026-06-14T17:00:00Z",
+      "status": null,
+      "is_active": true
+    }
+  ],
+  "cases": [
+    {
+      "name": "text_contains_literal_percent",
+      "filters": { "name": { "op": "contains", "val": "100%" } },
+      "expected": ["r1"]
+    },
+    {
+      "name": "text_contains_literal_underscore",
+      "filters": { "code": { "op": "contains", "val": "MAT_01" } },
+      "expected": ["r1"]
+    },
+    {
+      "name": "text_contains_literal_bang_and_backslash",
+      "filters": { "code": { "op": "contains", "val": "!" } },
+      "expected": ["r2"]
+    },
+    {
+      "name": "text_contains_literal_backslash",
+      "filters": { "code": { "op": "contains", "val": "\\" } },
+      "expected": ["r3"]
+    },
+    {
+      "name": "text_contains_case_and_accent_insensitive",
+      "filters": { "name": { "op": "contains", "val": "cafe" } },
+      "expected": ["r2"]
+    },
+    {
+      "name": "text_not_contains_excludes_null",
+      "filters": { "name": { "op": "not_contains", "val": "beta" } },
+      "expected": ["r1", "r2", "r4", "r5"]
+    },
+    {
+      "name": "text_starts",
+      "filters": { "name": { "op": "starts", "val": "alpha" } },
+      "expected": ["r1"]
+    },
+    {
+      "name": "text_ends",
+      "filters": { "name": { "op": "ends", "val": "pipe" } },
+      "expected": ["r3"]
+    },
+    {
+      "name": "text_eq_case_insensitive",
+      "filters": { "name": { "op": "eq", "val": "BETA PIPE" } },
+      "expected": ["r3"]
+    },
+    {
+      "name": "text_neq_excludes_null",
+      "filters": { "name": { "op": "neq", "val": "Beta Pipe" } },
+      "expected": ["r1", "r2", "r4", "r5"]
+    },
+    {
+      "name": "text_empty_includes_null_empty_and_spaces",
+      "filters": { "name": { "op": "empty" } },
+      "expected": ["r4", "r5", "r6"]
+    },
+    {
+      "name": "text_not_empty_excludes_null_empty_and_spaces",
+      "filters": { "name": { "op": "not_empty" } },
+      "expected": ["r1", "r2", "r3"]
+    },
+    {
+      "name": "text_in",
+      "filters": { "code": { "op": "in", "values": ["MAT_01", "SPACE_05"] } },
+      "expected": ["r1", "r5"]
+    },
+    {
+      "name": "number_eq",
+      "filters": { "qty": { "op": "eq", "val": "25" } },
+      "expected": ["r2", "r3"]
+    },
+    {
+      "name": "number_neq_excludes_null",
+      "filters": { "qty": { "op": "neq", "val": "25" } },
+      "expected": ["r1", "r4", "r5"]
+    },
+    {
+      "name": "number_gt_and_gte",
+      "filters": { "qty": { "op": "gt", "val": "10.5" } },
+      "expected": ["r2", "r3"]
+    },
+    {
+      "name": "number_lte_negative",
+      "filters": { "qty": { "op": "lte", "val": "0" } },
+      "expected": ["r4", "r5"]
+    },
+    {
+      "name": "number_between_inclusive",
+      "filters": { "qty": { "op": "between", "val": "0", "val_to": "10.5" } },
+      "expected": ["r1", "r4"]
+    },
+    {
+      "name": "number_empty",
+      "filters": { "qty": { "op": "empty" } },
+      "expected": ["r6"]
+    },
+    {
+      "name": "date_eq",
+      "filters": { "due_date": { "op": "eq", "val": "2026-06-15" } },
+      "expected": ["r1", "r6"]
+    },
+    {
+      "name": "date_between_inclusive",
+      "filters": { "due_date": { "op": "between", "val": "2026-06-15", "val_to": "2026-06-25" } },
+      "expected": ["r1", "r2", "r3", "r6"]
+    },
+    {
+      "name": "date_empty",
+      "filters": { "due_date": { "op": "empty" } },
+      "expected": ["r5"]
+    },
+    {
+      "name": "datetime_eq_business_day_asia_jakarta",
+      "filters": { "created_at": { "op": "eq", "val": "2026-06-15" } },
+      "expected": ["r1", "r2", "r6"]
+    },
+    {
+      "name": "datetime_gt_business_day_asia_jakarta",
+      "filters": { "created_at": { "op": "gt", "val": "2026-06-15" } },
+      "expected": ["r3", "r4"]
+    },
+    {
+      "name": "datetime_between_days_inclusive_end_of_day",
+      "filters": { "created_at": { "op": "between", "val": "2026-06-15", "val_to": "2026-06-16" } },
+      "expected": ["r1", "r2", "r3", "r4", "r6"]
+    },
+    {
+      "name": "datetime_empty",
+      "filters": { "created_at": { "op": "empty" } },
+      "expected": ["r5"]
+    },
+    {
+      "name": "enum_eq",
+      "filters": { "status": { "op": "eq", "val": "open" } },
+      "expected": ["r1", "r3"]
+    },
+    {
+      "name": "enum_in",
+      "filters": { "status": { "op": "in", "values": ["closed", "draft"] } },
+      "expected": ["r2", "r4", "r5"]
+    },
+    {
+      "name": "boolean_eq_true",
+      "filters": { "is_active": { "op": "eq", "val": "true" } },
+      "expected": ["r1", "r3", "r6"]
+    },
+    {
+      "name": "boolean_neq_true_excludes_null",
+      "filters": { "is_active": { "op": "neq", "val": "true" } },
+      "expected": ["r2", "r4"]
+    },
+    {
+      "name": "global_search_across_searchable_columns",
+      "search": "mat",
+      "filters": {},
+      "expected": ["r1", "r2"]
+    },
+    {
+      "name": "sort_number_asc_nulls_first_then_text_desc",
+      "filters": {},
+      "sort": [
+        { "col": "qty", "dir": "asc" },
+        { "col": "name", "dir": "desc" }
+      ],
+      "expected": ["r6", "r5", "r4", "r1", "r2", "r3"]
+    },
+    {
+      "name": "sort_date_desc_nulls_last",
+      "filters": {},
+      "sort": [
+        { "col": "due_date", "dir": "desc" }
+      ],
+      "expected": ["r4", "r3", "r2", "r1", "r6", "r5"]
+    }
+  ]
+}

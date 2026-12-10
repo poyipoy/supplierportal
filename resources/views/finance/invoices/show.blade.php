@@ -170,24 +170,23 @@
                         @endif
                     </div>
 
-                    <div class="ui-table-responsive">
-                        <table class="ui-table ui-table--sm tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-                            <thead><tr><th>{{ __('local_invoice.detail.gr_number') }}</th><th>{{ __('local_invoice.labels.date') }}</th><th class="tw:text-end">{{ __('common.fields.qty') }}</th><th scope="col">{{ __('local_procurement.labels.uom') }}</th><th class="tw:text-end">{{ __('local_invoice.three_way_match.gr_amount') }}</th><th>{{ __('local_invoice.labels.status') }}</th></tr></thead>
-                            <tbody>
-                            @forelse($invoice->goodsReceiptHistories->sortBy('id') as $history)
-                                <tr>
-                                    <td class="ui-tabular-nums ui-col-data-name">{{ $history->gr_number_snapshot }}</td>
-                                    <td class="ui-tabular-nums">{{ $history->goodsReceipt?->gr_date ? $regionalFormatter->date($history->goodsReceipt->gr_date, 'human') : '—' }}</td>
-                                    <td class="tw:text-end ui-tabular-nums">{{ $history->gr_qty_snapshot !== null ? rtrim(rtrim(number_format((float) $history->gr_qty_snapshot, 4, ',', '.'), '0'), ',') : ($history->goodsReceipt?->qty !== null ? rtrim(rtrim(number_format((float) $history->goodsReceipt->qty, 4, ',', '.'), '0'), ',') : '—') }}</td><td>{{ $history->gr_uom_snapshot ?? '—' }}</td>
-                                    <td class="tw:text-end ui-tabular-nums">{{ $history->gr_amount_snapshot !== null ? 'Rp ' . $regionalFormatter->money($history->gr_amount_snapshot) : '—' }}</td>
-                                    <td><x-ui.status-chip :tone="$history->state === 'CONSUMED' ? 'success' : ($history->state === 'RELEASED' ? 'neutral' : 'warning')">{{ \App\Support\StatusHelper::localFinanceLabel($history->state) }}</x-ui.status-chip></td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="6" class="tw:text-center tw:text-on-surface-variant">{{ __('local_procurement.empty.authoritative_history') }}</td></tr>
-                            @endforelse
-                            </tbody>
-                        </table>
-                    </div>
+                    @php
+                        $financeGrHistoryLocal = \App\Support\Grid\FinanceDetailLocalGrids::invoiceGrHistories($invoice->goodsReceiptHistories->sortBy('id'), $regionalFormatter, includeAmount: true);
+                    @endphp
+                    @if($financeGrHistoryLocal['total'] === 0)
+                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.empty.authoritative_history') }}</p>
+                    @else
+                        <x-ui.ag-grid
+                            id="financeInvoiceGrHistoryGrid"
+                            variant="detail"
+                            mode="local"
+                            :columns="$financeGrHistoryLocal['columns']"
+                            :initial-rows="$financeGrHistoryLocal['rows']"
+                            :local-total="$financeGrHistoryLocal['total']"
+                            :local-truncated="$financeGrHistoryLocal['truncated']"
+                            :aria-label="__('finance.invoice_ui.po_gr_title')"
+                        />
+                    @endif
                 </x-ui.card>
             @endif
 

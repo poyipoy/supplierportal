@@ -8,6 +8,18 @@ use App\Models\SupplierAudit;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\SupplierAudit\SupplierAuditAnswerService;
 use App\Services\SupplierAudit\SupplierAuditInvoiceGate;
+use App\Services\UserPreferenceService;
+use App\Support\Grid\GridAction;
+use App\Support\Grid\GridCells;
+use App\Support\Grid\GridColumn;
+use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridQueryApplier;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\TableViewRegistry;
+use App\Support\PortalPath;
+use App\Support\StatusHelper;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +27,7 @@ use Illuminate\Support\Facades\Gate;
 
 class SupplierAuditController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
         Gate::authorize('viewAny', SupplierAudit::class);
 
@@ -27,18 +39,77 @@ class SupplierAuditController extends Controller
             ->latest('id')
             ->first();
 
-        $history = SupplierAudit::query()
-            ->where('supplier_id', $user->id)
-            ->when($activeAudit, fn ($query) => $query->whereKeyNot($activeAudit->id))
-            ->latest('id')
-            ->paginate(10)
-            ->withQueryString();
+        $userPrefs = $user ? $preferences->for($user) : [];
 
         return view('local-supplier.supplier-audits.index', [
             'activeAudit' => $activeAudit,
             'progress' => $activeAudit?->progress(),
-            'history' => $history,
+            'pageSize' => (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE),
+            'tableViewPayload' => TableViewRegistry::ssrPayload($user, 'local_supplier.supplier_audits', $request),
+            'gridColumns' => $this->gridColumns(),
         ]);
+    }
+
+    public function gridData(Request $request, RegionalDisplayFormatter $regionalFormatter): GridResponse
+    {
+        Gate::authorize('viewAny', SupplierAudit::class);
+
+        $user = $request->user();
+        $activeAuditId = SupplierAudit::query()
+            ->where('supplier_id', $user->id)
+            ->active()
+            ->latest('id')
+            ->value('id');
+
+        $query = SupplierAudit::query()
+            ->where('supplier_audits.supplier_id', (int) $user->id)
+            ->when($activeAuditId !== null, fn (Builder $q) => $q->whereKeyNot($activeAuditId));
+
+        $gridRequest = GridRequest::fromHttpRequest($request);
+
+        $page = GridQueryApplier::apply(
+            query: $query,
+            request: $gridRequest,
+            columns: $this->gridColumnMap(),
+            defaultOrder: static function (Builder $q): void {
+                $q->orderByDesc('supplier_audits.id');
+            },
+            tieBreaker: static function (Builder $q): void {
+                $q->orderByDesc('supplier_audits.id');
+            },
+        );
+
+        return GridResponse::fromPage($page, static function (SupplierAudit $audit) use ($request, $regionalFormatter): array {
+            $showUrl = PortalPath::routePath('local-supplier.supplier-audits.show', $audit, $request);
+
+            return GridResponse::row(
+                id: $audit->getRouteKey(),
+                cells: [
+                    'period_label' => GridCells::link(
+                        $audit->period_label,
+                        $showUrl,
+                    ),
+                    'status' => GridCells::status(
+                        $audit->status,
+                        StatusHelper::supplierAuditLabel($audit->status),
+                        StatusHelper::supplierAuditTone($audit->status),
+                    ),
+                    'submitted_at' => GridCells::datetime(
+                        $audit->submitted_at,
+                        formatted: $audit->submitted_at ? $regionalFormatter->timestamp($audit->submitted_at) : '—',
+                    ),
+                ],
+                actions: [
+                    GridAction::make(
+                        key: 'detail',
+                        label: __('common.actions.details'),
+                        url: $showUrl,
+                        primary: true,
+                    ),
+                ],
+                mmtRef: $audit->period_label,
+            );
+        });
     }
 
     public function show(SupplierAudit $supplierAudit)
@@ -108,5 +179,69 @@ class SupplierAuditController extends Controller
         }
 
         return redirect()->to($url)->with('success', $message);
+    }
+
+    private function gridColumnMap(): GridColumnMap
+    {
+        return new GridColumnMap([
+            GridColumn::text('period_label', dbColumn: 'supplier_audits.period_label', searchable: true, sortable: true, filterable: true),
+            GridColumn::enum('status', dbColumn: 'supplier_audits.status', allowedValues: SupplierAudit::STATUSES, sortable: true, filterable: true),
+            GridColumn::datetime('submitted_at', dbColumn: 'supplier_audits.submitted_at', sortable: true, filterable: true),
+        ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function gridColumns(): array
+    {
+        return [
+            [
+                'field' => 'period_label',
+                'headerName' => __('supplier_audit.fields.period'),
+                'type' => 'link',
+                'minWidth' => 200,
+                'flex' => 1.4,
+                'sortable' => true,
+                'filter' => 'text',
+                'pinned' => 'left',
+                'lockPinned' => true,
+                'required' => true,
+            ],
+            [
+                'field' => 'status',
+                'headerName' => __('supplier_audit.fields.status'),
+                'type' => 'status',
+                'minWidth' => 160,
+                'width' => 185,
+                'sortable' => true,
+                'filter' => 'select',
+                'filterOptions' => collect(SupplierAudit::STATUSES)->map(static fn (string $status): array => [
+                    'value' => $status,
+                    'label' => StatusHelper::supplierAuditLabel($status),
+                ])->values()->all(),
+            ],
+            [
+                'field' => 'submitted_at',
+                'headerName' => __('supplier_audit.fields.submitted_at'),
+                'type' => 'datetime',
+                'minWidth' => 180,
+                'width' => 200,
+                'sortable' => true,
+                'filter' => 'date',
+            ],
+            [
+                'field' => 'actions',
+                'headerName' => __('common.table.action'),
+                'type' => 'actions',
+                'width' => 110,
+                'minWidth' => 96,
+                'sortable' => false,
+                'filter' => false,
+                'pinned' => 'right',
+                'lockPinned' => true,
+                'required' => true,
+            ],
+        ];
     }
 }

@@ -35,13 +35,15 @@
 
     @if($pendingRequest)
         @php $proposed = $pendingRequest->proposed_data ?? []; @endphp
-        <section aria-labelledby="pending-contact-title" class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-warning tw:bg-surface tw:shadow-ui-surface">
-            <header class="tw:flex tw:flex-col tw:gap-1 tw:border-b tw:border-outline-variant tw:px-4 tw:py-3 tw:sm:flex-row tw:sm:items-center tw:sm:justify-between">
+        <x-ui.card padding="none" aria-labelledby="pending-contact-title" class="tw:border-warning">
+            <x-slot:header>
                 <h2 id="pending-contact-title" class="ui-text-balance tw:m-0 tw:text-sm tw:font-bold tw:text-on-surface">{{ __('supplier_contact.directory.pending_title') }}</h2>
+            </x-slot:header>
+            <x-slot:actions>
                 <span class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">
                     {{ __('supplier_contact.directory.pending_meta', ['date' => $regionalFormatter->timestamp($pendingRequest->requested_at, 'datetime')]) }}
                 </span>
-            </header>
+            </x-slot:actions>
 
             <div class="ui-table-responsive">
                 <table class="ui-table tw:align-middle tw:m-0 tw:text-ui-sm">
@@ -103,7 +105,7 @@
                     </x-ui.button>
                 </form>
             </div>
-        </section>
+        </x-ui.card>
     @endif
 
     <div class="tw:grid tw:items-start tw:gap-4 tw:lg:grid-cols-2">

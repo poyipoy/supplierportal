@@ -136,6 +136,7 @@ function stubNetwork() {
             url,
             options,
             respond: (data) => resolve({ ok: true, json: async () => data }),
+            failStatus: (status = 500) => resolve({ ok: false, status, json: async () => ({}) }),
         });
         options.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
     });
@@ -275,6 +276,30 @@ test('tabs inside a server-rendered nav only move aria-current, while legacy pil
         assert.equal(navTabB.getAttribute('aria-current'), 'page');
         assert.equal(navTabB.classList.contains('tw:bg-primary'), false, 'nav tabs are styled by aria-current, not by JS class lists');
         assert.equal(legacyPill.classList.contains('tw:bg-primary'), true, 'DRP/comparison pills keep the old behaviour');
+    } finally {
+        restoreNetwork();
+    }
+});
+
+test('tabs inside a flush underline strip ([data-tab-strip]) only move aria-current', async () => {
+    const calls = stubNetwork();
+    const strip = makeElement();
+    const stripTabA = makeTabLink('/page?tab=a', 'a');
+    const stripTabB = makeTabLink('/page?tab=b', 'b');
+    for (const tab of [stripTabA, stripTabB]) {
+        tab.closest = (selector) => (selector === '[data-server-tab]' ? tab : selector === '[data-tab-strip]' ? strip : null);
+    }
+    stripTabA.setAttribute('aria-current', 'page');
+    try {
+        const page = setup({}, [stripTabA, stripTabB]);
+
+        page.click(stripTabB);
+        calls[0].respond({ html: '<p>b</p>', tab: 'b', url: '/page?tab=b' });
+        await settle();
+
+        assert.equal(stripTabA.getAttribute('aria-current'), null);
+        assert.equal(stripTabB.getAttribute('aria-current'), 'page');
+        assert.equal(stripTabB.classList.contains('tw:bg-primary'), false, 'strip tabs are styled by aria-current, not by the legacy pill class list');
     } finally {
         restoreNetwork();
     }
@@ -1469,6 +1494,36 @@ test('server-tabs destroys existing AG Grid instances before swapping content an
         assert.equal(events[0].el, oldGridA);
         assert.equal(events[1].el, oldGridB);
         assert.equal(events[3].root, page.content);
+    } finally {
+        if (prevAgGrid === undefined) delete globalThis.window.AdasiAgGrid;
+        else globalThis.window.AdasiAgGrid = prevAgGrid;
+        restoreNetwork();
+    }
+});
+
+test('MMT satellite error response destroys mounted local AG Grid before rendering alert', async () => {
+    const calls = stubNetwork();
+    const prevAgGrid = globalThis.window.AdasiAgGrid;
+    const destroyed = [];
+    const mountedSatelliteGrid = makeElement({ id: 'localPoSatelliteGrGrid' });
+
+    globalThis.window.AdasiAgGrid = {
+        destroy: (el) => destroyed.push(el),
+        boot: () => {},
+    };
+
+    try {
+        const page = setup({ cacheTtlMs: 0 });
+        page.container.setAttribute('data-mmt-satellite', 'true');
+        const origQueryAll = page.content.querySelectorAll;
+        page.content.querySelectorAll = (sel) => (sel === '[data-adasi-ag-grid]' ? [mountedSatelliteGrid] : origQueryAll(sel));
+
+        const nav = window.AdasiServerTabs.navigate(page.selector, '/finance/local-procurement/abc/satellite?tab=goods-receipts', { pushHistory: false });
+        await settle();
+        calls[0].failStatus(500);
+        await nav;
+
+        assert.deepEqual(destroyed, [mountedSatelliteGrid], 'mounted satellite local grid must be destroyed before error fallback clears DOM');
     } finally {
         if (prevAgGrid === undefined) delete globalThis.window.AdasiAgGrid;
         else globalThis.window.AdasiAgGrid = prevAgGrid;

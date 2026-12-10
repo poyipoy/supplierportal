@@ -349,3 +349,50 @@ test('AdasiTooltip skips virtualized AG Grid cells during refresh sweeps to avoi
     assert.ok(gridCellReadCount >= 1, 'lazy focusin must still evaluate truncation on demand');
     assert.equal(AdasiTooltip.getElement(doc).hidden, false);
 });
+
+test('AdasiTooltip dismisses on pointerdown/dropdown open, suppresses click-focus reopen, and avoids CSS anchor collision', () => {
+    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    assert.match(
+        css,
+        /\[data-ui-dropdown-open="true"\]\[data-ui-dropdown-trigger\]\[data-ui-tooltip-open="true"\]\s*\{\s*anchor-name:\s*--adasi-active-dropdown-anchor,\s*--adasi-active-tooltip-anchor;/s,
+    );
+
+    const { doc, body } = makeDoc();
+    bootAdasiTooltips(doc);
+
+    const gearBtn = makeNode('BUTTON', {
+        attrs: {
+            'data-ui-dropdown-trigger': '',
+            'data-ui-tooltip': 'Table settings',
+            'aria-label': 'Table settings',
+        },
+        parentElement: body,
+    });
+    gearBtn.ownerDocument = doc;
+
+    // Show via keyboard focus first, then simulate pointerdown + click-focus
+    doc.dispatchEvent({ type: 'focusin', target: gearBtn });
+    const tip = AdasiTooltip.getElement(doc);
+    assert.equal(tip.hidden, false);
+    assert.equal(gearBtn.getAttribute('data-ui-tooltip-open'), 'true');
+
+    doc.dispatchEvent({ type: 'pointerdown', target: gearBtn });
+    assert.equal(tip.hidden, true);
+    assert.equal(gearBtn.getAttribute('data-ui-tooltip-open'), null);
+
+    // Browser focusin right after pointerdown must not re-open the tooltip
+    doc.dispatchEvent({ type: 'focusin', target: gearBtn });
+    assert.equal(tip.hidden, true);
+
+    // Keyboard interaction clears pointer suppression; open dropdown still blocks tooltip
+    doc.dispatchEvent({ type: 'keydown', key: 'Enter' });
+    gearBtn.setAttribute('data-ui-dropdown-open', 'true');
+    doc.dispatchEvent({ type: 'adasi:dropdown-show', target: gearBtn });
+    doc.dispatchEvent({ type: 'focusin', target: gearBtn });
+    assert.equal(tip.hidden, true);
+
+    // Once dropdown closes, keyboard focus shows tooltip normally again
+    gearBtn.removeAttribute('data-ui-dropdown-open');
+    doc.dispatchEvent({ type: 'focusin', target: gearBtn });
+    assert.equal(tip.hidden, false);
+});

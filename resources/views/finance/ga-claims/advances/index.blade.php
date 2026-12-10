@@ -16,11 +16,9 @@
 
     {{-- Server-navigated queue tabs (links + aria-current, not a WAI-ARIA tablist): only the table region below is swapped. --}}
     <div id="advanceMonitoringTabsContainer" class="tw:grid tw:min-w-0 tw:gap-3" data-server-tabs-container>
-        <div class="tw:flex tw:max-w-full">
-            <nav aria-label="{{ __('ga.monitoring.tabs.aria_label') }}" class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-1.5 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5 tw:sm:inline-flex tw:sm:w-auto" data-server-tabs-nav>
-                @include('finance.ga-claims.advances._tabs')
-            </nav>
-        </div>
+        <x-ui.server-tab-nav :label="__('ga.monitoring.tabs.aria_label')">
+            @include('finance.ga-claims.advances._tabs')
+        </x-ui.server-tab-nav>
 
         <div id="advanceMonitoringTabsContent" class="tw:grid tw:min-w-0 tw:max-w-full tw:gap-3" data-server-tabs-content>
             @include('finance.ga-claims.advances._content')

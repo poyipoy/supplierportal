@@ -17,6 +17,7 @@
         :description="$gridCommandBar ? null : ($gridDescription ?? null)"
         :aria-label="$gridAriaLabel ?? ($gridTitle ?? __('local_invoice.list.title'))"
         :table-key="$gridTableKey"
+        drill-action="detail"
         :data-url="$gridDataUrl"
         :views-endpoint="$tableViewPayload['views_endpoint'] ?? null"
         :initial-view="$tableViewPayload['initial_view'] ?? null"

@@ -56,78 +56,267 @@ class QuotationController extends Controller
     /**
      * Display open quotation periods.
      */
-    public function index(Request $request)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
         Gate::authorize('viewAny', Quotation::class);
         $supplierId = (int) auth()->id();
 
-        $periods = Period::where('status', 'open')
-            ->where(function ($periodQuery) use ($supplierId) {
-                $periodQuery->whereHas('purchaseRequisitions', function ($query) use ($supplierId) {
-                    $query->accessibleBySupplier($supplierId);
-                })
-                    ->orWhereHas('purchaseRequisitions.quotations', function ($query) use ($supplierId) {
-                        $query->where('supplier_id', $supplierId);
-                    });
-            })
+        $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
+        $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
+
+        $exportPeriods = $this->supplierPeriodsQuery($supplierId)
             ->orderByDesc('year')
             ->orderByRaw('month IS NULL DESC')
             ->orderByDesc('month')
-            ->get();
+            ->get(['id', 'name', 'month', 'year']);
 
-        if ($periods->isEmpty()) {
-            return view('supplier.quotations.index', compact('periods'));
+        return view('supplier.quotations.index', [
+            'periods' => $exportPeriods,
+            'pageSize' => $pageSize,
+            'tableViewPayload' => TableViewRegistry::ssrPayload($request->user(), 'supplier.quotations', $request),
+            'gridColumns' => $this->indexGridColumnDefinitions(),
+            'initialSearch' => trim((string) $request->query('search', '')),
+            'initialFilters' => [],
+        ]);
+    }
+
+    /**
+     * Structured, typed, zero-raw-HTML AG Grid endpoint for Supplier Quotation Periods.
+     * STRICT ISOLATION: scoped to periods containing PRs accessible or quoted by auth()->id().
+     */
+    public function indexGridData(Request $request): GridResponse
+    {
+        Gate::authorize('viewAny', Quotation::class);
+        $supplierId = (int) auth()->id();
+        $gridRequest = GridRequest::fromHttpRequest($request);
+
+        $page = GridQueryApplier::apply(
+            query: $this->supplierPeriodsQuery($supplierId),
+            request: $gridRequest,
+            columns: $this->indexGridColumnMap(),
+            defaultOrder: static function (Builder $q): void {
+                $q->orderByDesc('periods.year')
+                    ->orderByRaw('periods.month IS NULL DESC')
+                    ->orderByDesc('periods.month');
+            },
+            tieBreaker: static function (Builder $q): void {
+                $q->orderByDesc('periods.id');
+            },
+        );
+
+        $periodIds = $page->rows->pluck('id')->all();
+        $activePrsByPeriod = collect();
+        $accessiblePrsByPeriod = collect();
+        $quotationsByPeriod = collect();
+
+        if ($periodIds !== []) {
+            $activePrsByPeriod = PurchaseRequisition::whereIn('period_id', $periodIds)
+                ->whereIn('status', ['submitted', 'bidding'])
+                ->visibleToSupplier($supplierId)
+                ->get(['id', 'period_id'])
+                ->groupBy('period_id');
+
+            $accessiblePrsByPeriod = PurchaseRequisition::whereIn('period_id', $periodIds)
+                ->accessibleBySupplier($supplierId)
+                ->get(['id', 'period_id'])
+                ->groupBy('period_id');
+
+            $quotationsByPeriod = Quotation::where('supplier_id', $supplierId)
+                ->whereHas('purchaseRequisition', static function (Builder $query) use ($periodIds): void {
+                    $query->whereIn('period_id', $periodIds);
+                })
+                ->with('purchaseRequisition:id,period_id')
+                ->get(['id', 'pr_id', 'supplier_id', 'status'])
+                ->groupBy(static fn (Quotation $q) => $q->purchaseRequisition?->period_id);
         }
 
-        $periodIds = $periods->pluck('id');
+        return GridResponse::fromPage(
+            page: $page,
+            rowMapper: static function (Period $period) use ($request, $activePrsByPeriod, $accessiblePrsByPeriod, $quotationsByPeriod): array {
+                $periodActivePrs = $activePrsByPeriod->get($period->id, collect());
+                $periodAccessiblePrs = $accessiblePrsByPeriod->get($period->id, collect());
+                $periodQuotations = $quotationsByPeriod->get($period->id, collect());
 
-        // Prefetch visible active PRs for all periods in 1 query (excludes cancelled PRs/invitations)
-        $activePrs = PurchaseRequisition::whereIn('period_id', $periodIds)
-            ->whereIn('status', ['submitted', 'bidding'])
-            ->visibleToSupplier($supplierId)
-            ->get(['id', 'period_id']);
+                $accessiblePrIds = $periodAccessiblePrs->pluck('id');
+                $quotedPrIds = $periodQuotations->pluck('pr_id');
+                $totalPrs = $accessiblePrIds->merge($quotedPrIds)->unique()->count();
+                $respondedPrs = $periodQuotations->count();
+                $rejectedPrs = $periodQuotations->where('status', 'rejected')->count();
+                $quotedPrIdSet = $quotedPrIds->unique()->flip();
+                $unrespondedPrs = $periodActivePrs->reject(static fn ($pr) => isset($quotedPrIdSet[$pr->id]))->count();
 
-        $activePrsByPeriod = $activePrs->groupBy('period_id');
+                $periodUrl = PortalPath::routePath('supplier.quotations.period', $period->id, $request);
 
-        // Prefetch all accessible PRs (including cancelled) for accurate total PR counts per period
-        $accessiblePrs = PurchaseRequisition::whereIn('period_id', $periodIds)
-            ->accessibleBySupplier($supplierId)
-            ->get(['id', 'period_id']);
+                return GridResponse::row(
+                    id: (string) $period->id,
+                    cells: [
+                        'period_name' => GridCells::link($period->display_label, $periodUrl, $period->display_label),
+                        'status' => $period->status === 'open'
+                            ? GridCells::status('open', __('status.finance.open'), 'success', 'circle-dot')
+                            : GridCells::status('closed', __('status.claim.closed'), 'neutral'),
+                        'unresponded_prs' => $unrespondedPrs > 0
+                            ? GridCells::status(
+                                (string) $unrespondedPrs,
+                                trans_choice('purchasing.copy.pr_count', $unrespondedPrs, ['count' => $unrespondedPrs]),
+                                'error',
+                            )
+                            : GridCells::number(0, '—', 0),
+                        'responded_prs' => $respondedPrs > 0
+                            ? GridCells::status(
+                                (string) $respondedPrs,
+                                trans_choice('purchasing.copy.pr_count', $respondedPrs, ['count' => $respondedPrs]),
+                                'info',
+                            )
+                            : GridCells::number(0, '—', 0),
+                        'rejected_prs' => $rejectedPrs > 0
+                            ? GridCells::status(
+                                (string) $rejectedPrs,
+                                trans_choice('purchasing.copy.pr_count', $rejectedPrs, ['count' => $rejectedPrs]),
+                                'neutral',
+                            )
+                            : GridCells::number(0, '—', 0),
+                    ],
+                    actions: [
+                        GridAction::make(
+                            key: 'detail',
+                            label: __('common.actions.details'),
+                            url: $periodUrl,
+                            primary: true,
+                            icon: 'eye',
+                        ),
+                    ],
+                    mmtRef: $period->display_label,
+                    extraMeta: [
+                        'metrics' => [
+                            'total_prs' => $totalPrs,
+                            'responded_prs' => $respondedPrs,
+                            'rejected_prs' => $rejectedPrs,
+                            'unresponded_prs' => $unrespondedPrs,
+                        ],
+                    ],
+                );
+            },
+        );
+    }
 
-        $accessiblePrsByPeriod = $accessiblePrs->groupBy('period_id');
+    private function supplierPeriodsQuery(int $supplierId): Builder
+    {
+        return Period::query()
+            ->where('periods.status', 'open')
+            ->where(static function (Builder $periodQuery) use ($supplierId): void {
+                $periodQuery->whereHas('purchaseRequisitions', static function (Builder $query) use ($supplierId): void {
+                    $query->accessibleBySupplier($supplierId);
+                })->orWhereHas('purchaseRequisitions.quotations', static function (Builder $query) use ($supplierId): void {
+                    $query->where('supplier_id', $supplierId);
+                });
+            });
+    }
 
-        // Prefetch quotations of this supplier for all periods in 1 query
-        $quotations = Quotation::where('supplier_id', $supplierId)
-            ->whereHas('purchaseRequisition', function ($query) use ($periodIds) {
-                $query->whereIn('period_id', $periodIds);
-            })
-            ->with('purchaseRequisition:id,period_id')
-            ->get(['id', 'pr_id', 'supplier_id', 'status']);
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function indexGridColumnDefinitions(): array
+    {
+        return [
+            [
+                'field' => 'period_name',
+                'headerName' => __('supplier.copy.procurement_period'),
+                'type' => 'link',
+                'pinned' => 'left',
+                'lockPinned' => true,
+                'lockPosition' => 'left',
+                'required' => true,
+                'sortable' => true,
+                'filter' => 'text',
+                'flex' => 1.5,
+                'minWidth' => 210,
+            ],
+            [
+                'field' => 'status',
+                'headerName' => __('supplier.copy.status'),
+                'type' => 'status',
+                'sortable' => true,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'open', 'label' => __('status.finance.open')],
+                    ['value' => 'closed', 'label' => __('status.claim.closed')],
+                ],
+                'width' => 136,
+                'minWidth' => 112,
+            ],
+            [
+                'field' => 'unresponded_prs',
+                'headerName' => __('supplier.copy.awaiting_quotation'),
+                'type' => 'status',
+                'sortable' => false,
+                'filter' => false,
+                'width' => 165,
+                'minWidth' => 135,
+            ],
+            [
+                'field' => 'responded_prs',
+                'headerName' => __('supplier.copy.submitted_quotations'),
+                'type' => 'status',
+                'sortable' => false,
+                'filter' => false,
+                'width' => 165,
+                'minWidth' => 135,
+            ],
+            [
+                'field' => 'rejected_prs',
+                'headerName' => __('supplier.copy.rejected_quotations'),
+                'type' => 'status',
+                'sortable' => false,
+                'filter' => false,
+                'width' => 165,
+                'minWidth' => 135,
+            ],
+            [
+                'field' => 'actions',
+                'headerName' => __('common.table.action'),
+                'type' => 'actions',
+                'pinned' => 'right',
+                'lockPinned' => true,
+                'required' => true,
+                'sortable' => false,
+                'filter' => false,
+                'width' => 124,
+                'minWidth' => 108,
+            ],
+        ];
+    }
 
-        $quotationsByPeriod = $quotations->groupBy(fn ($q) => $q->purchaseRequisition?->period_id);
+    private function indexGridColumnMap(): GridColumnMap
+    {
+        $displayExpr = "CASE WHEN periods.month IS NULL THEN CAST(periods.year AS CHAR) ELSE CONCAT(COALESCE(periods.name, ''), ' (', LPAD(periods.month, 2, '0'), '/', periods.year, ')') END";
 
-        // Derive metrics in-memory per period with zero extra database queries
-        foreach ($periods as $period) {
-            $periodActivePrs = $activePrsByPeriod->get($period->id, collect());
-            $periodAccessiblePrs = $accessiblePrsByPeriod->get($period->id, collect());
-            $periodQuotations = $quotationsByPeriod->get($period->id, collect());
-
-            $accessiblePrIds = $periodAccessiblePrs->pluck('id');
-            $quotedPrIds = $periodQuotations->pluck('pr_id');
-
-            $period->total_prs = $accessiblePrIds
-                ->merge($quotedPrIds)
-                ->unique()
-                ->count();
-
-            $period->responded_prs = $periodQuotations->count();
-            $period->rejected_prs = $periodQuotations->where('status', 'rejected')->count();
-
-            $quotedPrIdSet = $quotedPrIds->unique()->flip();
-            $period->unresponded_prs = $periodActivePrs->reject(fn ($pr) => isset($quotedPrIdSet[$pr->id]))->count();
-        }
-
-        return view('supplier.quotations.index', compact('periods'));
+        return GridColumnMap::make([
+            GridColumn::text(
+                key: 'period_name',
+                dbColumn: 'periods.name',
+                searchable: true,
+                filterable: true,
+                sortable: true,
+                searchUsing: static function (Builder $q, string $term) use ($displayExpr): void {
+                    GridEloquentFilters::applySubqueryText(
+                        $q,
+                        $displayExpr,
+                        new GridFilterCriterion('period_name', GridFilterCriterion::OP_CONTAINS, $term),
+                    );
+                },
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion) use ($displayExpr): void {
+                    GridEloquentFilters::applySubqueryText($q, $displayExpr, $criterion);
+                },
+                sortUsing: static function (Builder $q, string $dir): void {
+                    $direction = strtolower($dir) === 'asc' ? 'ASC' : 'DESC';
+                    $q->orderBy('periods.year', $direction)
+                        ->orderByRaw('periods.month IS NULL '.$direction)
+                        ->orderBy('periods.month', $direction)
+                        ->orderBy('periods.name', $direction);
+                },
+            ),
+            GridColumn::enum('status', 'periods.status', ['open', 'closed'], searchable: false, filterable: true, sortable: true),
+        ]);
     }
 
     /**

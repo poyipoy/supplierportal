@@ -28,9 +28,13 @@
             return '<table'.$matches[1].$nameAttr.'>';
         }, $tableSlotHtml, 1) ?? $tableSlotHtml;
     }
+    // Flush surface: a flat table band (heading band + table), no card chrome.
+    $isFlushTable = \App\Support\Ui\Surface::flush();
 @endphp
 
-<section {{ $attributes->class(['ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface', 'ui-table--compact' => $density === 'compact']) }}>
+<section {{ $attributes->class([$isFlushTable
+    ? 'ui-data-table ui-surface--flush ui-flush-edge tw:min-w-0 tw:max-w-full tw:overflow-hidden tw:bg-surface'
+    : 'ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface', 'ui-table--compact' => $density === 'compact']) }}>
     @if($title || $description || isset($toolbar) || isset($actions) || isset($filters))
         <header class="ui-data-table__header tw:grid tw:border-b tw:border-outline-variant">
             <div class="tw:flex tw:flex-col tw:gap-2.5 tw:shell:flex-row tw:shell:items-center tw:shell:justify-between">

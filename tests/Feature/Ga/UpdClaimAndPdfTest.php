@@ -9,6 +9,7 @@ use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\User;
 use App\Services\Ga\GaApprovalService;
+use App\Services\RegionalDisplayFormatter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -139,6 +140,7 @@ class UpdClaimAndPdfTest extends TestCase
             ->assertHeader('Content-Type', 'application/pdf');
 
         $updHtml = view('pdf.upd-claim-voucher', ['voucher' => $claim->paymentVoucher, 'branch' => 'deltamas'])->render();
+        $this->assertStringContainsString('logo-adasi-full.png', $updHtml);
         $this->assertStringContainsString('PERJALANAN DINAS DALAM / LUAR KOTA', $updHtml);
         $this->assertStringContainsString('PT. ASTRA DAIDO STEEL INDONESIA', $updHtml);
         $this->assertStringContainsString('PERIODE', $updHtml);
@@ -162,18 +164,20 @@ class UpdClaimAndPdfTest extends TestCase
         $this->assertStringContainsString('5391', $updHtml);
         $this->assertStringNotContainsString('PENDING DEPARTMENT HEAD APPROVAL', $updHtml);
         $this->assertStringNotContainsString('PENDING GA APPROVAL', $updHtml);
-        $this->assertStringNotContainsString('edited by GA', $updHtml);
+        $this->assertStringNotContainsString('Full Authorized by HRGA Dept. Head', $updHtml);
+        $this->assertStringNotContainsString('<div class="ga-watermark">', $updHtml);
 
         // Tangerang branch header switches footer city to Tangerang.
         $tangerangHtml = view('pdf.upd-claim-voucher', ['voucher' => $claim->paymentVoucher, 'branch' => 'tangerang'])->render();
         $this->assertStringContainsString('Tangerang,', $tangerangHtml);
 
-        // DomPDF renders A4 Landscape (width > height).
+        // DomPDF renders A4 Landscape (width > height) and stays strictly 1 page.
         $pdf = Pdf::loadView('pdf.upd-claim-voucher', ['voucher' => $claim->paymentVoucher, 'branch' => 'deltamas'])
             ->setPaper('a4', 'landscape');
         $pdf->render();
         $canvas = $pdf->getDomPDF()->getCanvas();
         $this->assertGreaterThan($canvas->get_height(), $canvas->get_width());
+        $this->assertSame(1, $canvas->get_page_count());
 
         // ?format=standard fallback also renders cleanly without pending notice box.
         $this->actingAs($this->employeeUser)
@@ -273,5 +277,225 @@ class UpdClaimAndPdfTest extends TestCase
         $this->actingAs($this->finance)
             ->get(route('finance.ga-claims.voucher.print', ['claim' => $travel, 'format' => 'upd']))
             ->assertStatus(422);
+    }
+
+    public function test_upd_kilometer_readings_persist_validate_order_and_preserve_zero_values(): void
+    {
+        // Reject km_after < km_before when both are filled
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+                'upd_period' => '2026-12',
+                'upd_items' => [[
+                    'item_date' => '2026-12-05',
+                    'claim_description' => 'BENSIN',
+                    'destination' => 'Cikarang',
+                    'eligibility_code' => 'E',
+                    'km_before' => '150.00',
+                    'km_after' => '149.50',
+                    'amount' => '100000.00',
+                ]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['upd_items.0.km_after']);
+
+        // Reject negative values
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+                'upd_period' => '2026-12',
+                'upd_items' => [[
+                    'item_date' => '2026-12-05',
+                    'claim_description' => 'BENSIN',
+                    'eligibility_code' => 'E',
+                    'km_before' => '-10',
+                    'amount' => '100000.00',
+                ]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['upd_items.0.km_before']);
+
+        // Accept zero, blank, partial, and decimal values cleanly
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+                'upd_period' => '2026-12',
+                'upd_items' => [
+                    [
+                        'item_date' => '2026-12-05',
+                        'claim_description' => 'BENSIN',
+                        'destination' => 'SPBU',
+                        'eligibility_code' => 'E',
+                        'km_before' => '1200.50',
+                        'km_after' => '1265.75',
+                        'km_net' => '60',
+                        'amount' => '200000.00',
+                    ],
+                    [
+                        'item_date' => '2026-12-06',
+                        'claim_description' => 'TOL',
+                        'eligibility_code' => 'E',
+                        'km_before' => '0',
+                        'km_after' => '0',
+                        'km_net' => '0',
+                        'amount' => '50000.00',
+                    ],
+                    [
+                        'item_date' => '2026-12-07',
+                        'claim_description' => 'PARKIR',
+                        'eligibility_code' => 'NE',
+                        'amount' => '15000.00',
+                    ],
+                ],
+            ])
+            ->assertOk();
+
+        $claim = GaClaim::with('updItems')->sole();
+        $this->assertCount(3, $claim->updItems);
+
+        [$line1, $line2, $line3] = $claim->updItems->all();
+        $this->assertSame('1200.50', (string) $line1->km_before);
+        $this->assertSame('1265.75', (string) $line1->km_after);
+        $this->assertSame('60.00', (string) $line1->km_net);
+        $this->assertSame('65.25', $line1->computedNetKm());
+
+        $this->assertSame('0.00', (string) $line2->km_before);
+        $this->assertSame('0.00', (string) $line2->km_after);
+        $this->assertSame('0.00', (string) $line2->km_net);
+        $this->assertSame('0.00', $line2->computedNetKm());
+
+        $this->assertNull($line3->km_before);
+        $this->assertNull($line3->km_after);
+        $this->assertNull($line3->km_net);
+        $this->assertNull($line3->computedNetKm());
+
+        // Detail page displays KM columns and computed values
+        $expectedNetKm = app(RegionalDisplayFormatter::class)->money('65.25', 2);
+        $this->actingAs($this->employeeUser)
+            ->get(route('employee.claims.show', $claim))
+            ->assertOk()
+            ->assertSee('KM Before')
+            ->assertSee('KM After')
+            ->assertSee('KM Net')
+            ->assertSee($expectedNetKm);
+
+        // Landscape PDF renders 4 KM columns + computed KM Net Terhitung cleanly without overflow
+        $updHtml = view('pdf.upd-claim-voucher', ['voucher' => $claim->paymentVoucher->fresh(), 'branch' => 'deltamas'])->render();
+        $this->assertStringContainsString('KM<br>Before', $updHtml);
+        $this->assertStringContainsString('KM<br>After', $updHtml);
+        $this->assertStringContainsString('KM<br>Net', $updHtml);
+        $this->assertStringContainsString('KM Net<br>Terhitung', $updHtml);
+        $this->assertStringContainsString('colspan="8"', $updHtml);
+        $this->assertStringContainsString('1,200.50', $updHtml);
+        $this->assertStringContainsString('1,265.75', $updHtml);
+        $this->assertStringContainsString('60.00', $updHtml);
+        $this->assertStringContainsString('65.25', $updHtml);
+        $this->assertStringContainsString('0.00', $updHtml);
+
+        $pdf = Pdf::loadView('pdf.upd-claim-voucher', ['voucher' => $claim->paymentVoucher->fresh(), 'branch' => 'deltamas'])
+            ->setPaper('a4', 'landscape');
+        $pdf->render();
+        $this->assertGreaterThan(0, strlen($pdf->output()));
+        $this->assertSame(1, $pdf->getDomPDF()->getCanvas()->get_page_count());
+    }
+
+    public function test_upd_npk_autofill_helper_copy_and_strict_single_page_pdf_for_single_edited_and_dense_claims(): void
+    {
+        // Self-service create page shows employee NPK prominently, autofills updNpk even over empty draft string,
+        // and displays the updated HRGA helper note.
+        $draft = FormDraft::create([
+            'user_id' => $this->employeeUser->id,
+            'form_key' => FormDraft::FORM_GA_CLAIM,
+            'title' => 'UPD Draft',
+            'payload' => [
+                'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+                'upd_period' => '2026-12',
+                'upd_npk' => '',
+            ],
+        ]);
+
+        $this->actingAs($this->employeeUser)
+            ->get(route('employee.claims.create', ['draft' => $draft->id]))
+            ->assertOk()
+            ->assertSee('5391')
+            ->assertSee(__('ga.upd.npk_help'));
+
+        // Exact screenshot reproduction case: 1 row (TRANSPORTASI) + GA edited watermark + Tangerang branch.
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+                'company_branch' => 'tangerang',
+                'upd_period' => '2026-12',
+                'upd_npk' => '5391',
+                'upd_items' => [[
+                    'item_date' => '2026-12-09',
+                    'claim_description' => 'TRANSPORTASI',
+                    'destination' => 'TEST',
+                    'eligibility_code' => 'E',
+                    'km_before' => '30.00',
+                    'km_after' => '60.00',
+                    'amount' => '150000.00',
+                ]],
+            ])
+            ->assertOk();
+
+        $singleClaim = GaClaim::with(['updItems', 'paymentVoucher'])->sole();
+        $singleClaim->forceFill([
+            'ga_edited_at' => now(),
+            'ga_edited_by' => $this->ga->id,
+        ])->save();
+        $singleVoucher = $singleClaim->paymentVoucher->fresh();
+
+        $singleHtml = view('pdf.upd-claim-voucher', ['voucher' => $singleVoucher, 'branch' => 'tangerang'])->render();
+        $this->assertStringContainsString('Full Authorized by HRGA Dept. Head', $singleHtml);
+        $this->assertStringContainsString('<div class="ga-watermark">', $singleHtml);
+
+        $singlePdf = Pdf::loadView('pdf.upd-claim-voucher', ['voucher' => $singleVoucher, 'branch' => 'tangerang'])
+            ->setPaper('a4', 'landscape');
+        $singlePdf->render();
+        $this->assertSame(1, $singlePdf->getDomPDF()->getCanvas()->get_page_count());
+
+        // Dense claim (22 rows) + GA edited + VOID box still compacts onto strictly 1 page.
+        $denseItems = [];
+        for ($i = 1; $i <= 22; $i++) {
+            $denseItems[] = [
+                'item_date' => sprintf('2026-11-%02d', min(28, $i)),
+                'claim_description' => $i % 2 === 0 ? 'TRANSPORTASI' : 'TOL KARAWANG TIMUR 2',
+                'destination' => 'CIKARANG DELTAMAS',
+                'eligibility_code' => 'E',
+                'km_before' => '100.00',
+                'km_after' => '165.00',
+                'km_net' => '65.00',
+                'amount' => '50000.00',
+            ];
+        }
+
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'claim_type' => GaClaim::TYPE_UPD_SALES,
+                'company_branch' => 'deltamas',
+                'upd_period' => '2026-12',
+                'upd_npk' => '5391',
+                'upd_items' => $denseItems,
+            ])
+            ->assertOk();
+
+        $denseClaim = GaClaim::with(['updItems', 'paymentVoucher'])->latest('id')->firstOrFail();
+        $denseClaim->forceFill([
+            'ga_edited_at' => now(),
+            'ga_edited_by' => $this->ga->id,
+        ])->save();
+        $denseVoucher = $denseClaim->paymentVoucher;
+        $denseVoucher->forceFill([
+            'status' => PaymentVoucher::STATUS_CANCELLED,
+            'voided_at' => now(),
+            'voided_by' => $this->finance->id,
+            'void_reason' => 'Revisi nominal perjalanan dinas',
+        ])->save();
+
+        $densePdf = Pdf::loadView('pdf.upd-claim-voucher', ['voucher' => $denseVoucher->fresh(), 'branch' => 'deltamas'])
+            ->setPaper('a4', 'landscape');
+        $densePdf->render();
+        $this->assertSame(1, $densePdf->getDomPDF()->getCanvas()->get_page_count());
     }
 }

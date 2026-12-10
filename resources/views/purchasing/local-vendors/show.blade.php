@@ -71,45 +71,24 @@
             </x-ui.card>
 
             {{-- Bank Accounts History --}}
-            <x-ui.card :title="__('local_invoice.labels.bank_accounts')">
-                <div class="ui-table-responsive">
-                    <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ __('local_procurement.vendor_ui.bank_name') }}</th>
-                                <th scope="col">{{ __('local_procurement.vendor_ui.bank_number') }}</th>
-                                <th scope="col">{{ __('local_invoice.labels.account_name') }}</th>
-                                <th scope="col">{{ __('local_invoice.labels.status') }}</th>
-                                <th scope="col">{{ __('ga.labels.active_status') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($sup?->bankAccounts ?? [] as $b)
-                                <tr>
-                                    <td class="ui-col-data-name"><strong class="tw:text-on-surface">{{ $b->bank_name }}</strong></td>
-                                    <td><span class="ui-tabular-nums">{{ $b->account_number }}</span></td>
-                                    <td class="ui-col-data-name">{{ $b->account_holder_name }}</td>
-                                    <td>
-                                        <x-ui.status-chip :tone="\App\Support\StatusHelper::localFinanceTone($b->status)">
-                                            {{ \App\Support\StatusHelper::localFinanceLabel($b->status) }}
-                                        </x-ui.status-chip>
-                                    </td>
-                                    <td>
-                                        @if($b->status === 'VERIFIED')
-                                            <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:bg-primary/10 tw:text-primary tw:font-bold">{{ __('local_invoice.labels.active') }}</span>
-                                        @else
-                                            <span class="tw:text-on-surface-variant">{{ __('local_procurement.vendor_ui.inactive') }}</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="5" class="tw:text-center tw:py-4 tw:text-on-surface-variant">{{ __('local_invoice.empty.bank') }}</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+            @php
+                $purchasingVendorBanksLocal = \App\Support\Grid\FinanceDetailLocalGrids::vendorBankAccounts($sup?->bankAccounts ?? [], $regionalFormatter, includeVerifiedAt: false);
+            @endphp
+            <x-ui.card :title="__('local_invoice.labels.bank_accounts')" padding="none">
+                @if($purchasingVendorBanksLocal['total'] === 0)
+                    <p class="tw:m-0 tw:px-4 tw:py-6 tw:text-center tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.empty.bank') }}</p>
+                @else
+                    <x-ui.ag-grid
+                        id="purchasingVendorBankAccountsGrid"
+                        variant="detail"
+                        mode="local"
+                        :columns="$purchasingVendorBanksLocal['columns']"
+                        :initial-rows="$purchasingVendorBanksLocal['rows']"
+                        :local-total="$purchasingVendorBanksLocal['total']"
+                        :local-truncated="$purchasingVendorBanksLocal['truncated']"
+                        :aria-label="__('local_invoice.labels.bank_accounts')"
+                    />
+                @endif
             </x-ui.card>
         </div>
 

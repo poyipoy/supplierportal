@@ -90,6 +90,13 @@
     </section>
 @endif
 
+@include('purchasing.comparison._company_reference_panel', [
+    'singleBenchmark' => $companyReferenceBenchmark ?? null,
+    'currency' => $currency,
+    'regionalFormatter' => $regionalFormatter ?? null,
+    'prMode' => true,
+])
+
 <x-ui.data-table sticky :title="__('purchasing.quotation_history.table_title')" :description="__('purchasing.quotation_history.table_description')">
     @if($historyGroups === [])
         <p class="tw:m-0 tw:p-4 tw:text-ui-sm tw:text-on-surface-variant" role="status">{{ __('purchasing.quotation_history.empty_no_quotations') }}</p>

@@ -12,9 +12,9 @@
     <x-ui.grid-page-title :title="__($rp.'.title')" />
 
     <div id="referencePricesWorkspace" class="tw:grid tw:min-w-0 tw:gap-3" data-server-tabs-container>
-        <nav class="tw:inline-flex tw:w-full tw:sm:w-auto tw:gap-1.5 tw:overflow-x-auto tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5 tw:shadow-ui-surface" data-server-tabs-nav aria-label="{{ __($rp.'.title') }}">
+        <x-ui.server-tab-nav layout="scroll" :label="__($rp.'.title')">
             @include('purchasing.reference-prices._tabs')
-        </nav>
+        </x-ui.server-tab-nav>
         <div class="tw:min-w-0 tw:max-w-full" data-server-tabs-content>
             @include('purchasing.reference-prices._content')
         </div>
@@ -190,6 +190,7 @@
     </div>
 </dialog>
 
+@if(\App\Support\Procurement\ProcurementFeatures::legacyReferencePriceWritesEnabled())
 {{-- Legacy Modals (Create, Supersede, Void, Notes) --}}
 <dialog class="ui-native-dialog" id="referencePriceCreateModal" aria-labelledby="referencePriceCreateTitle" closedby="any">
     <div class="modal-dialog modal-dialog-centered">
@@ -290,6 +291,7 @@
         </form>
     </div>
 </dialog>
+@endif
 
 @push('scripts')
 <script>
@@ -559,7 +561,7 @@
         window.AdasiModal?.getOrCreateInstance?.(document.getElementById('referencePriceAddCategoryModal'))?.show();
         @elseif(($errors->any() || session('error')) && old('form_mode') === 'edit')
         window.AdasiModal?.getOrCreateInstance?.(document.getElementById('referencePriceEditCategoryModal'))?.show();
-        @elseif($errors->any() && old('material_code') !== null)
+        @elseif($errors->any() && old('material_code') !== null && \App\Support\Procurement\ProcurementFeatures::legacyReferencePriceWritesEnabled())
         window.AdasiModal?.getOrCreateInstance?.(document.getElementById('referencePriceCreateModal'))?.show();
         @endif
     };

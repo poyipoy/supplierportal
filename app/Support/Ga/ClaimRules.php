@@ -23,6 +23,27 @@ final class ClaimRules
 
     private const AMOUNT_PATTERN = '/^\d{1,16}(\.\d{1,2})?$/';
 
+    public const KM_REGEX = 'regex:/^\d{1,8}(\.\d{1,2})?$/';
+
+    private const KM_PATTERN = '/^\d{1,8}(\.\d{1,2})?$/';
+
+    /**
+     * Claim types whose supporting attachments are optional on create, PV, and resubmit.
+     *
+     * @var array<int, string>
+     */
+    public const OPTIONAL_SUPPORTING_CLAIM_TYPES = [
+        GaClaim::TYPE_ENTERTAINMENT_SALES,
+        GaClaim::TYPE_UPD_EMPLOYEE,
+        GaClaim::TYPE_UPD_SALES,
+        GaClaim::TYPE_ADVANCE_PAYMENT,
+    ];
+
+    public static function requiresSupportingAttachment(?string $claimType): bool
+    {
+        return ! in_array((string) $claimType, self::OPTIONAL_SUPPORTING_CLAIM_TYPES, true);
+    }
+
     /**
      * @return list<mixed>
      */
@@ -140,6 +161,39 @@ final class ClaimRules
             }
         };
 
+        $kmAfterMinBeforeRule = new class implements DataAwareRule, ValidationRule
+        {
+            /** @var array<string, mixed> */
+            private array $data = [];
+
+            public function setData(array $data): static
+            {
+                $this->data = $data;
+
+                return $this;
+            }
+
+            public function validate(string $attribute, mixed $value, Closure $fail): void
+            {
+                $afterRaw = is_scalar($value) ? trim((string) $value) : '';
+                if ($afterRaw === '' || ! ClaimRules::isValidKmString($afterRaw)) {
+                    return;
+                }
+                $itemPath = preg_replace('/\.km_after$/', '', $attribute);
+                if (! is_string($itemPath) || $itemPath === $attribute) {
+                    return;
+                }
+                $beforeRaw = data_get($this->data, $itemPath.'.km_before');
+                $beforeTrimmed = is_scalar($beforeRaw) ? trim((string) $beforeRaw) : '';
+                if ($beforeTrimmed === '' || ! ClaimRules::isValidKmString($beforeTrimmed)) {
+                    return;
+                }
+                if (Money::compare($afterRaw, $beforeTrimmed, 2) < 0) {
+                    $fail(__('ga.upd.validation.km_after_gte_before'));
+                }
+            }
+        };
+
         return [
             $prefix.'upd_period' => ['required', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
             $prefix.'upd_npk' => ['nullable', 'string', 'max:40'],
@@ -153,6 +207,9 @@ final class ClaimRules
             $prefix.'upd_items.*.destination' => ['nullable', 'string', 'max:180'],
             $prefix.'upd_items.*.eligibility_code' => ['required', 'string', Rule::in(GaUpdItem::ELIGIBILITY_CODES)],
             $prefix.'upd_items.*.km_over_60' => ['nullable', 'string', 'max:50'],
+            $prefix.'upd_items.*.km_before' => ['nullable', 'string', self::KM_REGEX],
+            $prefix.'upd_items.*.km_after' => ['nullable', 'string', self::KM_REGEX, $kmAfterMinBeforeRule],
+            $prefix.'upd_items.*.km_net' => ['nullable', 'string', self::KM_REGEX],
             $prefix.'upd_items.*.amount' => ['required', self::AMOUNT_REGEX, $positiveAmountRule],
         ];
     }
@@ -215,6 +272,9 @@ final class ClaimRules
             $prefix.'upd_items.*.item_date.before_or_equal' => __('ga.upd.validation.item_date_future'),
             $prefix.'upd_items.*.claim_description.required' => __('ga.upd.validation.claim_required'),
             $prefix.'upd_items.*.eligibility_code.in' => __('ga.upd.validation.eligibility_invalid'),
+            $prefix.'upd_items.*.km_before.regex' => __('ga.upd.validation.km_invalid'),
+            $prefix.'upd_items.*.km_after.regex' => __('ga.upd.validation.km_invalid'),
+            $prefix.'upd_items.*.km_net.regex' => __('ga.upd.validation.km_invalid'),
             $prefix.'upd_items.*.amount.required' => __('ga.upd.validation.amount_required'),
             $prefix.'upd_items.*.amount.regex' => __('ga.upd.validation.amount_positive'),
         ];
@@ -386,6 +446,9 @@ final class ClaimRules
      *     destination: string,
      *     eligibility_code: string,
      *     km_over_60: string,
+     *     km_before: string,
+     *     km_after: string,
+     *     km_net: string,
      *     amount: string
      * }>
      */
@@ -408,11 +471,41 @@ final class ClaimRules
                 'destination' => trim((string) ($item['destination'] ?? '')),
                 'eligibility_code' => $rawElig !== '' ? $rawElig : GaUpdItem::ELIGIBILITY_E,
                 'km_over_60' => trim((string) ($item['km_over_60'] ?? '')),
+                'km_before' => self::trimKmInput($item['km_before'] ?? null),
+                'km_after' => self::trimKmInput($item['km_after'] ?? null),
+                'km_net' => self::trimKmInput($item['km_net'] ?? null),
                 'amount' => trim((string) ($item['amount'] ?? '')),
             ];
         }
 
         return $out;
+    }
+
+    public static function isValidKmString(string $value): bool
+    {
+        return preg_match(self::KM_PATTERN, trim($value)) === 1;
+    }
+
+    public static function normalizeKmValue(mixed $value): ?string
+    {
+        if ($value === null || ! is_scalar($value)) {
+            return null;
+        }
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return null;
+        }
+
+        return Money::normalize($raw, 2);
+    }
+
+    private static function trimKmInput(mixed $value): string
+    {
+        if ($value === null || ! is_scalar($value)) {
+            return '';
+        }
+
+        return trim((string) $value);
     }
 
     /**

@@ -411,6 +411,7 @@
             :search-placeholder="__($rp.'.search_placeholder')"
             :search-label="__('table.search.reference_legacy_label')"
         >
+        @if(\App\Support\Procurement\ProcurementFeatures::legacyReferencePriceWritesEnabled())
             <x-slot:create>
                 <x-ui.grid-command
                     create
@@ -418,6 +419,7 @@
                     :aria-label="__($rp.'.new_command')"
                 />
             </x-slot:create>
+        @endif
             <x-slot:scope>
                 <input type="hidden" name="tab" value="legacy" data-filter-bar-preserve="true">
             </x-slot:scope>

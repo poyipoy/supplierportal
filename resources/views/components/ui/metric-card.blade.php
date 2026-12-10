@@ -24,11 +24,19 @@
     ];
     [$iconClasses, $valueClasses] = $tones[$tone] ?? $tones['primary'];
     $tag = $href ? 'a' : 'div';
+    // Flush surface: metrics are flat cells; the active state is an inset underline plus aria-current,
+    // so it is not carried by colour alone.
+    $isFlushMetric = \App\Support\Ui\Surface::flush();
 @endphp
 
 <{{ $tag }}
     @if($href) href="{{ $href }}" @endif
-    {{ $attributes->class([
+    @if($isFlushMetric && $active) aria-current="true" @endif
+    {{ $attributes->class($isFlushMetric ? [
+        'ui-metric-card ui-metric-card--flush ui-motion ui-focus-ring tw:flex tw:h-full tw:items-start tw:justify-between tw:gap-4 tw:bg-surface tw:text-on-surface tw:no-underline',
+        'is-active' => $active,
+        'tw:hover:bg-surface-low' => (bool) $href,
+    ] : [
         'ui-metric-card ui-motion ui-focus-ring tw:flex tw:h-full tw:items-start tw:justify-between tw:gap-4 tw:bg-surface tw:text-on-surface tw:no-underline',
         'tw:rounded-ui-md tw:border tw:shadow-ui-surface' => !$flat,
         'tw:border-outline' => !$flat && !$active,

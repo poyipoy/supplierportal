@@ -210,6 +210,7 @@ return [
         'pv_bank_fee' => 'Biaya Bank',
         'pv_net_amount' => 'Nilai Bersih',
         'pv_ga_claim_number' => 'No. Klaim GA',
+        'pv_ga_claim_type' => 'Tipe Klaim',
         'pv_bank_name' => 'Nama Bank',
         'pv_bank_account' => 'No. Rekening',
         'pv_bank_account_holder' => 'Nama Pemilik Rekening',

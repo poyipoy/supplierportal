@@ -1,0 +1,45 @@
+/*
+ * Flush surface — dashboards (PR 1.5).
+ *
+ * Tiles share one surface and are separated by 1px dividers drawn on each
+ * tile's inline-end and block-end edge. The layout clips its own outer edge,
+ * so only inner dividers show (gap-px is not used: a ragged last row would
+ * expose the divider colour). Edit mode keeps its gaps, strips and ghosts.
+ * Popovers and tooltips use the top layer, so the clip does not cut them.
+ */
+@media screen {
+    html[data-surface="flush"] .ui-dashboard-layout--flush:not([data-dashboard-editing]) {
+        gap: 0;
+        overflow: clip;
+    }
+
+    html[data-surface="flush"] .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-dashboard-widget] {
+        position: relative;
+    }
+
+    html[data-surface="flush"] .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-dashboard-widget]::after {
+        content: "";
+        position: absolute;
+        inset: 0 -1px -1px 0;
+        border-inline-end: 1px solid var(--md-outline);
+        border-block-end: 1px solid var(--md-outline);
+        pointer-events: none;
+    }
+
+    /* The tile divider replaces the group box's own bottom line. */
+    html[data-surface="flush"] .ui-dashboard-layout--flush > [data-dashboard-widget] > .ui-surface--flush {
+        height: 100%;
+        border-block-end: 0;
+    }
+
+    /* Bare content inside a tile (metric rows, charts) keeps the panel padding. */
+    html[data-surface="flush"] .ui-dashboard-layout--flush > [data-dashboard-widget] > :where(:not(.ui-flush-edge, .tw\:grid, .ui-dashboard-editor-strip, .ui-dashboard-editor-ghost, script, template, [hidden])) {
+        padding: var(--ui-flush-block, .875rem) var(--ui-flush-inline, 1rem);
+    }
+
+    /* Editor toolbar row sits in the panel gutter. */
+    html[data-surface="flush"] .ui-dashboard-layout--flush > [data-editor-toolbar] {
+        margin: 0;
+        padding: .25rem var(--ui-flush-inline, 1rem) 0;
+    }
+}

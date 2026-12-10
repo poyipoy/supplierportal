@@ -213,6 +213,17 @@ final readonly class GridResponse implements JsonSerializable, Responsable
     }
 
     /**
+     * Validate and normalize a single pre-built row array using the exact GridResponse contract.
+     *
+     * @param  array<string, mixed>  $rawRow
+     * @return array{id: string, cells: array<string, array<string, mixed>>, meta: array<string, mixed>, actions: list<array<string, mixed>>}
+     */
+    public static function normalizeRow(array $rawRow, int $index = 0): array
+    {
+        return self::validateAndNormalizeRowArray($rawRow, $index);
+    }
+
+    /**
      * @param  array<string, mixed>  $rawRow
      * @return array{id: string, cells: array<string, array<string, mixed>>, meta: array<string, mixed>, actions: list<array<string, mixed>>}
      */

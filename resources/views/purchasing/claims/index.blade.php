@@ -54,6 +54,7 @@
                 id="historyTable"
                 variant="index"
                 table-key="purchasing.claims.history"
+                drill-action="detail"
                 :title="__('claims.copy.claim_history')"
                 :data-url="route('purchasing.claims.history.grid-data')"
                 :views-endpoint="$historyTableViewPayload['views_endpoint']"

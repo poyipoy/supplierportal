@@ -27,11 +27,16 @@ const MAX_WINDOW = 100;
 const DEFAULT_WINDOW = 15;
 const SECTION_SELECTOR = '[role="tabpanel"], .tab-pane';
 const GRID_SELECTOR = '[data-adasi-ag-grid]';
-const EXPLICIT_MODES = new Set(['paginated', 'infinite', 'records']);
+const EXPLICIT_MODES = new Set(['paginated', 'infinite', 'records', 'local']);
 
 function canUseRecords(config, container) {
     const dataUrl = String(config?.dataUrl || container?.dataset?.gridUrl || '').trim();
     return dataUrl !== '' && !config?.selectable && config?.height !== 'auto' && !container?.closest?.('dialog');
+}
+
+function canUseLocal(config, container) {
+    const dataUrl = String(config?.dataUrl || container?.dataset?.gridUrl || '').trim();
+    return dataUrl === '' && Array.isArray(config?.initialRows);
 }
 
 /** True when `container` is the only grid in its section (nearest tab panel, else the document). */
@@ -54,6 +59,8 @@ export function resolveGridMode({ container, config = {}, doc = container?.owner
     if (mode === 'auto') {
         const isIndex = String(config.variant || container?.dataset?.gridVariant || 'index') !== 'detail';
         mode = isIndex && canUseRecords(config, container) && isSoleGridInSection(container, doc) ? 'records' : 'paginated';
+    } else if (mode === 'local' && !canUseLocal(config, container)) {
+        mode = 'paginated';
     } else if (mode === 'records' && !canUseRecords(config, container)) {
         mode = 'paginated';
     }
@@ -390,6 +397,8 @@ export function createRecordsController({
         const next = height !== null && height >= FILL_MIN_PX ? height : 0;
         if (Math.abs(next - filledPx) <= 1) return;
         filledPx = next;
+        // Flush surface pins the status bar to the panel bottom while the grid fills the page.
+        if (container.dataset) container.dataset.gridFill = next ? 'true' : 'false';
         if (next) viewportEl.style.setProperty('--ui-ag-grid-height', `${next}px`);
         else viewportEl.style.removeProperty('--ui-ag-grid-height');
     };

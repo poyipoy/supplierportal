@@ -51,15 +51,16 @@ test('AG Grid transport settles InfiniteRowModel aborts, coalesces infinite relo
     assert.match(tooltip, /\.ui-ag-grid\s+\.ag-header/, 'AdasiTooltip must skip AG Grid header/QBE churn in MutationObserver sweeps');
 });
 
-test('Exports view uses .ui-data-action, default pagination, AbortController/seq guard, 401/419 handoff, and safe URL validation', async () => {
+test('Exports view uses Tier 1 AG Grid with visibility-gated adasi:ag-grid:refresh polling and zero raw HTML sinks', async () => {
     const blade = await readFile(path.join(root, 'resources/views/exports/index.blade.php'), 'utf8');
 
     assert.equal(/\btw:h-8\b/.test(blade), false, 'exports/index.blade.php must not use raw tw:h-8 row action buttons');
     assert.equal(blade.includes('pagination::bootstrap-5'), false, 'exports/index.blade.php must not pass legacy pagination::bootstrap-5');
-    assert.match(blade, /ui-data-action/, 'exports/index.blade.php must use .ui-data-action');
-    assert.match(blade, /isSafeExportUrl/, 'exports/index.blade.php must validate dynamic export URLs');
-    assert.match(blade, /AdasiSessionSync\?\.handleActionResponse/, 'exports/index.blade.php must hand off 401/419 to AdasiSessionSync');
-    assert.match(blade, /refreshAbortController/, 'exports/index.blade.php must abort overlapping refresh requests');
+    assert.equal(/<table\b/i.test(blade), false, 'exports/index.blade.php must not render legacy HTML <table>');
+    assert.equal(/\.(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(/.test(blade), false, 'exports/index.blade.php must contain zero raw HTML sinks');
+    assert.match(blade, /table-key="exports\.history"/, 'exports/index.blade.php must bind AG Grid table-key exports.history');
+    assert.match(blade, /adasi:ag-grid:refresh/, 'exports/index.blade.php must refresh via adasi:ag-grid:refresh event');
+    assert.match(blade, /document\.visibilityState\s*===\s*'visible'/, 'exports/index.blade.php must pause polling when tab is hidden');
     assert.match(blade, /data-export-icon="/, 'exports/index.blade.php must clone SVG icons from <template> elements');
 });
 

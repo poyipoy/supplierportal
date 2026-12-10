@@ -49,7 +49,7 @@
                     :title="__('local_invoice.labels.document_identity')"
                     :description="__('local_procurement.list.description')"
                 >
-                    <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
+                    <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                         {{-- Nomor PO --}}
                         <div>
                             <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">

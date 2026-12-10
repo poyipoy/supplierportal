@@ -99,13 +99,21 @@ class ExchangeRateServerProcessingTest extends TestCase
         }
         $this->effective('JPY', '106', '2026-11-02');
 
-        foreach ([1 => 30, 2 => 5] as $page => $expectedRows) {
-            $response = $this->fragment(['tab' => 'effective', 'currency' => 'USD', 'page' => $page])->assertOk();
-            $xpath = $this->xpath($response->json('html'));
-            $rows = $xpath->query('//table/tbody/tr[td]');
-            $this->assertSame($expectedRows, $rows->length);
+        $fragment = $this->fragment(['tab' => 'effective', 'currency' => 'USD'])->assertOk();
+        $this->assertStringContainsString('data-adasi-ag-grid', (string) $fragment->json('html'));
+        $this->assertStringContainsString('admin.exchange_rates', (string) $fragment->json('html'));
+
+        foreach ([1 => 25, 2 => 10] as $page => $expectedRows) {
+            $response = $this->getJson(route('admin.exchange-rates.grid-data', [
+                'currency' => 'USD',
+                'per_page' => 25,
+                'page' => $page,
+            ]))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+
+            $rows = $response->json('data');
+            $this->assertCount($expectedRows, $rows);
             foreach ($rows as $row) {
-                $this->assertSame('USD', trim($xpath->evaluate('string(td[1])', $row)));
+                $this->assertSame('USD', $row['cells']['currency']['raw'] ?? null);
             }
         }
         $this->assertDatabaseCount('exchange_rates', 36);
@@ -200,10 +208,12 @@ class ExchangeRateServerProcessingTest extends TestCase
         $this->assertDatabaseHas('exchange_rates', ['currency' => 'USD', 'rate_to_idr' => 17650, 'valid_from' => '2026-11-03']);
 
         $fragment = $this->get($response->json('redirect'), $this->fragmentHeaders())->assertOk()->assertJsonPath('tab', 'effective');
-        $xpath = $this->xpath($fragment->json('html'));
-        $this->assertSame(1, $xpath->query('//table/tbody/tr[td]')->length);
-        $this->assertSame('USD', trim($xpath->evaluate('string(//table/tbody/tr/td[1])')));
-        $this->assertSame('1765000', preg_replace('/\D/', '', $xpath->evaluate('string(//table/tbody/tr/td[2])')));
+        $this->assertStringContainsString('data-adasi-ag-grid', (string) $fragment->json('html'));
+
+        $gridRes = $this->getJson(route('admin.exchange-rates.grid-data'))->assertOk();
+        $this->assertCount(1, $gridRes->json('data'));
+        $this->assertSame('USD', $gridRes->json('data.0.cells.currency.raw'));
+        $this->assertSame('1765000', preg_replace('/\D/', '', (string) $gridRes->json('data.0.cells.rate_to_idr.formatted')));
     }
 
     public function test_normal_post_fallbacks_keep_redirects_and_success_flashes(): void

@@ -5,13 +5,13 @@
         </h2>
     </x-slot>
 
-    <div class="tw:py-12">
-        <div class="tw:max-w-7xl tw:mx-auto tw:sm:px-6 tw:lg:px-8">
-            <div class="tw:bg-surface tw:overflow-hidden tw:shadow-ui-1 tw:sm:rounded-lg">
-                <div class="tw:p-6 tw:text-on-surface">
+    <div class="{{ \App\Support\Ui\Surface::flush() ? '' : 'tw:py-12' }}">
+        <div class="{{ \App\Support\Ui\Surface::flush() ? '' : 'tw:max-w-7xl tw:mx-auto tw:sm:px-6 tw:lg:px-8' }}">
+            <x-ui.card>
+                <div class="tw:text-on-surface">
                     You're logged in!
                 </div>
-            </div>
+            </x-ui.card>
         </div>
     </div>
 </x-app-layout>

@@ -39,6 +39,7 @@
     :title="$isHistory ? __('ga.dept_head.table.history_title') : __('ga.dept_head.table.title')"
     variant="index"
     table-key="dept_head.approvals"
+    drill-action="review"
     :data-url="route('dept-head.approvals.grid-data')"
     :columns="$gridColumns"
     :initial-rows="$gridInitialRows"

@@ -84,6 +84,7 @@ class DecodeHashids
         'notifications.',
         'admin.announcements.',
         'supplier.announcements.',
+        'local-supplier.information.',
         'admin.exchange-rates.',
         'purchasing.periods.',
         'purchasing.po-documents.',

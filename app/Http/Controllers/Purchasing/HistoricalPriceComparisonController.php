@@ -152,6 +152,13 @@ class HistoricalPriceComparisonController extends Controller
         }
 
         $evaluation = $this->evaluationMeta($currency, $context, true);
+        $selectedRefRuleId = HashidCodec::decode((string) $request->query('ref_rule', ''));
+        $companyReferenceBenchmarks = $this->queryService->buildCompanyWideReferenceBenchmarks(
+            $selectedMaterials,
+            $currency,
+            $keyDimension,
+            $selectedRefRuleId,
+        );
 
         $payload = [
             'chartData' => $chartData,
@@ -171,6 +178,10 @@ class HistoricalPriceComparisonController extends Controller
         ];
 
         if ($isDataPayloadRequest) {
+            if ($request->boolean('include_reference')) {
+                $payload['companyReferenceBenchmarks'] = $companyReferenceBenchmarks;
+            }
+
             return response()->json($payload);
         }
 
@@ -206,6 +217,7 @@ class HistoricalPriceComparisonController extends Controller
             'sourceCurrencyOptions',
             'supportingFilters',
             'activeSupportingFilterCount',
+            'companyReferenceBenchmarks',
         );
 
         if (ServerTabsResponse::wants($request) || $request->ajax()) {
@@ -275,6 +287,9 @@ class HistoricalPriceComparisonController extends Controller
 
         $charts = $chartItem === null ? null : $this->presentHistoricalCharts($service->charts($history, $chartItem));
         $poHistory = $chartItem === null ? null : $this->prItemPurchaseHistory($chartItem, $currency, $context);
+        $companyReferenceBenchmark = $chartItem === null
+            ? null
+            : $this->queryService->buildCompanyWideReferenceBenchmarkForPrItem($chartItem, $currency);
         $rows = array_map(fn (array $row) => $this->presentHistoryRow($row, $returnUrl), $history['rows']);
         $quotationHistory = [
             'pr' => ['hash' => $pr->getRouteKey(), 'number' => $pr->pr_number, 'incoterm' => $pr->incoterm, 'port_of_discharge' => $pr->port_of_discharge],
@@ -290,6 +305,7 @@ class HistoricalPriceComparisonController extends Controller
             return response()->json([
                 'quotationHistory' => $quotationHistory,
                 'poHistory' => $poHistory,
+                'companyReferenceBenchmark' => $companyReferenceBenchmark,
                 'currency' => $currency,
                 'evaluation' => $evaluation,
             ]);
@@ -304,6 +320,7 @@ class HistoricalPriceComparisonController extends Controller
                 'rows' => array_values(array_filter($rows, fn (array $row) => $row['pr_item_hash'] === HashidCodec::encode($item->id))),
             ])->filter(fn (array $group) => $group['rows'] !== [])->values()->all(),
             'poHistory' => $poHistory,
+            'companyReferenceBenchmark' => $companyReferenceBenchmark,
             'currency' => $currency,
             'evaluation' => $evaluation,
             'returnUrl' => $returnUrl,

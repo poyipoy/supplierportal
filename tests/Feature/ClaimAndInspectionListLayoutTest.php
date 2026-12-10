@@ -98,7 +98,11 @@ class ClaimAndInspectionListLayoutTest extends TestCase
         $this->assertSame(1, $xpath->query('//button[@id="a-tab"][@tabindex="-1"]')->length);
         $this->assertSame(1, $xpath->query('//button[@id="a-tab"]//span[contains(@class, "tw:bg-error-container")]')->length);
         $this->assertSame(0, $xpath->query('//button[@id="b-tab"]//span[contains(@class, "tw:bg-warning-container")]')->length);
-        $this->assertSame(1, $xpath->query('//button[@id="b-tab"]//span[contains(@class, "tw:group-aria-selected:bg-primary-foreground")]')->length);
+        // Selected-tab count chip: inverted on the card pill bar, primary fill on the flush underline strip.
+        $selectedChip = \App\Support\Ui\Surface::flush()
+            ? 'tw:group-aria-selected:bg-primary tw:group-aria-selected:text-primary-foreground'
+            : 'tw:group-aria-selected:bg-primary-foreground';
+        $this->assertSame(1, $xpath->query('//button[@id="b-tab"]//span[contains(@class, "'.$selectedChip.'")]')->length);
         $this->assertSame(0, $xpath->query('//button[@id="c-tab"]//span[contains(@class, "ui-tabular-nums")]')->length, 'no count, no chip');
         // Native AdasiTabs keeps ".active" in sync on triggers and panes alongside aria-selected and hidden.
         $this->assertSame(1, $xpath->query('//button[@role="tab"][contains(concat(" ", normalize-space(@class), " "), " active ")]')->length);

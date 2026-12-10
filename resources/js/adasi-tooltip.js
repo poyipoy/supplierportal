@@ -29,6 +29,7 @@ function getState(doc) {
             lastHiddenAt: 0,
             pointerOverTrigger: false,
             pointerOverTooltip: false,
+            suppressFocusUntil: 0,
             overflowObserver: null,
             overflowObservedNodes: new WeakSet(),
             overflowMutationObserver: null,
@@ -292,6 +293,7 @@ function isEligibleTrigger(trigger, doc) {
     if (!trigger || trigger.isConnected === false) return false;
     const text = (trigger.getAttribute?.('data-ui-tooltip') || '').trim();
     if (!text) return false;
+    if (trigger.getAttribute?.('data-ui-dropdown-open') === 'true') return false;
     if (trigger.getAttribute?.('data-ui-tooltip-when') === 'overflow' && !isTextTruncated(trigger)) return false;
     if (trigger.hasAttribute?.('data-sidebar-tooltip')) {
         if (doc?.documentElement?.dataset?.sidebarCollapsed !== 'true') {
@@ -607,10 +609,27 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
         }
     });
 
+    doc.addEventListener('pointerdown', (event) => {
+        const target = event.target;
+        if (target?.closest?.(`#${TOOLTIP_ID}`)) return;
+        const state = getState(doc);
+        state.suppressFocusUntil = Date.now() + 600;
+        clearTimers(state);
+        if (state.activeTrigger || (state.tooltipEl && !state.tooltipEl.hidden)) {
+            hideTooltipNow(doc);
+        }
+    });
+
+    doc.addEventListener('adasi:dropdown-show', () => {
+        hideTooltipNow(doc);
+    });
+
     doc.addEventListener('focusin', (event) => {
         const trigger = event.target?.closest?.('[data-ui-tooltip]');
         if (!trigger || !isEligibleTrigger(trigger, doc)) return;
-        clearTimers(getState(doc));
+        const state = getState(doc);
+        if (Date.now() < state.suppressFocusUntil) return;
+        clearTimers(state);
         showTooltipNow(trigger, doc);
     });
 
@@ -625,8 +644,11 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
     });
 
     doc.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
         const state = stateByDoc.get(doc);
+        if (state) {
+            state.suppressFocusUntil = 0;
+        }
+        if (event.key !== 'Escape') return;
         if (!state?.tooltipEl || state.tooltipEl.hidden) return;
         event.stopPropagation?.();
         hideTooltipNow(doc);

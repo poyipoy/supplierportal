@@ -344,6 +344,11 @@ class HistoricalReferencePriceService
             $lineYear = $year ?? $this->annualRates->year($line->po_created_at);
 
             $converted = $this->annualRates->convert($origPrice, $currency, $targetCurrency, $lineYear, self::SCALE);
+            $sameCurrency = strtoupper($currency) === strtoupper($targetCurrency);
+            $sourceRateDetail = $this->annualRates->rateDetail($currency, $lineYear, ! $sameCurrency);
+            $targetRateDetail = $this->annualRates->rateDetail($targetCurrency, $lineYear, ! $sameCurrency);
+            $rawDim = isset($line->raw_dimension) && $line->raw_dimension !== null ? (string) $line->raw_dimension : null;
+            $roundedDim = isset($line->rounded_dimension) && $line->rounded_dimension !== null ? (int) $line->rounded_dimension : null;
 
             if ($converted === null) {
                 $excludedLineCount++;
@@ -363,6 +368,13 @@ class HistoricalReferencePriceService
                     'currency' => $currency,
                     'price_per_kg' => Money::normalize($origPrice, self::SCALE),
                     'kg' => Money::normalize($kg, self::SCALE),
+                    'raw_dimension' => $rawDim,
+                    'rounded_dimension' => $roundedDim,
+                    'annual_rate_year' => $lineYear,
+                    'source_rate_value' => $sourceRateDetail['rate'],
+                    'source_rate_revision' => $sourceRateDetail['revision'],
+                    'target_rate_value' => $targetRateDetail['rate'],
+                    'target_rate_revision' => $targetRateDetail['revision'],
                     'converted_price_per_kg' => null,
                     'converted_total' => null,
                     'is_excluded' => true,
@@ -437,6 +449,13 @@ class HistoricalReferencePriceService
                 'currency' => $currency,
                 'price_per_kg' => Money::normalize($origPrice, self::SCALE),
                 'kg' => Money::normalize($kg, self::SCALE),
+                'raw_dimension' => $rawDim,
+                'rounded_dimension' => $roundedDim,
+                'annual_rate_year' => $lineYear,
+                'source_rate_value' => $sourceRateDetail['rate'],
+                'source_rate_revision' => $sourceRateDetail['revision'],
+                'target_rate_value' => $targetRateDetail['rate'],
+                'target_rate_revision' => $targetRateDetail['revision'],
                 'converted_price_per_kg' => Money::normalize($converted, self::SCALE),
                 'converted_total' => Money::normalize(bcmul($converted, $kg, self::WORK), self::SCALE),
                 'is_excluded' => false,
@@ -484,12 +503,29 @@ class HistoricalReferencePriceService
         DateTimeInterface|string|null $historyAsOfAt = null,
         array $excludePoIds = [],
     ): void {
-        if ($prItems->isEmpty()) {
+        $this->preloadForBenchmarkPairs($prItems, collect(), $historyAsOfAt, $excludePoIds);
+    }
+
+    /**
+     * Preload eligible historical PO lines in batch for both PR main items and supplier offered alternatives.
+     *
+     * @param  Collection<int, PrItem>  $prItems
+     * @param  Collection<int, QuotationItem>  $quotationItems
+     * @param  array<int, int>  $excludePoIds
+     */
+    public function preloadForBenchmarkPairs(
+        Collection $prItems,
+        Collection $quotationItems,
+        DateTimeInterface|string|null $historyAsOfAt = null,
+        array $excludePoIds = [],
+    ): void {
+        if ($prItems->isEmpty() && $quotationItems->isEmpty()) {
             return;
         }
 
         $cutoffStr = $this->formatCutoff($historyAsOfAt);
         $specs = [];
+        $prItemsById = $prItems->filter(fn ($item): bool => $item instanceof PrItem)->keyBy('id');
 
         foreach ($prItems as $prItem) {
             if (! $prItem instanceof PrItem || $prItem->material_master_id === null || empty($prItem->shape)) {
@@ -499,22 +535,39 @@ class HistoricalReferencePriceService
             if (! $ruleResult->isMatched() || ! $ruleResult->rule) {
                 continue;
             }
-            $shape = (string) $prItem->shape;
-            $dimField = ReferencePriceRuleResolver::DIMENSION_FIELD_BY_SHAPE[$shape] ?? null;
-            if (! $dimField) {
+            $this->addPreloadSpec(
+                (int) $prItem->material_master_id,
+                (string) $prItem->shape,
+                $ruleResult->rule,
+                $cutoffStr,
+                $excludePoIds,
+                $specs,
+            );
+        }
+
+        foreach ($quotationItems as $quotationItem) {
+            if (! $quotationItem instanceof QuotationItem) {
                 continue;
             }
-            $cacheKey = $this->lineCacheKey((int) $prItem->material_master_id, $shape, (int) $ruleResult->rule->id, $cutoffStr, $excludePoIds);
-            if (array_key_exists($cacheKey, $this->preloadedLines) || isset($specs[$cacheKey])) {
+            if (! $quotationItem->relationLoaded('prItem') && $prItemsById->has($quotationItem->pr_item_id)) {
+                $quotationItem->setRelation('prItem', $prItemsById->get($quotationItem->pr_item_id));
+            }
+            $prItem = $quotationItem->prItem;
+            if (! $prItem instanceof PrItem || $prItem->material_master_id === null || empty($prItem->shape)) {
                 continue;
             }
-            $specs[$cacheKey] = [
-                'mm_id' => (int) $prItem->material_master_id,
-                'shape' => $shape,
-                'dim_field' => $dimField,
-                'min' => (int) $ruleResult->rule->dimension_min,
-                'max' => (int) $ruleResult->rule->dimension_max,
-            ];
+            $ruleResult = $this->ruleResolver->resolveForQuotationItem($quotationItem);
+            if (! $ruleResult->isMatched() || ! $ruleResult->rule) {
+                continue;
+            }
+            $this->addPreloadSpec(
+                (int) $prItem->material_master_id,
+                (string) $prItem->shape,
+                $ruleResult->rule,
+                $cutoffStr,
+                $excludePoIds,
+                $specs,
+            );
         }
 
         if ($specs === []) {
@@ -671,6 +724,39 @@ class HistoricalReferencePriceService
                 $this->preloadedLines[$cacheKey] = $this->mergeSortedHistoricalLines($matchedPortal, $matchedImported);
             }
         }
+    }
+
+    /**
+     * Register a unique material/shape/rule spec for batch preloading when not already cached.
+     *
+     * @param  array<int, int>  $excludePoIds
+     * @param  array<string, array{mm_id: int, shape: string, dim_field: string, min: int, max: int}>  $specs
+     */
+    private function addPreloadSpec(
+        int $materialMasterId,
+        string $shape,
+        ReferencePriceRule $rule,
+        ?string $cutoffStr,
+        array $excludePoIds,
+        array &$specs,
+    ): void {
+        $dimField = ReferencePriceRuleResolver::DIMENSION_FIELD_BY_SHAPE[$shape] ?? null;
+        if (! $dimField) {
+            return;
+        }
+
+        $cacheKey = $this->lineCacheKey($materialMasterId, $shape, (int) $rule->id, $cutoffStr, $excludePoIds);
+        if (array_key_exists($cacheKey, $this->preloadedLines) || isset($specs[$cacheKey])) {
+            return;
+        }
+
+        $specs[$cacheKey] = [
+            'mm_id' => $materialMasterId,
+            'shape' => $shape,
+            'dim_field' => $dimField,
+            'min' => (int) $rule->dimension_min,
+            'max' => (int) $rule->dimension_max,
+        ];
     }
 
     public function getEligibleHistoricalLines(

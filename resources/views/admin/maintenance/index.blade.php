@@ -4,10 +4,7 @@
 
 @php
     use App\Models\MaintenanceRecord;
-    use App\Support\BusinessTime;
-    use App\Support\StatusHelper;
 
-    $hasFilters = collect($filters)->filter(fn ($value) => filled($value))->isNotEmpty();
     $queue = [
         [MaintenanceRecord::STATUS_SCHEDULED, 'maintenance.summary.scheduled', 'calendar-clock'],
         [MaintenanceRecord::DISPLAY_OVERDUE, 'maintenance.summary.overdue', 'triangle-alert'],
@@ -16,19 +13,15 @@
 @endphp
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header :title="__('maintenance.page.title')" :description="__('maintenance.page.description')" :eyebrow="__('maintenance.page.eyebrow')">
-        <x-slot:actions>
-            <x-ui.button :href="route('admin.maintenance.create')" size="sm"><x-ui.icon name="plus" /> {{ __('maintenance.actions.create') }}</x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<div class="tw:grid tw:gap-4">
+    <x-ui.grid-page-title :title="__('maintenance.page.title')" />
 
-    <section aria-labelledby="maintenanceSummaryTitle" class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" data-maintenance-summary>
-        <header class="tw:border-b tw:border-outline-variant tw:px-4 tw:py-3">
-            <h2 id="maintenanceSummaryTitle" class="tw:m-0 tw:text-ui-base tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface">{{ __('maintenance.summary.title') }}</h2>
-            <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __('maintenance.summary.description') }}</p>
-        </header>
-        <div class="tw:grid tw:gap-5 tw:p-4 tw:lg:grid-cols-3">
+    <x-ui.card
+        :title="__('maintenance.summary.title')"
+        :description="__('maintenance.summary.description')"
+        data-maintenance-summary
+    >
+        <div class="tw:grid tw:gap-5 tw:lg:grid-cols-3">
             <div class="tw:grid tw:content-start tw:gap-4 tw:lg:col-span-2">
                 @if($globalRecords->isNotEmpty())
                     <x-ui.alert tone="warning" data-maintenance-global-active>
@@ -79,190 +72,39 @@
                 </ul>
             </div>
         </div>
-    </section>
+    </x-ui.card>
 
-    @php
-        $maintenanceResetUrl = route('admin.maintenance.index');
-        $maintenanceRemoveUrl = static function (array $dropKeys) use ($maintenanceResetUrl): string {
-            $query = request()->query();
-            foreach ($dropKeys as $key) {
-                unset($query[$key]);
-            }
-
-            return $query === [] ? $maintenanceResetUrl : $maintenanceResetUrl.'?'.http_build_query($query);
-        };
-
-        $maintenanceChips = [];
-        if (! empty($filters['q'])) {
-            $maintenanceChips[] = [
-                'key' => 'q',
-                'label' => __('maintenance.filters.search'),
-                'value' => (string) $filters['q'],
-                'removeUrl' => $maintenanceRemoveUrl(['q']),
-            ];
-        }
-        if (! empty($filters['type'])) {
-            $maintenanceChips[] = [
-                'key' => 'type',
-                'label' => __('maintenance.filters.type'),
-                'value' => __('maintenance.types.'.$filters['type']),
-                'removeUrl' => $maintenanceRemoveUrl(['type']),
-            ];
-        }
-        if (! empty($filters['status'])) {
-            $maintenanceChips[] = [
-                'key' => 'status',
-                'label' => __('maintenance.filters.status'),
-                'value' => StatusHelper::maintenanceLabel($filters['status']),
-                'removeUrl' => $maintenanceRemoveUrl(['status']),
-            ];
-        }
-        if (! empty($filters['module'])) {
-            $maintenanceChips[] = [
-                'key' => 'module',
-                'label' => __('maintenance.filters.module'),
-                'value' => $registry->label($filters['module']),
-                'removeUrl' => $maintenanceRemoveUrl(['module']),
-            ];
-        }
-    @endphp
-
-    <x-ui.filter-bar
-        id="maintenanceFilterForm"
-        :action="$maintenanceResetUrl"
-        :aria-label="__('maintenance.filters.controls')"
-        :has-active-filters="$hasFilters || count($maintenanceChips) > 0"
-        :reset-url="$maintenanceResetUrl"
-        :reset-label="__('maintenance.filters.reset')"
-        :submit-label="__('maintenance.filters.apply')"
+    <x-ui.ag-grid
+        id="maintenanceRecordsGrid"
+        variant="index"
+        table-key="admin.maintenance"
+        drill-action="detail"
+        :title="__('maintenance.table.title')"
+        :data-url="route('admin.maintenance.grid-data')"
+        :views-endpoint="$tableViewPayload['views_endpoint']"
+        :initial-view="$tableViewPayload['initial_view']"
+        :saved-views="$tableViewPayload['saved_views']"
+        :can-share-team-views="$tableViewPayload['can_share_team_views']"
+        :columns="$gridColumns"
+        :page-size="$pageSize"
+        :initial-search="$initialSearch"
+        :initial-filters="$initialFilters"
+        :scope-chips="$scopeChips"
+        :empty-title="__('maintenance.table.empty_title')"
+        :empty-description="__('maintenance.table.empty_description')"
+        command-bar
+        searchable
+        :search-placeholder="__('table.search.maintenance_placeholder')"
+        :search-label="__('table.search.maintenance_label')"
     >
-        <x-slot:search>
-            <label for="maintenanceSearch" class="tw:sr-only">{{ __('maintenance.filters.search') }}</label>
-            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-            <input
-                name="q"
-                id="maintenanceSearch"
-                type="search"
-                value="{{ $filters['q'] ?? '' }}"
-                placeholder="{{ __('maintenance.filters.search_placeholder') }}"
-                aria-label="{{ __('maintenance.filters.search') }}"
-                maxlength="150"
-                autocomplete="off"
-                class="ui-input ui-input--sm ui-filter-bar__search-input"
+        <x-slot:create>
+            <x-ui.grid-command
+                create
+                :href="route('admin.maintenance.create')"
+                :aria-label="__('table.toolbar.new').': '.__('maintenance.actions.create')"
             />
-        </x-slot:search>
-        <x-slot:filters>
-            <label for="maintenanceTypeFilter" class="tw:sr-only">{{ __('maintenance.filters.type') }}</label>
-            <select name="type" id="maintenanceTypeFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('maintenance.filters.type') }}">
-                <option value="">{{ __('maintenance.filters.all_types') }}</option>
-                @foreach(MaintenanceRecord::TYPES as $type)
-                    <option value="{{ $type }}" @selected(($filters['type'] ?? '') === $type)>{{ __('maintenance.types.'.$type) }}</option>
-                @endforeach
-            </select>
-
-            <label for="maintenanceStatusFilter" class="tw:sr-only">{{ __('maintenance.filters.status') }}</label>
-            <select name="status" id="maintenanceStatusFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-44" aria-label="{{ __('maintenance.filters.status') }}">
-                <option value="">{{ __('maintenance.filters.all_statuses') }}</option>
-                @foreach(MaintenanceRecord::DISPLAY_STATUSES as $status)
-                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ StatusHelper::maintenanceLabel($status) }}</option>
-                @endforeach
-            </select>
-
-            <label for="maintenanceModuleFilter" class="tw:sr-only">{{ __('maintenance.filters.module') }}</label>
-            <select name="module" id="maintenanceModuleFilter" class="ui-select ui-select--sm tw:w-full tw:min-w-0 tw:sm:w-52" aria-label="{{ __('maintenance.filters.module') }}">
-                <option value="">{{ __('maintenance.filters.all_modules') }}</option>
-                @foreach($registry->grouped() as $scope => $moduleKeys)
-                    <optgroup label="{{ $registry->scopeLabel($scope) }}">
-                        @foreach($moduleKeys as $moduleKey)
-                            <option value="{{ $moduleKey }}" @selected(($filters['module'] ?? '') === $moduleKey)>{{ $registry->label($moduleKey) }}</option>
-                        @endforeach
-                    </optgroup>
-                @endforeach
-            </select>
-        </x-slot:filters>
-        <x-slot:chips>
-            <x-ui.filter-chips :items="$maintenanceChips" :clear-url="$maintenanceResetUrl" />
-        </x-slot:chips>
-    </x-ui.filter-bar>
-
-    <x-ui.data-table :title="__('maintenance.table.title')" :description="trans_choice('maintenance.table.count', $records->total(), ['count' => $records->total()])">
-        <div class="ui-data-table__scroll tw:overflow-x-auto">
-            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:w-full tw:text-ui-sm" data-maintenance-table>
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('maintenance.table.record') }}</th>
-                        <th scope="col">{{ __('maintenance.table.coverage') }}</th>
-                        <th scope="col">{{ __('maintenance.table.window') }}</th>
-                        <th scope="col">{{ __('maintenance.table.status') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($records as $maintenanceRecord)
-                        @php $displayStatus = $maintenanceRecord->displayStatus($now); @endphp
-                        <tr data-maintenance-row="{{ $maintenanceRecord->hash }}">
-                            <td class="tw:min-w-56">
-                                <a href="{{ route('admin.maintenance.show', $maintenanceRecord) }}" class="tw:font-semibold tw:text-on-surface tw:underline-offset-2 tw:hover:underline">{{ $maintenanceRecord->title }}</a>
-                                <div class="tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">
-                                    {{ __('maintenance.types.'.$maintenanceRecord->type) }}
-                                    @if($maintenanceRecord->creator) · {{ __('maintenance.table.created_by', ['name' => $maintenanceRecord->creator->name]) }} @endif
-                                </div>
-                            </td>
-                            <td class="tw:min-w-48">
-                                @if($maintenanceRecord->isGlobal())
-                                    <span class="tw:font-semibold">{{ __('maintenance.table.all_portal_modules') }}</span>
-                                @else
-                                    <ul class="tw:m-0 tw:list-none tw:p-0">
-                                        @foreach($maintenanceRecord->modules as $moduleRow)
-                                            <li>
-                                                {{ $registry->label($moduleRow->module_key) }}
-                                                @if($moduleRow->deactivated_at)<span class="tw:text-ui-xs tw:text-on-surface-variant">({{ __('maintenance.table.released') }})</span>@endif
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                @endif
-                            </td>
-                            <td class="tw:whitespace-nowrap ui-tabular-nums">
-                                <div><span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('maintenance.fields.start') }}</span> {{ $maintenanceRecord->starts_at ? BusinessTime::format($maintenanceRecord->starts_at) : __('maintenance.table.not_set') }}</div>
-                                <div><span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('maintenance.fields.estimated_end') }}</span> {{ $maintenanceRecord->estimated_end_at ? BusinessTime::format($maintenanceRecord->estimated_end_at) : __('maintenance.table.not_set') }}</div>
-                            </td>
-                            <td><x-ui.status-chip :tone="StatusHelper::maintenanceTone($displayStatus)">{{ StatusHelper::maintenanceLabel($displayStatus) }}</x-ui.status-chip></td>
-                            <td class="tw:text-end tw:whitespace-nowrap">
-                                <div class="tw:inline-flex tw:items-center tw:gap-1">
-                                    <x-ui.row-action
-                                        :href="route('admin.maintenance.show', $maintenanceRecord)"
-                                        :context="$maintenanceRecord->title"
-                                    />
-                                    @unless($maintenanceRecord->trashed())
-                                        <x-ui.row-action
-                                            :href="route('admin.maintenance.edit', $maintenanceRecord)"
-                                            tone="neutral"
-                                            :label="__('maintenance.actions.edit')"
-                                            :context="$maintenanceRecord->title"
-                                        />
-                                    @endunless
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="5">
-                                @if($hasFilters)
-                                    <x-ui.empty-state icon="search-x" :title="__('maintenance.table.no_match_title')" :description="__('maintenance.table.no_match_description')" />
-                                @else
-                                    <x-ui.empty-state icon="wrench" :title="__('maintenance.table.empty_title')" :description="__('maintenance.table.empty_description')" :action-url="route('admin.maintenance.create')" :action-text="__('maintenance.actions.create')" />
-                                @endif
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        @if($records->hasPages())
-            <x-slot:pagination>
-                {{ $records->links('pagination::bootstrap-5') }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+        </x-slot:create>
+        <x-slot:help>{{ __('maintenance.page.description') }}</x-slot:help>
+    </x-ui.ag-grid>
 </div>
 @endsection

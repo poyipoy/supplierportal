@@ -12,6 +12,7 @@
     :title="$isHistory ? __('ga.ga_approval.table.history_title') : __('ga.ga_approval.table.title')"
     variant="index"
     table-key="ga.approvals"
+    drill-action="review"
     :data-url="route('ga.approvals.grid-data')"
     :columns="$gridColumns"
     :initial-rows="$gridInitialRows"

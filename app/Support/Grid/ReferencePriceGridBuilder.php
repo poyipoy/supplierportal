@@ -14,6 +14,7 @@ use App\Support\BusinessTime;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\Procurement\ProcurementFeatures;
 use App\Support\StatusHelper;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -501,7 +502,7 @@ final class ReferencePriceGridBuilder
             ['value' => MaterialReferencePrice::STATUS_VOID, 'label' => __($rp.'.status_void')],
         ];
 
-        return [
+        $columns = [
             ['field' => 'material_code', 'headerName' => __($rp.'.material_code'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'pinned' => 'left', 'lockPinned' => true, 'lockVisible' => true, 'width' => 170, 'minWidth' => 140],
             ['field' => 'shape', 'headerName' => __($rp.'.shape'), 'type' => 'text', 'filter' => 'select', 'filterOptions' => $shapeOptions, 'sortable' => true, 'width' => 115, 'minWidth' => 95],
             ['field' => 'dimension_range', 'headerName' => __($rp.'.key_dimension'), 'type' => 'text', 'filter' => false, 'sortable' => true, 'width' => 165, 'minWidth' => 135],
@@ -510,8 +511,13 @@ final class ReferencePriceGridBuilder
             ['field' => 'valid_until', 'headerName' => __($rp.'.valid_until'), 'type' => 'date', 'filter' => 'date', 'sortable' => true, 'width' => 135, 'minWidth' => 115],
             ['field' => 'version_no', 'headerName' => __($rp.'.version'), 'type' => 'number', 'filter' => 'number', 'sortable' => true, 'align' => 'right', 'width' => 100, 'minWidth' => 85],
             ['field' => 'status', 'headerName' => __($rp.'.status'), 'type' => 'status', 'filter' => 'select', 'filterOptions' => $statusOptions, 'sortable' => true, 'width' => 125, 'minWidth' => 105],
-            ['field' => 'actions', 'headerName' => __($rp.'.actions'), 'type' => 'actions', 'sortable' => false, 'filter' => false, 'pinned' => 'right', 'lockPinned' => true, 'lockVisible' => true, 'width' => 165, 'minWidth' => 140, 'align' => 'right'],
         ];
+
+        if (ProcurementFeatures::legacyReferencePriceWritesEnabled()) {
+            $columns[] = ['field' => 'actions', 'headerName' => __($rp.'.actions'), 'type' => 'actions', 'sortable' => false, 'filter' => false, 'pinned' => 'right', 'lockPinned' => true, 'lockVisible' => true, 'width' => 165, 'minWidth' => 140, 'align' => 'right'];
+        }
+
+        return $columns;
     }
 
     public function legacyGridResponse(Request $request, string $routePrefix): GridResponse
@@ -627,43 +633,47 @@ final class ReferencePriceGridBuilder
         $rp = 'materials.reference_prices';
         $rows = [];
         /** @var MaterialReferencePrice $price */
+        $writesEnabled = ProcurementFeatures::legacyReferencePriceWritesEnabled();
         foreach ($page->rows as $price) {
             $materialCode = (string) ($price->materialMaster?->material_code ?? '—');
             $isActive = $price->status === MaterialReferencePrice::STATUS_ACTIVE;
             $priceExact = Money::normalize($price->price_per_kg ?? '0', 4);
             $versionNo = (int) ($price->version_no ?? 1);
-            $notesUrl = PortalPath::routePath($routePrefix.'.notes', $price, $request);
-            $supersedeUrl = PortalPath::routePath($routePrefix.'.supersede', $price, $request);
-            $voidUrl = PortalPath::routePath($routePrefix.'.void', $price, $request);
+            $actions = [];
+            if ($writesEnabled) {
+                $notesUrl = PortalPath::routePath($routePrefix.'.notes', $price, $request);
+                $supersedeUrl = PortalPath::routePath($routePrefix.'.supersede', $price, $request);
+                $voidUrl = PortalPath::routePath($routePrefix.'.void', $price, $request);
 
-            $actions = [
-                GridAction::make(
-                    key: 'edit_notes',
-                    label: __($rp.'.edit_notes'),
-                    url: $notesUrl,
-                    method: 'PATCH',
-                    primary: true,
-                    tone: 'default',
-                    icon: 'pencil',
-                ),
-            ];
-            if ($isActive) {
-                $actions[] = GridAction::make(
-                    key: 'supersede_price',
-                    label: __($rp.'.supersede'),
-                    url: $supersedeUrl,
-                    method: 'POST',
-                    tone: 'default',
-                    icon: 'refresh-cw',
-                );
-                $actions[] = GridAction::make(
-                    key: 'void_price',
-                    label: __($rp.'.rules.action_void', ['material' => $materialCode]),
-                    url: $voidUrl,
-                    method: 'POST',
-                    tone: 'danger',
-                    icon: 'trash-2',
-                );
+                $actions = [
+                    GridAction::make(
+                        key: 'edit_notes',
+                        label: __($rp.'.edit_notes'),
+                        url: $notesUrl,
+                        method: 'PATCH',
+                        primary: true,
+                        tone: 'default',
+                        icon: 'pencil',
+                    ),
+                ];
+                if ($isActive) {
+                    $actions[] = GridAction::make(
+                        key: 'supersede_price',
+                        label: __($rp.'.supersede'),
+                        url: $supersedeUrl,
+                        method: 'POST',
+                        tone: 'default',
+                        icon: 'refresh-cw',
+                    );
+                    $actions[] = GridAction::make(
+                        key: 'void_price',
+                        label: __($rp.'.rules.action_void', ['material' => $materialCode]),
+                        url: $voidUrl,
+                        method: 'POST',
+                        tone: 'danger',
+                        icon: 'trash-2',
+                    );
+                }
             }
 
             $rows[] = GridResponse::row(
@@ -697,13 +707,13 @@ final class ReferencePriceGridBuilder
                     ),
                 ],
                 actions: $actions,
-                extraMeta: [
+                extraMeta: array_filter([
                     'material_code' => $materialCode,
                     'notes' => (string) ($price->notes ?? ''),
-                    'notes_url' => $notesUrl,
-                    'supersede_url' => $supersedeUrl,
-                    'void_url' => $voidUrl,
-                ],
+                    'notes_url' => $writesEnabled ? PortalPath::routePath($routePrefix.'.notes', $price, $request) : null,
+                    'supersede_url' => $writesEnabled ? PortalPath::routePath($routePrefix.'.supersede', $price, $request) : null,
+                    'void_url' => $writesEnabled ? PortalPath::routePath($routePrefix.'.void', $price, $request) : null,
+                ], static fn ($value): bool => $value !== null),
             );
         }
 

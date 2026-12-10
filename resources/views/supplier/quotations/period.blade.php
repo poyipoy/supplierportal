@@ -13,6 +13,7 @@
         id="supplierQuotationsPeriodGrid"
         variant="index"
         table-key="supplier.quotations.period"
+        drill-action="detail"
         :title="__('supplier.copy.requisition_list')"
         :data-url="route('supplier.quotations.period.grid-data', $period)"
         :views-endpoint="$tableViewPayload['views_endpoint']"

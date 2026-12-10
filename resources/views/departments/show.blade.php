@@ -197,173 +197,29 @@
         @endif
     </x-ui.card>
 
-    {{-- Members Filter --}}
-    @php
-        $memberChips = [];
-        if (($memberSearch ?? '') !== '') {
-            $memberChips[] = [
-                'key' => 'search',
-                'label' => __('departments.filters.search_label'),
-                'value' => (string) $memberSearch,
-                'removeUrl' => $showUrl,
-            ];
-        }
-    @endphp
-    <x-ui.filter-bar
-        id="departmentMembersFilterForm"
-        :action="$showUrl"
-        :aria-label="__('departments.sections.members')"
-        :has-active-filters="count($memberChips) > 0"
-        :reset-url="$showUrl"
-        :reset-label="__('common.actions.reset')"
-        :submit-label="__('common.filters.apply')"
-    >
-        <x-slot:search>
-            <label for="department-member-search" class="tw:sr-only">{{ __('departments.filters.search_label') }}</label>
-            <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-            <input
-                type="search"
-                id="department-member-search"
-                name="search"
-                class="ui-input ui-input--sm ui-filter-bar__search-input"
-                placeholder="{{ __('departments.filters.member_search_placeholder') }}"
-                value="{{ $memberSearch ?? '' }}"
-                maxlength="100"
-                autocomplete="off"
-                autocorrect="off"
-                autocapitalize="none"
-                spellcheck="false"
-                enterkeyhint="search"
-            >
-        </x-slot:search>
-
-        <x-slot:chips>
-            <x-ui.filter-chips :items="$memberChips" :clear-url="$showUrl" />
-        </x-slot:chips>
-    </x-ui.filter-bar>
-
-    {{-- Members Table --}}
-    <x-ui.data-table
+    {{-- Members Tier 1 Detail Grid --}}
+    <x-ui.ag-grid
+        id="departmentMembersGrid"
+        variant="detail"
+        table-key="departments.members"
         :title="__('departments.sections.members')"
-        :empty="$members->isEmpty()"
-        :scrollLabel="__('departments.sections.members')"
+        :data-url="route($resolvedPrefix.'.members.grid-data', $department)"
+        :views-endpoint="$membersTableViewPayload['views_endpoint']"
+        :initial-view="$membersTableViewPayload['initial_view']"
+        :saved-views="$membersTableViewPayload['saved_views']"
+        :can-share-team-views="$membersTableViewPayload['can_share_team_views']"
+        :columns="$membersGridColumns"
+        :page-size="$membersPageSize"
+        :initial-search="$memberSearch ?? ''"
+        :empty-title="__('departments.empty.no_members_title')"
+        :empty-description="__('departments.empty.no_members_body')"
+        command-bar
+        searchable
+        :search-placeholder="__('table.search.department_members_placeholder')"
+        :search-label="__('table.search.department_members_label')"
     >
-        <x-slot:emptyState>
-            @if($totalCount === 0 && ($memberSearch ?? '') === '')
-                <x-ui.empty-state
-                    icon="users"
-                    :title="__('departments.empty.no_members_title')"
-                    :description="__('departments.empty.no_members_body')"
-                />
-            @else
-                <x-ui.empty-state
-                    icon="search"
-                    :title="__('departments.empty.no_members_match_title')"
-                    :description="__('departments.empty.no_members_match_body')"
-                    :actionUrl="$showUrl"
-                    :actionText="__('common.actions.reset')"
-                />
-            @endif
-        </x-slot:emptyState>
-
-        <x-slot:cards>
-            @foreach($members as $member)
-                <article class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface tw:p-3.5 tw:grid tw:gap-2">
-                    <div class="tw:flex tw:items-start tw:justify-between tw:gap-2">
-                        <div class="tw:min-w-0">
-                            <div class="tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $member->name }}</div>
-                            <div class="tw:text-ui-xs tw:text-on-surface-variant">
-                                @if($member->user)
-                                    {{ $member->user->email }}
-                                @else
-                                    {{ __('ga.account.not_linked') }}
-                                @endif
-                            </div>
-                        </div>
-                        <x-ui.status-chip :tone="$member->is_active ? 'success' : 'neutral'">
-                            {{ __($member->is_active ? 'departments.status.active' : 'departments.status.inactive') }}
-                        </x-ui.status-chip>
-                    </div>
-                    <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-t tw:border-outline-variant tw:pt-2">
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">
-                            {{ $member->bank_name }} · {{ $member->account_number }}
-                        </span>
-                        @if(! empty($moveTargetOptions))
-                            <button
-                                type="button"
-                                class="ui-data-action ui-data-action--primary ui-focus-ring"
-                                data-open-move-member
-                                data-employee-hash="{{ $member->hash }}"
-                                data-employee-name="{{ $member->name }}"
-                            >
-                                <span>{{ __('departments.actions.move_member') }}</span><span class="tw:sr-only"> {{ $member->name }}</span>
-                            </button>
-                        @endif
-                    </div>
-                </article>
-            @endforeach
-        </x-slot:cards>
-
-        <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-            <thead>
-                <tr>
-                    <th scope="col">{{ __('departments.fields.employee') }}</th>
-                    <th scope="col">{{ __('departments.fields.portal_account') }}</th>
-                    <th scope="col">{{ __('departments.fields.bank_account') }}</th>
-                    <th scope="col">{{ __('departments.fields.status') }}</th>
-                    <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('common.table.action') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($members as $member)
-                    <tr>
-                        <td class="tw:font-bold tw:text-ui-sm tw:text-on-surface">{{ $member->name }}</td>
-                        <td>
-                            @if($member->user)
-                                <div class="tw:grid tw:gap-0.5">
-                                    <span class="tw:font-semibold tw:text-on-surface">{{ $member->user->email }}</span>
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ strtoupper($member->user->role) }}</span>
-                                </div>
-                            @else
-                                <span class="tw:text-on-surface-variant">{{ __('ga.account.not_linked') }}</span>
-                            @endif
-                        </td>
-                        <td>
-                            <span class="tw:font-semibold tw:text-on-surface">{{ $member->bank_name }}</span>
-                            <span class="tw:text-on-surface-variant ui-tabular-nums"> · {{ $member->account_number }}</span>
-                        </td>
-                        <td>
-                            <x-ui.status-chip :tone="$member->is_active ? 'success' : 'neutral'">
-                                {{ __($member->is_active ? 'departments.status.active' : 'departments.status.inactive') }}
-                            </x-ui.status-chip>
-                        </td>
-                        <td class="tw:text-end tw:whitespace-nowrap">
-                            @if(! empty($moveTargetOptions))
-                                <button
-                                    type="button"
-                                    class="ui-data-action ui-data-action--primary ui-motion ui-focus-ring tw:gap-1.5"
-                                    data-open-move-member
-                                    data-employee-hash="{{ $member->hash }}"
-                                    data-employee-name="{{ $member->name }}"
-                                >
-                                    <x-ui.icon name="arrow-right-left" size="sm" class="tw:shrink-0" />
-                                    <span>{{ __('departments.actions.move_member') }}</span><span class="tw:sr-only"> {{ $member->name }}</span>
-                                </button>
-                            @else
-                                <span class="tw:text-on-surface-variant">{{ __('departments.sections.no_other_active_departments') }}</span>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-
-        @if($members->hasPages())
-            <x-slot:pagination>
-                {{ $members->onEachSide(1)->links() }}
-            </x-slot:pagination>
-        @endif
-    </x-ui.data-table>
+        <x-slot:help>{{ __('departments.sections.members_subtitle') }}</x-slot:help>
+    </x-ui.ag-grid>
 </div>
 
 {{-- Edit Department Modal --}}
@@ -583,12 +439,10 @@
             }
         }
 
-        document.addEventListener('click', function (event) {
-            const btn = event.target instanceof Element ? event.target.closest('[data-open-move-member]') : null;
-            if (!btn || !moveDialog || !moveForm || !moveHashInput || !moveNameLabel) return;
-
-            moveHashInput.value = btn.getAttribute('data-employee-hash') || '';
-            moveNameLabel.textContent = btn.getAttribute('data-employee-name') || '';
+        const openMoveMemberDialog = function (employeeHash, employeeName) {
+            if (!moveDialog || !moveForm || !moveHashInput || !moveNameLabel) return;
+            moveHashInput.value = employeeHash || '';
+            moveNameLabel.textContent = employeeName || '';
 
             window.dispatchEvent(new CustomEvent('set-select-value', {
                 detail: { id: 'move-member-target-dept', value: '', silent: true }
@@ -599,6 +453,24 @@
             } else if (typeof moveDialog.showModal === 'function' && !moveDialog.open) {
                 moveDialog.showModal();
             }
+        };
+
+        const membersGridEl = document.getElementById('departmentMembersGrid');
+        if (membersGridEl) {
+            membersGridEl.addEventListener('adasi:ag-grid:action', function (event) {
+                const detail = event.detail || {};
+                if (detail.action?.key !== 'move_member') return;
+                event.preventDefault();
+                const row = detail.rowData || detail.row || {};
+                const member = row.meta?.member || {};
+                openMoveMemberDialog(member.hash || row.id || '', member.name || row.meta?.mmt_ref || '');
+            });
+        }
+
+        document.addEventListener('click', function (event) {
+            const btn = event.target instanceof Element ? event.target.closest('[data-open-move-member]') : null;
+            if (!btn) return;
+            openMoveMemberDialog(btn.getAttribute('data-employee-hash') || '', btn.getAttribute('data-employee-name') || '');
         });
 
         if (moveForm && moveTargetSelect) {

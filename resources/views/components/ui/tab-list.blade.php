@@ -17,10 +17,22 @@
         'error' => 'tw:bg-error-container tw:text-error-container-foreground',
         'warning' => 'tw:bg-warning-container tw:text-warning-container-foreground',
     ];
+    // Flush surface: an LN underline tab strip (selected = 2px primary underline + bold + on-surface
+    // text, so the state is not carried by colour alone). The card branch keeps the pill bar.
+    $isTabStrip = \App\Support\Ui\Surface::flush();
+    $tablistClass = $isTabStrip
+        ? 'ui-tab-strip tw:flex tw:w-full tw:flex-wrap tw:items-end tw:gap-x-1 tw:border-b tw:border-outline-variant'
+        : 'tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-1 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1 tw:sm:inline-flex tw:sm:w-auto';
+    $tabClass = $isTabStrip
+        ? 'tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:pointer-coarse:min-h-[var(--ui-control-height-md)] tw:items-center tw:justify-center tw:gap-2 tw:-mb-px tw:rounded-none tw:border-0 tw:border-b-2 tw:border-solid tw:border-transparent tw:bg-transparent tw:px-3 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:not-aria-selected:hover:text-on-surface tw:not-aria-selected:hover:border-outline tw:aria-selected:border-primary tw:aria-selected:font-bold tw:aria-selected:text-on-surface'
+        : 'tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:pointer-coarse:min-h-[var(--ui-control-height-md)] tw:grow tw:items-center tw:justify-center tw:gap-2 tw:sm:grow-0 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3.5 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:not-aria-selected:hover:bg-surface tw:not-aria-selected:hover:text-on-surface tw:aria-selected:bg-primary tw:aria-selected:text-primary-foreground';
+    $selectedChipClass = $isTabStrip
+        ? 'tw:group-aria-selected:bg-primary tw:group-aria-selected:text-primary-foreground'
+        : 'tw:group-aria-selected:bg-primary-foreground tw:group-aria-selected:text-primary';
 @endphp
 
-<div {{ $attributes->class(['tw:flex tw:max-w-full']) }}>
-    <div role="tablist" aria-label="{{ $label }}" class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-1 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1 tw:sm:inline-flex tw:sm:w-auto">
+<div {{ $attributes->class(['tw:flex tw:max-w-full', 'ui-flush-edge ui-tab-strip-host' => $isTabStrip]) }}>
+    <div role="tablist" aria-label="{{ $label }}" class="{{ $tablistClass }}">
         @foreach($tabs as $tab)
             @php($selected = $tab['id'] === $active)
             <button
@@ -32,7 +44,7 @@
                 aria-controls="{{ $tab['id'] }}"
                 aria-selected="{{ $selected ? 'true' : 'false' }}"
                 @unless($selected) tabindex="-1" @endunless
-                class="tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:pointer-coarse:min-h-[var(--ui-control-height-md)] tw:grow tw:items-center tw:justify-center tw:gap-2 tw:sm:grow-0 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3.5 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:not-aria-selected:hover:bg-surface tw:not-aria-selected:hover:text-on-surface tw:aria-selected:bg-primary tw:aria-selected:text-primary-foreground{{ $selected ? ' active' : '' }}"
+                class="{{ $tabClass }}{{ $selected ? ' active' : '' }}"
             >
                 @if(! empty($tab['icon']))
                     <x-ui.icon :name="$tab['icon']" size="sm" />
@@ -41,7 +53,7 @@
                 @isset($tab['count'])
                     <span @class([
                         'tw:inline-flex tw:items-center tw:justify-center tw:rounded-full tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-bold ui-tabular-nums',
-                        'tw:group-aria-selected:bg-primary-foreground tw:group-aria-selected:text-primary',
+                        $selectedChipClass,
                         $tab['count'] > 0 ? ($chipTones[$tab['tone'] ?? ''] ?? 'tw:bg-surface tw:text-on-surface-variant') : 'tw:bg-surface tw:text-on-surface-variant',
                     ])>{{ $tab['count'] }}</span>
                 @endisset

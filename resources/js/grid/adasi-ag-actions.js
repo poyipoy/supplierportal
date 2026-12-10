@@ -25,7 +25,7 @@ function readCsrfToken(doc) {
     return doc?.querySelector?.('meta[name="csrf-token"]')?.getAttribute?.('content')?.trim() || '';
 }
 
-function resolveRowContextLabel(rowData) {
+export function resolveRowContextLabel(rowData) {
     if (!rowData || typeof rowData !== 'object') return '';
     if (typeof rowData.meta?.mmt_ref === 'string' && rowData.meta.mmt_ref.trim()) {
         return rowData.meta.mmt_ref.trim();
@@ -350,13 +350,17 @@ export function createActionsCellElement({
     doc,
     win,
     fetchImpl,
+    skipKeys = [],
 }) {
     const wrap = doc.createElement('div');
     wrap.className = 'ui-ag-cell ui-ag-cell--actions';
     wrap.setAttribute('data-mmt-ignore', 'true');
 
     const rawActions = Array.isArray(rowData?.actions) ? rowData.actions : [];
-    const safeActions = rawActions.filter((a) => a && typeof a === 'object' && isSafeGridUrl(a.url));
+    // Keys rendered elsewhere (the drill-down arrow column) are left out so a row never shows one command twice.
+    const skipped = Array.isArray(skipKeys) && skipKeys.length > 0 ? new Set(skipKeys.map(String)) : null;
+    const safeActions = rawActions.filter((a) => a && typeof a === 'object' && isSafeGridUrl(a.url)
+        && !(skipped && skipped.has(String(a.key || ''))));
     const smartPanelUrl = typeof rowData?.meta?.smart_panel_url === 'string' && isSafeGridUrl(rowData.meta.smart_panel_url)
         ? rowData.meta.smart_panel_url
         : null;
@@ -365,6 +369,10 @@ export function createActionsCellElement({
         : null;
 
     if (safeActions.length === 0 && !smartPanelUrl && !previewUrl) {
+        if (skipped && rawActions.length > 0) {
+            // Every action moved to the drill column: an empty cell, not a "no action" dash.
+            return { el: wrap, cleanup: () => {} };
+        }
         const dash = doc.createElement('span');
         dash.className = 'ui-ag-cell--unavailable';
         dash.textContent = '—';

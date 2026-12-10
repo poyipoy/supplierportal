@@ -112,6 +112,10 @@ class SelfServiceClaimController extends Controller
             'required_types' => $deptHeadRequiredTypes,
         ];
 
+        $openAdvances = $employee === null
+            ? collect()
+            : GaClaim::openAdvanceRequestsFor($employee->id)->latest('id')->get(['id', 'claim_number', 'status', 'amount']);
+
         return view('employee.claims.create', [
             'employee' => $employee,
             'activeBankAccounts' => $employee?->activeBankAccounts ?? collect(),
@@ -125,7 +129,8 @@ class SelfServiceClaimController extends Controller
                 'size' => (int) $doc->file_size,
                 'url' => route($prefix.'.drafts.documents.show', [$draft, $doc]),
             ])->values()->all(),
-            'openAdvance' => $employee === null ? null : GaClaim::openAdvanceRequestsFor($employee->id)->latest('id')->first(),
+            'openAdvance' => $openAdvances->first(),
+            'openAdvances' => $openAdvances,
             'deptHeadInfo' => $deptHeadInfo,
             'relationSearchUrl' => route($prefix.'.relations.search'),
         ]);
@@ -155,7 +160,18 @@ class SelfServiceClaimController extends Controller
             $message = __('ga.feedback.submitted', ['number' => $claim->claim_number]);
         }
 
-        return $this->respond($request, route($prefix.'.show', $claim), $message);
+        $otherOpenAdvances = GaClaim::openAdvanceRequestsFor((int) $claim->employee_id)
+            ->whereKeyNot($claim->id)
+            ->latest('id')
+            ->pluck('claim_number');
+        $warning = $otherOpenAdvances->isNotEmpty()
+            ? __('ga.advance.open_post_submit_warning', [
+                'count' => $otherOpenAdvances->count(),
+                'numbers' => $otherOpenAdvances->implode(', '),
+            ])
+            : null;
+
+        return $this->respond($request, route($prefix.'.show', $claim), $message, $warning);
     }
 
     public function editDraft(Request $request, FormDraft $draft): View
@@ -200,15 +216,20 @@ class SelfServiceClaimController extends Controller
         return response()->json(['data' => app(GaRelationSuggestions::class)->forUser($request->user(), $term)]);
     }
 
-    private function respond(Request $request, string $redirect, string $message): JsonResponse|RedirectResponse
+    private function respond(Request $request, string $redirect, string $message, ?string $warning = null): JsonResponse|RedirectResponse
     {
         if ($request->expectsJson()) {
             $request->session()->flash('success', $message);
+            if ($warning !== null) {
+                $request->session()->flash('warning', $warning);
+            }
 
             return response()->json(['redirect' => $redirect]);
         }
 
-        return redirect($redirect)->with('success', $message);
+        $response = redirect($redirect)->with('success', $message);
+
+        return $warning !== null ? $response->with('warning', $warning) : $response;
     }
 
     public function show(Request $request, GaClaim $claim): View

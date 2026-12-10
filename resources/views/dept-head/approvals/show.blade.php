@@ -15,7 +15,7 @@
     $headName = $claim->department?->head?->name ?? $claim->department?->head?->user?->name ?? '-';
 @endphp
 
-<div class="tw:mx-auto tw:max-w-5xl tw:grid tw:gap-6 tw:pb-12">
+<div class="{{ \App\Support\Ui\Surface::flush() ? 'tw:grid tw:gap-6 tw:pb-12' : 'tw:mx-auto tw:max-w-5xl tw:grid tw:gap-6 tw:pb-12' }}">
     <x-ui.page-header
         :title="$claim->claim_number"
         :description="__('ga.detail.description', ['name' => $claim->employee?->name, 'department' => $departmentName, 'type' => $claim->typeDisplay()])"

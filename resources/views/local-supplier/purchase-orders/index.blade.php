@@ -33,6 +33,7 @@
             :aria-label="__('local_procurement.review.registered')"
             aria-describedby="supplier-local-po-mmt-hint"
             :table-key="$gridTableKey"
+            drill-action="detail"
             :data-url="$gridDataUrl"
             :views-endpoint="$tableViewPayload['views_endpoint'] ?? null"
             :initial-view="$tableViewPayload['initial_view'] ?? null"

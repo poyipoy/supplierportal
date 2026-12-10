@@ -2,7 +2,15 @@
     'sticky' => true,
 ])
 
-<div {{ $attributes->class([
+@php
+    // Flush surface: a full-width bar on the panel bottom (LN form actions), no radius or shadow.
+    $isFlushBar = \App\Support\Ui\Surface::flush();
+@endphp
+<div {{ $attributes->class($isFlushBar ? [
+    'ui-action-bar ui-flush-edge tw:flex tw:flex-col-reverse tw:sm:flex-row tw:items-stretch tw:sm:items-center tw:justify-between tw:gap-2.5 tw:sm:gap-3 tw:py-3',
+    'tw:bg-surface tw:border-t tw:border-outline-variant' => ! $sticky,
+    'ui-action-bar--sticky ui-action-bar--flush' => $sticky,
+] : [
     'ui-action-bar tw:flex tw:flex-col-reverse tw:sm:flex-row tw:items-stretch tw:sm:items-center tw:justify-between tw:gap-2.5 tw:sm:gap-3 tw:py-3 tw:px-4 tw:md:px-6 tw:bg-surface',
     'tw:border-t tw:border-outline-variant' => ! $sticky,
     'ui-action-bar--sticky tw:sticky tw:bottom-3 tw:z-20 tw:rounded-ui-md tw:border tw:border-outline' => $sticky,

@@ -173,10 +173,23 @@ class InterSupplierComparisonController extends Controller
 
                 $this->historySummaryMemo = app(PurchaseHistoryPriceService::class)
                     ->summarizeForPrItems($comparisonItems, $currency, $context, $benchmarkYear, $benchmarkMonth);
+                $comparisonItemsById = $comparisonItems->keyBy('id');
+                $availableQuotationItems = $quotations
+                    ->flatMap(function (Quotation $quotation) use ($comparisonItemsById) {
+                        return $quotation->items
+                            ->filter(fn (QuotationItem $qItem): bool => $qItem->is_available && $comparisonItemsById->has($qItem->pr_item_id))
+                            ->each(function (QuotationItem $qItem) use ($quotation, $comparisonItemsById): void {
+                                $qItem->setRelation('quotation', $quotation);
+                                $qItem->setRelation('prItem', $comparisonItemsById->get($qItem->pr_item_id));
+                            });
+                    })
+                    ->values();
+
                 $historicalRefService = app(HistoricalReferencePriceService::class);
                 $historicalRefService->clearMemo();
                 app(ReferencePriceRuleResolver::class)->preload();
-                $historicalRefService->preloadForPrItems($comparisonItems);
+                $historicalRefService->preloadForBenchmarkPairs($comparisonItems, $availableQuotationItems);
+                $benchmarkResolver = app(ReferencePriceBenchmarkResolver::class);
 
                 $matrix = [];
                 foreach ($comparisonItems as $item) {
@@ -210,12 +223,38 @@ class InterSupplierComparisonController extends Controller
 
                         $isAwarded = $award && (int) $award->quotation_item_id === (int) $quotationItem?->id;
                         $isSelectable = $isAvailable && in_array($quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true) && (! $award || $award->purchase_order_id === null);
+                        $offerBenchmark = $quotationItem && $isAvailable
+                            ? $benchmarkResolver->resolve(
+                                prItem: $item,
+                                quotationItem: $quotationItem,
+                                targetCurrency: $currency,
+                                benchmarkYear: $benchmarkYear,
+                                benchmarkMonth: $benchmarkMonth,
+                                allYears: $benchmarkYear === null,
+                            )
+                            : null;
+                        $altCalc = $offerBenchmark?->supplierAlternative;
 
                         $row['prices'][$quotation->id] = [
                             'quotation_id' => $quotation->id,
                             'quotation_item_id' => $quotationItem?->id,
                             'price_per_kg' => $pricePerKg,
                             'price_idr' => $priceIdr,
+                            'ref_delta' => $offerBenchmark?->mainDelta,
+                            'ref_delta_percent' => $offerBenchmark?->mainDeltaPercent,
+                            'ref_alternative' => ($offerBenchmark !== null && $offerBenchmark->hasAlternative) ? [
+                                'matched' => $altCalc?->isMatched() ?? false,
+                                'average_converted' => $altCalc?->weightedAveragePricePerKg,
+                                'best_converted' => $altCalc?->lowestPricePerKg,
+                                'category_key' => $altCalc?->categoryKey,
+                                'category_name' => $altCalc?->rule?->category_name,
+                                'po_count' => $altCalc?->poCount ?? 0,
+                                'total_kg' => $altCalc?->totalKg ?? '0.0000',
+                                'delta' => $offerBenchmark->alternativeDelta,
+                                'delta_percent' => $offerBenchmark->alternativeDeltaPercent,
+                                'reason' => $altCalc?->reasonCode,
+                                'source_lines' => $altCalc?->sourceLines ?? [],
+                            ] : null,
                             'amount' => $requestedAmount,
                             'requested_amount' => $requestedAmount,
                             'offer_amount' => $offerAmount,
@@ -557,6 +596,7 @@ class InterSupplierComparisonController extends Controller
                     'kg' => $mainRef->excludedTotalKg,
                     'currencies' => $mainRef->excludedCurrencies,
                 ],
+                'source_lines' => $mainRef->sourceLines,
             ],
             'unavailable_currencies' => array_values(array_unique([...$unavailable, ...$summary['excluded']['currencies']])),
         ];

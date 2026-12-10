@@ -78,13 +78,15 @@ class ReferencePriceBenchmarkResolver
             $quotation = $quotationItem->relationLoaded('quotation') ? $quotationItem->quotation : $quotationItem->quotation()->first();
             $offeredCurrency = strtoupper((string) ($quotation?->currency ?? 'IDR'));
 
-            $evalYear = $benchmarkYear ?? $this->annualRates->year(BusinessTime::now());
+            $evalYear = $benchmarkYear ?? ($historyAsOfAt !== null
+                ? $this->annualRates->year($historyAsOfAt)
+                : $this->annualRates->year(BusinessTime::now()));
             $converted = $this->annualRates->convert($offeredPrice, $offeredCurrency, $targetCurrency, $evalYear, self::SCALE);
 
             if ($converted !== null) {
                 $convertedOffer = Money::normalize($converted, self::SCALE);
 
-                if ($mainCalc->isMatched()) {
+                if ($mainCalc->isMatched() && $mainCalc->weightedAveragePricePerKg !== null && bccomp($mainCalc->weightedAveragePricePerKg, '0', self::SCALE) > 0) {
                     $mainDelta = Money::normalize(bcsub($convertedOffer, $mainCalc->weightedAveragePricePerKg, self::WORK), self::SCALE);
                     $mainDeltaPercent = (float) Money::normalize(
                         bcmul(bcdiv($mainDelta, $mainCalc->weightedAveragePricePerKg, self::WORK), '100', self::WORK),
@@ -92,7 +94,7 @@ class ReferencePriceBenchmarkResolver
                     );
                 }
 
-                if ($alternativeCalc !== null && $alternativeCalc->isMatched()) {
+                if ($alternativeCalc !== null && $alternativeCalc->isMatched() && $alternativeCalc->weightedAveragePricePerKg !== null && bccomp($alternativeCalc->weightedAveragePricePerKg, '0', self::SCALE) > 0) {
                     $altDelta = Money::normalize(bcsub($convertedOffer, $alternativeCalc->weightedAveragePricePerKg, self::WORK), self::SCALE);
                     $altDeltaPercent = (float) Money::normalize(
                         bcmul(bcdiv($altDelta, $alternativeCalc->weightedAveragePricePerKg, self::WORK), '100', self::WORK),

@@ -772,16 +772,20 @@ class GaClaim extends Model
     }
 
     /**
-     * Advance requests that still block a new request for the employee: not cancelled
-     * and whose settlement is not completed (including requests not yet disbursed).
+     * Advance requests that remain open / awaiting settlement: not cancelled and
+     * whose settlement is not completed (including requests awaiting disbursement).
      */
-    public function scopeOpenAdvanceRequestsFor($query, int $employeeId)
+    public function scopeOpenAdvanceRequests($query)
     {
-        return $query->where('employee_id', $employeeId)
-            ->where('claim_type', self::TYPE_ADVANCE_PAYMENT)
+        return $query->where('claim_type', self::TYPE_ADVANCE_PAYMENT)
             ->whereNull('advance_claim_id')
             ->where('status', '!=', self::STATUS_CANCELLED)
             ->whereDoesntHave('advanceSettlement', fn ($settlement) => $settlement->where('status', 'COMPLETED'));
+    }
+
+    public function scopeOpenAdvanceRequestsFor($query, int $employeeId)
+    {
+        return $query->openAdvanceRequests()->where('employee_id', $employeeId);
     }
 
     public function isOwnedByUser(User $user): bool

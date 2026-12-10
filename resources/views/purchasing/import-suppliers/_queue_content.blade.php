@@ -1,118 +1,46 @@
-{{-- Swapped by server tabs: search + table + pagination + empty state for one queue. --}}
+{{-- Swapped by server tabs: Tier 1 AG Grid for one import-supplier review queue. --}}
 @php
-    $importResetUrl = route('purchasing.import-suppliers.index', ['contact' => $queue]);
-    $importChips = [];
-    if ($search !== '') {
-        $importChips[] = [
-            'key' => 'q',
-            'label' => __('supplier_contact.directory.search_label'),
-            'value' => (string) $search,
-            'removeUrl' => $importResetUrl,
-        ];
-    }
+    $emptyTitle = match (true) {
+        $search !== '' => __('supplier_contact.directory.empty_filtered'),
+        $queue === 'pending' => __('supplier_contact.directory.empty_pending'),
+        $queue === 'missing' => __('supplier_contact.directory.empty_missing'),
+        default => __('supplier_contact.directory.empty'),
+    };
+    $emptyDescription = $queue === 'pending' && $search === ''
+        ? __('supplier_contact.directory.empty_pending_hint')
+        : null;
 @endphp
 
-<x-ui.data-table :empty="$suppliers->isEmpty()">
-    <x-slot:filters>
-        <x-ui.filter-bar
-            id="importSupplierFilterForm"
-            :action="route('purchasing.import-suppliers.index')"
-            variant="embedded"
-            :server-tabs="true"
-            :has-active-filters="$search !== ''"
-            :reset-url="$importResetUrl"
-            :reset-label="__('supplier_contact.directory.reset')"
-            :submit-label="__('supplier_contact.directory.search')"
-        >
-            <x-slot:hidden>
-                <input type="hidden" name="contact" value="{{ $queue }}">
-            </x-slot:hidden>
-
-            <x-slot:search>
-                <label for="importSupplierSearch" class="tw:sr-only">{{ __('supplier_contact.directory.search_label') }}</label>
-                <x-ui.icon name="search" size="sm" class="ui-filter-bar__search-icon" aria-hidden="true" />
-                <input
-                    id="importSupplierSearch"
-                    name="q"
-                    type="search"
-                    value="{{ $search }}"
-                    placeholder="{{ __('supplier_contact.placeholders.search') }}"
-                    maxlength="100"
-                    autocomplete="off"
-                    class="ui-input ui-input--sm ui-filter-bar__search-input"
-                />
-            </x-slot:search>
-
-            <x-slot:chips>
-                <x-ui.filter-chips :items="$importChips" :clear-url="$importResetUrl" :server-tabs="true" />
-            </x-slot:chips>
-        </x-ui.filter-bar>
-    </x-slot:filters>
-
-    <x-slot:emptyState>
-        @if($search !== '')
-            <x-ui.empty-state icon="search" :title="__('supplier_contact.directory.empty_filtered')" />
-        @elseif($queue === 'pending')
-            <x-ui.empty-state icon="contact-round" :title="__('supplier_contact.directory.empty_pending')" :description="__('supplier_contact.directory.empty_pending_hint')"
-                :action-url="route('purchasing.import-suppliers.index', ['contact' => 'missing'])" :action-text="__('supplier_contact.directory.view_missing')" action-icon="arrow-right" />
-        @elseif($queue === 'missing')
-            <x-ui.empty-state icon="contact-round" :title="__('supplier_contact.directory.empty_missing')" />
-        @else
-            <x-ui.empty-state icon="contact-round" :title="__('supplier_contact.directory.empty')" />
-        @endif
-    </x-slot:emptyState>
-
-    <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-sm tw:w-full">
-        <thead>
-            <tr>
-                <th scope="col">{{ __('supplier_contact.directory.col_supplier') }}</th>
-                <th scope="col">{{ __('supplier_contact.directory.col_contact') }}</th>
-                <th scope="col">{{ __('supplier_contact.directory.col_status') }}</th>
-                <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($suppliers as $vendorUser)
-                @php
-                    $profile = $vendorUser->supplier;
-                    $companyName = $profile?->company_name ?: $vendorUser->name;
-                @endphp
-                <tr>
-                    <td>
-                        <a href="{{ route('purchasing.import-suppliers.show', $vendorUser) }}" class="tw:font-semibold tw:text-on-surface tw:no-underline tw:hover:underline tw:wrap-break-word">{{ $companyName }}</a>
-                        <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant tw:break-all">{{ $vendorUser->email }}</span>
-                    </td>
-                    <td>
-                        @if(filled($profile?->pic_name))
-                            <span class="tw:block tw:text-on-surface tw:wrap-break-word">{{ $profile->pic_name }}</span>
-                            <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant tw:break-all">{{ collect([$profile->pic_email, $profile->pic_phone])->filter()->implode(' · ') }}</span>
-                        @else
-                            <span class="tw:text-on-surface-variant">{{ __('supplier_contact.common.not_set') }}</span>
-                        @endif
-                    </td>
-                    <td>
-                        @if($vendorUser->has_pending_contact)
-                            <x-ui.status-chip :tone="\App\Support\StatusHelper::contactRequestTone('PENDING')">
-                                {{ \App\Support\StatusHelper::contactRequestLabel('PENDING') }}
-                            </x-ui.status-chip>
-                        @else
-                            <span class="tw:text-on-surface-variant">&ndash;</span>
-                        @endif
-                    </td>
-                    <td class="tw:text-end">
-                        <x-ui.row-action
-                            :href="route('purchasing.import-suppliers.show', $vendorUser)"
-                            :context="$companyName"
-                        />
-                    </td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
-    @if($suppliers->hasPages())
-        <x-slot:pagination>
-            {{ $suppliers->links() }}
-        </x-slot:pagination>
+<x-ui.ag-grid
+    id="importSuppliersGrid-{{ $queue }}"
+    variant="index"
+    table-key="purchasing.import_suppliers"
+    drill-action="detail"
+    :title="__('supplier_contact.directory.title')"
+    :data-url="route('purchasing.import-suppliers.grid-data')"
+    :views-endpoint="$tableViewPayload['views_endpoint']"
+    :initial-view="$tableViewPayload['initial_view']"
+    :saved-views="$tableViewPayload['saved_views']"
+    :can-share-team-views="$tableViewPayload['can_share_team_views']"
+    :columns="$gridColumns"
+    :page-size="$pageSize"
+    :initial-search="$search"
+    :empty-title="$emptyTitle"
+    :empty-description="$emptyDescription"
+    command-bar
+    searchable
+    :search-placeholder="__('table.search.import_suppliers_placeholder')"
+    :search-label="__('table.search.import_suppliers_label')"
+>
+    <x-slot:scope>
+        <input type="hidden" name="contact" value="{{ $queue }}" data-filter-bar-preserve="true">
+    </x-slot:scope>
+    @if($queue === 'pending')
+        <x-slot:references>
+            <x-ui.grid-command-item icon="arrow-right" :href="route('purchasing.import-suppliers.index', ['contact' => 'missing'])">
+                {{ __('supplier_contact.directory.view_missing') }}
+            </x-ui.grid-command-item>
+        </x-slot:references>
     @endif
-</x-ui.data-table>
+    <x-slot:help>{{ __('supplier_contact.directory.description') }}</x-slot:help>
+</x-ui.ag-grid>

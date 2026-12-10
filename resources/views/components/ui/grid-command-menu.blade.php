@@ -21,17 +21,16 @@
     <button
         id="{{ $triggerId }}"
         type="button"
-        @class([
-            'ui-ag-command ui-motion ui-focus-ring dropdown-toggle',
-            'ui-ag-command--icon' => $isIconOnly,
-        ])
         data-ui-dropdown-trigger
         popovertarget="{{ $menuId }}"
         aria-controls="{{ $menuId }}"
         aria-haspopup="menu"
         aria-expanded="false"
         @if($isIconOnly) aria-label="{{ $label }}" data-ui-tooltip="{{ $label }}" @endif
-        {{ $attributes }}
+        {{ $attributes->class([
+            'ui-ag-command ui-motion ui-focus-ring dropdown-toggle',
+            'ui-ag-command--icon' => $isIconOnly,
+        ]) }}
     >
         @if($icon)
             <x-ui.icon :name="$icon" size="sm" aria-hidden="true" />

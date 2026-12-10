@@ -314,6 +314,31 @@
                                             @if($p['detail_url'])
                                                 <x-ui.icon-button :href="$p['detail_url']" icon="external-link" :label="__('purchasing.copy.open_quotation_details')" size="sm" class="tw:ms-1" />
                                             @endif
+                                            @if(($p['ref_delta'] ?? null) !== null)
+                                                @php $offerDeltaTone = bccomp((string) $p['ref_delta'], '0', 4) > 0 ? 'tw:text-warning' : 'tw:text-success'; @endphp
+                                                <div class="{{ $offerDeltaTone }} tw:text-ui-2xs tw:font-normal ui-tabular-nums tw:mt-0.5" data-offer-ref-delta>
+                                                    <span class="tw:sr-only">{{ __('materials.reference_prices.reference_delta') }}</span>{{ __('materials.reference_prices.historical.vs_ref_short') }} {{ bccomp((string) $p['ref_delta'], '0', 4) > 0 ? '+' : '' }}{{ $currency }} {{ $formatPrice($p['ref_delta'], $currency === 'IDR' ? 2 : 4) }}@if(($p['ref_delta_percent'] ?? null) !== null) ({{ bccomp((string) $p['ref_delta_percent'], '0', 2) > 0 ? '+' : '' }}{{ $formatNumber($p['ref_delta_percent']) }}%)@endif
+                                                </div>
+                                            @endif
+                                            @if(!empty($p['ref_alternative']))
+                                                @php $offerAlt = $p['ref_alternative']; @endphp
+                                                <div class="tw:text-ui-2xs tw:font-normal tw:mt-1 tw:pt-1 tw:border-t tw:border-outline-variant/60" data-offer-ref-alternative>
+                                                    <div class="tw:mb-0.5"><span class="ui-status-chip ui-status-chip--warning">{{ __('materials.reference_prices.historical.supplier_alternative_badge') }}</span></div>
+                                                    @if(!empty($offerAlt['matched']))
+                                                        <div class="tw:font-semibold tw:text-on-surface ui-tabular-nums">{{ $currency }} {{ $formatPrice($offerAlt['average_converted'], $currency === 'IDR' ? 2 : 4) }}</div>
+                                                        <div class="tw:text-on-surface-variant">{{ $offerAlt['category_name'] ?? $offerAlt['category_key'] }} · {{ __('materials.reference_prices.historical.basis_short', ['pos' => $offerAlt['po_count'] ?? 0, 'kg' => \App\Support\NumberFormat::maxDecimals($offerAlt['total_kg'] ?? '0')]) }}</div>
+                                                        @if(($offerAlt['delta'] ?? null) !== null)
+                                                            @php $altDeltaTone = bccomp((string) $offerAlt['delta'], '0', 4) > 0 ? 'tw:text-warning' : 'tw:text-success'; @endphp
+                                                            <div class="{{ $altDeltaTone }} ui-tabular-nums">{{ bccomp((string) $offerAlt['delta'], '0', 4) > 0 ? '+' : '' }}{{ $currency }} {{ $formatPrice($offerAlt['delta'], $currency === 'IDR' ? 2 : 4) }}@if(($offerAlt['delta_percent'] ?? null) !== null) ({{ bccomp((string) $offerAlt['delta_percent'], '0', 2) > 0 ? '+' : '' }}{{ $formatNumber($offerAlt['delta_percent']) }}%)@endif</div>
+                                                        @endif
+                                                    @else
+                                                        <span class="ui-status-chip ui-status-chip--neutral">{{ __('materials.reference_prices.reasons.'.($offerAlt['reason'] ?? 'no_historical_po')) }}</span>
+                                                        @if(!empty($offerAlt['category_key']))
+                                                            <div class="tw:text-on-surface-variant">{{ $offerAlt['category_name'] ?? $offerAlt['category_key'] }}</div>
+                                                        @endif
+                                                    @endif
+                                                </div>
+                                            @endif
                                         </td>
                                         <td class="tw:text-end tw:font-semibold ui-tabular-nums">
                                             {{ $formatPrice($p['offer_amount']) }} {{ $p['currency'] }}

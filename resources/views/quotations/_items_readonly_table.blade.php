@@ -155,19 +155,66 @@
                         </td>
                         <td class="tw:text-end tw:font-semibold ui-tabular-nums">{{ $fmt($item->offered_total_weight) }}</td>
                         <td class="tw:text-end tw:font-bold ui-tabular-nums tw:whitespace-nowrap">{{ $fmtPrice($item->price_per_kg, 4) }}</td>
-                        {{-- Mission 06B: Purchasing-only live reference (never passed on Supplier pages). --}}
+                        {{-- Purchasing-only live Historical Rules reference (never passed on Supplier pages). --}}
                         @if($showRef)
-                            <td class="tw:text-end">
+                            <td class="tw:text-end tw:align-top">
                                 @if($reference = $referencePrices[$item->id] ?? null)
+                                    @php
+                                        $mainRef = $reference->main;
+                                        $altRef = $reference->supplierAlternative;
+                                        $mainSources = $mainRef->sourceLines ?? [];
+                                        $altSources = $altRef?->sourceLines ?? [];
+                                    @endphp
                                     <div data-reference-price>
-                                        @if($reference->isMatched())
-                                            <div class="tw:font-semibold ui-tabular-nums tw:whitespace-nowrap">{{ $fmtPrice($reference->convertedReferencePricePerKg, 4) }}</div>
-                                            @if($reference->diffAmountPerKg !== null)
-                                                <div class="tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap"><span class="tw:sr-only">{{ __('materials.reference_prices.reference_delta') }}</span>{{ bccomp($reference->diffAmountPerKg, '0', 4) > 0 ? '+' : '' }}{{ $fmtPrice($reference->diffAmountPerKg, 4) }}@if($reference->diffPercent !== null) ({{ bccomp($reference->diffPercent, '0', 4) > 0 ? '+' : '' }}{{ $fmt($reference->diffPercent, 2) }}%)@endif</div>
+                                        @if($mainRef->isMatched())
+                                            <div class="tw:font-semibold ui-tabular-nums tw:whitespace-nowrap">{{ $fmtPrice($mainRef->weightedAveragePricePerKg, 4) }}</div>
+                                            @if($mainRef->rule)
+                                                <div class="tw:text-ui-2xs tw:text-on-surface-variant tw:whitespace-nowrap">{{ $mainRef->rule->category_name ?? $mainRef->rule->category_key }} · {{ __('materials.reference_prices.historical.basis_short', ['pos' => $mainRef->poCount, 'kg' => \App\Support\NumberFormat::maxDecimals($mainRef->totalKg)]) }}</div>
+                                            @endif
+                                            @if($reference->mainDelta !== null)
+                                                @php $deltaTone = bccomp($reference->mainDelta, '0', 4) > 0 ? 'tw:text-warning' : 'tw:text-success'; @endphp
+                                                <div class="{{ $deltaTone }} tw:text-ui-2xs ui-tabular-nums tw:whitespace-nowrap"><span class="tw:sr-only">{{ __('materials.reference_prices.reference_delta') }}</span>{{ bccomp($reference->mainDelta, '0', 4) > 0 ? '+' : '' }}{{ $fmtPrice($reference->mainDelta, 4) }}@if($reference->mainDeltaPercent !== null) ({{ bccomp((string) $reference->mainDeltaPercent, '0', 2) > 0 ? '+' : '' }}{{ $fmt($reference->mainDeltaPercent, 2) }}%)@endif</div>
+                                            @endif
+                                            @if($mainRef->excludedLineCount > 0)
+                                                <div class="tw:text-ui-2xs tw:text-warning">{{ __('materials.reference_prices.historical.excluded_notice', ['lines' => $mainRef->excludedLineCount, 'kg' => \App\Support\NumberFormat::maxDecimals($mainRef->excludedTotalKg)]) }}</div>
                                             @endif
                                         @else
-                                            <span class="ui-status-chip ui-status-chip--neutral ui-quotation-readonly__ref-reason">{{ __('materials.reference_prices.reasons.'.$reference->reasonCode) }}</span>
+                                            <span class="ui-status-chip ui-status-chip--neutral ui-quotation-readonly__ref-reason">{{ __('materials.reference_prices.reasons.'.$mainRef->reasonCode) }}</span>
+                                            @if($mainRef->rule)
+                                                <div class="tw:text-ui-2xs tw:text-on-surface-variant tw:whitespace-nowrap">{{ $mainRef->rule->category_name ?? $mainRef->rule->category_key }}</div>
+                                            @endif
+                                            @if($mainRef->excludedLineCount > 0)
+                                                <div class="tw:text-ui-2xs tw:text-warning">{{ __('materials.reference_prices.historical.excluded_notice', ['lines' => $mainRef->excludedLineCount, 'kg' => \App\Support\NumberFormat::maxDecimals($mainRef->excludedTotalKg)]) }}</div>
+                                            @endif
                                         @endif
+
+                                        @if($reference->hasAlternative && $altRef !== null)
+                                            <div class="tw:mt-1 tw:pt-1 tw:border-t tw:border-outline-variant/60" data-reference-alternative>
+                                                <div class="tw:mb-0.5"><span class="ui-status-chip ui-status-chip--warning">{{ __('materials.reference_prices.historical.supplier_alternative_badge') }}</span></div>
+                                                @if($altRef->isMatched())
+                                                    <div class="tw:font-semibold ui-tabular-nums tw:whitespace-nowrap">{{ $fmtPrice($altRef->weightedAveragePricePerKg, 4) }}</div>
+                                                    @if($altRef->rule)
+                                                        <div class="tw:text-ui-2xs tw:text-on-surface-variant tw:whitespace-nowrap">{{ $altRef->rule->category_name ?? $altRef->rule->category_key }} · {{ __('materials.reference_prices.historical.basis_short', ['pos' => $altRef->poCount, 'kg' => \App\Support\NumberFormat::maxDecimals($altRef->totalKg)]) }}</div>
+                                                    @endif
+                                                    @if($reference->alternativeDelta !== null)
+                                                        @php $altDeltaTone = bccomp($reference->alternativeDelta, '0', 4) > 0 ? 'tw:text-warning' : 'tw:text-success'; @endphp
+                                                        <div class="{{ $altDeltaTone }} tw:text-ui-2xs ui-tabular-nums tw:whitespace-nowrap"><span class="tw:sr-only">{{ __('materials.reference_prices.reference_delta') }}</span>{{ bccomp($reference->alternativeDelta, '0', 4) > 0 ? '+' : '' }}{{ $fmtPrice($reference->alternativeDelta, 4) }}@if($reference->alternativeDeltaPercent !== null) ({{ bccomp((string) $reference->alternativeDeltaPercent, '0', 2) > 0 ? '+' : '' }}{{ $fmt($reference->alternativeDeltaPercent, 2) }}%)@endif</div>
+                                                    @endif
+                                                @else
+                                                    <span class="ui-status-chip ui-status-chip--neutral ui-quotation-readonly__ref-reason">{{ __('materials.reference_prices.reasons.'.$altRef->reasonCode) }}</span>
+                                                    @if($altRef->rule)
+                                                        <div class="tw:text-ui-2xs tw:text-on-surface-variant tw:whitespace-nowrap">{{ $altRef->rule->category_name ?? $altRef->rule->category_key }}</div>
+                                                    @endif
+                                                @endif
+                                            </div>
+                                        @endif
+
+                                        @include('procurement._reference_source_list', [
+                                            'mainSources' => $mainSources,
+                                            'altSources' => $altSources,
+                                            'fmt' => $fmt,
+                                            'fmtPrice' => $fmtPrice,
+                                        ])
                                     </div>
                                 @else
                                     <span class="tw:text-on-surface-variant">—</span>

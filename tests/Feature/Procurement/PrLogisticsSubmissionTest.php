@@ -166,10 +166,10 @@ class PrLogisticsSubmissionTest extends TestCase
 
     private function footer(string $html): string
     {
-        $this->assertMatchesRegularExpression('/<tfoot[^>]*id="prItemTotals"[^>]*>.*?<\/tfoot>/s', $html);
-        preg_match('/<tfoot[^>]*id="prItemTotals"[^>]*>(.*?)<\/tfoot>/s', $html, $matches);
+        $this->assertMatchesRegularExpression('/<(tfoot|div)[^>]*id="prItemTotals"[^>]*>.*?<\/\1>/s', $html);
+        preg_match('/<(tfoot|div)[^>]*id="prItemTotals"[^>]*>(.*?)<\/\1>/s', $html, $matches);
 
-        return strip_tags($matches[1]);
+        return strip_tags($matches[2]);
     }
 
     private function draft(array $logistics = []): PurchaseRequisition

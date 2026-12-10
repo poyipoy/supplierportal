@@ -44,9 +44,13 @@ BLADE);
         $this->assertStringContainsString('role="alert"', $html);
         $this->assertStringContainsString('data-adasi-grid-footer', $html);
         $this->assertStringContainsString('data-adasi-grid-bulk-bar', $html);
+        // Flush surface (default): the grid is a plain band in the panel, no card chrome;
+        // the footer is the LN status bar.
         $this->assertStringContainsString('tw:bg-surface', $html);
-        $this->assertStringContainsString('tw:border-outline', $html);
-        $this->assertStringContainsString('tw:shadow-ui-surface', $html);
+        $this->assertStringContainsString('ui-ag-grid--flush', $html);
+        $this->assertStringContainsString('ui-flush-edge', $html);
+        $this->assertStringContainsString('ui-ag-statusbar', $html);
+        $this->assertStringNotContainsString('tw:shadow-ui-surface', $html);
 
         // Must never render a duplicate built-in quick-filter search input inside the grid shell.
         $this->assertDoesNotMatchRegularExpression('/<input\b[^>]*type=["\']search["\']/i', $html);

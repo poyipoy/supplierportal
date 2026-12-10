@@ -53,6 +53,7 @@
         :title="__('ga.list.heading')"
         variant="index"
         table-key="finance.ga_claims"
+        drill-action="detail"
         :data-url="route('finance.ga-claims.grid-data')"
         :columns="$gridColumns ?? []"
         :initial-rows="$gridInitialRows ?? null"

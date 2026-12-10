@@ -10,6 +10,7 @@
     {{-- Grid-First Workspace: the grid command bar carries New, search and export; the Status filter
          cell and the period scope chip replace the former filter bar. --}}
     <x-ui.ag-grid
+        drill-action="detail"
         id="prGrid"
         variant="index"
         table-key="purchasing.purchase_requisitions"

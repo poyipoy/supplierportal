@@ -17,9 +17,9 @@
         </x-slot:actions>
     </x-ui.page-header>
 
-    <nav aria-label="{{ __('supplier_contact.directory.filter_label') }}" class="tw:flex tw:items-center tw:gap-2 tw:overflow-x-auto tw:pb-1" data-server-tabs-nav>
+    <x-ui.server-tab-nav :label="__('supplier_contact.directory.filter_label')" layout="scroll">
         @include('purchasing.import-suppliers._queue_nav')
-    </nav>
+    </x-ui.server-tab-nav>
 
     <div id="importSupplierQueueContent" data-server-tabs-content>
         @include('purchasing.import-suppliers._queue_content')

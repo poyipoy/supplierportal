@@ -22,21 +22,41 @@ class AnnualExchangeRateResolver
             ? $timestamp : new \DateTimeImmutable($timestamp, new \DateTimeZone('UTC')))->year;
     }
 
-    public function rate(string $currency, int $year): ?string
+    /**
+     * Look up exact rate and revision metadata for a currency and year without mutating usage unless requested.
+     *
+     * @return array{rate: ?string, revision: ?int}
+     */
+    public function rateDetail(string $currency, int $year, bool $recordUsage = true): array
     {
         $currency = $this->currency($currency);
         if ($currency === 'IDR') {
-            $this->used[$year][$currency] = ['rate' => '1.0000', 'revision' => null];
+            $detail = ['rate' => '1.0000', 'revision' => null];
+            if ($recordUsage) {
+                $this->used[$year][$currency] = $detail;
+            }
 
-            return '1.0000';
+            return $detail;
         }
+
         $this->catalog ??= AnnualExchangeRate::query()->latestRevisions()->get()
             ->groupBy('year')->map(fn ($rows) => $rows->keyBy('currency')->all())->all();
         $row = $this->catalog[$year][$currency] ?? null;
-        $rate = $row?->rate_to_idr;
-        $this->used[$year][$currency] = ['rate' => $rate, 'revision' => $row?->revision];
+        $detail = [
+            'rate' => $row?->rate_to_idr,
+            'revision' => $row?->revision !== null ? (int) $row->revision : null,
+        ];
 
-        return $rate;
+        if ($recordUsage) {
+            $this->used[$year][$currency] = $detail;
+        }
+
+        return $detail;
+    }
+
+    public function rate(string $currency, int $year): ?string
+    {
+        return $this->rateDetail($currency, $year, true)['rate'];
     }
 
     public function convert(string $amount, string $from, string $to, int $year, int $scale = 4): ?string

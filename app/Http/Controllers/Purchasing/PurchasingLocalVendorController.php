@@ -5,36 +5,37 @@ namespace App\Http\Controllers\Purchasing;
 use App\Http\Controllers\Controller;
 use App\Models\LocalInvoice;
 use App\Models\SupplierChangeRequest;
-use App\Models\SupplierMasterDocument;
 use App\Models\User;
 use App\Services\VendorMaster\VendorChangeRequestService;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\PurchasingLocalVendorGridBuilder;
+use App\Support\Grid\VendorChangeRequestGridBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class PurchasingLocalVendorController extends Controller
 {
-    public function index(Request $request, PurchasingLocalVendorGridBuilder $gridBuilder)
+    public function index(Request $request, PurchasingLocalVendorGridBuilder $gridBuilder, VendorChangeRequestGridBuilder $changeRequests)
     {
         $ssr = $gridBuilder->ssrPayload($request);
+        $crSsr = $changeRequests->ssrPayload($request, 'purchasing.local_vendor_change_requests');
 
-        $pendingRequests = SupplierChangeRequest::where('status', SupplierChangeRequest::STATUS_PENDING)
-            ->excludingContact()
-            ->whereHas('supplier', fn ($q) => $q->localEligible())
-            ->with(['supplier.supplier', 'requester'])
-            ->latest('id')
-            ->get();
-        $pendingRequests->load(['supplier.supplier.masterDocuments' => fn ($query) => $query
-            ->where('document_type', SupplierMasterDocument::TYPE_SURAT_PERNYATAAN_REKENING)
-            ->select(['id', 'supplier_id', 'document_type', 'original_filename'])]);
-
-        return view('purchasing.local-vendors.index', array_merge($ssr, compact('pendingRequests')));
+        return view('purchasing.local-vendors.index', array_merge($ssr, $crSsr));
     }
 
     public function gridData(Request $request, PurchasingLocalVendorGridBuilder $gridBuilder): GridResponse
     {
         return $gridBuilder->gridResponse($request);
+    }
+
+    public function changeRequestsGridData(Request $request, VendorChangeRequestGridBuilder $changeRequests): GridResponse
+    {
+        return $changeRequests->gridResponse(
+            request: $request,
+            vendorShowRoute: 'purchasing.local-vendors.show',
+            approveRoute: 'purchasing.local-vendors.change-requests.approve',
+            rejectRoute: 'purchasing.local-vendors.change-requests.reject',
+        );
     }
 
     public function show(User $vendor)
@@ -54,7 +55,12 @@ class PurchasingLocalVendorController extends Controller
         ]);
         $service->approve($request, $req->user(), $validated['notes'] ?? null, $validated['bank_confirmation_document_id'] ?? null);
 
-        return back()->with('success', __('local_procurement.vendor_ui.purchasing_approved'));
+        $message = __('local_procurement.vendor_ui.purchasing_approved');
+        if ($req->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => $message]);
+        }
+
+        return back()->with('success', $message);
     }
 
     public function rejectChange(SupplierChangeRequest $request, Request $req, VendorChangeRequestService $service)
@@ -62,7 +68,12 @@ class PurchasingLocalVendorController extends Controller
         $req->validate(['notes' => 'required|string|max:1000']);
         $service->reject($request, $req->user(), $req->input('notes'));
 
-        return back()->with('success', __('local_procurement.vendor_ui.purchasing_rejected'));
+        $message = __('local_procurement.vendor_ui.purchasing_rejected');
+        if ($req->expectsJson()) {
+            return response()->json(['ok' => true, 'message' => $message]);
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

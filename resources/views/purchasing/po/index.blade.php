@@ -22,6 +22,7 @@
         :initial-orientation="(string) ($tableViewPayload['initial_view']['state']['mmt_orientation'] ?? 'vertical')"
     >
         <x-ui.ag-grid
+            drill-action="detail"
             id="poGrid"
             variant="index"
             table-key="purchasing.purchase_orders"

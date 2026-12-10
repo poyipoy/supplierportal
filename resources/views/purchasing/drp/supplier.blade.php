@@ -12,6 +12,7 @@
         variant="index"
         :selectable="false"
         table-key="purchasing.drp.supplier"
+        drill-action="detail"
         :data-url="route('purchasing.drp.supplier.grid-data')"
         :columns="$batchGridColumns"
         :initial-rows="$batchGridInitialRows"

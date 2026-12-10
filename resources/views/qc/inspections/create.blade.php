@@ -24,6 +24,10 @@
         gap: 0.5rem;
     }
 
+    .qc-dimension-grid:has(> table[data-adasi-matrix]) {
+        display: block;
+    }
+
     .item-status-switch:checked {
         background-color: var(--md-error);
         border-color: var(--md-error);
@@ -235,23 +239,38 @@
                                     </div>
 
                                     <div class="input-row" data-index="{{ $index }}">
-                                        <div class="qc-dimension-grid">
-                                            @foreach($visibleDimensions as $dimension)
-                                                <div>
-                                                    <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0.5" for="actual-{{ $index }}-{{ $dimension }}">{{ $qcDimensionLabels[$dimension] }}</label>
-                                                    <input
-                                                        type="number"
-                                                        step="any"
-                                                        id="actual-{{ $index }}-{{ $dimension }}"
-                                                        name="items[{{ $index }}][{{ $qcActualFields[$dimension] }}]"
-                                                        class="ui-input ui-input--sm actual-input ui-tabular-nums"
-                                                        data-spec-type="{{ $dimension }}"
-                                                        value="{{ old('items.' . $index . '.' . $qcActualFields[$dimension]) }}"
-                                                        placeholder="0.00"
-                                                        @if($dimension !== 'weight') required min="0.0001" @endif
-                                                    >
-                                                </div>
-                                            @endforeach
+                                        <div class="ui-table-responsive qc-dimension-grid">
+                                            <table data-adasi-matrix class="ui-table ui-table--sm ui-table--bordered tw:w-full tw:m-0">
+                                                <thead>
+                                                    <tr>
+                                                        @foreach($visibleDimensions as $dimension)
+                                                            <th scope="col" class="tw:whitespace-nowrap">
+                                                                <label class="tw:m-0 tw:font-semibold" for="actual-{{ $index }}-{{ $dimension }}">{{ $qcDimensionLabels[$dimension] }}</label>
+                                                            </th>
+                                                        @endforeach
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        @foreach($visibleDimensions as $dimension)
+                                                            <td>
+                                                                <input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    id="actual-{{ $index }}-{{ $dimension }}"
+                                                                    name="items[{{ $index }}][{{ $qcActualFields[$dimension] }}]"
+                                                                    class="ui-input ui-input--sm actual-input ui-tabular-nums tw:min-w-24"
+                                                                    data-spec-type="{{ $dimension }}"
+                                                                    value="{{ old('items.' . $index . '.' . $qcActualFields[$dimension]) }}"
+                                                                    placeholder="0.00"
+                                                                    aria-label="{{ $qcDimensionLabels[$dimension] }}"
+                                                                    @if($dimension !== 'weight') required min="0.0001" @endif
+                                                                >
+                                                            </td>
+                                                        @endforeach
+                                                    </tr>
+                                                </tbody>
+                                            </table>
                                         </div>
 
                                         <div class="tw:mt-2.5">

@@ -12,6 +12,7 @@
     :title="__('purchasing.outstanding_materials.title')"
     variant="index"
     :table-key="$tableKey"
+    drill-action="detail"
     :data-url="$gridDataUrl"
     :columns="$gridColumns"
     :initial-rows="$gridInitialRows"

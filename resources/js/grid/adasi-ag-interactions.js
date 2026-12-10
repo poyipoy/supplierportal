@@ -11,6 +11,7 @@
 import { formatTemplate, isSafeGridUrl, setElHidden } from './adasi-ag-dom.js';
 import { readExternalFilterBarState } from './adasi-ag-columns.js';
 import { bindMmtSplitter } from '../splitter.js';
+import { withoutDrillColumnState } from './adasi-ag-drill.js';
 
 const GRID_SELECTOR = '[data-adasi-ag-grid]';
 const MMT_FOCUS_DEBOUNCE_MS = 180;
@@ -69,6 +70,11 @@ export function createInitialLoadScheduler({
     const runInitialLoad = () => {
         if (state.destroyed || hasStarted) return;
         hasStarted = true;
+
+        if (mode === 'local') {
+            void transport.reload({ resetPage: true });
+            return;
+        }
 
         if (mode === 'infinite') {
             if (dataUrl && config.autoLoad !== false) {
@@ -716,12 +722,12 @@ export async function bootGridPersonalization({
         doc,
         win,
         fetchFn,
-        getColumnState: () => getGridApi()?.getColumnState?.() || [],
+        getColumnState: () => withoutDrillColumnState(getGridApi()?.getColumnState?.(), container),
         applyViewState: (viewState) => applyViewState(viewState, { triggerReload: true }),
         applyColumnState: (params) => getGridApi()?.applyColumnState?.(params),
         resetToDefault,
         captureCurrentState: () => mod.captureGridViewState({
-            columnState: getGridApi()?.getColumnState?.() || [],
+            columnState: withoutDrillColumnState(getGridApi()?.getColumnState?.(), container),
             columns,
             queryState: { perPage: state.perPage, sort: state.sort, filters: state.filters },
             mmtState: mmtSplitter?.getState?.() || null,

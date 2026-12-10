@@ -343,66 +343,25 @@
     </x-ui.card>
 
     {{-- 5. Consignment Line Items Table --}}
-    <x-ui.data-table
+    @php
+        $shipmentItemsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::purchasingShipmentItems($shipment->items, $regionalFormatter, request());
+    @endphp
+    <x-ui.card
         :title="__('shipments.copy.consignment_line_items')"
         :description="__('shipments.copy.material_batches_delivered_in_this_physical_consignment')"
+        padding="none"
     >
-            <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs tw:w-full">
-                <thead>
-                    <tr>
-                        <th scope="col">{{ __('shipments.copy.po_number') }}</th>
-                        <th scope="col">{{ __('shipments.copy.pr_reference') }}</th>
-                        <th scope="col">{{ __('shipments.copy.material_name') }}</th>
-                        <th scope="col">{{ __('shipments.copy.shape_specs') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('shipments.copy.shipped_qty') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('shipments.copy.actual_weight') }}</th>
-                        <th scope="col">{{ __('shipments.copy.item_notes') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($shipment->items as $item)
-                        @php
-                            $po = $item->purchaseOrder;
-                            $prItem = $item->quotationItem?->prItem;
-                            $pr = $prItem?->purchaseRequisition;
-                        @endphp
-                        <tr>
-                            <td class="tw:font-bold">
-                                <a href="{{ route('purchasing.purchase-orders.show', $po) }}" class="tw:text-primary tw:no-underline">
-                                    {{ $po->po_number }}
-                                </a>
-                            </td>
-                            <td>
-                                @if($pr)
-                                    <span class="ui-status-chip ui-status-chip--neutral">{{ $pr->pr_number }}</span>
-                                @else
-                                    <span class="tw:text-on-surface-variant">-</span>
-                                @endif
-                            </td>
-                            <td class="tw:font-semibold tw:text-on-surface ui-col-data-name">
-                                {{ $prItem->material_name ?? __('shipments.copy.material_item') }}
-                            </td>
-                            <td class="tw:text-on-surface-variant ui-col-data-name">
-                                {{ __('purchasing.copy.shape') }}: {{ $prItem->shape ?? '-' }}
-                                @if($prItem?->thickness) | T: {{ $prItem->thickness }}mm @endif
-                                @if($prItem?->width) | W: {{ $prItem->width }}mm @endif
-                                @if($prItem?->d_outer) | OD: {{ $prItem->d_outer }}mm @endif
-                                @if($prItem?->length) | L: {{ $prItem->length }}mm @endif
-                            </td>
-                            <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums">
-                                {{ $regionalFormatter->number(number_format($item->shipped_qty), 'international') }} pcs
-                            </td>
-                            <td class="tw:text-end ui-tabular-nums tw:text-on-surface-variant">
-                                {{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($item->actual_weight_kg), 'decimal') }} Kg
-                            </td>
-                            <td class="tw:text-on-surface-variant ui-col-data-name">
-                                {{ $item->notes ?? '-' }}
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-    </x-ui.data-table>
+        <x-ui.ag-grid
+            id="purchasingShipmentItemsGrid"
+            variant="detail"
+            mode="local"
+            :columns="$shipmentItemsLocal['columns']"
+            :initial-rows="$shipmentItemsLocal['rows']"
+            :local-total="$shipmentItemsLocal['total']"
+            :local-truncated="$shipmentItemsLocal['truncated']"
+            :aria-label="__('shipments.copy.consignment_line_items')"
+        />
+    </x-ui.card>
 
     {{-- 6. Quality Control (QC) Status --}}
     @if($isArrived)

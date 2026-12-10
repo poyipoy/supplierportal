@@ -1,4 +1,4 @@
-import { formatIdrCents, parseDecimalToCents } from './payment-voucher-form.js';
+import { formatIdrCents, parseDecimalToCents, OPTIONAL_SUPPORTING_TYPES, requiresSupportingAttachment } from './payment-voucher-form.js';
 
 export const ENTERTAINMENT_TYPE = 'Entertainment Sales';
 export const ADVANCE_TYPE = 'Advance Payment';
@@ -6,6 +6,7 @@ export const UPD_TYPES = ['UPD Employee', 'UPD Sales'];
 export const UPD_CLAIM_SUGGESTIONS = ['BENSIN', 'TOL', 'PARKIR', 'MAKAN', 'PENGINAPAN', 'TRANSPORTASI'];
 // Types whose voucher is issued at submission (Entertainment Sales, Advance Payment, UPD Employee, UPD Sales).
 export const IMMEDIATE_TYPES = [ENTERTAINMENT_TYPE, ADVANCE_TYPE, ...UPD_TYPES];
+export { OPTIONAL_SUPPORTING_TYPES, requiresSupportingAttachment };
 
 const RELATION_FIELDS = ['name', 'position', 'company', 'business_type'];
 
@@ -53,8 +54,46 @@ export function emptyUpdItem(seed = {}) {
         destination: String(seed.destination ?? ''),
         eligibility_code: String(seed.eligibility_code || 'E').toUpperCase() === 'NE' ? 'NE' : 'E',
         km_over_60: String(seed.km_over_60 ?? ''),
+        km_before: seed.km_before !== null && seed.km_before !== undefined ? String(seed.km_before) : '',
+        km_after: seed.km_after !== null && seed.km_after !== undefined ? String(seed.km_after) : '',
+        km_net: seed.km_net !== null && seed.km_net !== undefined ? String(seed.km_net) : '',
         amount: String(seed.amount ?? ''),
     };
+}
+
+function parseKmHundredths(value) {
+    if (value === null || value === undefined) {
+        return null;
+    }
+    const raw = String(value).trim();
+    if (raw === '' || !/^\d{1,8}(?:\.\d{1,2})?$/.test(raw)) {
+        return null;
+    }
+    const [wholePart, fracPart = ''] = raw.split('.');
+    const paddedFrac = `${fracPart}00`.slice(0, 2);
+    const whole = Number.parseInt(wholePart, 10);
+    const frac = Number.parseInt(paddedFrac, 10);
+    if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) {
+        return null;
+    }
+
+    return whole * 100 + frac;
+}
+
+export function computeUpdKmSummary(row = {}) {
+    const before = parseKmHundredths(row?.km_before);
+    const after = parseKmHundredths(row?.km_after);
+    if (before === null || after === null) {
+        return { invalidOrder: false, text: '' };
+    }
+    if (after < before) {
+        return { invalidOrder: true, text: '' };
+    }
+    const diff = after - before;
+    const whole = Math.floor(diff / 100);
+    const frac = String(diff % 100).padStart(2, '0');
+
+    return { invalidOrder: false, text: `${whole}.${frac}` };
 }
 
 /**
@@ -797,6 +836,18 @@ function updItemsEditor(config) {
                 },
             }));
         },
+
+        updKmSummary(row) {
+            return computeUpdKmSummary(row);
+        },
+
+        isUpdKmOrderInvalid(row) {
+            return computeUpdKmSummary(row).invalidOrder;
+        },
+
+        computedUpdNetKm(row) {
+            return computeUpdKmSummary(row).text;
+        },
     };
 }
 
@@ -815,6 +866,7 @@ export function gaClaimForm(config = {}) {
         get isAdvance() { return this.claimType === ADVANCE_TYPE; },
         get isUpd() { return UPD_TYPES.includes(this.claimType); },
         get isImmediate() { return IMMEDIATE_TYPES.includes(this.claimType); },
+        get isSupportingOptional() { return !requiresSupportingAttachment(this.claimType); },
         get requiresDeptHead() { return this.deptHeadRequiredTypes.includes(this.claimType); },
 
         init() { this.refresh(); },

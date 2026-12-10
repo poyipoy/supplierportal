@@ -4,6 +4,8 @@
     'eyebrow' => null,
     'breadcrumbs' => null,
     'recordNav' => null,
+    'menuLabel' => null,
+    'menuId' => null,
 ])
 
 @php
@@ -15,12 +17,41 @@
     $posLabel = ($navPosition !== null && $navTotal > 0)
         ? __('navigation.record_nav.position', ['position' => $navPosition, 'total' => $navTotal])
         : '';
+
+    // Flush surface: a compact LN-style session band (one line: eyebrow, the single <h1>, status,
+    // record navigation, actions; description and meta on an optional xs second line). The card
+    // branch keeps today's classes. Breadcrumbs are hidden only inside the workspace shell, where
+    // the session tab already names the page.
+    $isSessionBand = \App\Support\Ui\Surface::flush();
+    $hasMenu = isset($menu) && trim((string) $menu) !== '';
+    $resolvedMenuLabel = is_string($menuLabel) && trim($menuLabel) !== ''
+        ? trim($menuLabel)
+        : __('table.toolbar.commands');
+    $showBreadcrumbs = ($breadcrumbs || isset($breadcrumbSlot)) && ! ($isSessionBand && ($isWorkspaceEmbed ?? false));
+    $rootClass = $isSessionBand
+        ? 'ui-page-header ui-session-band ui-flush-edge tw:flex tw:flex-col tw:gap-x-3 tw:gap-y-1.5 tw:shell:flex-row tw:shell:items-center tw:shell:justify-between'
+        : 'ui-page-header tw:flex tw:flex-col tw:gap-3 tw:shell:flex-row tw:shell:items-start tw:shell:justify-between';
+    $headingClass = $isSessionBand
+        ? 'tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface tw:text-balance'
+        : 'tw:m-0 tw:text-xl tw:shell:text-2xl tw:font-bold tw:tracking-tight tw:text-on-surface';
+    $titleRowClass = $isSessionBand
+        ? 'tw:flex tw:flex-wrap tw:items-center tw:gap-x-2.5 tw:gap-y-1'
+        : 'tw:flex tw:flex-wrap tw:items-center tw:gap-2.5';
+    $descriptionClass = $isSessionBand
+        ? 'tw:m-0 tw:mt-0.5 tw:max-w-3xl tw:text-ui-xs tw:text-on-surface-variant'
+        : 'tw:m-0 tw:mt-1 tw:max-w-3xl tw:text-ui-sm tw:text-on-surface-variant';
+    $metaClass = $isSessionBand
+        ? 'tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-2'
+        : 'tw:mt-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-2';
+    $actionsClass = $isSessionBand
+        ? 'ui-session-band__actions tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2'
+        : 'tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:shell:pt-0.5';
 @endphp
 
-<header {{ $attributes->class(['ui-page-header tw:flex tw:flex-col tw:gap-3 tw:shell:flex-row tw:shell:items-start tw:shell:justify-between']) }}>
+<header {{ $attributes->class([$rootClass]) }}>
     <div class="tw:min-w-0 tw:flex-1">
-        @if($breadcrumbs || isset($breadcrumbSlot))
-            <div class="tw:mb-2">
+        @if($showBreadcrumbs)
+            <div class="{{ $isSessionBand ? 'tw:mb-1' : 'tw:mb-2' }}">
                 @if(isset($breadcrumbSlot))
                     {{ $breadcrumbSlot }}
                 @elseif(is_array($breadcrumbs))
@@ -29,28 +60,31 @@
             </div>
         @endif
 
-        @if($eyebrow)
+        @if($eyebrow && ! $isSessionBand)
             <p class="tw:m-0 tw:mb-1 tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-primary">{{ $eyebrow }}</p>
         @endif
 
-        <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2.5">
-            <h1 class="tw:m-0 tw:text-xl tw:shell:text-2xl tw:font-bold tw:tracking-tight tw:text-on-surface">{{ $title }}</h1>
+        <div class="{{ $titleRowClass }}">
+            @if($eyebrow && $isSessionBand)
+                <span class="ui-session-band__eyebrow tw:text-ui-xs tw:font-bold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ $eyebrow }}</span>
+            @endif
+            <h1 class="{{ $headingClass }}">{{ $title }}</h1>
             @isset($status)
                 <div class="tw:inline-flex tw:items-center">{{ $status }}</div>
             @endisset
         </div>
 
         @if($description)
-            <p class="tw:m-0 tw:mt-1 tw:max-w-3xl tw:text-ui-sm tw:text-on-surface-variant">{{ $description }}</p>
+            <p class="{{ $descriptionClass }}">{{ $description }}</p>
         @endif
 
         @isset($meta)
-            <div class="tw:mt-2.5 tw:flex tw:flex-wrap tw:items-center tw:gap-2">{{ $meta }}</div>
+            <div class="{{ $metaClass }}">{{ $meta }}</div>
         @endisset
     </div>
 
-    @if($hasRecordNav || isset($actions))
-        <div class="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:shell:pt-0.5">
+    @if($hasRecordNav || isset($actions) || $hasMenu)
+        <div class="{{ $actionsClass }}">
             @if($hasRecordNav)
                 <nav aria-label="{{ __('navigation.record_nav.label') }}" class="ui-record-nav" data-record-nav-bar>
                     @if($prevUrl)
@@ -119,6 +153,17 @@
             @endif
 
             @isset($actions){{ $actions }}@endisset
+
+            @if($hasMenu)
+                <div class="ui-session-band__menu" data-page-header-menu>
+                    <x-ui.grid-command-menu
+                        :id="$menuId"
+                        :label="$resolvedMenuLabel"
+                        align="end"
+                        class="ui-session-band__menu-trigger"
+                    >{{ $menu }}</x-ui.grid-command-menu>
+                </div>
+            @endif
         </div>
     @endif
 </header>

@@ -6,6 +6,7 @@ use App\Exports\RequisitionsExport;
 use App\Models\ExportJob;
 use App\Models\User;
 use App\Services\RegionalDisplayFormatter;
+use App\Services\UserPreferenceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -40,21 +41,19 @@ class RegionalExportHistoryTest extends TestCase
         $user = User::factory()->create(['role' => 'purchasing', 'is_active' => true]);
         $job = $this->createJob($user, '2026-09-28T23:35:00Z', '2026-09-29T00:35:00Z', '2026-10-02T23:35:00Z');
 
-        $system = $this->actingAs($user)->get(route('exports.index'))->assertOk()->getContent();
-        $systemBody = $this->tableBody($system);
-        $this->assertStringContainsString('28 Sep 2026 23:35', $systemBody);
-        $this->assertStringContainsString('Completed: 29 Sep 2026 00:35', $systemBody);
-        $this->assertStringContainsString('Expires: 02 Oct 2026 23:35', $systemBody);
+        $systemRow = $this->gridRow($user, $job->getRouteKey());
+        $this->assertSame('28 Sep 2026 23:35', $systemRow['cells']['created_at']['formatted']);
+        $this->assertSame('29 Sep 2026 00:35', $systemRow['cells']['completed_at']['formatted']);
+        $this->assertSame('02 Oct 2026 23:35', $systemRow['cells']['expires_at']['formatted']);
 
         $user->preference()->updateOrCreate([], [
             ...config('user_preferences.defaults'),
             'number_format' => 'indonesian',
         ]);
         app()->forgetScopedInstances();
-        $numberOnly = $this->actingAs($user)->get(route('exports.index'))->assertOk()->getContent();
-        $numberOnlyBody = $this->tableBody($numberOnly);
-        $this->assertStringContainsString('28 Sep 2026 23:35', $numberOnlyBody);
-        $this->assertStringNotContainsString('WIB', $numberOnlyBody);
+        $numberOnlyRow = $this->gridRow($user, $job->getRouteKey());
+        $this->assertSame('28 Sep 2026 23:35', $numberOnlyRow['cells']['created_at']['formatted']);
+        $this->assertStringNotContainsString('WIB', (string) $numberOnlyRow['cells']['created_at']['formatted']);
 
         $user->preference()->updateOrCreate([], [
             ...config('user_preferences.defaults'),
@@ -62,15 +61,17 @@ class RegionalExportHistoryTest extends TestCase
         ]);
         app()->forgetScopedInstances();
 
-        $this->createJob($user, '2026-09-29T00:35:00Z');
+        $emptyDatesJob = $this->createJob($user, '2026-09-29T00:35:00Z');
 
-        $regional = $this->actingAs($user)->get(route('exports.index'))->assertOk()->getContent();
-        $regionalBody = $this->tableBody($regional);
-        $this->assertStringContainsString('2026-09-29 6:35 AM WIB', $regionalBody);
-        $this->assertStringContainsString('Completed: 2026-09-29 7:35 AM WIB', $regionalBody);
-        $this->assertStringContainsString('Expires: 2026-10-03 6:35 AM WIB', $regionalBody);
-        $this->assertSame(1, substr_count($regionalBody, 'Completed:'));
-        $this->assertSame(1, substr_count($regionalBody, 'Expires:'));
+        $rows = collect($this->actingAs($user)->getJson(route('exports.grid-data'))->assertOk()->json('data'))->keyBy('id');
+        $regionalRow = $rows->get($job->getRouteKey());
+        $emptyRow = $rows->get($emptyDatesJob->getRouteKey());
+
+        $this->assertSame('2026-09-29 6:35 AM WIB', $regionalRow['cells']['created_at']['formatted']);
+        $this->assertSame('2026-09-29 7:35 AM WIB', $regionalRow['cells']['completed_at']['formatted']);
+        $this->assertSame('2026-10-03 6:35 AM WIB', $regionalRow['cells']['expires_at']['formatted']);
+        $this->assertSame('—', $emptyRow['cells']['completed_at']['formatted']);
+        $this->assertSame('—', $emptyRow['cells']['expires_at']['formatted']);
     }
 
     public function test_polling_keeps_raw_iso_contract_and_owner_only_lifecycle_values(): void
@@ -116,15 +117,16 @@ class RegionalExportHistoryTest extends TestCase
             }
         });
 
-        $this->actingAs($user)->get(route('exports.index'))->assertOk();
+        $this->actingAs($user)->getJson(route('exports.grid-data'))->assertOk();
         $singleRowLookups = count($queries);
 
         for ($index = 1; $index < 20; $index++) {
             $this->createJob($user, '2026-09-28T23:35:00Z');
         }
         $queries = [];
+        UserPreferenceService::forgetForUser($user->id);
         app()->forgetScopedInstances();
-        $this->actingAs($user)->get(route('exports.index'))->assertOk();
+        $this->actingAs($user)->getJson(route('exports.grid-data'))->assertOk();
 
         $this->assertSame(1, $singleRowLookups);
         $this->assertCount(1, $queries);
@@ -151,10 +153,15 @@ class RegionalExportHistoryTest extends TestCase
         return $job->fresh();
     }
 
-    private function tableBody(string $html): string
+    /**
+     * @return array<string, mixed>
+     */
+    private function gridRow(User $user, string $routeKey): array
     {
-        $this->assertSame(1, preg_match('/<tbody id="exportJobsTableBody">(.*?)<\/tbody>/s', $html, $matches));
+        $rows = $this->actingAs($user)->getJson(route('exports.grid-data'))->assertOk()->json('data');
+        $row = collect($rows)->firstWhere('id', $routeKey);
+        $this->assertIsArray($row);
 
-        return $matches[1];
+        return $row;
     }
 }

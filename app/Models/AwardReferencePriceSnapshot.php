@@ -18,12 +18,21 @@ class AwardReferencePriceSnapshot extends Model
 
     public const STATUS_NOT_AVAILABLE = 'not_available';
 
+    public const MODE_LEGACY_MANUAL = 'legacy_manual';
+
+    public const MODE_HISTORICAL_RULES = 'historical_rules';
+
     protected $fillable = [
         'pr_item_award_id',
         'purchase_order_id',
+        'snapshot_mode',
         'material_reference_price_id',
+        'main_calculation_snapshot_id',
+        'alternative_calculation_snapshot_id',
         'status',
         'reason_code',
+        'alternative_status',
+        'alternative_reason_code',
         'evaluation_date',
         'dimension_field',
         'dimension_value',
@@ -33,9 +42,12 @@ class AwardReferencePriceSnapshot extends Model
         'reference_rate_id',
         'po_rate_id',
         'converted_reference_price_per_kg',
+        'alternative_reference_price_per_kg',
         'offer_price_per_kg',
         'diff_amount_per_kg',
         'diff_percent',
+        'alternative_diff_amount_per_kg',
+        'alternative_diff_percent',
     ];
 
     protected function casts(): array
@@ -45,9 +57,12 @@ class AwardReferencePriceSnapshot extends Model
             'dimension_value' => 'decimal:4',
             'reference_price_per_kg' => 'decimal:4',
             'converted_reference_price_per_kg' => 'decimal:4',
+            'alternative_reference_price_per_kg' => 'decimal:4',
             'offer_price_per_kg' => 'decimal:4',
             'diff_amount_per_kg' => 'decimal:4',
             'diff_percent' => 'decimal:4',
+            'alternative_diff_amount_per_kg' => 'decimal:4',
+            'alternative_diff_percent' => 'decimal:4',
             'created_at' => 'datetime',
         ];
     }
@@ -71,5 +86,15 @@ class AwardReferencePriceSnapshot extends Model
     public function referencePrice(): BelongsTo
     {
         return $this->belongsTo(MaterialReferencePrice::class, 'material_reference_price_id');
+    }
+
+    public function mainCalculationSnapshot(): BelongsTo
+    {
+        return $this->belongsTo(ReferencePriceCalculationSnapshot::class, 'main_calculation_snapshot_id');
+    }
+
+    public function alternativeCalculationSnapshot(): BelongsTo
+    {
+        return $this->belongsTo(ReferencePriceCalculationSnapshot::class, 'alternative_calculation_snapshot_id');
     }
 }

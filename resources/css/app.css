@@ -9713,6 +9713,9 @@ dialog.ui-session-modal::backdrop {
 [data-ui-tooltip-open="true"] {
     anchor-name: --adasi-active-tooltip-anchor;
 }
+[data-ui-dropdown-open="true"][data-ui-dropdown-trigger][data-ui-tooltip-open="true"] {
+    anchor-name: --adasi-active-dropdown-anchor, --adasi-active-tooltip-anchor;
+}
 [data-ui-overflow-tabindex="true"]:focus-visible {
     outline: 2px solid var(--md-primary);
     outline-offset: 2px;
@@ -13792,4 +13795,5 @@ dialog.ui-pr-preview-dialog::backdrop {
 
 @import "./adasi-select.css";
 @import "./workspace-shell.css";
+@import "./flush/flush-surface.css";
 @import "tailwindcss/utilities.css" prefix(tw) source(none);

@@ -202,7 +202,7 @@
                         </h2>
 
                         @foreach($step['sections'] as $section)
-                            <div class="ui-audit-list-card tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface">
+                            <x-ui.card padding="none" class="ui-audit-list-card">
                                 @if($section['parent_code'] !== null)
                                     <h3 class="tw:m-0 tw:border-b tw:border-outline-variant tw:px-4 tw:py-2 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                         {{ $section['code'] }}. {{ $section['title'] }}
@@ -308,7 +308,7 @@
                                         </li>
                                     @endforeach
                                 </ol>
-                            </div>
+                            </x-ui.card>
                         @endforeach
                     </section>
                 @endforeach

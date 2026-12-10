@@ -21,11 +21,17 @@
     $separatorOrientation = 'horizontal';
     $masterPaneId = $id.'-master-pane';
     $satellitePaneId = $id.'-satellite-pane';
+    // Flush surface: master and satellite are flat panes of one session, split by a divider
+    // (or the splitter), with the satellite title on a band. The card branch is unchanged.
+    $isFlushMmt = \App\Support\Ui\Surface::flush();
+    $paneClass = $isFlushMmt
+        ? 'ui-mmt-pane ui-surface--flush ui-flush-edge tw:bg-surface tw:overflow-hidden tw:min-w-0'
+        : 'ui-card tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:overflow-hidden tw:min-w-0';
 @endphp
 
 <div
     id="{{ $id }}"
-    {{ $attributes->class(['ui-mmt-workspace tw:grid', $resizable ? 'ui-mmt-workspace--resizable' : 'tw:gap-4']) }}
+    {{ $attributes->class(['ui-mmt-workspace tw:grid', $resizable ? 'ui-mmt-workspace--resizable' : ($isFlushMmt ? '' : 'tw:gap-4'), 'ui-mmt-workspace--flush ui-flush-edge' => $isFlushMmt]) }}
     data-mmt-workspace
     data-mmt-satellite-target="#{{ $resolvedSatelliteId }}"
     @if ($resizable)
@@ -37,7 +43,7 @@
 >
     <section
         id="{{ $masterPaneId }}"
-        class="{{ $masterFrameless ? 'tw:min-w-0' : 'ui-card tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:overflow-hidden tw:min-w-0' }}"
+        class="{{ $masterFrameless ? ($isFlushMmt ? 'ui-mmt-pane ui-flush-edge tw:min-w-0' : 'tw:min-w-0') : $paneClass }}"
         data-mmt-master-pane
         @if ($masterLabel !== '') aria-label="{{ $masterLabel }}" @endif
     >
@@ -68,12 +74,12 @@
 
     <section
         id="{{ $satellitePaneId }}"
-        class="ui-card tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:overflow-hidden tw:min-w-0"
+        class="{{ $paneClass }}"
         data-mmt-satellite-pane-wrapper
         @if ($satelliteTitle !== '') aria-label="{{ $satelliteTitle }}" @endif
     >
         @if ($satelliteTitle !== '' || isset($satelliteHeader) || $resizable)
-            <header class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:px-4 tw:py-2.5">
+            <header @class(['tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:px-4 tw:py-2.5', 'ui-surface__band' => $isFlushMmt])>
                 <div class="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
                     <x-ui.icon name="layers" size="xs" class="tw:shrink-0 tw:text-primary" aria-hidden="true" />
                     @if ($satelliteTitle !== '')

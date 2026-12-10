@@ -244,149 +244,20 @@
                 @endif
 
                 {{-- Group Items Table --}}
-                <div class="ui-table-responsive tw:w-full tw:min-w-0 tw:max-w-full">
-                    <table class="ui-table ui-table--sm ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ __('finance.drp_ui.document_reference') }}</th>
-                                <th scope="col">{{ __('local_procurement.labels.po_description') }}</th>
-                                <th scope="col" class="tw:text-end">{{ __('finance.drp_ui.dpp_amount') }}</th>
-                                <th scope="col" class="tw:text-end">{{ __('finance.drp_ui.ppn_amount') }}</th>
-                                <th scope="col" class="tw:text-end">{{ __('local_invoice.labels.total_amount') }}</th>
-                                <th scope="col">{{ __('finance.drp.item_status') }}</th>
-                                <th scope="col" class="tw:text-end">{{ __('local_invoice.labels.actions') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($group->items as $item)
-                                <tr>
-                                    <td class="tw:max-w-[20rem] tw:break-all">
-                                        <strong class="ui-tabular-nums">{{ $item->item_reference }}</strong>
-                                        @if($item->payable instanceof \App\Models\GaClaim && $item->payable->paymentVoucher)
-                                            <span class="tw:block tw:text-ui-xs ui-tabular-nums tw:text-primary tw:font-semibold">
-                                                {{ $item->payable->paymentVoucher->voucher_number }}
-                                            </span>
-                                        @endif
-                                    </td>
-                                    <td class="ui-col-data-name">
-                                        @if($batch->batch_type === 'SUPPLIER' && $item->payable)
-                                            {{ __('finance.drp_ui.invoice_reference', ['invoice' => $item->payable->invoice_number, 'po' => $item->payable->po_number]) }}
-                                        @elseif($batch->batch_type === 'GA' && $item->payable)
-                                            {{ __('finance.drp_ui.claim_reference', ['type' => \App\Models\GaClaim::claimTypeLabel($item->payable->claim_type), 'employee' => $item->payable->employee?->name]) }}
-                                        @else
-                                            {{ $item->item_reference }}
-                                        @endif
-                                    </td>
-                                    <td class="tw:text-end ui-tabular-nums">Rp {{ $regionalFormatter->money($item->subtotal_amount, 0) }}</td>
-                                    <td class="tw:text-end ui-tabular-nums">Rp {{ $regionalFormatter->money($item->tax_amount, 0) }}</td>
-                                    <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-on-surface">
-                                        Rp {{ $regionalFormatter->money($item->total_amount, 0) }}
-                                    </td>
-                                    <td>
-                                        @if($item->status === 'ACTIVE')
-                                            @if($item->localInvoicePayment)
-                                                @if($item->localInvoicePayment->status === \App\Models\LocalInvoicePayment::STATUS_FINALIZED)
-                                                    <div class="tw:flex tw:flex-col tw:gap-1">
-                                                        <span class="tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success/10 tw:text-success tw:w-fit">
-                                                            {{ __('finance.drp_ui.settled_amount', ['amount' => $regionalFormatter->money($item->localInvoicePayment->actual_paid_total, 0)]) }}
-                                                        </span>
-                                                        @if($item->localInvoicePayment->overpayment)
-                                                            @if($item->localInvoicePayment->overpayment->status === \App\Models\SupplierOverpaymentRefund::STATUS_OPEN)
-                                                                <a href="{{ route('finance.overpayments.index', ['q' => $item->payable?->invoice_number ?? $item->item_reference]) }}"
-                                                                   class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning-container tw:text-warning-container-foreground tw:w-fit tw:no-underline tw:hover:underline"
-                                                                   title="{{ __('finance.drp_surface.not_refunded') }}">
-                                                                    <x-ui.icon name="alert-circle" size="xs" />
-                                                                    <span>{{ __('finance.paid_ui.overpayment', ['amount' => $regionalFormatter->money($item->localInvoicePayment->overpayment->overpayment_amount, 0)]) }}</span>
-                                                                </a>
-                                                            @elseif($item->localInvoicePayment->overpayment->status === \App\Models\SupplierOverpaymentRefund::STATUS_SETTLED)
-                                                                <a href="{{ route('finance.overpayments.index', ['q' => $item->payable?->invoice_number ?? $item->item_reference]) }}"
-                                                                   class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground tw:w-fit tw:no-underline tw:hover:underline"
-                                                                   title="{{ __('finance.drp_surface.refund_completed') }}">
-                                                                    <x-ui.icon name="check-circle" size="xs" />
-                                                                    <span>{{ __('finance.paid_ui.overpayment_settled', ['amount' => $regionalFormatter->money($item->localInvoicePayment->overpayment->overpayment_amount, 0)]) }}</span>
-                                                                </a>
-                                                            @endif
-                                                        @endif
-                                                    </div>
-                                                @elseif($item->localInvoicePayment->status === \App\Models\LocalInvoicePayment::STATUS_CORRECTION_REQUIRED)
-                                                    <div class="tw:flex tw:flex-col tw:gap-0.5">
-                                                        <span class="tw:inline-flex tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning/10 tw:text-warning-container-foreground tw:w-fit">
-                                                            {{ __('finance.drp_ui.underpaid') }}
-                                                        </span>
-                                                        <span class="tw:text-ui-xs ui-tabular-nums tw:text-on-surface-variant">
-                                                            {{ __('finance.paid_ui.paid_amount', ['amount' => $regionalFormatter->money($item->localInvoicePayment->actual_paid_total, 0)]) }}
-                                                        </span>
-                                                        <span class="tw:text-ui-xs ui-tabular-nums tw:text-warning-container-foreground tw:font-semibold">
-                                                            {{ __('finance.paid_ui.remaining', ['amount' => $regionalFormatter->money(max(0, (float)$item->localInvoicePayment->expected_amount - (float)$item->localInvoicePayment->actual_paid_total), 0)]) }}
-                                                        </span>
-                                                    </div>
-                                                @else
-                                                    <x-ui.status-chip :tone="\App\Support\StatusHelper::localFinanceTone($item->localInvoicePayment->status)">
-                                                        {{ \App\Support\StatusHelper::localFinanceLabel($item->localInvoicePayment->status) }}
-                                                    </x-ui.status-chip>
-                                                @endif
-                                            @else
-                                                <x-ui.status-chip :tone="\App\Support\StatusHelper::localFinanceTone($item->status)">
-                                                    {{ \App\Support\StatusHelper::localFinanceLabel($item->status) }}
-                                                </x-ui.status-chip>
-                                            @endif
-                                        @else
-                                            <x-ui.status-chip :tone="\App\Support\StatusHelper::localFinanceTone($item->status)">
-                                                {{ \App\Support\StatusHelper::localFinanceLabel($item->status) }}
-                                            </x-ui.status-chip>
-                                        @endif
-                                    </td>
-                                    <td class="tw:text-end">
-                                        @if($batch->batch_type === \App\Models\PaymentBatch::TYPE_SUPPLIER && $item->status === \App\Models\PaymentItem::STATUS_ACTIVE)
-                                            @if($item->localInvoiceVoucher)
-                                                <div class="tw:inline-flex tw:items-center tw:gap-1.5">
-                                                    @if($item->localInvoicePayment?->overpayment)
-                                                        <x-ui.button :href="route('finance.overpayments.index', ['q' => $item->payable?->invoice_number ?? $item->item_reference])" variant="outline" size="sm" :title="__('finance.refund.open_refund')">
-                                                            <x-ui.icon name="corner-up-left" size="sm" class="tw:text-warning" />
-                                                            <span>{{ __('terms.refund') }}</span>
-                                                        </x-ui.button>
-                                                    @endif
-                                                    <x-ui.button :href="route('finance.vouchers.print', $item->localInvoiceVoucher)" variant="outline" size="sm" target="_blank" :title="__('finance.voucher.print')">
-                                                        <x-ui.icon name="printer" size="sm" />
-                                                        <span>{{ __('finance.voucher.print_pdf') }}</span>
-                                                    </x-ui.button>
-                                                    <x-ui.button :href="route('finance.vouchers.show', $item->localInvoiceVoucher)" variant="outline" size="sm" :title="__('finance.drp_surface.voucher_detail')">
-                                                        <x-ui.icon name="receipt" size="sm" />
-                                                        <span>{{ __('common.labels_review.settlement') }}</span>
-                                                    </x-ui.button>
-                                                </div>
-                                            @elseif(in_array($batch->status, [\App\Models\PaymentBatch::STATUS_FINALIZED, \App\Models\PaymentBatch::STATUS_PARTIALLY_PAID]))
-                                                <form method="POST" action="{{ route('finance.vouchers.generate', $item) }}" class="tw:inline-flex tw:items-center tw:gap-2">
-                                                    @csrf
-                                                    <input type="hidden" name="voucher_date" value="{{ now()->format('Y-m-d') }}">
-                                                    <input type="hidden" name="payment_method" value="BANK">
-                                                    <x-ui.button type="submit" size="sm" variant="primary">
-                                                        <x-ui.icon name="file-text" size="sm" />
-                                                        <span>{{ __('finance.voucher.create') }}</span>
-                                                    </x-ui.button>
-                                                </form>
-                                            @endif
-                                        @elseif($batch->batch_type === \App\Models\PaymentBatch::TYPE_GA && $item->status === \App\Models\PaymentItem::STATUS_ACTIVE)
-                                            <div class="tw:inline-flex tw:items-center tw:gap-1.5">
-                                                @if($item->payable instanceof \App\Models\GaClaim && $item->payable->paymentVoucher)
-                                                    <x-ui.button :href="route('finance.ga-claims.voucher.print', $item->payable)" variant="outline" size="sm" target="_blank" rel="noopener" :title="__('finance.voucher.print')">
-                                                        <x-ui.icon name="printer" size="sm" />
-                                                        <span>{{ __('finance.voucher.print_pdf') }}</span>
-                                                    </x-ui.button>
-                                                @endif
-                                                @if($batch->status === \App\Models\PaymentBatch::STATUS_DRAFT)
-                                                    <x-ui.button type="button" variant="danger-outline" size="sm" data-ui-modal-open="#removeItemModal-{{ $item->id }}">{{ __('common.actions.remove') }}</x-ui.button>
-                                                @endif
-                                            </div>
-                                        @elseif($batch->status === \App\Models\PaymentBatch::STATUS_DRAFT)
-                                            <x-ui.button type="button" variant="danger-outline" size="sm" data-ui-modal-open="#removeItemModal-{{ $item->id }}">{{ __('common.actions.remove') }}</x-ui.button>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
+                @php
+                    $financeDrpGroupLocal = \App\Support\Grid\FinanceDetailLocalGrids::financeDrpGroupItems($batch, $group->items, $regionalFormatter, request());
+                @endphp
+                <x-ui.ag-grid
+                    id="financeDrpGroupGrid-{{ $group->id }}"
+                    variant="detail"
+                    mode="local"
+                    :columns="$financeDrpGroupLocal['columns']"
+                    :initial-rows="$financeDrpGroupLocal['rows']"
+                    :local-total="$financeDrpGroupLocal['total']"
+                    :local-truncated="$financeDrpGroupLocal['truncated']"
+                    :aria-label="$group->payee_name"
+                    data-finance-drp-group-grid
+                />
 
                 @if($batch->status === \App\Models\PaymentBatch::STATUS_DRAFT)
                     {{-- Remove Item Modals (placed outside table for valid DOM & stacking) --}}
@@ -657,6 +528,45 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
+    document.querySelectorAll('[data-finance-drp-group-grid]').forEach((gridEl) => {
+        gridEl.addEventListener('adasi:ag-grid:action', (event) => {
+            const detail = event.detail || {};
+            const key = detail.action?.key;
+            const meta = detail.rowData?.meta || {};
+            if (key === 'remove_item' && meta.item_id) {
+                event.preventDefault();
+                const modalEl = document.getElementById('removeItemModal-' + meta.item_id);
+                if (modalEl) {
+                    window.AdasiModal?.getOrCreateInstance?.(modalEl)?.show(detail.triggerEl || null);
+                }
+                return;
+            }
+            if (key === 'create_voucher' && (meta.generate_voucher_url || detail.action?.url)) {
+                event.preventDefault();
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = meta.generate_voucher_url || detail.action.url;
+                form.hidden = true;
+                const addField = (name, value) => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = name;
+                    input.value = value;
+                    form.appendChild(input);
+                };
+                addField('_token', document.querySelector('meta[name="csrf-token"]')?.content || '');
+                addField('voucher_date', @js(now()->format('Y-m-d')));
+                addField('payment_method', 'BANK');
+                document.body.appendChild(form);
+                if (window.AdasiButton?.submitForm) {
+                    window.AdasiButton.submitForm(form);
+                } else {
+                    form.submit();
+                }
+            }
+        });
+    });
 });
 </script>
 @endpush

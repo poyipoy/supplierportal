@@ -9,6 +9,7 @@ use App\Models\PaymentVoucher;
 use App\Services\Drafts\FormDraftService;
 use App\Support\Ga\ClaimRules;
 use App\Support\Pdf\FormDocument;
+use App\Support\Pdf\UpdClaimPdf;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -69,7 +70,7 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             }
 
             if (! $this->filled('description')) {
-                $period = \App\Support\Pdf\UpdClaimPdf::formatPeriod($this->input('upd_period'));
+                $period = UpdClaimPdf::formatPeriod($this->input('upd_period'));
                 $merged['description'] = 'UPD '.$period.' ('.count($items).' item)';
             }
         }
@@ -94,7 +95,7 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             ];
         }
 
-        $isAdvanceEmployeeClaim = $isEmployeeClaim && (string) $this->input('claim_type') === GaClaim::TYPE_ADVANCE_PAYMENT;
+        $requiresEmployeeSupporting = ! $isEmployeeClaim || ClaimRules::requiresSupportingAttachment((string) $this->input('claim_type'));
         $isEntertainmentEmployeeClaim = $isEmployeeClaim && (string) $this->input('claim_type') === GaClaim::TYPE_ENTERTAINMENT_SALES;
         $isUpdEmployeeClaim = $isEmployeeClaim && in_array((string) $this->input('claim_type'), [GaClaim::TYPE_UPD_EMPLOYEE, GaClaim::TYPE_UPD_SALES], true);
         $hasOwnedKeptDraftDoc = app(FormDraftService::class)->hasOwnedKeptDocument(
@@ -165,7 +166,7 @@ class StoreManualPaymentVoucherRequest extends FormRequest
             'bank_fee' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,2})?$/'],
             'supporting' => [
                 Rule::requiredIf($this->input('intent') !== 'draft'
-                    && ! $isAdvanceEmployeeClaim
+                    && $requiresEmployeeSupporting
                     && ! $hasOwnedKeptDraftDoc),
                 'nullable',
             ],

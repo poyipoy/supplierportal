@@ -5,7 +5,9 @@ namespace App\Services\Pricing;
 use App\Http\Controllers\Purchasing\Concerns\PriceComparisonSharedTrait;
 use App\Models\ExchangeRate;
 use App\Models\MaterialReferencePrice;
+use App\Models\PrItem;
 use App\Models\ReferencePriceRule;
+use App\Support\BusinessTime;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\Pricing\EvaluationContext;
@@ -890,5 +892,239 @@ class HistoricalPriceQueryService
             '5y' => now()->subYears(5),
             default => null,
         };
+    }
+
+    /**
+     * Compute company-wide reference benchmarks from Historical Rules (independent of supplier filter).
+     *
+     * @param  array<int, array<string, mixed>>  $selectedMaterials
+     * @param  array<string, mixed>  $keyDimension
+     * @return array<string, mixed>
+     */
+    public function buildCompanyWideReferenceBenchmarks(
+        array $selectedMaterials,
+        string $currency,
+        array $keyDimension = [],
+        ?int $selectedRuleId = null,
+    ): array {
+        if ($selectedMaterials === []) {
+            return ['items' => [], 'company_wide' => true, 'currency' => $currency];
+        }
+
+        $rules = ReferencePriceRule::query()
+            ->where('status', ReferencePriceRule::STATUS_ACTIVE)
+            ->orderBy('sort_order')
+            ->orderBy('dimension_min')
+            ->orderBy('dimension_max')
+            ->get();
+
+        $ytdYear = (int) BusinessTime::now()->year;
+        $service = app(HistoricalReferencePriceService::class);
+        $service->clearMemo();
+        app(ReferencePriceRuleResolver::class)->preload();
+
+        $targetDim = null;
+        if (($keyDimension['min'] ?? null) !== null && is_numeric($keyDimension['min'])) {
+            $targetDim = (int) ceil((float) $keyDimension['min']);
+        } elseif (($keyDimension['max'] ?? null) !== null && is_numeric($keyDimension['max'])) {
+            $targetDim = (int) ceil((float) $keyDimension['max']);
+        }
+
+        $items = [];
+        foreach ($selectedMaterials as $mat) {
+            $masterId = $mat['master_id'] ?? null;
+            $shape = $mat['shape'] ?? null;
+            $materialKey = $mat['key'] ?? self::encodeMaterialKey((string) ($mat['name'] ?? ''), $shape);
+            $materialLabel = (string) ($mat['label'] ?? $mat['name'] ?? '-');
+
+            if ($masterId === null || empty($shape)) {
+                $items[] = [
+                    'material_key' => $materialKey,
+                    'material_label' => $materialLabel,
+                    'shape' => $shape,
+                    'matched' => false,
+                    'reason' => 'missing_dimension',
+                    'currency' => $currency,
+                    'ytd_year' => $ytdYear,
+                    'available_rules' => [],
+                    'selected_rule_hash' => null,
+                    'category_key' => null,
+                    'category_name' => null,
+                    'dimension_range' => null,
+                    'ytd_summary' => null,
+                    'yearly_summaries' => [],
+                    'source_lines' => [],
+                ];
+
+                continue;
+            }
+
+            if ($rules->isEmpty()) {
+                $items[] = [
+                    'material_key' => $materialKey,
+                    'material_label' => $materialLabel,
+                    'shape' => $shape,
+                    'matched' => false,
+                    'reason' => 'no_rule',
+                    'currency' => $currency,
+                    'ytd_year' => $ytdYear,
+                    'available_rules' => [],
+                    'selected_rule_hash' => null,
+                    'category_key' => null,
+                    'category_name' => null,
+                    'dimension_range' => null,
+                    'ytd_summary' => null,
+                    'yearly_summaries' => [],
+                    'source_lines' => [],
+                ];
+
+                continue;
+            }
+
+            $chosenRule = $selectedRuleId !== null ? $rules->firstWhere('id', $selectedRuleId) : null;
+            if (! $chosenRule && $targetDim !== null) {
+                $chosenRule = $rules->first(
+                    fn (ReferencePriceRule $r): bool => $targetDim >= (int) $r->dimension_min && $targetDim <= (int) $r->dimension_max
+                );
+            }
+            $chosenRule ??= $rules->first();
+
+            $availableRules = $rules->map(fn (ReferencePriceRule $r): array => [
+                'hash' => HashidCodec::encode((int) $r->id),
+                'category_key' => $r->category_key,
+                'category_name' => $r->category_name,
+                'dimension_range' => $r->dimension_min.'–'.$r->dimension_max.' mm',
+            ])->values()->all();
+
+            $calc = $service->calculate(
+                materialMasterId: (int) $masterId,
+                shape: (string) $shape,
+                rule: $chosenRule,
+                targetCurrency: $currency,
+                benchmarkYear: null,
+                historyAsOfAt: null,
+                excludePoIds: [],
+                benchmarkMonth: null,
+                allYears: true,
+            );
+
+            $items[] = array_merge([
+                'material_key' => $materialKey,
+                'material_label' => $materialLabel,
+                'shape' => $shape,
+            ], $this->presentHistoricalCalculation($calc, $currency, $ytdYear, $availableRules, $chosenRule));
+        }
+
+        return [
+            'company_wide' => true,
+            'currency' => $currency,
+            'ytd_year' => $ytdYear,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Compute company-wide reference benchmark for a single PR item in PR-context Historical Price mode.
+     *
+     * @return array<string, mixed>
+     */
+    public function buildCompanyWideReferenceBenchmarkForPrItem(PrItem $prItem, string $currency): array
+    {
+        $ytdYear = (int) BusinessTime::now()->year;
+        $service = app(HistoricalReferencePriceService::class);
+        $service->clearMemo();
+        app(ReferencePriceRuleResolver::class)->preload();
+
+        $calc = $service->calculateForPrItem(
+            prItem: $prItem,
+            targetCurrency: $currency,
+            benchmarkYear: null,
+            historyAsOfAt: null,
+            excludePoIds: [],
+            benchmarkMonth: null,
+            allYears: true,
+        );
+
+        return array_merge([
+            'material_key' => self::encodeMaterialKey((string) $prItem->material_name, $prItem->shape),
+            'material_label' => (string) $prItem->material_name.($prItem->dimension_label ? ' · '.$prItem->dimension_label : ''),
+            'shape' => $prItem->shape,
+        ], $this->presentHistoricalCalculation($calc, $currency, $ytdYear, [], $calc->rule));
+    }
+
+    /**
+     * @param  array<int, array<string, string>>  $availableRules
+     * @return array<string, mixed>
+     */
+    private function presentHistoricalCalculation(
+        HistoricalCalculationResult $calc,
+        string $currency,
+        int $ytdYear,
+        array $availableRules,
+        ?ReferencePriceRule $chosenRule,
+    ): array {
+        $ytdSummary = $calc->yearlySummaries[$ytdYear] ?? null;
+        $yearlyRows = [];
+        foreach ($calc->yearlySummaries as $yr => $row) {
+            $yearlyRows[] = [
+                'year' => (int) $yr,
+                'is_ytd' => (int) $yr === $ytdYear,
+                'status' => $row['status'] ?? 'no_data',
+                'weighted_average' => $row['weighted_average_price_per_kg'] ?? null,
+                'lowest' => $row['lowest_price_per_kg'] ?? null,
+                'highest' => $row['highest_price_per_kg'] ?? null,
+                'last_purchase' => $row['last_purchase_price_per_kg'] ?? null,
+                'po_count' => (int) ($row['po_count'] ?? 0),
+                'line_count' => (int) ($row['line_count'] ?? 0),
+                'total_kg' => (string) ($row['total_kg'] ?? '0.0000'),
+                'excluded_line_count' => (int) ($row['excluded_line_count'] ?? 0),
+                'excluded_total_kg' => (string) ($row['excluded_total_kg'] ?? '0.0000'),
+            ];
+        }
+
+        $sourceLines = array_map(static function (array $src): array {
+            $sourceType = (string) ($src['source_type'] ?? 'portal_po');
+            $poId = $src['po_id'] ?? null;
+
+            return array_merge($src, [
+                'po_url' => ($sourceType === 'portal_po' && $poId !== null)
+                    ? route('purchasing.purchase-orders.show', HashidCodec::encode((int) $poId))
+                    : null,
+                'po_date_display' => ! empty($src['po_created_at'])
+                    ? BusinessTime::format($src['po_created_at'], 'd M Y')
+                    : '—',
+            ]);
+        }, $calc->sourceLines);
+
+        return [
+            'matched' => $calc->isMatched(),
+            'reason' => $calc->reasonCode,
+            'currency' => $currency,
+            'ytd_year' => $ytdYear,
+            'available_rules' => $availableRules,
+            'selected_rule_hash' => $chosenRule ? HashidCodec::encode((int) $chosenRule->id) : null,
+            'category_key' => $calc->categoryKey,
+            'category_name' => $calc->rule?->category_name,
+            'dimension_range' => $calc->rule ? ($calc->rule->dimension_min.'–'.$calc->rule->dimension_max.' mm') : null,
+            'ytd_summary' => $ytdSummary ? [
+                'year' => $ytdYear,
+                'matched' => ($ytdSummary['status'] ?? null) === 'matched',
+                'weighted_average' => $ytdSummary['weighted_average_price_per_kg'] ?? null,
+                'lowest' => $ytdSummary['lowest_price_per_kg'] ?? null,
+                'highest' => $ytdSummary['highest_price_per_kg'] ?? null,
+                'last_purchase' => $ytdSummary['last_purchase_price_per_kg'] ?? null,
+                'po_count' => (int) ($ytdSummary['po_count'] ?? 0),
+                'line_count' => (int) ($ytdSummary['line_count'] ?? 0),
+                'total_kg' => (string) ($ytdSummary['total_kg'] ?? '0.0000'),
+                'excluded_line_count' => (int) ($ytdSummary['excluded_line_count'] ?? 0),
+                'excluded_total_kg' => (string) ($ytdSummary['excluded_total_kg'] ?? '0.0000'),
+                'excluded_currencies' => $ytdSummary['excluded_currencies'] ?? [],
+            ] : null,
+            'all_years_weighted_average' => $calc->weightedAveragePricePerKg,
+            'all_years_po_count' => $calc->poCount,
+            'all_years_total_kg' => $calc->totalKg,
+            'yearly_summaries' => $yearlyRows,
+            'source_lines' => $sourceLines,
+        ];
     }
 }

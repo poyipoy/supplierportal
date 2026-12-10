@@ -128,13 +128,31 @@
 
         .spacer-3 { height: 3mm; }
         .spacer-5 { height: 5mm; }
-        .ga-edited-note {
+        .ga-watermark {
+            position: fixed;
+            top: 68mm;
+            left: 10mm;
+            width: 170mm;
+            text-align: center;
+            z-index: -1;
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .ga-watermark img {
+            width: 170mm;
+            height: auto;
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .ga-authorized-note {
             font-family: 'DejaVu Sans', Helvetica, sans-serif;
             font-style: italic;
-            font-size: 7.5pt;
+            font-size: 7.2pt;
             line-height: 3.4mm;
             text-align: left;
-            margin-bottom: 1mm;
+            margin-top: 1.5mm;
             color: #000;
         }
 
@@ -143,6 +161,7 @@
     </style>
 </head>
 <body>
+    @yield('document-watermark')
     <table class="form-head">
         <tr>
             <td class="head-identity">

@@ -4,8 +4,14 @@ namespace App\Http\Controllers\Supplier;
 
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Services\RegionalDisplayFormatter;
+use App\Services\UserPreferenceService;
 use App\Support\ConversationPresenter;
-use Illuminate\Support\Facades\DB;
+use App\Support\Grid\ConversationGridBuilder;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\TableViewRegistry;
+use Illuminate\Http\Request;
 
 class ConversationController extends Controller
 {
@@ -13,15 +19,32 @@ class ConversationController extends Controller
      * List all conversations owned by the logged-in supplier.
      * Required: filter supplier_user_id = auth()->id().
      */
-    public function index()
+    public function index(Request $request, UserPreferenceService $preferences)
     {
-        $conversations = Conversation::with(['conversable', 'purchasingUser', 'latestMessage.sender'])
-            ->withMax('messages', 'created_at')
-            ->where('supplier_user_id', auth()->id())
-            ->orderByDesc(DB::raw('COALESCE(messages_max_created_at, conversations.updated_at, conversations.created_at)'))
-            ->paginate(25);
+        $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
+        $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
 
-        return view('supplier.conversations.index', compact('conversations'));
+        return view('supplier.conversations.index', [
+            'pageSize' => $pageSize,
+            'tableViewPayload' => TableViewRegistry::ssrPayload($request->user(), 'supplier.conversations', $request),
+            'gridColumns' => ConversationGridBuilder::columns(isSupplier: true),
+            'initialSearch' => trim((string) $request->query('search', '')),
+            'initialFilters' => [],
+        ]);
+    }
+
+    /**
+     * Structured, typed, zero-raw-HTML AG Grid endpoint for Supplier Conversations.
+     * STRICT ISOLATION: scoped to `conversations.supplier_user_id = auth()->id()`.
+     */
+    public function gridData(Request $request, RegionalDisplayFormatter $regionalFormatter): GridResponse
+    {
+        return ConversationGridBuilder::response(
+            request: $request,
+            actor: $request->user(),
+            isSupplier: true,
+            regionalFormatter: $regionalFormatter,
+        );
     }
 
     /**

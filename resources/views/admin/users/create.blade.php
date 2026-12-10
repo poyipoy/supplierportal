@@ -24,7 +24,7 @@
             :title="__('admin.copy.account_identity_and_access')"
             :description="__('admin.copy.identity_credentials_role_and_activation_status_for_this_account')"
         >
-            <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
+            <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                 <div>
                     <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="user-name">
                         {{ __('admin.copy.full_name') }} <span class="tw:text-error">*</span>

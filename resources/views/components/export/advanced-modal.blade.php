@@ -23,6 +23,8 @@
      data-initial-definition='@json($initialDefinition)'
      data-filter-selectors='@json($filterSelectors)' data-initial-filters='@json($initialFilters)' data-export-copy='@json($copy)' data-export-table="{{ $table }}"
      data-export-triggers="{{ $externalTriggers ? 'external' : 'inline' }}"
+     {{-- Flush surface: the external-trigger host only carries the dialog, so it must not take a stack row (trailing gap under the grid). --}}
+     @if($externalTriggers && \App\Support\Ui\Surface::flush()) class="ui-export-host tw:contents" @endif
      @if($resolvedGridSource) data-export-grid-source="{{ $resolvedGridSource }}" data-export-grid-map='@json(is_array($gridMap) ? $gridMap : [])' @endif>
     @unless($externalTriggers)
     <div class="tw:flex tw:items-center tw:gap-2">

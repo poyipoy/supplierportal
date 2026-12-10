@@ -71,7 +71,7 @@
                     aria-labelledby="claim-upd-lines-caption"
                     class="ui-focus-ring tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface"
                 >
-                    <table class="tw:w-full tw:text-ui-xs">
+                    <table class="ui-table ui-table--sm ui-table--hover tw:w-full tw:m-0 tw:text-ui-xs">
                         <caption id="claim-upd-lines-caption" class="tw:sr-only">{{ __('ga.upd.detail_title') }}</caption>
                         <thead>
                             <tr class="tw:text-left tw:text-on-surface-variant tw:bg-surface-low">
@@ -79,25 +79,39 @@
                                 <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_claim') }}</th>
                                 <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_destination') }}</th>
                                 <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-center">{{ __('ga.upd.col_eligibility') }}</th>
-                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-center tw:whitespace-nowrap">{{ __('ga.upd.col_km60') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-end tw:whitespace-nowrap">{{ __('ga.upd.col_km_before') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-end tw:whitespace-nowrap">{{ __('ga.upd.col_km_after') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-end tw:whitespace-nowrap">{{ __('ga.upd.col_km_net') }}</th>
+                                <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-end tw:whitespace-nowrap">{{ __('ga.upd.col_km_net_computed') }}</th>
                                 <th scope="col" class="tw:px-2.5 tw:py-2 tw:text-end tw:whitespace-nowrap">{{ __('ga.upd.col_amount') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach($updItems as $updLine)
+                                @php $computedKm = $updLine->computedNetKm(); @endphp
                                 <tr class="tw:border-t tw:border-outline-variant">
                                     <td class="tw:px-2.5 tw:py-1.5 tw:whitespace-nowrap ui-tabular-nums">{{ $updLine->item_date ? $fmt->date($updLine->item_date) : '-' }}</td>
-                                    <td class="tw:px-2.5 tw:py-1.5 tw:font-semibold tw:text-on-surface">{{ $updLine->claim_description }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:font-semibold tw:text-on-surface">
+                                        <div>{{ $updLine->claim_description }}</div>
+                                        @if(filled($updLine->km_over_60))
+                                            <div class="tw:text-ui-xs tw:font-normal tw:text-on-surface-variant">
+                                                {{ __('ga.upd.col_km60_legacy') }}: {{ $updLine->km_over_60 }}
+                                            </div>
+                                        @endif
+                                    </td>
                                     <td class="tw:px-2.5 tw:py-1.5 tw:text-on-surface-variant">{{ $updLine->destination ?: '-' }}</td>
                                     <td class="tw:px-2.5 tw:py-1.5 tw:text-center">{{ $updLine->eligibility_code }}</td>
-                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-center">{{ $updLine->km_over_60 ?: '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums">{{ $updLine->km_before !== null ? $fmt->money((string) $updLine->km_before, 2) : '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums">{{ $updLine->km_after !== null ? $fmt->money((string) $updLine->km_after, 2) : '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums">{{ $updLine->km_net !== null ? $fmt->money((string) $updLine->km_net, 2) : '-' }}</td>
+                                    <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums tw:font-medium tw:text-on-surface">{{ $computedKm !== null ? $fmt->money($computedKm, 2) : '-' }}</td>
                                     <td class="tw:px-2.5 tw:py-1.5 tw:text-end ui-tabular-nums tw:font-semibold tw:text-on-surface">{{ $money($updLine->amount) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
                         <tfoot>
                             <tr class="tw:border-t tw:border-outline-strong tw:bg-surface-container">
-                                <th scope="row" colspan="5" class="tw:px-2.5 tw:py-2 tw:text-left tw:font-bold tw:text-on-surface">{{ __('ga.upd.total_label') }}</th>
+                                <th scope="row" colspan="8" class="tw:px-2.5 tw:py-2 tw:text-left tw:font-bold tw:text-on-surface">{{ __('ga.upd.total_label') }}</th>
                                 <td class="tw:px-2.5 tw:py-2 tw:text-end ui-tabular-nums tw:font-bold tw:text-primary">{{ $money($updTotal) }}</td>
                             </tr>
                         </tfoot>
@@ -173,7 +187,7 @@
                             aria-labelledby="claim-ent-rel-caption-{{ $eventIdx }}"
                             class="ui-focus-ring tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface"
                         >
-                            <table class="tw:w-full tw:text-ui-xs">
+                            <table class="ui-table ui-table--sm ui-table--hover tw:w-full tw:m-0 tw:text-ui-xs">
                                 <caption id="claim-ent-rel-caption-{{ $eventIdx }}" class="tw:sr-only">{{ __('ga.entertainment.section_relations') }}</caption>
                                 <thead>
                                     <tr class="tw:text-left tw:text-on-surface-variant">

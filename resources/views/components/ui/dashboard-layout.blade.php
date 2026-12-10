@@ -38,9 +38,12 @@
             'noChanges' => __('customization.no_unsaved_changes'),
         ],
     ] : null;
+    // Flush surface: tiles share one surface with 1px dividers (resources/css/flush/dashboard.css);
+    // edit mode keeps its gaps, strips and ghosts.
+    $isFlushDashboard = \App\Support\Ui\Surface::flush();
 @endphp
 
-<div {{ $attributes->class(['ui-dashboard-layout tw:grid tw:grid-cols-1 tw:lg:grid-cols-12']) }} data-dashboard-audience="{{ $audience }}">
+<div {{ $attributes->class(['ui-dashboard-layout tw:grid tw:grid-cols-1 tw:lg:grid-cols-12', 'ui-dashboard-layout--flush ui-flush-edge' => $isFlushDashboard]) }} data-dashboard-audience="{{ $audience }}">
     @if($ownsAudience)
         <div class="tw:min-w-0 tw:col-span-1 tw:lg:col-span-12 tw:flex tw:justify-end tw:-mb-1" data-editor-toolbar>
             {{-- The button only works with JavaScript, so it stays hidden until the editor boots; without JavaScript the link below opens the Customization page. --}}
@@ -88,7 +91,7 @@
     @endforeach
     @if($ownsAudience)
         <p class="tw:sr-only" role="status" aria-live="polite" aria-atomic="true" data-editor-announce></p>
-        <x-ui.action-bar class="tw:col-span-1 tw:rounded-ui-sm tw:border tw:border-outline tw:lg:col-span-12" role="region" aria-label="{{ __('customization.dashboard_editor_label') }}" data-editor-actionbar hidden>
+        <x-ui.action-bar @class(['tw:col-span-1 tw:lg:col-span-12', 'tw:rounded-ui-sm tw:border tw:border-outline' => ! $isFlushDashboard]) role="region" aria-label="{{ __('customization.dashboard_editor_label') }}" data-editor-actionbar hidden>
             <x-slot:left>
                 <x-ui.button type="button" variant="ghost" size="sm" data-editor-reset><x-ui.icon name="rotate-ccw" size="sm" />{{ __('customization.dashboard_editor_reset') }}</x-ui.button>
                 <span class="tw:text-ui-xs tw:text-on-surface-variant" role="status" aria-live="polite" data-editor-status></span>

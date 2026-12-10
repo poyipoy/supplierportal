@@ -327,11 +327,19 @@ class AnnualExchangeRateManagementTest extends TestCase
 
     public function test_tabs_render_segmented_container_and_semantic_icons(): void
     {
+        // Card surface: segmented pill container. Flush surface: LN underline strip.
+        config(['ui.flush_layout.enabled' => false]);
+        $nav = $this->xpath($this->get($this->index())->assertOk())->query('//nav[@data-server-tabs-nav]')->item(0);
+        $this->assertNotNull($nav);
+        $this->assertStringContainsString('bg-surface-container', $nav->getAttribute('class'));
+
+        config(['ui.flush_layout.enabled' => true]);
         $response = $this->get($this->index())->assertOk();
         $xpath = $this->xpath($response);
         $nav = $xpath->query('//nav[@data-server-tabs-nav]')->item(0);
         $this->assertNotNull($nav);
-        $this->assertStringContainsString('bg-surface-container', $nav->getAttribute('class'));
+        $this->assertStringContainsString('ui-tab-strip', $nav->getAttribute('class'));
+        $this->assertStringNotContainsString('bg-surface-container', $nav->getAttribute('class'));
 
         $effectiveTab = $xpath->query('//a[@data-tab-name="effective"]')->item(0);
         $this->assertNotNull($effectiveTab);

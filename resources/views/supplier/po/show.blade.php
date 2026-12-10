@@ -37,22 +37,38 @@
                 <x-ui.icon name="git-branch" size="sm" />
                 <span>{{ __('smart_panel.trigger') }}</span>
             </x-ui.button>
-            <x-ui.button :href="route('supplier.export.purchase-orders.detail', $po)" variant="outline" size="sm" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('supplier.copy.ordered_material_rows') }}" data-export-row-explanation="{{ __('supplier.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}">
-                <x-ui.icon name="file-spreadsheet" />
-                <span>{{ __('supplier.copy.export_excel') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" target="_blank" :title="__('supplier.copy.print_purchase_order')" data-pdf-confirm>
-                <x-ui.icon name="printer" />
-                <span>{{ __('supplier.copy.print_pdf') }}</span>
-            </x-ui.button>
+            @if(! \App\Support\Ui\Surface::flush())
+                <x-ui.button :href="route('supplier.export.purchase-orders.detail', $po)" variant="outline" size="sm" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('supplier.copy.ordered_material_rows') }}" data-export-row-explanation="{{ __('supplier.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}">
+                    <x-ui.icon name="file-spreadsheet" />
+                    <span>{{ __('supplier.copy.export_excel') }}</span>
+                </x-ui.button>
+                <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" target="_blank" :title="__('supplier.copy.print_purchase_order')" data-pdf-confirm>
+                    <x-ui.icon name="printer" />
+                    <span>{{ __('supplier.copy.print_pdf') }}</span>
+                </x-ui.button>
+            @endif
         </x-slot:actions>
+        @if(\App\Support\Ui\Surface::flush())
+            <x-slot:menu>
+                <x-ui.grid-command-item :href="route('supplier.export.purchase-orders.detail', $po)" icon="file-spreadsheet" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('supplier.copy.ordered_material_rows') }}" data-export-row-explanation="{{ __('supplier.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}">
+                    {{ __('supplier.copy.export_excel') }}
+                </x-ui.grid-command-item>
+                <x-ui.grid-command-item :href="route('shared.pdf.purchase-order', $po)" icon="printer" target="_blank" rel="noopener" :title="__('supplier.copy.print_purchase_order')" data-pdf-confirm>
+                    {{ __('supplier.copy.print_pdf') }}
+                </x-ui.grid-command-item>
+            </x-slot:menu>
+        @endif
     </x-ui.page-header>
 
     {{-- PO logistics snapshot (Q1/Q7). --}}
     @include('partials.procurement-logistics', ['port' => $po->port_of_discharge, 'incoterm' => $po->incoterm])
 
     {{-- 4-Key Tracking Dates Strip --}}
-    <div class="tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:sm:grid-cols-2 tw:lg:grid-cols-4">
+    <div @class(\App\Support\Ui\Surface::flush() ? [
+        'ui-surface--flush ui-flush-edge tw:grid tw:gap-px tw:bg-outline-variant tw:sm:grid-cols-2 tw:lg:grid-cols-4',
+    ] : [
+        'tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:sm:grid-cols-2 tw:lg:grid-cols-4',
+    ])>
         @php
             $firstPr = $po->quotations->map(fn($q) => $q->purchaseRequisition)->filter()->first();
         @endphp

@@ -33,7 +33,7 @@
     @endif
 
     {{-- CURRENT STATUS CARD & REVIEWER ACTIONS --}}
-    <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+    <x-ui.card>
         <div class="tw:flex tw:flex-col tw:md:flex-row tw:md:items-center tw:md:justify-between tw:gap-4">
             <div>
                 <div class="tw:flex tw:items-center tw:gap-2.5">
@@ -91,14 +91,14 @@
                 </div>
             @endif
         </div>
-    </div>
+    </x-ui.card>
 
     {{-- 2-COLUMN DETAILS GRID --}}
     <div class="tw:grid tw:grid-cols-1 tw:lg:grid-cols-3 tw:gap-6">
         {{-- LEFT COLUMN: COMPANY & PIC & BANK (2 cols) --}}
         <div class="tw:lg:col-span-2 tw:space-y-6">
             {{-- COMPANY & TAX IDENTIFIER CARD --}}
-            <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+            <x-ui.card>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:mb-4 tw:text-primary">
                     <x-ui.icon name="building-2" size="sm" />
                     <h3 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('local_procurement.registration.company_tax') }}</h3>
@@ -148,12 +148,12 @@
                         <dd class="tw:font-semibold tw:text-on-surface tw:m-0">{{ $user->email }}</dd>
                     </div>
                 </dl>
-            </div>
+            </x-ui.card>
 
             {{-- PIC & BANK ACCOUNT CARD --}}
             <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-6">
                 {{-- PIC CARD --}}
-                <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+                <x-ui.card>
                     <div class="tw:flex tw:items-center tw:gap-2 tw:mb-3 tw:text-primary">
                         <x-ui.icon name="user" size="sm" />
                     <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('local_procurement.registration.pic') }}</h3>
@@ -172,10 +172,10 @@
                             <span class="tw:font-semibold tw:text-on-surface">{{ $supplier?->pic_phone ?? '-' }}</span>
                         </div>
                     </div>
-                </div>
+                </x-ui.card>
 
                 {{-- BANK ACCOUNT CARD --}}
-                <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+                <x-ui.card>
                     <div class="tw:flex tw:items-center tw:gap-2 tw:mb-3 tw:text-primary">
                         <x-ui.icon name="credit-card" size="sm" />
                     <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('local_procurement.registration.bank_details') }}</h3>
@@ -194,7 +194,7 @@
                             <span class="tw:font-semibold tw:text-on-surface">{{ $bankAccount?->account_holder_name ?? '-' }}</span>
                         </div>
                     </div>
-                </div>
+                </x-ui.card>
             </div>
 
             {{-- QUALITY & COMPLIANCE QUESTIONNAIRE CARD (answers of this attempt; never blocks approval) --}}
@@ -204,7 +204,7 @@
                     : \App\Support\SupplierComplianceQuestionnaire::answersFrom($supplier?->compliance_questionnaire);
                 $flaggedAnswers = \App\Support\SupplierComplianceQuestionnaire::flagged($snapshotAnswers);
             @endphp
-            <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+            <x-ui.card>
                 <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:mb-3">
                     <div class="tw:flex tw:items-center tw:gap-2 tw:text-primary">
                         <x-ui.icon name="clipboard-check" size="sm" />
@@ -244,17 +244,17 @@
                         @endforeach
                     </dl>
                 @endif
-            </div>
+            </x-ui.card>
 
             @if(filled($attempt->snapshot['revision_notes'] ?? null))
-                <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+                <x-ui.card>
                     <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('local_procurement.registration.snapshot_revision_notes') }}</h3>
                     <p class="tw:m-0 tw:mt-2 tw:text-ui-sm tw:text-on-surface-variant tw:whitespace-pre-line">{{ $attempt->snapshot['revision_notes'] }}</p>
-                </div>
+                </x-ui.card>
             @endif
 
             {{-- AUDIT TRAIL LOG --}}
-            <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+            <x-ui.card>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:mb-4 tw:text-primary">
                     <x-ui.icon name="shield-check" size="sm" />
                     <h3 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('local_procurement.registration.audit_trail') }}</h3>
@@ -296,13 +296,13 @@
                         <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">{{ __('local_procurement.registration.audit_empty') }}</p>
                     @endforelse
                 </div>
-            </div>
+            </x-ui.card>
         </div>
 
         {{-- RIGHT COLUMN: DOCUMENTS & ATTEMPT HISTORY (1 col) --}}
         <div class="tw:space-y-6">
             {{-- DOCUMENTS CARD --}}
-            <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+            <x-ui.card>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:mb-4 tw:text-primary">
                     <x-ui.icon name="file-text" size="sm" />
                     <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('registration.js.step3') }}</h3>
@@ -338,10 +338,10 @@
                         <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">{{ __('local_procurement.registration.documents_empty') }}</p>
                     @endforelse
                 </div>
-            </div>
+            </x-ui.card>
 
             {{-- ATTEMPT HISTORY CARD --}}
-            <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-5 tw:shadow-ui-surface">
+            <x-ui.card>
                 <div class="tw:flex tw:items-center tw:gap-2 tw:mb-3 tw:text-primary">
                     <x-ui.icon name="history" size="sm" />
                     <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('local_procurement.registration.attempts') }}</h3>
@@ -369,7 +369,7 @@
                         </div>
                     @endforeach
                 </div>
-            </div>
+            </x-ui.card>
         </div>
     </div>
 

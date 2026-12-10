@@ -31,14 +31,80 @@
                 </thead>
                 <tbody>
                     @foreach($snapshots as $snapshot)
-                        @php($matched = $snapshot->status === \App\Models\AwardReferencePriceSnapshot::STATUS_MATCHED)
+                        @php
+                            $matched = $snapshot->status === \App\Models\AwardReferencePriceSnapshot::STATUS_MATCHED;
+                            $isHistoricalRules = $snapshot->snapshot_mode === \App\Models\AwardReferencePriceSnapshot::MODE_HISTORICAL_RULES
+                                || $snapshot->mainCalculationSnapshot !== null;
+                            $mainCalc = $snapshot->mainCalculationSnapshot;
+                            $altCalc = $snapshot->alternativeCalculationSnapshot;
+                            $mapSourceLines = static fn ($collection): array => $collection
+                                ? $collection->map(static fn ($src): array => [
+                                    'source_type' => $src->source_type,
+                                    'po_id' => $src->purchase_order_id,
+                                    'po_number' => $src->po_number_snapshot,
+                                    'supplier_name' => $src->supplier_name_snapshot,
+                                    'po_created_at' => $src->po_created_at?->toIso8601String(),
+                                    'kg' => $src->source_kg,
+                                    'converted_price_per_kg' => $src->converted_price_per_kg,
+                                    'is_excluded' => (bool) $src->is_excluded,
+                                ])->all()
+                                : [];
+                            $mainSources = $mapSourceLines($mainCalc?->sources);
+                            $altSources = $mapSourceLines($altCalc?->sources);
+                        @endphp
                         <tr>
                             <td class="ui-col-data-name">{{ $snapshot->award?->prItem?->material_name ?? '-' }}</td>
                             <td class="tw:text-end ui-tabular-nums">{{ $snapshot->po_currency }} {{ $money($snapshot->offer_price_per_kg) }}</td>
-                            <td class="tw:text-end ui-tabular-nums">{{ $matched ? $snapshot->reference_currency.' '.$money($snapshot->reference_price_per_kg) : '—' }}</td>
+                            <td class="tw:text-end ui-tabular-nums">
+                                @if($isHistoricalRules)
+                                    @if($matched && $mainCalc)
+                                        <div>{{ $snapshot->reference_currency }} {{ $money($snapshot->reference_price_per_kg) }}</div>
+                                        @if($mainCalc->category_name_snapshot || $mainCalc->category_key_snapshot)
+                                            <div class="tw:text-ui-2xs tw:text-on-surface-variant">
+                                                {{ $mainCalc->category_name_snapshot ?? $mainCalc->category_key_snapshot }} · {{ $mainCalc->benchmark_year }} · {{ __($rp.'.historical.basis_short', ['pos' => $mainCalc->po_count, 'kg' => \App\Support\NumberFormat::maxDecimals($mainCalc->total_kg)]) }}
+                                            </div>
+                                        @endif
+                                    @else
+                                        <span>—</span>
+                                    @endif
+                                    @if($altCalc !== null)
+                                        <div class="tw:mt-1 tw:pt-1 tw:border-t tw:border-outline-variant/60">
+                                            <span class="ui-status-chip ui-status-chip--warning">{{ __($rp.'.historical.supplier_alternative_badge') }}</span>
+                                            @if($snapshot->alternative_status === \App\Models\AwardReferencePriceSnapshot::STATUS_MATCHED)
+                                                <div>{{ $snapshot->po_currency }} {{ $money($snapshot->alternative_reference_price_per_kg) }}</div>
+                                                <div class="tw:text-ui-2xs tw:text-on-surface-variant">{{ $altCalc->category_name_snapshot ?? $altCalc->category_key_snapshot }} · {{ __($rp.'.historical.basis_short', ['pos' => $altCalc->po_count, 'kg' => \App\Support\NumberFormat::maxDecimals($altCalc->total_kg)]) }}</div>
+                                            @elseif($snapshot->alternative_reason_code)
+                                                <div class="tw:text-ui-2xs tw:text-on-surface-variant">{{ __($rp.'.reasons.'.$snapshot->alternative_reason_code) }}</div>
+                                                @if($altCalc->category_name_snapshot || $altCalc->category_key_snapshot)
+                                                    <div class="tw:text-ui-2xs tw:text-on-surface-variant">{{ $altCalc->category_name_snapshot ?? $altCalc->category_key_snapshot }}</div>
+                                                @endif
+                                            @endif
+                                        </div>
+                                    @endif
+                                    @include('procurement._reference_source_list', [
+                                        'mainSources' => $mainSources,
+                                        'altSources' => $altSources,
+                                        'currencyLabel' => $snapshot->po_currency,
+                                        'fmt' => $num,
+                                        'fmtPrice' => $money,
+                                    ])
+                                @else
+                                    {{ $matched ? $snapshot->reference_currency.' '.$money($snapshot->reference_price_per_kg) : '—' }}
+                                @endif
+                            </td>
                             <td class="tw:text-end ui-tabular-nums">{{ $matched ? $snapshot->po_currency.' '.$money($snapshot->converted_reference_price_per_kg) : '—' }}</td>
-                            <td class="tw:text-end ui-tabular-nums">{{ $money($snapshot->diff_amount_per_kg) }}</td>
-                            <td class="tw:text-end ui-tabular-nums">{{ $snapshot->diff_percent === null ? '—' : $num($snapshot->diff_percent).'%' }}</td>
+                            <td class="tw:text-end ui-tabular-nums">
+                                {{ $money($snapshot->diff_amount_per_kg) }}
+                                @if($isHistoricalRules && $snapshot->alternative_diff_amount_per_kg !== null)
+                                    <div class="tw:text-ui-2xs tw:text-on-surface-variant">{{ __($rp.'.historical.supplier_alternative_badge') }}: {{ $money($snapshot->alternative_diff_amount_per_kg) }}</div>
+                                @endif
+                            </td>
+                            <td class="tw:text-end ui-tabular-nums">
+                                {{ $snapshot->diff_percent === null ? '—' : $num($snapshot->diff_percent).'%' }}
+                                @if($isHistoricalRules && $snapshot->alternative_diff_percent !== null)
+                                    <div class="tw:text-ui-2xs tw:text-on-surface-variant">{{ $num($snapshot->alternative_diff_percent) }}%</div>
+                                @endif
+                            </td>
                             <td>
                                 @if($matched)
                                     <x-ui.status-chip tone="success" size="sm">{{ __($rp.'.snapshot.matched') }}</x-ui.status-chip>

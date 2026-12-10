@@ -487,78 +487,62 @@
                         <div><span class="tw:text-on-surface-variant tw:block">{{ __('local_procurement.labels.po_date') }}</span><strong class="tw:text-on-surface">{{ $invoice->localPurchaseOrder->po_date ? $regionalFormatter->date($invoice->localPurchaseOrder->po_date, 'human') : '—' }}</strong></div>
                         <div><span class="tw:text-on-surface-variant tw:block">{{ __('local_procurement.labels.po_total') }}</span><strong class="ui-tabular-nums tw:text-on-surface">Rp {{ $regionalFormatter->number(number_format($invoice->localPurchaseOrder->total_amount, 2, ',', '.'), 'indonesian') }}</strong></div>
                     </div>
-                    <div class="ui-table-responsive"><table class="ui-table ui-table--sm tw:align-middle tw:m-0 tw:text-ui-xs"><thead><tr><th>{{ __('local_invoice.detail.gr_number') }}</th><th>{{ __('local_procurement.labels.gr_date') }}</th><th class="tw:text-end">{{ __('common.fields.qty') }}</th><th scope="col">{{ __('local_procurement.labels.uom') }}</th><th>{{ __('local_invoice.labels.status') }}</th></tr></thead><tbody>
-                        @forelse($invoice->goodsReceiptHistories->sortBy('id') as $history)
-                            <tr><td class="ui-tabular-nums ui-col-data-name">{{ $history->gr_number_snapshot }}</td><td>{{ $history->goodsReceipt?->gr_date ? $regionalFormatter->date($history->goodsReceipt->gr_date, 'human') : '—' }}</td><td class="tw:text-end ui-tabular-nums">{{ $history->gr_qty_snapshot !== null ? rtrim(rtrim(number_format((float) $history->gr_qty_snapshot, 4, ',', '.'), '0'), ',') : ($history->goodsReceipt?->qty !== null ? rtrim(rtrim(number_format((float) $history->goodsReceipt->qty, 4, ',', '.'), '0'), ',') : '—') }}</td><td>{{ $history->gr_uom_snapshot ?? '—' }}</td><td><x-ui.status-chip :tone="$history->state === 'RELEASED' ? 'neutral' : ($history->state === 'CONSUMED' ? 'success' : 'warning')">{{ \App\Support\StatusHelper::localFinanceLabel($history->state) }}</x-ui.status-chip></td></tr>
-                        @empty
-                            <tr><td colspan="5" class="tw:text-center tw:text-on-surface-variant">{{ __('local_procurement.empty.gr_history') }}</td></tr>
-                        @endforelse
-                    </tbody></table></div>
+                    @php
+                        $localInvoiceGrLocal = \App\Support\Grid\FinanceDetailLocalGrids::invoiceGrHistories($invoice->goodsReceiptHistories->sortBy('id'), $regionalFormatter, includeAmount: false);
+                    @endphp
+                    @if($localInvoiceGrLocal['total'] === 0)
+                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.empty.gr_history') }}</p>
+                    @else
+                        <x-ui.ag-grid
+                            id="localInvoiceGrHistoryGrid"
+                            variant="detail"
+                            mode="local"
+                            :columns="$localInvoiceGrLocal['columns']"
+                            :initial-rows="$localInvoiceGrLocal['rows']"
+                            :local-total="$localInvoiceGrLocal['total']"
+                            :local-truncated="$localInvoiceGrLocal['truncated']"
+                            :aria-label="__('local_invoice.detail.po_gr')"
+                        />
+                    @endif
                 </x-ui.card>
             @endif
 
             {{-- Riwayat Pembayaran & Mutasi Transfer Bank --}}
             @if($payment && $payment->transfers->isNotEmpty())
-                <x-ui.data-table
+                @php
+                    $localInvoiceTransfersLocal = \App\Support\Grid\FinanceDetailLocalGrids::invoicePaymentTransfers($payment->transfers->sortBy('sequence_no'), $regionalFormatter);
+                @endphp
+                <x-ui.card
                     :title="__('local_invoice.labels.payment_history')"
                     :description="__('local_invoice.labels.bank_transfers_help')"
+                    padding="none"
                 >
-                        <table class="ui-table ui-table--sm tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-                            <thead>
-                                <tr>
-                                    <th scope="col">#</th>
-                                    <th scope="col">{{ __('finance.payment.transfer_date') }}</th>
-                                    <th scope="col">{{ __('local_invoice.labels.transfer_type') }}</th>
-                                    <th scope="col">{{ __('local_invoice.detail.bank_reference') }}</th>
-                                    <th scope="col" class="tw:text-end">{{ __('local_invoice.detail.received_amount') }}</th>
-                                    <th scope="col">{{ __('local_invoice.detail.remarks') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($payment->transfers->sortBy('sequence_no') as $transfer)
-                                    <tr>
-                                        <td class="ui-tabular-nums">{{ $transfer->sequence_no }}</td>
-                                        <td class="tw:font-semibold ui-tabular-nums">{{ $transfer->transfer_date ? $regionalFormatter->date($transfer->transfer_date, 'human') : '—' }}</td>
-                                        <td>
-                                            @if($transfer->transfer_type === 'primary')
-                                                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
-                                                    {{ __('local_invoice.labels.primary_transfer') }}
-                                                </span>
-                                            @else
-                                                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-1.5 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning/10 tw:text-warning-container-foreground">
-                                                    {{ __('local_invoice.labels.correction_transfer') }}
-                                                </span>
-                                            @endif
-                                        </td>
-                                        <td class="ui-tabular-nums tw:font-semibold">{{ $transfer->transfer_reference ?: '-' }}</td>
-                                        <td class="tw:text-end ui-tabular-nums tw:font-bold tw:text-success">
-                                            Rp {{ $regionalFormatter->number(number_format((float) $transfer->amount, 0, ',', '.'), 'indonesian') }}
-                                        </td>
-                                        <td class="tw:text-on-surface-variant ui-col-data-name">
-                                            {{ $transfer->correction_reason ?: ($transfer->notes ?: '—') }}
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                            <tfoot>
-                                <tr class="tw:border-t tw:border-outline-variant tw:bg-surface-low">
-                                    <th colspan="4" class="tw:font-bold">{{ __('local_invoice.labels.total_received') }}:</th>
-                                    <th class="tw:text-end ui-tabular-nums tw:font-bold tw:text-ui-sm tw:text-success">
-                                        Rp {{ $regionalFormatter->number(number_format((float) $payment->actual_paid_total, 0, ',', '.'), 'indonesian') }}
-                                    </th>
-                                    <th>
-                                        @if($payment->status === 'FINALIZED')
-                                            <span class="tw:text-success tw:font-semibold">{{ __('terms.paid') }}</span>
-                                        @elseif($payment->status === 'CORRECTION_REQUIRED')
-                                            <span class="tw:text-warning-container-foreground tw:font-semibold ui-tabular-nums">
-                                                {{ __('local_invoice.detail.remaining_amount', ['amount' => $regionalFormatter->number(number_format(max(0.0, (float) $payment->expected_amount - (float) $payment->actual_paid_total), 0, ',', '.'), 'indonesian')]) }}
-                                            </span>
-                                        @endif
-                                    </th>
-                                </tr>
-                            </tfoot>
-                        </table>
-                </x-ui.data-table>
+                    <x-ui.ag-grid
+                        id="localInvoiceTransfersGrid"
+                        variant="detail"
+                        mode="local"
+                        :columns="$localInvoiceTransfersLocal['columns']"
+                        :initial-rows="$localInvoiceTransfersLocal['rows']"
+                        :local-total="$localInvoiceTransfersLocal['total']"
+                        :local-truncated="$localInvoiceTransfersLocal['truncated']"
+                        :aria-label="__('local_invoice.labels.payment_history')"
+                    />
+                    <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:bg-surface-low tw:px-4 tw:py-2.5 tw:text-ui-xs">
+                        <span class="tw:font-bold tw:text-on-surface">{{ __('local_invoice.labels.total_received') }}:</span>
+                        <div class="tw:flex tw:items-center tw:gap-3">
+                            <span class="ui-tabular-nums tw:font-bold tw:text-ui-sm tw:text-success">
+                                Rp {{ $regionalFormatter->number(number_format((float) $payment->actual_paid_total, 0, ',', '.'), 'indonesian') }}
+                            </span>
+                            @if($payment->status === 'FINALIZED')
+                                <span class="tw:text-success tw:font-semibold">{{ __('terms.paid') }}</span>
+                            @elseif($payment->status === 'CORRECTION_REQUIRED')
+                                <span class="tw:text-warning-container-foreground tw:font-semibold ui-tabular-nums">
+                                    {{ __('local_invoice.detail.remaining_amount', ['amount' => $regionalFormatter->number(number_format(max(0.0, (float) $payment->expected_amount - (float) $payment->actual_paid_total), 0, ',', '.'), 'indonesian')]) }}
+                                </span>
+                            @endif
+                        </div>
+                    </div>
+                </x-ui.card>
             @endif
 
             {{-- Document Attachments (Current Revision) --}}

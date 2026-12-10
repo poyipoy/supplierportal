@@ -10,6 +10,7 @@
     {{-- Grid-First Workspace: the grid command bar carries search and export; the Status filter cell
          and the scope chips replace the former filter bar. --}}
     <x-ui.ag-grid
+        drill-action="detail"
         id="supplierPoGrid"
         variant="index"
         table-key="supplier.purchase_orders"

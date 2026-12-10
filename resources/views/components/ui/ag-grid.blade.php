@@ -22,7 +22,7 @@
     'filterBarSelector' => null,
     'filterChipsSelector' => null,
     'mmtWorkspaceSelector' => null,
-    'height' => 'clamp(22rem, 62dvh, 46rem)',
+    'height' => null,
     'tableKey' => null,
     'viewsEndpoint' => null,
     'initialView' => null,
@@ -30,6 +30,13 @@
     'canShareTeamViews' => false,
     'emptyTitle' => null,
     'emptyDescription' => null,
+    // Infor LN drill-down arrow column (flush surface only): key of the row's GET GridAction to open.
+    'drillAction' => null,
+    // Local mode (v1: detail sub-tables without an HTTP endpoint) metadata.
+    'localTotal' => null,
+    'localTruncated' => false,
+    'localFullListUrl' => null,
+    'localFullListLabel' => null,
     'ariaLabel' => null,
     'commandBar' => false,
     'searchable' => false,
@@ -43,13 +50,35 @@
     $resolvedId = $id ?: ($attributes->get('id') ?: 'ui-ag-grid-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6)));
     $resolvedVariant = strtolower((string) $variant) === 'detail' ? 'detail' : 'index';
     // `auto` (default) becomes Infor LN `records` scrolling in the browser when this is the only index
-    // grid in its section; otherwise `paginated` (resources/js/grid/adasi-ag-records.js resolveGridMode).
-    $resolvedMode = in_array(strtolower((string) $mode), ['auto', 'paginated', 'infinite', 'records'], true)
+    // grid in its section; otherwise `paginated`. `local` is an explicit opt-in for detail sub-tables
+    // without an endpoint (v1: no selection, saved views, or export).
+    $resolvedMode = in_array(strtolower((string) $mode), ['auto', 'paginated', 'infinite', 'records', 'local'], true)
         ? strtolower((string) $mode)
         : 'auto';
+    if ($resolvedMode === 'local') {
+        $localContractValid = trim((string) $dataUrl) === '' && is_array($initialRows);
+        if (! $localContractValid) {
+            if (! app()->isProduction()) {
+                throw new \InvalidArgumentException('AG Grid local mode requires an empty dataUrl and an array of initialRows.');
+            }
+            $resolvedMode = 'paginated';
+        }
+    }
+    $isLocalMode = $resolvedMode === 'local';
     $isPagedMode = in_array($resolvedMode, ['auto', 'paginated'], true);
+    $effectiveSelectable = ! $isLocalMode && (bool) $selectable && $isPagedMode;
+    $effectiveTableKey = $isLocalMode ? null : $tableKey;
     $resolvedPageSize = $pageSize !== null && in_array((int) $pageSize, [10, 25, 50, 100], true) ? (int) $pageSize : null;
-    $resolvedHeight = is_string($height) && trim($height) !== '' ? trim($height) : 'clamp(22rem, 62dvh, 46rem)';
+    $defaultHeight = $isLocalMode
+        ? (count($initialRows) <= 15 ? 'auto' : 'clamp(16rem, 45dvh, 28rem)')
+        : 'clamp(22rem, 62dvh, 46rem)';
+    $resolvedHeight = is_string($height) && trim($height) !== '' ? trim($height) : $defaultHeight;
+    $resolvedLocalFullListUrl = $isLocalMode && is_string($localFullListUrl) && trim($localFullListUrl) !== ''
+        ? \App\Support\Grid\GridUrl::assertNullableSafe($localFullListUrl, 'localFullListUrl')
+        : null;
+    $resolvedLocalFullListLabel = is_string($localFullListLabel) && trim($localFullListLabel) !== ''
+        ? trim($localFullListLabel)
+        : null;
     $titleId = $title ? $resolvedId.'-title' : null;
     $resolvedLabel = is_string($title) && trim($title) !== ''
         ? trim($title)
@@ -58,6 +87,11 @@
         ? $resolvedLabel.' — '.__('table.selection.bulk_actions')
         : __('table.selection.bulk_actions');
     $shortcutsDialogId = $resolvedId.'-shortcuts';
+    // Flush surface (Infor LN session): no card chrome; the card branch stays byte-identical.
+    $isFlushSurface = \App\Support\Ui\Surface::flush();
+    $gridSurfaceClass = $isFlushSurface
+        ? 'ui-ag-grid ui-ag-grid--flush ui-data-table ui-flush-edge tw:min-w-0 tw:max-w-full tw:overflow-clip tw:bg-surface'
+        : 'ui-ag-grid ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-clip tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface';
     $shortcutsTitleId = $resolvedId.'-shortcuts-title';
 
     // Command bar (Grid-First Workspace Contract): one Infor-style bar replaces the title block,
@@ -88,18 +122,18 @@
     $gridConfig = [
         'id' => $resolvedId,
         'title' => $resolvedLabel,
-        'tableKey' => $tableKey,
-        'viewsEndpoint' => is_string($viewsEndpoint) && trim($viewsEndpoint) !== '' ? trim($viewsEndpoint) : null,
-        'initialView' => is_array($initialView) ? $initialView : null,
-        'savedViews' => is_array($savedViews) ? array_values($savedViews) : [],
-        'canShareTeamViews' => (bool) $canShareTeamViews,
+        'tableKey' => $effectiveTableKey,
+        'viewsEndpoint' => ! $isLocalMode && is_string($viewsEndpoint) && trim($viewsEndpoint) !== '' ? trim($viewsEndpoint) : null,
+        'initialView' => ! $isLocalMode && is_array($initialView) ? $initialView : null,
+        'savedViews' => ! $isLocalMode && is_array($savedViews) ? array_values($savedViews) : [],
+        'canShareTeamViews' => ! $isLocalMode && (bool) $canShareTeamViews,
         'variant' => $resolvedVariant,
         'mode' => $resolvedMode,
-        'dataUrl' => $dataUrl,
+        'dataUrl' => $isLocalMode ? '' : $dataUrl,
         'columns' => array_values(is_array($columns) ? $columns : []),
         'pageSize' => $resolvedPageSize,
         'pageSizes' => array_values(is_array($pageSizes) ? $pageSizes : [10, 25, 50, 100]),
-        'selectable' => (bool) $selectable && $isPagedMode,
+        'selectable' => $effectiveSelectable,
         'qbe' => (bool) $qbe,
         'qbeOpen' => (bool) $qbe && (bool) $qbeOpen,
         'autoLoad' => (bool) $autoLoad,
@@ -119,6 +153,16 @@
             ->all(),
         'emptyTitle' => $emptyTitle,
         'emptyDescription' => $emptyDescription,
+        'drillAction' => \App\Support\Ui\Surface::flush() && is_string($drillAction) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $drillAction) === 1
+            ? $drillAction
+            : null,
+        ...($isLocalMode ? [
+            'businessTimezone' => \App\Support\BusinessTime::tz(),
+            'localTotal' => $localTotal !== null ? max(count($initialRows), (int) $localTotal) : count($initialRows),
+            'localTruncated' => (bool) $localTruncated,
+            'localFullListUrl' => $resolvedLocalFullListUrl,
+            'localFullListLabel' => $resolvedLocalFullListLabel,
+        ] : []),
     ];
 
     $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
@@ -131,11 +175,11 @@
     data-grid-mode="{{ $resolvedMode }}"
     data-grid-url="{{ $dataUrl }}"
     data-qbe-open="{{ $qbe && $qbeOpen ? 'true' : 'false' }}"
-    @if($tableKey) data-grid-table-key="{{ $tableKey }}" @endif
+    @if($effectiveTableKey) data-grid-table-key="{{ $effectiveTableKey }}" @endif
     @if($isCommandBar) data-grid-command-bar @endif
     aria-busy="false"
     @if($titleId) aria-labelledby="{{ $titleId }}" @else aria-label="{{ $ariaLabel ?? __('table.a11y.grid_region') }}" @endif
-    {{ $attributes->except('id')->class(['ui-ag-grid ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-clip tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface']) }}
+    {{ $attributes->except('id')->class([$gridSurfaceClass]) }}
 >
     @if($isCommandBar)
     <header class="ui-data-table__header ui-ag-grid__header ui-ag-grid__header--commands tw:grid tw:border-b tw:border-outline-variant">
@@ -159,9 +203,11 @@
                     <x-ui.icon name="refresh-cw" size="sm" aria-hidden="true" />
                 </button>
 
-                @isset($export)
-                    {{ $export }}
-                @endisset
+                @if(! $isLocalMode)
+                    @isset($export)
+                        {{ $export }}
+                    @endisset
+                @endif
 
                 @if($isSearchable)
                     <button
@@ -238,7 +284,7 @@
             </div>
 
             {{-- Infor LN First / Previous / Next / Last set. Hidden until rows exist (adasi-ag-toolbar.js). --}}
-            @if($resolvedMode !== 'infinite')
+            @if(! in_array($resolvedMode, ['infinite', 'local'], true))
                 <div class="ui-ag-commands__group" role="group" aria-label="{{ __('table.toolbar.navigate_label') }}" data-command-group="navigate" hidden>
                     @foreach([
                         ['first', 'chevron-first', 'first_records', 'Home'],
@@ -286,9 +332,9 @@
                 </button>
             </div>
 
-            @if($tableKey || isset($references) || isset($commands))
+            @if($effectiveTableKey || isset($references) || isset($commands))
                 <div class="ui-ag-commands__group" data-command-group="menus">
-                    @if($tableKey)
+                    @if($effectiveTableKey)
                         <button
                             type="button"
                             class="ui-ag-command ui-motion ui-focus-ring dropdown-toggle"
@@ -318,7 +364,7 @@
                 >
                     <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
                 </button>
-                @if($tableKey)
+                @if($effectiveTableKey)
                     <x-ui.grid-command-menu :id="$resolvedId.'-settings'" :label="__('table.toolbar.settings')" icon="settings" icon-only align="end">
                         <x-ui.grid-command-item icon="sliders-horizontal" data-adasi-grid-columns-trigger>{{ __('table.toolbar.personalize_columns') }}</x-ui.grid-command-item>
                     </x-ui.grid-command-menu>
@@ -373,7 +419,7 @@
                     {{ $actions }}
                 @endisset
 
-                @if($tableKey)
+                @if($effectiveTableKey)
                     <button
                         type="button"
                         class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
@@ -441,7 +487,7 @@
     </header>
     @endif
 
-    @if($selectable && $isPagedMode)
+    @if($effectiveSelectable)
         <div
             class="ui-ag-grid__bulk-bar tw:hidden tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:bg-primary-container tw:px-4 tw:py-2"
             role="region"
@@ -529,9 +575,13 @@
         </button>
     </div>
 
-    @php $reserveFooter = $dataUrl !== '' && (bool) $autoLoad; @endphp
+    @php $reserveFooter = $isLocalMode || ($dataUrl !== '' && (bool) $autoLoad); @endphp
     <footer
+        @if($isFlushSurface)
+        class="ui-data-table__footer ui-ag-grid__footer ui-ag-statusbar {{ $reserveFooter ? '' : 'tw:hidden' }} tw:border-t tw:border-outline-variant"
+        @else
         class="ui-data-table__footer ui-ag-grid__footer {{ $reserveFooter ? '' : 'tw:hidden' }} tw:border-t tw:border-outline-variant tw:bg-surface-low"
+        @endif
         data-adasi-grid-footer
         @unless($reserveFooter) hidden @endunless
     ></footer>
@@ -584,7 +634,7 @@
                         // Infor LN shortcut reference, filtered to what this grid can actually do. A chunk that
                         // starts with "~" is a plain-text separator, every other chunk renders as <kbd>.
                         $findLabel = $isSearchable ? 'open_find' : ($isCommandBar ? null : 'focus_search');
-                        $hasRecordSets = $resolvedMode !== 'infinite';
+                        $hasRecordSets = ! in_array($resolvedMode, ['infinite', 'local'], true);
                         $shortcutGroups = [
                             'group_general' => [
                                 [['?'], 'open_help'],
@@ -607,7 +657,7 @@
                                 $hasRecordSets ? [['Ctrl + Home', '~/', 'Ctrl + End'], 'first_last_set'] : null,
                                 [['↑ ↓ ← →'], 'navigate_cells'],
                                 [['Shift + Click'], 'multi_sort'],
-                                $selectable && $isPagedMode ? [['Space'], 'select_row'] : null,
+                                $effectiveSelectable ? [['Space'], 'select_row'] : null,
                                 [['Tab'], 'exit_grid'],
                             ],
                         ];
@@ -679,6 +729,7 @@
         <template data-adasi-grid-icon="download"><x-ui.icon name="download" size="xs" /></template>
         <template data-adasi-grid-icon="file-text"><x-ui.icon name="file-text" size="xs" /></template>
         <template data-adasi-grid-icon="check"><x-ui.icon name="check" size="xs" /></template>
+        <template data-adasi-grid-icon="arrow-right"><x-ui.icon name="arrow-right" size="xs" /></template>
         <template data-adasi-grid-icon="minus"><x-ui.icon name="minus" size="xs" /></template>
         <template data-adasi-grid-icon="truck"><x-ui.icon name="truck" size="xs" /></template>
         <template data-adasi-grid-icon="clock"><x-ui.icon name="clock" size="xs" /></template>

@@ -97,6 +97,8 @@ class SupplierAuditServerTabsTest extends SupplierAuditTestCase
 
     public function test_queue_navigation_renders_segmented_pill_bar_with_icons_and_active_state(): void
     {
+        // Card surface keeps the segmented pill bar.
+        config(['ui.flush_layout.enabled' => false]);
         $this->assign($this->supplier());
 
         $response = $this->actingAs($this->purchasing)
@@ -109,6 +111,26 @@ class SupplierAuditServerTabsTest extends SupplierAuditTestCase
             ->assertDontSee('tw:border-b tw:border-outline-variant tw:p-0', false);
 
         $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/aria-current="page"\s+data-queue-tab="waiting"/', $html);
+    }
+
+    public function test_queue_navigation_renders_an_underline_strip_on_the_flush_surface(): void
+    {
+        config(['ui.flush_layout.enabled' => true]);
+        $this->assign($this->supplier());
+
+        $response = $this->actingAs($this->purchasing)
+            ->get(route('purchasing.supplier-audits.index', ['queue' => 'waiting']))
+            ->assertOk();
+
+        $response->assertSee('ui-server-tab-nav ui-tab-strip', false)
+            ->assertSee('tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-bold', false)
+            ->assertSee('ui-icon', false)
+            ->assertDontSee('tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5', false)
+            ->assertDontSee('tw:aria-[current=page]:bg-primary tw:aria-[current=page]:text-primary-foreground', false);
+
+        $html = $response->getContent();
+        $this->assertSame(1, substr_count($html, 'data-server-tabs-nav'));
         $this->assertMatchesRegularExpression('/aria-current="page"\s+data-queue-tab="waiting"/', $html);
     }
 }

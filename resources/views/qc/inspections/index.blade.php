@@ -24,6 +24,7 @@
                 <x-ui.alert tone="info">{{ __('qc.copy.shipments_in_this_queue_have_arrived_at_the_warehouse_and_require_physical_qc_inspection') }}</x-ui.alert>
 
                 <x-ui.ag-grid
+                    drill-action="detail"
                     id="waitingTable"
                     variant="index"
                     table-key="qc.inspections.waiting"
@@ -47,6 +48,7 @@
 
         <div @class(['tab-pane', 'active' => $activeTab === 'history']) id="history" role="tabpanel" aria-labelledby="history-tab" tabindex="0" @if($activeTab !== 'history') hidden @endif>
             <x-ui.ag-grid
+                drill-action="detail"
                 id="historyTable"
                 variant="index"
                 table-key="qc.inspections.history"

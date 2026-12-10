@@ -290,4 +290,22 @@ final class FormDocument
 
         return is_string($code) && trim($code) !== '' ? trim($code) : null;
     }
+
+    /**
+     * Inline outlined-path SVG data URI for the translucent "EDITED BY GA" watermark, embedded directly
+     * without text elements or raster images so PDF viewers cannot copy-paste or select it.
+     */
+    public static function editedGaWatermark(): ?string
+    {
+        $path = self::asset('images/edited_ga.svg');
+        if (! is_file($path)) {
+            return null;
+        }
+        $contents = @file_get_contents($path);
+        if (! is_string($contents) || $contents === '') {
+            return null;
+        }
+
+        return 'data:image/svg+xml;base64,'.base64_encode($contents);
+    }
 }

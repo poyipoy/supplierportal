@@ -243,9 +243,9 @@
                         </div>
                     </div>
 
-                    {{-- Row 2: Eligibility (E/NE), KM >60, Claim Amount (JML CLAIM Rp) --}}
+                    {{-- Row 2: Eligibility (E/NE) and Claim Amount (JML CLAIM Rp) --}}
                     <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-12 tw:gap-3 tw:items-start">
-                        <div class="tw:min-w-0 tw:sm:col-span-4 tw:lg:col-span-3 tw:grid tw:content-start tw:gap-1.5">
+                        <div class="tw:min-w-0 tw:sm:col-span-5 tw:lg:col-span-4 tw:grid tw:content-start tw:gap-1.5">
                             <label :for="`{{ $idPrefix }}-ene-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.upd.col_eligibility') }} <span class="tw:text-error" aria-hidden="true">*</span>
                             </label>
@@ -261,22 +261,7 @@
                             </select>
                         </div>
 
-                        <div class="tw:min-w-0 tw:sm:col-span-4 tw:lg:col-span-4 tw:grid tw:content-start tw:gap-1.5">
-                            <label :for="`{{ $idPrefix }}-km-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                                {{ __('ga.upd.col_km60') }}
-                            </label>
-                            <input
-                                :id="`{{ $idPrefix }}-km-${row._uid}`"
-                                :name="`upd_items[${rowIdx}][km_over_60]`"
-                                type="text"
-                                maxlength="50"
-                                x-model="row.km_over_60"
-                                placeholder="{{ __('ga.upd.km60_placeholder') }}"
-                                class="ui-input tw:min-h-[var(--ui-control-height-md)]"
-                            >
-                        </div>
-
-                        <div class="tw:min-w-0 tw:sm:col-span-4 tw:lg:col-span-5 tw:grid tw:content-start tw:gap-1.5">
+                        <div class="tw:min-w-0 tw:sm:col-span-7 tw:lg:col-span-8 tw:grid tw:content-start tw:gap-1.5">
                             <label :for="`{{ $idPrefix }}-amt-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('ga.upd.col_amount') }} <span class="tw:text-error" aria-hidden="true">*</span>
                             </label>
@@ -293,6 +278,102 @@
                                 placeholder="0"
                                 class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
                             >
+                        </div>
+                    </div>
+
+                    {{-- Row 3: Odometer KM readings (Before, After, Net, Computed preview) --}}
+                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant/80 tw:bg-surface tw:p-3 tw:grid tw:gap-2.5">
+                        <input type="hidden" :name="`upd_items[${rowIdx}][km_over_60]`" x-model="row.km_over_60">
+
+                        <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:lg:grid-cols-4 tw:gap-3 tw:items-start">
+                            <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
+                                <label :for="`{{ $idPrefix }}-km-before-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                    {{ __('ga.upd.col_km_before') }}
+                                </label>
+                                <input
+                                    :id="`{{ $idPrefix }}-km-before-${row._uid}`"
+                                    :name="`upd_items[${rowIdx}][km_before]`"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    inputmode="decimal"
+                                    x-model="row.km_before"
+                                    x-on:input="refresh()"
+                                    placeholder="{{ __('ga.upd.km_placeholder') }}"
+                                    class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
+                                >
+                            </div>
+
+                            <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
+                                <label :for="`{{ $idPrefix }}-km-after-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                    {{ __('ga.upd.col_km_after') }}
+                                </label>
+                                <input
+                                    :id="`{{ $idPrefix }}-km-after-${row._uid}`"
+                                    :name="`upd_items[${rowIdx}][km_after]`"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    inputmode="decimal"
+                                    x-model="row.km_after"
+                                    x-on:input="refresh()"
+                                    x-bind:class="isUpdKmOrderInvalid(row) ? 'is-invalid' : ''"
+                                    x-bind:aria-invalid="isUpdKmOrderInvalid(row) ? 'true' : null"
+                                    x-bind:aria-describedby="isUpdKmOrderInvalid(row) ? `{{ $idPrefix }}-km-order-err-${row._uid}` : null"
+                                    placeholder="{{ __('ga.upd.km_placeholder') }}"
+                                    class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
+                                >
+                            </div>
+
+                            <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
+                                <label :for="`{{ $idPrefix }}-km-net-${row._uid}`" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                    {{ __('ga.upd.col_km_net') }}
+                                </label>
+                                <input
+                                    :id="`{{ $idPrefix }}-km-net-${row._uid}`"
+                                    :name="`upd_items[${rowIdx}][km_net]`"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    inputmode="decimal"
+                                    x-model="row.km_net"
+                                    x-on:input="refresh()"
+                                    placeholder="{{ __('ga.upd.km_placeholder') }}"
+                                    class="ui-input tw:min-h-[var(--ui-control-height-md)] ui-tabular-nums tw:text-end"
+                                >
+                            </div>
+
+                            <div class="tw:min-w-0 tw:grid tw:content-start tw:gap-1.5">
+                                <span
+                                    :id="`{{ $idPrefix }}-km-comp-lbl-${row._uid}`"
+                                    class="tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant"
+                                >
+                                    {{ __('ga.upd.col_km_net_computed') }}
+                                </span>
+                                <output
+                                    :aria-labelledby="`{{ $idPrefix }}-km-comp-lbl-${row._uid}`"
+                                    class="tw:min-h-[var(--ui-control-height-md)] tw:flex tw:items-center tw:justify-end tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3 tw:text-ui-sm tw:font-bold ui-tabular-nums tw:text-on-surface"
+                                >
+                                    <span x-text="computedUpdNetKm(row) !== '' ? computedUpdNetKm(row) + ' km' : '—'"></span>
+                                </output>
+                            </div>
+                        </div>
+
+                        <p
+                            :id="`{{ $idPrefix }}-km-order-err-${row._uid}`"
+                            role="alert"
+                            x-show="isUpdKmOrderInvalid(row)"
+                            x-cloak
+                            class="ui-field-error tw:m-0"
+                        >
+                            {{ __('ga.upd.validation.km_after_gte_before') }}
+                        </p>
+
+                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:text-ui-xs tw:text-on-surface-variant">
+                            <span>{{ __('ga.upd.km_computed_hint') }}</span>
+                            <span x-show="row.km_over_60 !== ''" x-cloak>
+                                {{ __('ga.upd.col_km60_legacy') }}: <strong class="tw:text-on-surface" x-text="row.km_over_60"></strong>
+                            </span>
                         </div>
                     </div>
                 </section>

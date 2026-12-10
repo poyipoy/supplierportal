@@ -399,6 +399,7 @@ export function buildColumnDefs(columns = [], {
     doc = typeof document !== 'undefined' ? document : null,
     win = typeof window !== 'undefined' ? window : null,
     fetchImpl = null,
+    skipActionKeys = [],
 } = {}) {
     const resolvedVariant = normalizeGridVariant(variant);
     const list = Array.isArray(columns) ? columns : [];
@@ -494,6 +495,7 @@ export function buildColumnDefs(columns = [], {
                 doc,
                 win,
                 fetchImpl,
+                skipActionKeys: isActions ? skipActionKeys : [],
             }),
             ...filterConfig,
             ...(!isFilterable ? { floatingFilter: false } : {}),

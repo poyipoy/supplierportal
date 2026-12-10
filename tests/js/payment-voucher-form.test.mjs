@@ -86,17 +86,31 @@ test('paymentVoucherForm enforces BANK method, requires bank fields, and isolate
     form.handleFieldChange({ target: { name: 'claim_type', value: 'Business Travel' } });
     assert.equal(form.selectedEmployee?.name, 'Siti Rahma');
     assert.equal(form.claimType, 'Business Travel');
+    assert.deepEqual(form.selectedEmployeeOpenAdvance, { has_open: false, count: 0, numbers: [] });
     assert.equal(form.isAdvanceEmployeeClaim, false);
+    assert.equal(form.isSupportingOptionalEmployeeClaim, false);
+    assert.equal(form.requiresSupportingDocument, true);
+
+    form.handleFieldChange({ target: { name: 'claim_type', value: 'Entertainment Sales' } });
+    assert.equal(form.isSupportingOptionalEmployeeClaim, true);
+    assert.equal(form.requiresSupportingDocument, false);
+
+    form.handleFieldChange({ target: { name: 'claim_type', value: 'UPD Employee' } });
+    assert.equal(form.isSupportingOptionalEmployeeClaim, true);
+    assert.equal(form.requiresSupportingDocument, false);
 
     form.handleFieldChange({ target: { name: 'claim_type', value: 'Advance Payment' } });
     assert.equal(form.isAdvanceEmployeeClaim, true);
     assert.equal(form.isEntertainmentEmployeeClaim, false);
+    assert.equal(form.isSupportingOptionalEmployeeClaim, true);
+    assert.equal(form.requiresSupportingDocument, false);
 
     form.payeeType = 'SUPPLIER';
     form.handleFieldChange({ target: { name: 'payee_supplier_hash', value: 'sup1' } });
     assert.equal(form.isEmployeeClaim, false);
     assert.equal(form.isAdvanceEmployeeClaim, false);
     assert.equal(form.isEntertainmentEmployeeClaim, false);
+    assert.equal(form.requiresSupportingDocument, true);
     assert.equal(form.supplierMissingVerifiedBank, true);
     assert.equal(form.totals.netCents, 48800000);
 });
@@ -214,6 +228,60 @@ test('paymentVoucherForm syncs UPD total and evaluates per-employee dynamic dept
     form.handleFieldChange({ target: { name: 'claim_type', value: 'Reimburse/Claim' } });
     assert.equal(form.isUpdEmployeeClaim, false);
     assert.equal(form.selectedEmployeeRequiresDeptHead, false);
+});
+
+test('paymentVoucherForm syncs, updates, and clears upd_npk cleanly when switching employees', () => {
+    const dispatched = [];
+    const npkInput = {
+        value: '',
+        dispatchEvent(ev) {
+            dispatched.push(ev.type);
+        },
+    };
+    const originalEvent = globalThis.Event;
+    globalThis.Event = class FakeEvent {
+        constructor(type, init = {}) {
+            this.type = type;
+            this.bubbles = Boolean(init.bubbles);
+        }
+    };
+
+    try {
+        const form = paymentVoucherForm({
+            payeeType: 'EMPLOYEE',
+            employeeId: '10',
+            claimType: 'UPD Employee',
+            employeeMap: {
+                '10': { id: 10, name: 'Sony Stiawan', npk: '5391', department: 'Sales', bank_accounts: [] },
+                '20': { id: 20, name: 'Budi Kosong', npk: '', department: 'GA', bank_accounts: [] },
+                '30': { id: 30, name: 'Citra Baru', npk: '7742', department: 'Finance', bank_accounts: [] },
+            },
+        });
+        form.$el = {
+            querySelector(selector) {
+                return selector === 'input[name="upd_npk"]' ? npkInput : null;
+            },
+        };
+
+        form.init();
+        assert.equal(npkInput.value, '5391');
+
+        // Switching to an employee with no NPK clears stale NPK instead of leaking previous user's NPK.
+        form.handleFieldChange({ target: { name: 'payee_employee_id', value: '20' } });
+        assert.equal(npkInput.value, '');
+
+        // Switching to another employee with NPK autofills new NPK.
+        form.handleFieldChange({ target: { name: 'payee_employee_id', value: '30' } });
+        assert.equal(npkInput.value, '7742');
+
+        // Manual correction is preserved when switching claim_type back and forth.
+        npkInput.value = '9999';
+        form.handleFieldChange({ target: { name: 'claim_type', value: 'UPD Sales' } });
+        assert.equal(npkInput.value, '9999');
+        assert.ok(dispatched.length >= 3);
+    } finally {
+        globalThis.Event = originalEvent;
+    }
 });
 
 

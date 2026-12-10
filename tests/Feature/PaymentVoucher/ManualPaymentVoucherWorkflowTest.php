@@ -650,7 +650,7 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('supporting');
 
-        // Advance Payment request allows submission without supporting files (evidence is uploaded at settlement).
+        // Advance Payment request allows submission without supporting files.
         $this->actingAs($this->finance)
             ->postJson(route('finance.payment-vouchers.store'), [
                 'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
@@ -663,7 +663,59 @@ class ManualPaymentVoucherWorkflowTest extends TestCase
             ])
             ->assertOk();
 
-        $this->assertSame(1, GaClaim::count());
+        // UPD Employee, UPD Sales, and Entertainment Sales also allow submission without supporting files,
+        // and carry the open-advance warning into form options + post-submit flash across all claim types.
+        $createResponse = $this->actingAs($this->finance)
+            ->get(route('finance.payment-vouchers.create'))
+            ->assertOk();
+        $firstAdvanceNumber = GaClaim::firstOrFail()->claim_number;
+        $this->assertStringContainsString($firstAdvanceNumber, $createResponse->getContent());
+
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+                'payee_employee_id' => $employee->id,
+                'claim_type' => GaClaim::TYPE_UPD_SALES,
+                'voucher_date' => '2026-11-19',
+                'upd_period' => '2026-11',
+                'upd_items' => [[
+                    'item_date' => '2026-11-19',
+                    'claim_description' => 'TOL',
+                    'destination' => 'Karawang',
+                    'eligibility_code' => 'E',
+                    'amount' => '95000.00',
+                ]],
+                'dpp_amount' => '95000.00',
+            ])
+            ->assertOk()
+            ->assertSessionHas('warning');
+
+        $this->actingAs($this->finance)
+            ->postJson(route('finance.payment-vouchers.store'), [
+                'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+                'payee_employee_id' => $employee->id,
+                'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+                'voucher_date' => '2026-11-19',
+                'entertainment_items' => [[
+                    'given_on' => '2026-11-19',
+                    'type' => 'dinner',
+                    'venue_name' => 'RM Sederhana',
+                    'venue_address' => 'Bekasi',
+                    'amount' => '180000.00',
+                    'total_person' => 2,
+                    'relations' => [[
+                        'name' => 'Budi',
+                        'position' => 'Buyer',
+                        'company' => 'PT Mitra',
+                        'business_type' => 'Manufaktur',
+                    ]],
+                ]],
+                'dpp_amount' => '180000.00',
+            ])
+            ->assertOk()
+            ->assertSessionHas('warning');
+
+        $this->assertSame(3, GaClaim::count());
         $this->assertSame(GaClaim::STATUS_PENDING_DEPT_HEAD, GaClaim::firstOrFail()->status);
     }
 

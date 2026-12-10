@@ -183,21 +183,30 @@ class PreshipmentGoodsLocationTest extends TestCase
             'is_default' => false,
         ]);
 
-        $html = $this->actingAs($this->supplier)
+        // Tier 1 AG Grid renders the grid shell; row actions are served by grid-data.
+        $this->actingAs($this->supplier)
             ->get(route('supplier.goods-locations.index'))
             ->assertOk()
-            ->getContent();
+            ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('supplier.goods_locations', false);
 
-        // Default: one action (remove), so no "More" menu, but a labelled direct button that keeps the confirm handler.
-        $this->assertStringNotContainsString('id="dd-loc-'.$default->id.'"', $html);
-        $this->assertStringContainsString(
-            'class="ui-data-action ui-data-action--danger ui-focus-ring btn-delete-location" aria-label="'.e(__('shipments.mtc.remove').' Default Mill').'"',
-            $html
-        );
+        $rows = collect(
+            $this->actingAs($this->supplier)
+                ->getJson(route('supplier.goods-locations.grid-data'))
+                ->assertOk()
+                ->json('data')
+        )->keyBy('id');
 
-        // Non-default: two actions (set default, remove) stay in the overflow menu.
-        $this->assertStringContainsString('id="dd-loc-'.$other->id.'"', $html);
-        $this->assertStringContainsString(route('supplier.goods-locations.default', $other), $html);
+        // Default: primary edit_location + ONE secondary action (delete_location), so AG Grid renders a direct button (no 1-item overflow menu).
+        $defaultActions = collect($rows->get($default->getRouteKey())['actions'] ?? []);
+        $this->assertSame(['edit_location', 'delete_location'], $defaultActions->pluck('key')->all());
+        $this->assertCount(1, $defaultActions->where('primary', false));
+        $this->assertSame(__('shipments.mtc.remove'), $defaultActions->firstWhere('key', 'delete_location')['label'] ?? null);
+
+        // Non-default: primary edit_location + TWO secondary actions (set_default, delete_location) -> overflow menu.
+        $otherActions = collect($rows->get($other->getRouteKey())['actions'] ?? []);
+        $this->assertSame(['edit_location', 'set_default', 'delete_location'], $otherActions->pluck('key')->all());
+        $this->assertSame(route('supplier.goods-locations.default', $other, false), $otherActions->firstWhere('key', 'set_default')['url'] ?? null);
     }
 
     public function test_max_twenty_active_locations_limit_is_enforced_and_soft_deleted_do_not_count(): void
@@ -266,15 +275,19 @@ class PreshipmentGoodsLocationTest extends TestCase
                 ->assertForbidden();
         }
 
-        // Filtered search empty state displays search-empty copy + Reset (never initial empty prompt), and Save Location CTA.
+        // Filtered search returns zero rows from grid-data while index preserves the Save Location CTA (never Save PSI).
         $this->actingAs($this->supplier)
             ->get(route('supplier.goods-locations.index', ['search' => 'NoSuchCityXYZ']))
             ->assertOk()
-            ->assertSee(__('shipments.preshipment.locations_search_empty_title'))
-            ->assertSee(__('shipments.copy.reset'))
+            ->assertSee('data-adasi-ag-grid', false)
             ->assertSee(__('shipments.preshipment.locations_save'))
-            ->assertDontSee(__('shipments.preshipment.save_psi'))
-            ->assertDontSee(__('shipments.preshipment.locations_empty_title'));
+            ->assertDontSee(__('shipments.preshipment.save_psi'));
+
+        $this->actingAs($this->supplier)
+            ->getJson(route('supplier.goods-locations.grid-data', ['search' => 'NoSuchCityXYZ']))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 0)
+            ->assertJsonCount(0, 'data');
 
         // Raw numeric ID in default route is rejected with 404 by DecodeHashids.
         $this->actingAs($this->supplier)

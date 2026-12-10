@@ -122,7 +122,7 @@
     </x-ui.page-header>
 
     {{-- 4-Column Key Metrics Strip --}}
-    <div class="tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-2 tw:xl:grid-cols-4">
+    <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-surface--flush ui-flush-edge tw:grid tw:gap-px tw:bg-outline-variant tw:sm:grid-cols-2 tw:xl:grid-cols-4' : 'tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-2 tw:xl:grid-cols-4' }}">
         <x-ui.metric-card
             flat
             :label="__('purchasing.copy.procurement_period')"
@@ -199,154 +199,63 @@
             </x-ui.card>
 
             {{-- Material List Table --}}
-            <x-ui.data-table
-                sticky
-                :scroll-label="__('procurement.tables.pr_items')"
+            @php
+                $prItemsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::prItems($pr->items, $regionalFormatter);
+                $prQuotationsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::prQuotations($pr, $quotations, $lowestTotalIdr, $submittedQuotationCount, $regionalFormatter, request());
+            @endphp
+            <x-ui.card
                 :title="__('purchasing.page.material_count', ['count' => $pr->items->count()])"
                 :description="__('purchasing.copy.required_specifications_shapes_dimensions_and_computed_weights')"
+                padding="none"
             >
-                <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs tw:w-full">
-                    <thead class="tw:text-center">
-                        <tr>
-                            <th scope="col" class="ui-sticky-col" style="--ui-sticky-col-left: 0; width: 2.5rem; min-width: 2.5rem;">{{ __('purchasing.copy.no') }}</th>
-                            <th scope="col" class="tw:text-start ui-sticky-col" style="--ui-sticky-col-left: 2.5rem; min-width: 12rem;">{{ __('purchasing.copy.material') }}</th>
-                            <th scope="col">HS Code</th>
-                            <th scope="col">{{ __('purchasing.copy.hs_status') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('purchasing.copy.grade') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.shape') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('purchasing.copy.dimensions_mm') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.qty') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('purchasing.copy.weight_unit_kg_e8ab70') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('purchasing.copy.total_weight') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.remark') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($pr->items as $index => $item)
-                            @php
-                                $hsStatusLabel = match (true) {
-                                    $item->hs_code_source === 'manual' => __('purchasing.copy.manual_selection'),
-                                    $item->hs_code_resolution_status === 'matched' => __('purchasing.copy.auto_matched'),
-                                    $item->hs_code_source === 'legacy' => __('purchasing.copy.legacy_source'),
-                                    $item->hs_code_resolution_status === 'no_rule' => __('purchasing.copy.no_rule'),
-                                    $item->hs_code_resolution_status === 'ambiguous' => __('purchasing.copy.ambiguous'),
-                                    $item->hs_code_resolution_status === 'unmapped_material' => __('purchasing.copy.unmapped_material'),
-                                    default => __('purchasing.copy.unresolved'),
-                                };
-                                $hsStatusTone = match (true) {
-                                    $item->hs_code_source === 'manual' => 'ui-status-chip--warning',
-                                    $item->hs_code_resolution_status === 'matched' => 'ui-status-chip--success',
-                                    default => 'ui-status-chip--neutral',
-                                };
-                            @endphp
-                            <tr>
-                                <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums ui-sticky-col" style="--ui-sticky-col-left: 0; width: 2.5rem; min-width: 2.5rem;">{{ $index + 1 }}</td>
-                                <td class="tw:text-start tw:font-bold tw:text-on-surface ui-sticky-col ui-col-data-name" style="--ui-sticky-col-left: 2.5rem;">{{ $item->material_name }}</td>
-                                <td class="tw:text-center tw:font-semibold tw:text-on-surface">
-                                    {{ $item->hs_code ?? '-' }}
-                                </td>
-                                <td class="tw:text-center">
-                                    <span class="ui-status-chip {{ $hsStatusTone }}">{{ $hsStatusLabel }}</span>
-                                </td>
-                                <td class="tw:text-start tw:text-on-surface-variant ui-col-data-name">{{ $item->grade_label ?? '-' }}</td>
-                                <td class="tw:text-center">{{ $item->shape ?: '-' }}</td>
-                                <td class="tw:text-start tw:text-on-surface-variant">{{ $item->dimension_label }}</td>
-                                <td class="tw:text-center tw:font-bold ui-tabular-nums">{{ number_format($item->quantity_value, 0) }}</td>
-                                <td class="tw:text-end ui-tabular-nums tw:text-on-surface">{{ \App\Support\NumberFormat::maxDecimals($item->weight_needed) }}</td>
-                                <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums">{{ \App\Support\NumberFormat::maxDecimals($item->total_weight) }}</td>
-                                <td class="tw:text-start tw:text-on-surface-variant ui-col-data-name">{{ $item->remark ?: '-' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                    <tfoot id="prItemTotals" class="tw:bg-surface-container-low">
-                        <tr>
-                            <th scope="row" colspan="7" class="tw:text-end">{{ __('procurement.totals.total') }}</th>
-                            <td class="tw:text-center tw:font-bold ui-tabular-nums">
-                                <span class="tw:sr-only">{{ __('procurement.totals.total_qty') }}:</span>
-                                {{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalQty)) }}
-                            </td>
-                            <td class="tw:text-end tw:text-on-surface-variant">{{ __('procurement.totals.total_kg') }}</td>
-                            <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums">{{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalKg)) }}</td>
-                            <td></td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </x-ui.data-table>
+                <x-ui.ag-grid
+                    id="prItemsGrid"
+                    variant="detail"
+                    mode="local"
+                    :columns="$prItemsLocal['columns']"
+                    :initial-rows="$prItemsLocal['rows']"
+                    :local-total="$prItemsLocal['total']"
+                    :local-truncated="$prItemsLocal['truncated']"
+                    :aria-label="__('procurement.tables.pr_items')"
+                />
+                <div id="prItemTotals" class="tw:flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-6 tw:border-t tw:border-outline-variant tw:bg-surface-container-low tw:px-4 tw:py-2.5 tw:text-ui-xs">
+                    <span class="tw:font-semibold tw:text-on-surface">{{ __('procurement.totals.total') }}</span>
+                    <span class="tw:font-bold ui-tabular-nums tw:text-on-surface">
+                        <span class="tw:sr-only">{{ __('procurement.totals.total_qty') }}:</span>
+                        {{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalQty)) }}
+                    </span>
+                    <span class="tw:text-on-surface-variant">{{ __('procurement.totals.total_kg') }}:
+                        <strong class="tw:font-bold tw:text-primary ui-tabular-nums">{{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalKg)) }}</strong>
+                    </span>
+                </div>
+            </x-ui.card>
 
             {{-- Incoming Quotations Table --}}
-            <x-ui.data-table
+            <x-ui.card
                 :title="__('purchasing.copy.incoming_supplier_quotations')"
                 :description="__('purchasing.page.quotation_count', ['count' => $quotations->count()])"
-                :empty="$quotations->isEmpty()"
+                padding="none"
             >
-                <x-slot:emptyState>
+                @if($quotations->isEmpty())
                     <x-ui.empty-state
                         icon="inbox"
                         :title="__('purchasing.copy.no_quotations_received_yet')"
                         :description="__('purchasing.copy.supplier_responses_will_appear_here_as_soon_as_they_submit_their_pricing')"
                     />
-                </x-slot:emptyState>
-
-                <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs tw:w-full">
-                    <thead class="tw:text-center">
-                        <tr>
-                            <th scope="col">{{ __('purchasing.copy.supplier') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.curr') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('purchasing.copy.total_price') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('purchasing.copy.estimated_idr') }}</th>
-                            <th scope="col">{{ __('common.labels_review.est_delivery') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.submitted') }}</th>
-                            <th scope="col">{{ __('purchasing.copy.status') }}</th>
-                            <th scope="col" class="tw:text-end" style="width: 140px;">{{ __('common.table.action') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($quotations as $quotation)
-                            @php
-                                $isLowest = $lowestTotalIdr !== null
-                                    && $quotation->total_idr !== null
-                                    && abs((float) $quotation->total_idr - (float) $lowestTotalIdr) < 0.01;
-                                $supplierName = $quotation->supplier->supplier->company_name ?? $quotation->supplier->name ?? '-';
-                            @endphp
-                            <tr class="{{ $isLowest ? 'pr-best-quotation' : '' }}">
-                                <td class="tw:font-bold tw:text-on-surface ui-col-data-name">{{ $supplierName }}</td>
-                                <td class="tw:text-center"><span class="ui-status-chip ui-status-chip--neutral">{{ $quotation->currency }}</span></td>
-                                <td class="tw:text-end ui-tabular-nums tw:font-semibold">{{ \App\Support\NumberFormat::maxDecimals($quotation->total_amount) }}</td>
-                                <td class="tw:text-end tw:font-bold ui-tabular-nums">
-                                    @if($quotation->total_idr !== null)
-                                        Rp {{ $regionalFormatter->groupedDecimal($quotation->total_idr) }}
-                                        @if($isLowest)
-                                            <x-ui.icon name="circle-check" class="tw:ms-1 tw:text-success" aria-label="{{ __('purchasing.copy.lowest_estimated_total') }}" />
-                                        @endif
-                                    @else
-                                        <span class="tw:text-on-surface-variant">-</span>
-                                    @endif
-                                </td>
-                                <td class="tw:text-center ui-tabular-nums tw:text-on-surface-variant">{{ $quotation->estimated_delivery ? date('d M Y', strtotime($quotation->estimated_delivery)) : '-' }}</td>
-                                <td class="tw:text-center ui-tabular-nums tw:text-on-surface-variant">{{ $quotation->submitted_at ? $regionalFormatter->timestamp($quotation->submitted_at, 'datetime_comma') : '-' }}</td>
-                                <td class="tw:text-center"><x-status-badge type="quotation" :status="$quotation->status" /></td>
-                                <td class="tw:text-end">
-                                    <div class="tw:inline-flex tw:items-center tw:gap-1.5 tw:justify-end">
-                                        <x-ui.row-action
-                                            :href="route('purchasing.quotations.show', [$quotation, \App\Support\PurchasingNavigation::RETURN_URL_KEY => request()->fullUrl()])"
-                                            :context="$supplierName"
-                                        />
-                                        @if($submittedQuotationCount >= 2)
-                                            <x-ui.icon-button
-                                                :href="\App\Support\PurchasingNavigation::toRoute('purchasing.comparison.inter-supplier', ['pr_id' => $pr])"
-                                                icon="bar-chart-2"
-                                                :label="__('purchasing.copy.launch_side_by_side_comparison')"
-                                                variant="secondary"
-                                                size="sm"
-                                            />
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </x-ui.data-table>
+                @else
+                    <x-ui.ag-grid
+                        id="prQuotationsGrid"
+                        variant="detail"
+                        mode="local"
+                        drill-action="detail"
+                        :columns="$prQuotationsLocal['columns']"
+                        :initial-rows="$prQuotationsLocal['rows']"
+                        :local-total="$prQuotationsLocal['total']"
+                        :local-truncated="$prQuotationsLocal['truncated']"
+                        :aria-label="__('purchasing.copy.incoming_supplier_quotations')"
+                    />
+                @endif
+            </x-ui.card>
         </div>
 
         {{-- Sidebar Column --}}

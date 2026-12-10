@@ -43,16 +43,22 @@ class GaClaimCanonicalizationTest extends TestCase
             'name' => 'Canonical Staff', 'department' => 'Operations', 'bank_name' => 'Mandiri',
             'account_number' => '654321', 'account_holder_name' => 'Canonical Staff', 'is_active' => true,
         ]);
+
+        // Entertainment Sales supporting attachments are optional, while Business Travel and Reimburse/Claim remain mandatory on HTTP.
         $this->actingAs($employeeUser)->post(route('employee.claims.store'), [
-            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
             'claim_date' => '2026-10-07',
             'amount' => '250000',
         ])->assertSessionHasErrors('supporting');
         $this->assertDatabaseCount('ga_claims', 0);
 
-        $finance = User::factory()->create(['role' => 'finance', 'is_active' => true]);
-        $this->expectException(ValidationException::class);
-        app(GaClaimService::class)->submitClaim($finance, $this->data(GaClaim::TYPE_ENTERTAINMENT_SALES));
+        $this->actingAs($employeeUser)->post(route('employee.claims.store'), [
+            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+            'claim_date' => '2026-10-07',
+            'amount' => '250000',
+            ...$this->nominativePayload(),
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('ga_claims', 1);
     }
 
     public function test_entertainment_document_is_stored_privately_and_non_entertainment_remains_optional(): void
@@ -69,7 +75,7 @@ class GaClaimCanonicalizationTest extends TestCase
         }
     }
 
-    public function test_historical_entertainment_can_be_verified_but_explicit_resubmission_requires_new_revision_document(): void
+    public function test_historical_entertainment_can_be_verified_and_resubmitted_without_mandatory_supporting(): void
     {
         $finance = User::factory()->create(['role' => 'finance', 'is_active' => true]);
         $claim = GaClaim::create([...$this->data(GaClaim::TYPE_ENTERTAINMENT_SALES),
@@ -82,13 +88,7 @@ class GaClaimCanonicalizationTest extends TestCase
         $this->assertCount(0, $ready->documents);
         $claim->update(['status' => GaClaim::STATUS_NEED_REVISION]);
         $data = ['claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES, 'claim_date' => '2026-10-07', 'amount' => '250000'];
-        try {
-            $service->resubmitClaim($finance, $claim, $data);
-            $this->fail('Entertainment resubmission without document must fail.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('supporting', $e->errors());
-        }
-        $this->assertSame(GaClaim::STATUS_NEED_REVISION, $claim->fresh()->status);
+
         $revised = $service->resubmitClaim($finance, $claim, $data, [
             'supporting' => NativeFileFixtures::upload('revised.pdf', 20),
         ]);

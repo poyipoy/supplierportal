@@ -53,7 +53,7 @@ class FormDraftService
 
     private const RELATION_FIELDS = ['name', 'position', 'company', 'business_type'];
 
-    private const UPD_FIELDS = ['item_date', 'claim_description', 'destination', 'eligibility_code', 'km_over_60', 'amount'];
+    private const UPD_FIELDS = ['item_date', 'claim_description', 'destination', 'eligibility_code', 'km_over_60', 'km_before', 'km_after', 'km_net', 'amount'];
 
     public function __construct(private FileInspectionService $files) {}
 

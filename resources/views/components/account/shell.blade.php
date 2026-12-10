@@ -9,13 +9,15 @@
         'notifications' => ['route' => 'profile.notifications', 'label' => __('common.notification.title'), 'icon' => 'bell'],
         'customization' => ['route' => 'profile.customization', 'label' => __('navigation.customization'), 'icon' => 'sliders-horizontal'],
     ];
+    // Flush surface: the account rail is a flat column split from the content by a rule.
+    $isFlushAccount = \App\Support\Ui\Surface::flush();
 @endphp
 
 <div class="ui-account-shell tw:grid tw:grid-cols-1 tw:items-start tw:gap-5 tw:shell:grid-cols-[14rem_minmax(0,1fr)] tw:shell:gap-6">
     {{-- Desktop rail --}}
     <nav
         aria-label="{{ __('navigation.account_nav.label') }}"
-        class="ui-account-rail tw:hidden tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:shell:sticky tw:shell:block"
+        class="{{ $isFlushAccount ? 'ui-account-rail tw:hidden tw:overflow-hidden tw:border-e tw:border-outline-variant tw:bg-surface tw:shell:sticky tw:shell:block' : 'ui-account-rail tw:hidden tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:shell:sticky tw:shell:block' }}"
         style="top: calc(var(--topbar-height, 56px) + 1.25rem);"
     >
         <div class="tw:border-b tw:border-outline-variant tw:bg-surface tw:px-4 tw:py-3">
@@ -44,7 +46,7 @@
 
     {{-- Mobile / tablet navigation --}}
     <div class="tw:shell:hidden tw:grid tw:gap-1.5">
-        <nav aria-label="{{ __('navigation.account_nav.label') }}" class="tw:overflow-x-auto tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface">
+        <nav aria-label="{{ __('navigation.account_nav.label') }}" class="{{ $isFlushAccount ? 'tw:overflow-x-auto tw:border-b tw:border-outline-variant tw:bg-surface' : 'tw:overflow-x-auto tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface' }}">
             <div class="tw:flex tw:min-w-max tw:items-center tw:gap-1 tw:px-2">
                 @foreach($accountNavItems as $key => $item)
                     <a

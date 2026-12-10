@@ -7,6 +7,7 @@ use App\Exports\Advanced\ExportColumn;
 use App\Exports\Advanced\ExportDefinition;
 use App\Exports\PaymentVouchersExport;
 use App\Http\Requests\Export\Filters\PaymentVoucherExportFilters;
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\User;
 use App\Support\BusinessTime;
@@ -80,6 +81,7 @@ final class PaymentVoucherDefinition implements ExportDefinition
             new ExportColumn('bank_fee', 'pv_bank_fee', fn (PaymentVoucher $v) => $money($v->bank_fee), 18, ColumnType::Money, audiences: $audiences),
             new ExportColumn('net_amount', 'pv_net_amount', fn (PaymentVoucher $v) => $money($v->net_amount), 18, ColumnType::Money, audiences: $audiences),
             new ExportColumn('ga_claim_number', 'pv_ga_claim_number', fn (PaymentVoucher $v) => $v->gaClaim?->claim_number, 20, default: false, audiences: $audiences, with: ['gaClaim']),
+            new ExportColumn('claim_type', 'pv_ga_claim_type', fn (PaymentVoucher $v) => $v->gaClaim !== null ? GaClaim::claimTypeLabel((string) $v->gaClaim->claim_type) : null, 22, default: false, audiences: ['finance'], with: ['gaClaim']),
             // Bank and tax identity are opt-in: present in the voucher detail, but not exported by default.
             new ExportColumn('bank_name', 'pv_bank_name', fn (PaymentVoucher $v) => $v->bank_name_snapshot, 20, default: false, audiences: $audiences),
             new ExportColumn('bank_account', 'pv_bank_account', fn (PaymentVoucher $v) => $v->bank_account_snapshot, 22, default: false, audiences: $audiences),

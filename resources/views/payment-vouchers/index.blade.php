@@ -30,11 +30,9 @@
 
     {{-- Server-navigated section tabs (links + aria-current, not a WAI-ARIA tablist): only the region below is swapped. --}}
     <div id="paymentVoucherTabsContainer" class="tw:grid tw:min-w-0 tw:gap-3" data-server-tabs-container>
-        <div class="tw:flex tw:max-w-full">
-            <nav aria-label="{{ __('payment_voucher.tabs.aria_label') }}" class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-1.5 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5 tw:sm:inline-flex tw:sm:w-auto" data-server-tabs-nav>
-                @include('payment-vouchers._tabs')
-            </nav>
-        </div>
+        <x-ui.server-tab-nav :label="__('payment_voucher.tabs.aria_label')">
+            @include('payment-vouchers._tabs')
+        </x-ui.server-tab-nav>
 
         <div id="paymentVoucherTabsContent" class="tw:grid tw:min-w-0 tw:max-w-full tw:gap-3" data-server-tabs-content>
             @include('payment-vouchers._content')

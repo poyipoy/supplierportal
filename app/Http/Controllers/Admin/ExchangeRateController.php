@@ -8,7 +8,19 @@ use App\Http\Requests\StoreAnnualExchangeRatesRequest;
 use App\Models\AnnualExchangeRate;
 use App\Models\ExchangeRate;
 use App\Services\RegionalDisplayFormatter;
+use App\Services\UserPreferenceService;
+use App\Support\Grid\GridCells;
+use App\Support\Grid\GridColumn;
+use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridEloquentFilters;
+use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridQueryApplier;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\TableViewRegistry;
 use App\Support\ServerTabsResponse;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -25,7 +37,7 @@ class ExchangeRateController extends Controller
     /**
      * Display a listing of the exchange rates.
      */
-    public function index(Request $request)
+    public function index(Request $request, UserPreferenceService $preferences)
     {
         Gate::authorize('viewAny', ExchangeRate::class);
 
@@ -48,16 +60,29 @@ class ExchangeRateController extends Controller
             : ($filters['tab'] ?? ($request->hasAny(['annual_year', 'annual_edit_year', 'annual_new', 'annual_new_year', 'annual_page']) ? 'annual' : 'effective'));
 
         if ($activeTab === 'effective') {
-            $query = ExchangeRate::with('creator')->orderBy('valid_from', 'desc');
-            if ($request->filled('currency')) {
-                $query->where('currency', $request->currency);
-            }
-            $rates = $query->paginate(30)->withQueryString();
             $currencyCounts = ExchangeRate::selectRaw('currency, COUNT(*) as total')
                 ->groupBy('currency')->pluck('total', 'currency')->toArray();
             $totalRates = ExchangeRate::count();
 
-            return $this->indexResponse($request, compact('activeTab', 'rates', 'currencyCounts', 'totalRates'));
+            $selectedCurrency = trim((string) $request->query('currency', ''));
+            $initialFilters = $selectedCurrency !== ''
+                ? ['currency' => ['op' => GridFilterCriterion::OP_EQ, 'val' => $selectedCurrency]]
+                : [];
+            $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
+            $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
+            $tableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'admin.exchange_rates', $request);
+            $gridColumns = $this->gridColumns();
+
+            return $this->indexResponse($request, compact(
+                'activeTab',
+                'currencyCounts',
+                'totalRates',
+                'selectedCurrency',
+                'initialFilters',
+                'pageSize',
+                'tableViewPayload',
+                'gridColumns',
+            ));
         }
 
         // Restore annual input only from its own error bag; malformed flashed arrays are not display values.
@@ -210,5 +235,148 @@ class ExchangeRateController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    public function gridData(Request $request, RegionalDisplayFormatter $regionalFormatter): GridResponse
+    {
+        Gate::authorize('viewAny', ExchangeRate::class);
+
+        $validated = $request->validate([
+            'currency' => ['nullable', Rule::in(ExchangeRate::CURRENCIES)],
+        ]);
+        $currency = trim((string) ($validated['currency'] ?? ''));
+
+        $query = ExchangeRate::query()
+            ->with('creator:id,name')
+            ->when($currency !== '', fn (Builder $q) => $q->where('exchange_rates.currency', $currency));
+
+        $page = GridQueryApplier::apply(
+            query: $query,
+            request: GridRequest::fromHttpRequest($request),
+            columns: $this->gridColumnMap(),
+            defaultOrder: static function (Builder $q): void {
+                $q->orderByDesc('exchange_rates.valid_from')->orderByDesc('exchange_rates.id');
+            },
+            tieBreaker: static function (Builder $q): void {
+                $q->orderByDesc('exchange_rates.id');
+            },
+        );
+
+        return GridResponse::fromPage($page, static function (ExchangeRate $rate) use ($regionalFormatter): array {
+            $validFrom = $rate->valid_from ? Carbon::parse($rate->valid_from) : null;
+
+            return GridResponse::row(
+                id: (string) $rate->id,
+                cells: [
+                    'currency' => GridCells::text($rate->currency, $rate->currency),
+                    'rate_to_idr' => GridCells::money(
+                        raw: $rate->rate_to_idr,
+                        currency: 'IDR',
+                        formatted: 'Rp '.number_format((float) $rate->rate_to_idr, 2, ',', '.'),
+                    ),
+                    'valid_from' => GridCells::date(
+                        $validFrom,
+                        formatted: $validFrom ? $regionalFormatter->date($validFrom, 'human') : '—',
+                    ),
+                    'creator_name' => GridCells::text($rate->creator?->name, $rate->creator?->name ?? '—'),
+                    'created_at' => GridCells::datetime(
+                        $rate->created_at,
+                        formatted: $rate->created_at ? $regionalFormatter->timestamp($rate->created_at, 'datetime_comma') : '—',
+                    ),
+                ],
+                mmtRef: $rate->currency,
+            );
+        });
+    }
+
+    private function gridColumnMap(): GridColumnMap
+    {
+        return new GridColumnMap([
+            GridColumn::enum('currency', dbColumn: 'exchange_rates.currency', allowedValues: ExchangeRate::CURRENCIES, sortable: true, filterable: true),
+            GridColumn::number('rate_to_idr', dbColumn: 'exchange_rates.rate_to_idr', sortable: true, filterable: true),
+            GridColumn::date('valid_from', dbColumn: 'exchange_rates.valid_from', sortable: true, filterable: true),
+            GridColumn::text(
+                key: 'creator_name',
+                searchable: true,
+                sortable: true,
+                filterable: true,
+                searchUsing: static function (Builder $q, string $search): void {
+                    GridQueryApplier::applyLike($q, 'exchange_rates.currency', $search, GridFilterCriterion::OP_CONTAINS, false, 'and');
+                    $q->orWhereHas('creator', static function (Builder $u) use ($search): void {
+                        GridQueryApplier::applyLike($u, 'users.name', $search, GridFilterCriterion::OP_CONTAINS);
+                    });
+                },
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applyRelatedText($q, 'creator', 'users.name', $criterion);
+                },
+                sortUsing: static function (Builder $q, string $dir): void {
+                    $direction = strtolower($dir) === 'asc' ? 'ASC' : 'DESC';
+                    $q->orderByRaw("(SELECT u.name FROM users AS u WHERE u.id = exchange_rates.created_by LIMIT 1) {$direction}");
+                },
+            ),
+            GridColumn::datetime('created_at', dbColumn: 'exchange_rates.created_at', sortable: true, filterable: true),
+        ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function gridColumns(): array
+    {
+        return [
+            [
+                'field' => 'currency',
+                'headerName' => __('admin.copy.currency'),
+                'type' => 'text',
+                'width' => 130,
+                'minWidth' => 110,
+                'sortable' => true,
+                'filter' => 'select',
+                'filterOptions' => collect(ExchangeRate::CURRENCIES)->map(static fn (string $code): array => [
+                    'value' => $code,
+                    'label' => ExchangeRate::currencyLabel($code),
+                ])->values()->all(),
+                'pinned' => 'left',
+                'lockPinned' => true,
+                'required' => true,
+            ],
+            [
+                'field' => 'rate_to_idr',
+                'headerName' => __('admin.copy.rate_to_idr'),
+                'type' => 'money',
+                'minWidth' => 170,
+                'flex' => 1,
+                'sortable' => true,
+                'filter' => 'number',
+                'required' => true,
+            ],
+            [
+                'field' => 'valid_from',
+                'headerName' => __('admin.copy.effective_date'),
+                'type' => 'date',
+                'minWidth' => 150,
+                'width' => 170,
+                'sortable' => true,
+                'filter' => 'date',
+            ],
+            [
+                'field' => 'creator_name',
+                'headerName' => __('admin.copy.recorded_by'),
+                'type' => 'text',
+                'minWidth' => 170,
+                'flex' => 1,
+                'sortable' => true,
+                'filter' => 'text',
+            ],
+            [
+                'field' => 'created_at',
+                'headerName' => __('admin.copy.recorded_at'),
+                'type' => 'datetime',
+                'minWidth' => 180,
+                'width' => 200,
+                'sortable' => true,
+                'filter' => 'date',
+            ],
+        ];
     }
 }

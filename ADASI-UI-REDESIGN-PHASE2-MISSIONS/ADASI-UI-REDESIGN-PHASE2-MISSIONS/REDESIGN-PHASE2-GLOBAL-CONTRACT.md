@@ -4,8 +4,9 @@
 **Repo:** `poyipoy/supplierportal`  
 **Purpose:** Mandatory shared contract for Mission 01–08.  
 **Execution target:** Gemini 3.7, sequential runs in the same working tree.  
-**Git policy:** No automatic commit/push/merge/rebase/branch operations.  
+**Git policy:** No automatic commit/push/merge/rebase/branch operations.
 **Visual QA:** Manual by the user; no browser automation.
+**Flush Session Surface (9 Dec 2026):** Default workspace surface is now Infor LN Flush Session (`UI_FLUSH_LAYOUT_ENABLED=true`, `App\Support\Ui\Surface::flush()`); see root [DESIGN.md](../../DESIGN.md) §3.2 and [IMPLEMENTATION-PLAN-INFOR-FLUSH-WORKSPACE-20261209.md](../../docs/plans/IMPLEMENTATION-PLAN-INFOR-FLUSH-WORKSPACE-20261209.md). Card-mode rules below remain active when `UI_FLUSH_LAYOUT_ENABLED=false` and for overlays.
 
 ---
 

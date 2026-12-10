@@ -38,6 +38,7 @@
     :title="__('supplier_audit.title')"
     variant="index"
     table-key="purchasing.supplier_audits"
+    drill-action="open"
     :data-url="route('purchasing.supplier-audits.grid-data')"
     :columns="$gridColumns"
     :initial-rows="$gridInitialRows"

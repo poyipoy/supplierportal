@@ -211,6 +211,7 @@ return [
         'pv_bank_fee' => 'Bank Fee',
         'pv_net_amount' => 'Net Amount',
         'pv_ga_claim_number' => 'GA Claim Number',
+        'pv_ga_claim_type' => 'Claim Type',
         'pv_bank_name' => 'Bank Name',
         'pv_bank_account' => 'Bank Account Number',
         'pv_bank_account_holder' => 'Account Holder',

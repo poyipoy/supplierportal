@@ -30,7 +30,7 @@
     <x-ui.dashboard-layout audience="supplier.import">
         <x-slot:metrics>
             {{-- Restrained operational summary provides high-level metrics at a glance. --}}
-            <div class="tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-2 tw:lg:grid-cols-4" aria-label="{{ __('supplier.copy.supplier_operational_summary') }}">
+            <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-surface--flush ui-flush-edge tw:grid tw:gap-px tw:bg-outline-variant tw:sm:grid-cols-2 tw:lg:grid-cols-4' : 'tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-2 tw:lg:grid-cols-4' }}" aria-label="{{ __('supplier.copy.supplier_operational_summary') }}">
                 <x-ui.metric-card flat :label="__('supplier.copy.active_periods')" :value="$regionalFormatter->number((string) ($periodeAktif), 'plain')" icon="calendar" tone="neutral" :href="route('supplier.quotations.index')" />
                 <x-ui.metric-card flat :label="__('supplier.copy.awaiting_quotation')" :value="$regionalFormatter->number((string) ($belumDirespons), 'plain')" icon="clock" :tone="$belumDirespons > 0 ? 'error' : 'neutral'" :href="route('supplier.quotations.index')" />
                 <x-ui.metric-card flat :label="__('supplier.copy.submitted_this_month')" :value="$regionalFormatter->number((string) ($penawaranTerkirim), 'plain')" icon="send" tone="success" :href="route('supplier.quotations.index')" />

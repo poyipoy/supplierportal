@@ -10,6 +10,7 @@
     {{-- Grid-First Workspace: the grid command bar carries New, search, export and References; the
          Status filter cell and the date scope chips replace the former filter bar. --}}
     <x-ui.ag-grid
+        drill-action="detail"
         id="supplierShipmentsGrid"
         variant="index"
         table-key="supplier.shipments"

@@ -92,7 +92,7 @@
                     </div>
 
                     <div class="ui-table-responsive">
-                        <table class="ui-table ui-table--sm ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs">
+                        <table data-adasi-matrix class="ui-table ui-table--sm ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs">
                             <thead>
                                 <tr>
                                     <th scope="col" style="width: 180px;">{{ __('admin.copy.dimension') }}</th>

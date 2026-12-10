@@ -426,6 +426,10 @@
                 state.label = payload.quotationHistory.chart_item ? payload.quotationHistory.chart_item.label : '';
                 state.charts = payload.quotationHistory.charts;
                 state.po = payload.poHistory;
+                window.AdasiRenderCompanyReferencePanel?.(
+                    payload.companyReferenceBenchmark ? [payload.companyReferenceBenchmark] : [],
+                    { currency: payload.currency || config.currency || 'IDR', prMode: true }
+                );
                 render();
                 syncUrl();
             } catch (error) {

@@ -32,7 +32,7 @@
         </x-ui.alert>
     @endif
 
-    <section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="pr-summary-title">
+    <x-ui.card padding="none" aria-labelledby="pr-summary-title">
         <h2 id="pr-summary-title" class="tw:sr-only">{{ __('admin.copy.requisition_summary') }}</h2>
         <dl class="tw:m-0 tw:grid tw:grid-cols-2 tw:xl:grid-cols-4">
             <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-4 tw:xl:border-b-0">
@@ -52,14 +52,14 @@
                 <dd class="tw:m-0 tw:mt-1 tw:font-semibold">{{ $pr->created_at ? $regionalFormatter->timestamp($pr->created_at, 'datetime_comma') : '-' }}</dd>
             </div>
         </dl>
-    </section>
+    </x-ui.card>
 
-    <section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="pr-notes-title">
-        <header class="tw:border-b tw:border-outline-variant tw:px-4 tw:py-3">
+    <x-ui.card aria-labelledby="pr-notes-title">
+        <x-slot:header>
             <h2 id="pr-notes-title" class="tw:m-0 tw:text-ui-sm tw:font-semibold">{{ __('admin.copy.requisition_instructions') }}</h2>
-        </header>
-        <div class="tw:p-4 tw:text-ui-sm tw:whitespace-pre-line {{ $pr->notes ? 'tw:text-on-surface' : 'tw:text-on-surface-variant' }}">{{ $pr->notes ?: __('admin.copy.no_additional_instructions_were_provided') }}</div>
-    </section>
+        </x-slot:header>
+        <div class="tw:text-ui-sm tw:whitespace-pre-line {{ $pr->notes ? 'tw:text-on-surface' : 'tw:text-on-surface-variant' }}">{{ $pr->notes ?: __('admin.copy.no_additional_instructions_were_provided') }}</div>
+    </x-ui.card>
 
     <x-ui.data-table :title="trans_choice('admin.audit_ui.material_count', $pr->items->count(), ['count' => $pr->items->count()])" :description="__('admin.copy.required_specifications_shapes_quantities_and_computed_weights')">
         <div class="ui-data-table__scroll tw:overflow-x-auto">

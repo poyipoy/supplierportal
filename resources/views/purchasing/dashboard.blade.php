@@ -126,7 +126,7 @@
 
         <x-slot:metrics>
 {{-- 2. Restrained Operational Summary Metric Strip --}}
-    <div class="tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-2 tw:xl:grid-cols-4" aria-label="{{ __('purchasing.copy.purchasing_operational_summary') }}">
+    <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-surface--flush ui-flush-edge tw:grid tw:gap-px tw:bg-outline-variant tw:sm:grid-cols-2 tw:xl:grid-cols-4' : 'tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:shadow-ui-surface tw:sm:grid-cols-2 tw:xl:grid-cols-4' }}" aria-label="{{ __('purchasing.copy.purchasing_operational_summary') }}">
         <x-ui.metric-card
             flat
             :label="__('purchasing.copy.active_requisitions')"

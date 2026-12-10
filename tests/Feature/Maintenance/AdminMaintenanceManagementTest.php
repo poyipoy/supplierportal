@@ -147,26 +147,33 @@ class AdminMaintenanceManagementTest extends TestCase
             ->assertSee(__('maintenance.summary.global_active'))
             ->assertSee(route('admin.maintenance.show', $global), false)
             ->assertSee('data-maintenance-blocked-modules', false)
-            ->assertSee('Chat migration')
-            ->assertSee('Invoice draft')
-            ->assertDontSee('Removed shipment window');
+            ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('admin.maintenance', false);
 
-        $this->actingAs($this->actor)->get(route('admin.maintenance.index', ['status' => 'deleted']))
-            ->assertOk()->assertSee('Removed shipment window')->assertDontSee('Chat migration');
-        $this->actingAs($this->actor)->get(route('admin.maintenance.index', ['status' => 'draft']))
-            ->assertOk()->assertSee('Invoice draft')->assertDontSee('Chat migration');
-        $this->actingAs($this->actor)->get(route('admin.maintenance.index', ['type' => 'global']))
-            ->assertOk()->assertSee('Global closing')->assertDontSee('Chat migration');
-        $this->actingAs($this->actor)->get(route('admin.maintenance.index', ['module' => 'import.chat']))
-            ->assertOk()->assertSee('Chat migration')->assertDontSee('Invoice draft');
-        $this->actingAs($this->actor)->get(route('admin.maintenance.index', ['q' => 'migration']))
-            ->assertOk()->assertSee('Chat migration')->assertDontSee('data-maintenance-row="'.$global->hash.'"', false);
+        $gridTitles = fn (array $query = []) => collect(
+            $this->actingAs($this->actor)->getJson(route('admin.maintenance.grid-data', $query))->assertOk()->json('data')
+        )->map(fn (array $row) => $row['cells']['title']['raw'] ?? null)->all();
+
+        $defaultTitles = $gridTitles();
+        $this->assertContains('Chat migration', $defaultTitles);
+        $this->assertContains('Invoice draft', $defaultTitles);
+        $this->assertNotContains('Removed shipment window', $defaultTitles);
+
+        $this->assertSame(['Removed shipment window'], $gridTitles(['status' => 'deleted']));
+        $this->assertSame(['Invoice draft'], $gridTitles(['status' => 'draft']));
+        $this->assertSame(['Global closing'], $gridTitles(['type' => 'global']));
+        $this->assertSame(['Chat migration'], $gridTitles(['module' => 'import.chat']));
+        $this->assertSame(['Chat migration'], $gridTitles(['q' => 'migration']));
         $this->actingAs($this->actor)->get(route('admin.maintenance.index', ['status' => 'unknown']))
             ->assertRedirect();
 
         $this->travel(3)->hours();
-        $this->actingAs($this->actor)->get(route('admin.maintenance.index', ['status' => 'overdue']))
-            ->assertOk()->assertSee('Chat migration')->assertSee(__('status.maintenance.overdue'));
+        $this->flushSession();
+        $overdueRes = $this->actingAs($this->actor)->getJson(route('admin.maintenance.grid-data', ['status' => 'overdue']))->assertOk();
+        $overdueTitles = collect($overdueRes->json('data'))->map(fn (array $row) => $row['cells']['title']['raw'] ?? null)->all();
+        $this->assertContains('Chat migration', $overdueTitles);
+        $overdueLabels = collect($overdueRes->json('data'))->map(fn (array $row) => $row['cells']['status']['label'] ?? null)->all();
+        $this->assertContains(__('status.maintenance.overdue'), $overdueLabels);
     }
 
     public function test_detail_flags_modules_still_held_by_another_record_and_releases_one_module(): void

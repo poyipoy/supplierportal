@@ -108,19 +108,23 @@ class SupplierPurchasingRequestOverviewTest extends TestCase
     public function test_every_matrix_row_has_list_detail_and_action_parity(): void
     {
         $rows = $this->matrix();
-        $list = $this->actingAs($this->supplier)->get(route('supplier.requests.index'))->assertOk();
-        $listed = $list->viewData('requisitions')->getCollection()->pluck('id')->all();
+        $this->actingAs($this->supplier)->get(route('supplier.requests.index'))->assertOk();
+        $gridRows = $this->actingAs($this->supplier)
+            ->getJson(route('supplier.requests.grid-data', ['page' => 1, 'per_page' => 100]))
+            ->assertOk()
+            ->json('data');
+        $listed = collect($gridRows)->pluck('id')->all();
 
         foreach ($rows as $name => [$pr, $action, $route]) {
             $detail = $this->actingAs($this->supplier)->get(route('supplier.requests.show', $pr));
             if ($action === null) {
-                $this->assertNotContains($pr->id, $listed, "{$name} must be hidden from the list");
+                $this->assertNotContains($pr->getRouteKey(), $listed, "{$name} must be hidden from the list");
                 $detail->assertNotFound();
 
                 continue;
             }
 
-            $this->assertContains($pr->id, $listed, "{$name} must be listed");
+            $this->assertContains($pr->getRouteKey(), $listed, "{$name} must be listed");
             $detail->assertOk();
             $resolved = $pr->fresh()->supplierQuotationAction($this->supplier);
             $this->assertSame($action, $resolved['type'], "{$name} action type");
@@ -182,14 +186,16 @@ class SupplierPurchasingRequestOverviewTest extends TestCase
         $otherPeriod = Period::create(['name' => 'Other Period', 'month' => 9, 'year' => 2026, 'status' => 'open', 'created_by' => $this->purchasing->id]);
         $elsewhere = $this->pr('submitted', period: $otherPeriod);
 
-        $ids = fn (array $query) => $this->actingAs($this->supplier)
-            ->get(route('supplier.requests.index', $query))->assertOk()
-            ->viewData('requisitions')->getCollection()->pluck('id')->sort()->values()->all();
+        $ids = fn (array $query) => collect(
+            $this->actingAs($this->supplier)
+                ->getJson(route('supplier.requests.grid-data', $query))->assertOk()
+                ->json('data')
+        )->pluck('id')->sort()->values()->all();
 
-        $this->assertSame([$open->id], $ids(['search' => $open->pr_number]));
-        $this->assertSame([$elsewhere->id], $ids(['period_id' => $otherPeriod->id]));
-        $this->assertSame([$drafted->id], $ids(['status' => 'draft']));
-        $this->assertSame(collect([$open->id, $elsewhere->id])->sort()->values()->all(), $ids(['status' => 'unresponded']));
+        $this->assertSame([$open->getRouteKey()], $ids(['search' => $open->pr_number]));
+        $this->assertSame([$elsewhere->getRouteKey()], $ids(['period_id' => $otherPeriod->id]));
+        $this->assertSame([$drafted->getRouteKey()], $ids(['status' => 'draft']));
+        $this->assertSame(collect([$open->getRouteKey(), $elsewhere->getRouteKey()])->sort()->values()->all(), $ids(['status' => 'unresponded']));
         $this->actingAs($this->supplier)->get(route('supplier.requests.index', ['status' => 'bogus']))->assertSessionHasErrors('status');
     }
 
@@ -199,10 +205,10 @@ class SupplierPurchasingRequestOverviewTest extends TestCase
         $this->quotation($this->pr('submitted', invite: [$this->supplier]), $this->supplier, Quotation::STATUS_SUBMITTED);
 
         // Warm once so shared view/preference cache lookups do not skew first-vs-second request query count.
-        $this->actingAs($this->supplier)->get(route('supplier.requests.index'))->assertOk();
+        $this->actingAs($this->supplier)->getJson(route('supplier.requests.grid-data'))->assertOk();
 
         DB::enableQueryLog();
-        $this->actingAs($this->supplier)->get(route('supplier.requests.index'))->assertOk();
+        $this->actingAs($this->supplier)->getJson(route('supplier.requests.grid-data'))->assertOk();
         $small = count(DB::getQueryLog());
 
         for ($i = 0; $i < 6; $i++) {
@@ -210,7 +216,7 @@ class SupplierPurchasingRequestOverviewTest extends TestCase
             $this->quotation($pr, $this->supplier, $i % 2 ? Quotation::STATUS_SUBMITTED : Quotation::STATUS_ACCEPTED);
         }
         DB::flushQueryLog();
-        $this->actingAs($this->supplier)->get(route('supplier.requests.index'))->assertOk();
+        $this->actingAs($this->supplier)->getJson(route('supplier.requests.grid-data'))->assertOk();
 
         $this->assertSame($small, count(DB::getQueryLog()));
     }
@@ -232,12 +238,14 @@ class SupplierPurchasingRequestOverviewTest extends TestCase
         $cancelled->cancellation_reason = 'PRIVATE-CANCEL-NOTE';
         $cancelled->save();
 
-        $ids = fn (array $query) => $this->actingAs($this->supplier)
-            ->get(route('supplier.requests.index', $query))->assertOk()
-            ->viewData('requisitions')->getCollection()->pluck('id')->sort()->values()->all();
+        $ids = fn (array $query) => collect(
+            $this->actingAs($this->supplier)
+                ->getJson(route('supplier.requests.grid-data', $query))->assertOk()
+                ->json('data')
+        )->pluck('id')->sort()->values()->all();
 
-        $this->assertSame([$open->id], $ids(['status' => 'unresponded']));
-        $this->assertSame(collect([$removed->id, $cancelled->id])->sort()->values()->all(), $ids(['status' => 'cancelled']));
+        $this->assertSame([$open->getRouteKey()], $ids(['status' => 'unresponded']));
+        $this->assertSame(collect([$removed->getRouteKey(), $cancelled->getRouteKey()])->sort()->values()->all(), $ids(['status' => 'cancelled']));
 
         $html = $this->actingAs($this->supplier)->get(route('supplier.requests.show', $removed))->assertOk()->getContent();
         $this->assertStringContainsString($removed->pr_number, $html);

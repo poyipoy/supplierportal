@@ -981,6 +981,11 @@ class PurchaseOrderController extends Controller
             'shipmentItems.shipment.items.purchaseOrder:id,po_number',
             'shipmentItems.shipment.mtcAttachments',
             'referencePriceSnapshots.award.prItem',
+            'referencePriceSnapshots.referencePrice',
+            'referencePriceSnapshots.mainCalculationSnapshot.rule',
+            'referencePriceSnapshots.mainCalculationSnapshot.sources',
+            'referencePriceSnapshots.alternativeCalculationSnapshot.rule',
+            'referencePriceSnapshots.alternativeCalculationSnapshot.sources',
             'supplierSalesContractAttachment',
             'purchasingSalesContractAttachment',
         ])->findOrFail($id);

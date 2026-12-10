@@ -16,7 +16,7 @@
         && $voucher->gaClaim->resolvedEntertainmentDetails()->isNotEmpty();
 @endphp
 
-<div class="tw:mx-auto tw:max-w-5xl tw:grid tw:gap-6 tw:pb-12">
+<div class="{{ \App\Support\Ui\Surface::flush() ? 'tw:grid tw:gap-6 tw:pb-12' : 'tw:mx-auto tw:max-w-5xl tw:grid tw:gap-6 tw:pb-12' }}">
     <x-ui.page-header
         :title="$voucher->voucher_number"
         :eyebrow="__('payment_voucher.eyebrow')"
@@ -246,7 +246,7 @@
                                 </div>
                             </dl>
                             <div class="tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant">
-                                <table class="tw:w-full tw:text-ui-xs">
+                                <table class="ui-table ui-table--sm ui-table--hover tw:w-full tw:m-0 tw:text-ui-xs">
                                     <thead>
                                         <tr class="tw:text-left tw:text-on-surface-variant tw:bg-surface-low">
                                             <th scope="col" class="tw:px-2.5 tw:py-2">{{ __('ga.upd.col_date') }}</th>

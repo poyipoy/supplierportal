@@ -3,7 +3,10 @@
 namespace Tests\Feature\PaymentVoucher;
 
 use App\Exports\PaymentVouchersExport;
+use App\Models\Department;
+use App\Models\Employee;
 use App\Models\ExportJob;
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\User;
 use App\Support\Export\ExportDefinitions;
@@ -326,6 +329,61 @@ class PaymentVoucherExportTest extends TestCase
 
         $export->applyOptions(new ExportOptions(['voucher_number', 'created_by', 'ga_claim_number'], 'xlsx', 'finance'));
         $this->assertEqualsCanonicalizing(['creator', 'gaClaim'], array_keys($export->query()->getEagerLoads()));
+    }
+
+    public function test_claim_type_column_is_finance_only_and_maps_claim_label_or_blank(): void
+    {
+        $finance = $this->user('finance');
+        $financeCatalog = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get('finance.payment-vouchers'))['columns'])
+            ->pluck('key')->all();
+        $purchasingCatalog = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get('purchasing.payment-vouchers'))['columns'])
+            ->pluck('key')->all();
+        $gaCatalog = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get('ga.payment-vouchers'))['columns'])
+            ->pluck('key')->all();
+
+        $this->assertContains('claim_type', $financeCatalog);
+        $this->assertNotContains('claim_type', $purchasingCatalog);
+        $this->assertNotContains('claim_type', $gaCatalog);
+
+        // Purchasing / GA exporting claim_type must be rejected with 422
+        $this->actingAs($this->user('purchasing'))
+            ->postJson(route('purchasing.payment-vouchers.export'), ['options' => ['columns' => ['voucher_number', 'claim_type']]])
+            ->assertUnprocessable();
+
+        // Manual voucher without GA claim -> null/blank; voucher with GA claim -> canonical label
+        $dept = Department::create(['name' => 'General Affairs', 'is_active' => true]);
+        $emp = Employee::create([
+            'name' => 'Rudi Export',
+            'department_id' => $dept->id,
+            'department' => $dept->name,
+            'bank_name' => 'BANK BCA',
+            'account_number' => '1231231234',
+            'account_holder_name' => 'Rudi Export',
+            'is_active' => true,
+        ]);
+        $claim = GaClaim::create([
+            'claim_number' => 'CLM-EXP-001',
+            'employee_id' => $emp->id,
+            'payee_user_id' => $finance->id,
+            'department_id' => $dept->id,
+            'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+            'claim_date' => '2026-11-15',
+            'amount' => '250000.00',
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+            'submitted_by' => $finance->id,
+            'submitted_at' => now(),
+        ]);
+
+        $this->voucher($finance, ['voucher_number' => 'PV/MAN/001']);
+        $this->voucher($finance, ['voucher_number' => 'PV/CLM/002', 'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE, 'payee_employee_id' => $emp->id, 'ga_claim_id' => $claim->id]);
+
+        $export = new PaymentVouchersExport($finance->id, []);
+        $export->applyOptions(new ExportOptions(['voucher_number', 'claim_type'], 'xlsx', 'finance'));
+        $this->assertEqualsCanonicalizing(['gaClaim'], array_keys($export->query()->getEagerLoads()));
+
+        $rows = $export->query()->get()->mapWithKeys(fn (PaymentVoucher $v) => [$v->voucher_number => $export->map($v)]);
+        $this->assertSame('-', $rows['PV/MAN/001'][1]);
+        $this->assertSame(GaClaim::claimTypeLabel(GaClaim::TYPE_UPD_EMPLOYEE), $rows['PV/CLM/002'][1]);
     }
 
     public function test_actor_without_voucher_access_cannot_run_the_export_in_the_worker(): void

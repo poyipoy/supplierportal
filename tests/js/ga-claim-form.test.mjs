@@ -9,6 +9,8 @@ import {
     sumUpdCents,
     emptyUpdItem,
     centsToDecimalString,
+    requiresSupportingAttachment,
+    computeUpdKmSummary,
 } from '../../resources/js/ga-claim-form.js';
 
 const completeEvent = {
@@ -122,6 +124,20 @@ test('multi-event editor sums exact cents, caps events and relations, and bumps 
 
     form.removeItem(1);
     assert.equal(form.items.length, 1);
+    assert.equal(form.isSupportingOptional, true);
+    assert.equal(requiresSupportingAttachment('Entertainment Sales'), false);
+    assert.equal(requiresSupportingAttachment('UPD Employee'), false);
+    assert.equal(requiresSupportingAttachment('UPD Sales'), false);
+    assert.equal(requiresSupportingAttachment('Advance Payment'), false);
+    assert.equal(requiresSupportingAttachment('Business Travel'), true);
+    assert.equal(requiresSupportingAttachment('Reimburse/Claim'), true);
+});
+
+test('computeUpdKmSummary computes decimal odometer difference, accepts zero, and flags km_after < km_before', () => {
+    assert.deepEqual(computeUpdKmSummary({ km_before: '1200.50', km_after: '1265.75' }), { invalidOrder: false, text: '65.25' });
+    assert.deepEqual(computeUpdKmSummary({ km_before: '0', km_after: '0' }), { invalidOrder: false, text: '0.00' });
+    assert.deepEqual(computeUpdKmSummary({ km_before: '100', km_after: '99.50' }), { invalidOrder: true, text: '' });
+    assert.deepEqual(computeUpdKmSummary({ km_before: '100', km_after: '' }), { invalidOrder: false, text: '' });
 });
 
 test('settlement form auto-derives realization and outcome from multi-event entertainment totals', () => {

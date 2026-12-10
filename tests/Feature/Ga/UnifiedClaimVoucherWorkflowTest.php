@@ -109,8 +109,8 @@ class UnifiedClaimVoucherWorkflowTest extends TestCase
 
     public function test_digital_supporting_attachment_is_mandatory_for_all_claim_types(): void
     {
-        // Advance Payment requests have no receipts yet (decision A3); their evidence comes with the settlement.
-        foreach (array_diff(GaClaim::CLAIM_TYPES, [GaClaim::TYPE_ADVANCE_PAYMENT]) as $claimType) {
+        // Mandatory supporting types: Business Travel & Reimburse/Claim (plus Manual/Supplier vouchers).
+        foreach ([GaClaim::TYPE_BUSINESS_TRAVEL, GaClaim::TYPE_REIMBURSE_CLAIM] as $claimType) {
             $this->actingAs($this->employeeUser)
                 ->postJson(route('employee.claims.store'), [
                     'claim_type' => $claimType,
@@ -123,6 +123,75 @@ class UnifiedClaimVoucherWorkflowTest extends TestCase
         }
 
         $this->assertSame(0, GaClaim::count());
+
+        // Optional supporting types succeed without files on create: Entertainment Sales, UPD Employee, UPD Sales, Advance Payment.
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+                'upd_period' => '2026-11',
+                'upd_items' => [[
+                    'item_date' => '2026-11-20',
+                    'claim_description' => 'BENSIN',
+                    'destination' => 'Cikarang',
+                    'eligibility_code' => 'E',
+                    'amount' => '150000.00',
+                ]],
+            ])
+            ->assertOk();
+
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.store'), [
+                'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+                'entertainment_items' => [[
+                    'given_on' => '2026-11-20',
+                    'type' => 'dinner',
+                    'venue_name' => 'Resto Maju',
+                    'venue_address' => 'Bekasi',
+                    'amount' => '250000.00',
+                    'total_person' => 2,
+                    'relations' => [[
+                        'name' => 'Pak Hendro',
+                        'position' => 'Manager',
+                        'company' => 'PT Klien',
+                        'business_type' => 'Manufaktur',
+                    ]],
+                ]],
+            ])
+            ->assertOk();
+
+        // Resubmit also treats UPD / Entertainment / Advance as optional and Business Travel without docs as required.
+        $updClaim = GaClaim::where('claim_type', GaClaim::TYPE_UPD_EMPLOYEE)->firstOrFail();
+        $updClaim->update(['status' => GaClaim::STATUS_NEED_REVISION]);
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.resubmit', $updClaim), [
+                'claim_type' => GaClaim::TYPE_UPD_EMPLOYEE,
+                'upd_period' => '2026-11',
+                'upd_items' => [[
+                    'item_date' => '2026-11-20',
+                    'claim_description' => 'BENSIN',
+                    'destination' => 'Cikarang',
+                    'eligibility_code' => 'E',
+                    'amount' => '175000.00',
+                ]],
+            ])
+            ->assertOk();
+
+        $travelClaim = app(GaClaimService::class)->submitClaim($this->employeeUser, [
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+            'claim_date' => '2026-11-21',
+            'amount' => '400000.00',
+            'description' => 'Dinas luar kota',
+        ]);
+        $travelClaim->update(['status' => GaClaim::STATUS_NEED_REVISION]);
+        $this->actingAs($this->employeeUser)
+            ->postJson(route('employee.claims.resubmit', $travelClaim), [
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+                'claim_date' => '2026-11-21',
+                'amount' => '400000.00',
+                'description' => 'Dinas luar kota tanpa dokumen',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('supporting');
     }
 
     public function test_employee_self_service_lifecycle_goes_directly_to_finance_without_ga_verification(): void

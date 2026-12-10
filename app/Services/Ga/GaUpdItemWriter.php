@@ -4,6 +4,7 @@ namespace App\Services\Ga;
 
 use App\Models\GaClaim;
 use App\Models\GaUpdItem;
+use App\Support\Ga\ClaimRules;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -38,6 +39,9 @@ class GaUpdItemWriter
                 'destination' => $destination !== '' ? $destination : null,
                 'eligibility_code' => $eligibility,
                 'km_over_60' => $kmOver60 !== '' ? $kmOver60 : null,
+                'km_before' => ClaimRules::normalizeKmValue($item['km_before'] ?? null),
+                'km_after' => ClaimRules::normalizeKmValue($item['km_after'] ?? null),
+                'km_net' => ClaimRules::normalizeKmValue($item['km_net'] ?? null),
                 'amount' => Money::normalize((string) $item['amount']),
             ]);
         }
@@ -45,4 +49,3 @@ class GaUpdItemWriter
         return $claim->updItems()->get();
     }
 }
-

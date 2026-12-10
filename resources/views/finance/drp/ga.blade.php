@@ -87,6 +87,7 @@
         variant="index"
         :selectable="true"
         table-key="finance.drp.ga_batches"
+        drill-action="detail"
         :data-url="route('finance.drp.ga.batches.grid-data')"
         :columns="$batchGridColumns"
         :initial-rows="$batchGridInitialRows"

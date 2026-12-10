@@ -306,12 +306,16 @@ class HashidUrlSecurityTest extends TestCase
             ->assertSee(route('purchasing.requisitions.show', $this->requisition), false)
             ->assertSee(route('purchasing.purchase-orders.show', $this->purchaseOrder), false);
 
-        $this->actingAs($this->purchasing)
+        $prShowResponse = $this->actingAs($this->purchasing)
             ->get(route('purchasing.requisitions.show', $this->requisition))
             ->assertOk()
-            ->assertSee(route('purchasing.quotations.show', $this->quotation), false)
             ->assertSee('pr_id='.$this->requisition->getRouteKey(), false)
             ->assertSee($this->supplier->getRouteKey(), false);
+
+        // P4.1: PR quotations render inside the local AG Grid config using hashed paths, never raw numeric IDs.
+        $prShowResponse
+            ->assertSee(route('purchasing.quotations.show', $this->quotation, false), false)
+            ->assertDontSee('/purchasing/quotations/'.$this->quotation->id.'"', false);
 
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.claims.show', $this->claim))

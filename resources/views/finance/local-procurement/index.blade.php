@@ -25,6 +25,7 @@
             :title="__('local_procurement.list.local')"
             :aria-label="__('local_procurement.list.local')"
             :table-key="$gridTableKey"
+            drill-action="detail"
             :data-url="$gridDataUrl"
             :views-endpoint="$tableViewPayload['views_endpoint'] ?? null"
             :initial-view="$tableViewPayload['initial_view'] ?? null"

@@ -71,17 +71,25 @@ class SupplierQuotationIndexPerformanceTest extends TestCase
         $closedPr = $this->createRequisition($closedPeriod, 'completed');
         $this->createQuotation($closedPr, $this->supplier, Quotation::STATUS_ACCEPTED);
 
-        $response = $this->actingAs($this->supplier)
+        $this->actingAs($this->supplier)
             ->get(route('supplier.quotations.index'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('supplier.quotations', false);
 
-        $periods = $response->viewData('periods');
-        $this->assertCount(4, $periods);
+        $rows = collect(
+            $this->actingAs($this->supplier)
+                ->getJson(route('supplier.quotations.grid-data'))
+                ->assertOk()
+                ->json('data')
+        )->keyBy('id');
 
-        $this->assertPeriodMetrics($periods->firstWhere('id', $period1->id), 3, 2, 0, 1);
-        $this->assertPeriodMetrics($periods->firstWhere('id', $period2->id), 1, 1, 1, 0);
-        $this->assertPeriodMetrics($periods->firstWhere('id', $period3->id), 2, 0, 0, 2);
-        $this->assertPeriodMetrics($periods->firstWhere('id', $closedPeriod->id), 1, 1, 0, 0);
+        $this->assertCount(4, $rows);
+
+        $this->assertPeriodMetrics($rows->get((string) $period1->id), 3, 2, 0, 1);
+        $this->assertPeriodMetrics($rows->get((string) $period2->id), 1, 1, 1, 0);
+        $this->assertPeriodMetrics($rows->get((string) $period3->id), 2, 0, 0, 2);
+        $this->assertPeriodMetrics($rows->get((string) $closedPeriod->id), 1, 1, 0, 0);
     }
 
     public function test_query_count_does_not_grow_with_pr_or_quotation_count(): void
@@ -94,10 +102,13 @@ class SupplierQuotationIndexPerformanceTest extends TestCase
         $this->createQuotation($initialPrs[0], $this->supplier, Quotation::STATUS_DRAFT);
         $this->createQuotation($initialPrs[1], $this->otherSupplier, Quotation::STATUS_SUBMITTED);
 
+        // Warm route/middleware caches once so both measurements count identical steady-state queries.
+        $this->actingAs($this->supplier)->getJson(route('supplier.quotations.grid-data'))->assertOk();
+
         DB::enableQueryLog();
         DB::flushQueryLog();
 
-        $this->actingAs($this->supplier)->get(route('supplier.quotations.index'))->assertOk();
+        $this->actingAs($this->supplier)->getJson(route('supplier.quotations.grid-data'))->assertOk();
         $queryCountInitial = count(DB::getQueryLog());
 
         for ($i = 0; $i < 8; $i++) {
@@ -108,7 +119,7 @@ class SupplierQuotationIndexPerformanceTest extends TestCase
         }
 
         DB::flushQueryLog();
-        $this->actingAs($this->supplier)->get(route('supplier.quotations.index'))->assertOk();
+        $this->actingAs($this->supplier)->getJson(route('supplier.quotations.grid-data'))->assertOk();
         $queryCountWithTenPrs = count(DB::getQueryLog());
 
         // SQL statement count stays constant; hydrated rows still scale with data volume.
@@ -150,17 +161,21 @@ class SupplierQuotationIndexPerformanceTest extends TestCase
         ]);
     }
 
+    /**
+     * @param  array<string, mixed>|null  $row
+     */
     private function assertPeriodMetrics(
-        ?Period $period,
+        ?array $row,
         int $total,
         int $responded,
         int $rejected,
         int $unresponded,
     ): void {
-        $this->assertNotNull($period);
-        $this->assertSame($total, $period->total_prs);
-        $this->assertSame($responded, $period->responded_prs);
-        $this->assertSame($rejected, $period->rejected_prs);
-        $this->assertSame($unresponded, $period->unresponded_prs);
+        $this->assertNotNull($row);
+        $metrics = $row['meta']['metrics'] ?? [];
+        $this->assertSame($total, $metrics['total_prs'] ?? null);
+        $this->assertSame($responded, $metrics['responded_prs'] ?? null);
+        $this->assertSame($rejected, $metrics['rejected_prs'] ?? null);
+        $this->assertSame($unresponded, $metrics['unresponded_prs'] ?? null);
     }
 }

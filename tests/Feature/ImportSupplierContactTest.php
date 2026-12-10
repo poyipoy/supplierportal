@@ -241,22 +241,28 @@ class ImportSupplierContactTest extends TestCase
         $this->actingAs($pending)->post(route('supplier.company-profile.contact-requests.store'), $this->contact());
         $purchasing = $this->staff('purchasing');
 
-        // The work queue (awaiting review) is the default tab.
+        // The work queue (awaiting review) is the default tab; rows load via the Tier 1 AG Grid endpoint.
         $this->actingAs($purchasing)->get(route('purchasing.import-suppliers.index'))
             ->assertOk()
-            ->assertSee('Pending Steel Ltd')
-            ->assertDontSee('Quiet Metals Ltd');
+            ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('purchasing.import_suppliers', false);
 
-        $this->actingAs($purchasing)->get(route('purchasing.import-suppliers.index', ['contact' => 'all']))
-            ->assertOk()
-            ->assertSee('Pending Steel Ltd')
-            ->assertSee('Quiet Metals Ltd')
-            ->assertDontSee('Local Only Tbk');
+        $pendingIds = collect(
+            $this->actingAs($purchasing)->getJson(route('purchasing.import-suppliers.grid-data'))->assertOk()->json('data')
+        )->map(fn (array $row) => $row['cells']['company_name']['raw'] ?? null)->all();
+        $this->assertSame(['Pending Steel Ltd'], $pendingIds);
 
-        $this->actingAs($purchasing)->get(route('purchasing.import-suppliers.index', ['contact' => 'missing', 'q' => 'Quiet']))
-            ->assertOk()
-            ->assertSee('Quiet Metals Ltd')
-            ->assertDontSee('Pending Steel Ltd');
+        $allNames = collect(
+            $this->actingAs($purchasing)->getJson(route('purchasing.import-suppliers.grid-data', ['contact' => 'all']))->assertOk()->json('data')
+        )->map(fn (array $row) => $row['cells']['company_name']['raw'] ?? null)->all();
+        $this->assertContains('Pending Steel Ltd', $allNames);
+        $this->assertContains('Quiet Metals Ltd', $allNames);
+        $this->assertNotContains('Local Only Tbk', $allNames);
+
+        $missingQuiet = collect(
+            $this->actingAs($purchasing)->getJson(route('purchasing.import-suppliers.grid-data', ['contact' => 'missing', 'search' => 'Quiet']))->assertOk()->json('data')
+        )->map(fn (array $row) => $row['cells']['company_name']['raw'] ?? null)->all();
+        $this->assertSame(['Quiet Metals Ltd'], $missingQuiet);
 
         $this->actingAs($purchasing)->get(route('purchasing.import-suppliers.show', $pending))
             ->assertOk()
@@ -274,7 +280,8 @@ class ImportSupplierContactTest extends TestCase
             ->assertOk()
             ->assertJsonPath('tab', 'missing');
 
-        $this->assertStringContainsString('Quiet Metals Ltd', $response->json('html'));
+        $this->assertStringContainsString('data-adasi-ag-grid', $response->json('html'));
+        $this->assertStringContainsString('name="contact" value="missing"', $response->json('html'));
         $this->assertStringNotContainsString('<html', $response->json('html'));
         $this->assertStringContainsString('aria-current="page"', $response->json('nav'));
         $this->assertStringContainsString('data-tab-name="missing"', $response->json('nav'));

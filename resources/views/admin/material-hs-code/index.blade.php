@@ -80,7 +80,7 @@
 
         <div id="data-quality" role="tabpanel" aria-labelledby="data-quality-tab" tabindex="0" hidden>
             <h2 class="tw:sr-only">{{ __('admin.copy.data_quality') }}</h2>
-            <div class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-3 tw:shell:p-4">
+            <x-ui.card>
                 <x-ui.inline-loader id="qualityLoading" :label="__('admin.copy.analyzing_master_data')" class="tw:py-12" />
                 <div id="qualityContent" class="tw:hidden">
                     <section class="tw:overflow-hidden tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low" aria-labelledby="quality-summary-title">
@@ -129,7 +129,7 @@
                         </section>
                     </div>
                 </div>
-            </div>
+            </x-ui.card>
         </div>
     </div>
 </div>

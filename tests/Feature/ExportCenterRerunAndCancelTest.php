@@ -71,15 +71,30 @@ class ExportCenterRerunAndCancelTest extends TestCase
             'error_message' => 'SQLSTATE[HY000]: secret stack trace /var/www/app/secret.php',
         ]);
 
-        $response = $this->actingAs($this->purchasing)->get(route('exports.index'))->assertOk();
-        $response->assertSee('data-export-progress-block', false)
-            ->assertSee('45%')
-            ->assertSee('450 / 1,000 rows')
-            ->assertSee(route('exports.cancel', $processing, absolute: false), false)
-            ->assertSee(route('exports.rerun', $failed, absolute: false), false)
-            ->assertSeeText(__('exports.progress.failed'))
+        $this->actingAs($this->purchasing)->get(route('exports.index'))
+            ->assertOk()
+            ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('exports.history', false)
             ->assertDontSee('SQLSTATE')
             ->assertDontSee('/var/www/app/secret.php');
+
+        $gridResponse = $this->actingAs($this->purchasing)
+            ->getJson(route('exports.grid-data'))
+            ->assertOk();
+        $gridContent = $gridResponse->getContent();
+        $this->assertStringNotContainsString('SQLSTATE', $gridContent);
+        $this->assertStringNotContainsString('/var/www/app/secret.php', $gridContent);
+
+        $rowsById = collect($gridResponse->json('data'))->keyBy('id');
+        $processingRow = $rowsById->get($processing->getRouteKey());
+        $failedRow = $rowsById->get($failed->getRouteKey());
+        $this->assertNotNull($processingRow);
+        $this->assertNotNull($failedRow);
+        $this->assertStringContainsString('45%', (string) ($processingRow['cells']['status']['subtitle'] ?? ''));
+        $this->assertStringContainsString('450 / 1,000 rows', (string) ($processingRow['cells']['status']['subtitle'] ?? ''));
+        $this->assertSame(route('exports.cancel', $processing, absolute: false), collect($processingRow['actions'])->firstWhere('key', 'cancel')['url'] ?? null);
+        $this->assertSame(route('exports.rerun', $failed, absolute: false), collect($failedRow['actions'])->firstWhere('key', 'rerun')['url'] ?? null);
+        $this->assertSame(__('exports.progress.failed'), $failedRow['cells']['status']['subtitle'] ?? null);
 
         $this->actingAs($this->purchasing)
             ->getJson(route('exports.index', ['status' => 'failed', 'format' => 'csv']))

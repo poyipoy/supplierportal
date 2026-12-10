@@ -45,8 +45,10 @@ class DepartmentAccessTest extends TestCase
             $actor = $this->makeUser($entry['role']);
             $prefix = $entry['prefix'];
 
-            $this->actingAs($actor)->get(route($prefix.'.index'))->assertOk()->assertSee('Production');
-            $this->actingAs($actor)->get(route($prefix.'.show', $department))->assertOk()->assertSee('Budi Santoso');
+            $this->actingAs($actor)->get(route($prefix.'.index'))->assertOk()->assertSee('data-adasi-ag-grid', false)->assertSee('departments.index', false);
+            $this->actingAs($actor)->getJson(route($prefix.'.grid-data'))->assertOk()->assertSee('Production');
+            $this->actingAs($actor)->get(route($prefix.'.show', $department))->assertOk()->assertSee('data-adasi-ag-grid', false)->assertSee('departments.members', false);
+            $this->actingAs($actor)->getJson(route($prefix.'.members.grid-data', $department))->assertOk()->assertSee('Budi Santoso');
             $this->actingAs($actor)->getJson(route($prefix.'.index'))->assertOk();
             $this->actingAs($actor)->getJson(route($prefix.'.show', $department))->assertOk();
 
@@ -258,7 +260,7 @@ class DepartmentAccessTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Index view: disambiguated Detail/More names, menu roles, mobile overflow menu, pure-JS script marker.
+        // Index view: Tier 1 AG Grid with command bar menu roles, drill action, and search enterkeyhint.
         $indexHtml = $this->actingAs($finance)
             ->get(route('finance.departments.index'))
             ->assertOk()
@@ -266,18 +268,37 @@ class DepartmentAccessTest extends TestCase
 
         $this->assertStringContainsString('role="menu"', $indexHtml);
         $this->assertStringContainsString('role="menuitem"', $indexHtml);
-        $this->assertStringContainsString('id="dd-dept-card-'.$deptA->hash.'"', $indexHtml);
-        $this->assertStringContainsString('<span class="tw:sr-only"> '.$deptA->name.'</span>', $indexHtml);
+        $this->assertStringContainsString('data-adasi-ag-grid', $indexHtml);
+        $this->assertStringContainsString('"drillAction":"detail"', $indexHtml);
         $this->assertStringContainsString('enterkeyhint="search"', $indexHtml);
 
-        // Show view: disambiguated Move button name with member name, search enterkeyhint.
+        $gridRows = $this->actingAs($finance)
+            ->getJson(route('finance.departments.grid-data'))
+            ->assertOk()
+            ->json('data');
+        $rowA = collect($gridRows)->firstWhere('id', $deptA->hash);
+        $this->assertNotNull($rowA);
+        $this->assertSame(['detail', 'edit_department', 'toggle_department_status', 'delete_department'], collect($rowA['actions'])->pluck('key')->all());
+
+        // Show view: Tier 1 detail members AG Grid with search enterkeyhint and disambiguated move_member action.
         $showHtml = $this->actingAs($finance)
             ->get(route('finance.departments.show', $deptA))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('<span class="tw:sr-only"> '.$member->name.'</span>', $showHtml);
+        $this->assertStringContainsString('data-adasi-ag-grid', $showHtml);
+        $this->assertStringContainsString('departments.members', $showHtml);
         $this->assertStringContainsString('enterkeyhint="search"', $showHtml);
+
+        $memberRows = $this->actingAs($finance)
+            ->getJson(route('finance.departments.members.grid-data', $deptA))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->json('data');
+        $memberRow = collect($memberRows)->firstWhere('id', $member->hash);
+        $this->assertNotNull($memberRow);
+        $this->assertSame($member->name, $memberRow['meta']['mmt_ref'] ?? null);
+        $this->assertSame(['move_member'], collect($memberRow['actions'])->pluck('key')->all());
 
         // Status toggle without Referer or prior session URL falls back to departments index (not '/').
         $this->flushSession();

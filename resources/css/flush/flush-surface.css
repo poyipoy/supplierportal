@@ -1,0 +1,16 @@
+/*
+ * Flush surface entry point (Infor LN "flush session" workspace).
+ *
+ * Imported by resources/css/app.css right before the Tailwind utilities.
+ * Rules (locked by tests/js/flush-surface-css.test.mjs):
+ *  A. Every rule sits inside @media screen and every selector starts with
+ *     html[data-surface="flush"] or :root[data-surface="flush"].
+ *  B. CSS never fights a tw: utility. Components drop their chrome utilities
+ *     in the flush branch and emit plain ui-* hooks; only hooks get CSS.
+ *  C. No !important. No .tw\: selector except inside :where() (zero specificity).
+ *  D. Tokens only, no raw hex. Overlays keep their elevation.
+ */
+@import "./canvas.css";
+@import "./grid.css";
+@import "./components.css";
+@import "./dashboard.css";

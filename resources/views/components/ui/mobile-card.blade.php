@@ -5,7 +5,10 @@
     'subtitle' => null,
 ])
 
-<article {{ $attributes->class(['ui-mobile-card tw:flex tw:flex-col tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-3.5 tw:shadow-xs tw:transition-colors tw:hover:border-primary/50']) }}>
+@php($isFlushMobileCard = \App\Support\Ui\Surface::flush())
+<article {{ $attributes->class([$isFlushMobileCard
+    ? 'ui-mobile-card tw:flex tw:flex-col tw:border-b tw:border-outline-variant tw:bg-surface tw:p-3.5 tw:transition-colors tw:hover:bg-surface-low'
+    : 'ui-mobile-card tw:flex tw:flex-col tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-3.5 tw:shadow-xs tw:transition-colors tw:hover:border-primary/50']) }}>
     {{-- Card Header: Title + Status --}}
     <div class="tw:flex tw:items-start tw:justify-between tw:gap-2 tw:mb-2.5">
         <div class="tw:min-w-0 tw:flex-1">

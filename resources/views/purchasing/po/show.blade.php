@@ -510,97 +510,35 @@
 
             {{-- Supplier Material Progress Section --}}
             @if(isset($itemProjections) && $itemProjections->isNotEmpty())
-                <x-ui.data-table
+                @php
+                    $poProgressLocal = \App\Support\Grid\ProcurementDetailLocalGrids::poMaterialProgress($po, $itemProjections, $regionalFormatter, request());
+                @endphp
+                <x-ui.card
                     :title="__('purchasing.copy.supplier_material_progress')"
                     :description="__('purchasing.copy.live_tracking_of_supplier_manufacturing_and_dispatch_preparation_per_awarded_item')"
+                    padding="none"
                     id="sec-material-progress"
                     class="tw:scroll-mt-24"
                 >
-                    <x-slot:actions>
-                        @if(isset($poProgressSummary))
+                    @if(isset($poProgressSummary))
+                        <x-slot:actions>
                             <span class="ui-status-chip ui-status-chip--info">
                                 {{ $poProgressSummary['text'] }}
                             </span>
-                        @endif
-                    </x-slot:actions>
+                        </x-slot:actions>
+                    @endif
 
-                    <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs tw:w-full">
-                            <thead class="tw:text-center">
-                                <tr>
-                                    <th scope="col" style="width: 35px;">{{ __('purchasing.copy.no') }}</th>
-                                    <th scope="col" class="tw:text-start">{{ __('purchasing.copy.material') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.ordered') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.accepted') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.in_transit') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.waiting_qc') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.ng_under_claim') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.supplier_controlled') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.supplier_progress') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.original_ready_date') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.current_estimated_ready') }}</th>
-                                    <th scope="col">{{ __('purchasing.copy.last_supplier_update') }}</th>
-                                    <th scope="col" class="tw:text-end ui-sticky-col-right">{{ __('purchasing.copy.history') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($itemProjections as $idx => $p)
-                                    <tr>
-                                        <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums">{{ $idx + 1 }}</td>
-                                        <td class="tw:text-start ui-col-data-name">
-                                            <div class="tw:font-bold tw:text-on-surface">{{ $p['material_name'] }}</div>
-                                            @if($p['hs_code'])
-                                                <div class="tw:text-on-surface-variant tw:text-ui-xs">{{ __('common.fields.hs_code') }}: {{ $p['hs_code'] }}</div>
-                                            @endif
-                                        </td>
-                                        <td class="tw:text-center ui-tabular-nums tw:font-semibold">{{ $p['ordered_qty'] }} pcs</td>
-                                        <td class="tw:text-center ui-tabular-nums tw:text-success tw:font-semibold">{{ $p['accepted_qty'] }} pcs</td>
-                                        <td class="tw:text-center ui-tabular-nums tw:text-primary tw:font-semibold">{{ $p['in_transit_qty'] }} pcs</td>
-                                        <td class="tw:text-center ui-tabular-nums tw:font-semibold {{ $p['arrived_pending_qc_qty'] > 0 ? 'tw:text-warning' : 'tw:text-on-surface-variant' }}">
-                                            {{ $p['arrived_pending_qc_qty'] }} pcs
-                                        </td>
-                                        <td class="tw:text-center ui-tabular-nums tw:font-semibold {{ $p['unresolved_ng_qty'] > 0 ? 'tw:text-error' : 'tw:text-on-surface-variant' }}">
-                                            {{ $p['unresolved_ng_qty'] }} pcs
-                                        </td>
-                                        <td class="tw:text-center ui-tabular-nums tw:font-bold">
-                                            <span class="ui-status-chip {{ $p['supplier_controlled_qty'] > 0 ? 'ui-status-chip--info' : 'ui-status-chip--neutral' }}">
-                                                {{ $p['supplier_controlled_qty'] }} pcs
-                                            </span>
-                                        </td>
-                                        <td class="tw:text-center">
-                                            <span class="ui-status-chip ui-status-chip--{{ $p['progress_tone'] }}">
-                                                {{ $p['progress_label'] }}
-                                            </span>
-                                        </td>
-                                        <td class="tw:text-center ui-tabular-nums tw:text-on-surface-variant" title="{{ __('purchasing.copy.supplier_estimate_delivery') }}">
-                                            {{ $p['original_supplier_ready_date'] ? $regionalFormatter->date(\Carbon\Carbon::parse($p['original_supplier_ready_date'])) : '-' }}
-                                        </td>
-                                        <td class="tw:text-center ui-tabular-nums tw:font-semibold {{ $p['current_estimated_ready_date'] ? 'tw:text-primary' : 'tw:text-on-surface-variant' }}">
-                                            {{ $p['current_estimated_ready_date'] ? $regionalFormatter->date($p['current_estimated_ready_date']) : '-' }}
-                                        </td>
-                                        <td class="tw:text-center tw:text-on-surface-variant" style="font-size: 0.75rem;">
-                                            @if($p['last_progress_update_at'])
-                                                <div>{{ $regionalFormatter->timestamp($p['last_progress_update_at'], 'datetime') }}</div>
-                                                <div class="tw:text-on-surface-variant">{{ $p['last_updated_by'] ?? __('purchasing.copy.supplier') }}</div>
-                                            @else
-                                                <span class="tw:text-on-surface-variant">{{ __('purchasing.copy.no_updates') }}</span>
-                                            @endif
-                                        </td>
-                                        <td class="tw:text-end ui-sticky-col-right">
-                                            <x-ui.button type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    class="btn-view-purchasing-history"
-                                                    data-award-id="{{ $p['award_id'] }}"
-                                                    data-material-name="{{ $p['material_name'] }}"
-                                                    data-history-url="{{ route('purchasing.purchase-orders.item-progress.history', ['po_id' => $po, 'award_id' => $p['award']]) }}">
-                                                {{ __('purchasing.copy.history') }}
-                                            </x-ui.button>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                </x-ui.data-table>
+                    <x-ui.ag-grid
+                        id="poMaterialProgressGrid"
+                        variant="detail"
+                        mode="local"
+                        :columns="$poProgressLocal['columns']"
+                        :initial-rows="$poProgressLocal['rows']"
+                        :local-total="$poProgressLocal['total']"
+                        :local-truncated="$poProgressLocal['truncated']"
+                        :aria-label="__('purchasing.copy.supplier_material_progress')"
+                    />
+                </x-ui.card>
             @endif
 
             {{-- QC Inspection Results --}}
@@ -2268,6 +2206,55 @@
                     renderBatchPoTabRows(docType);
                     syncBatchPoDialogControls();
                 }
+            });
+
+            document.getElementById('poMaterialProgressGrid')?.addEventListener('adasi:ag-grid:action', (event) => {
+                const detail = event.detail || {};
+                if (detail.action?.key !== 'history') return;
+                event.preventDefault();
+                const meta = detail.rowData?.meta || {};
+                const materialName = meta.material_name || '';
+                const historyUrl = meta.history_url || detail.action?.url;
+                const modalEl = document.getElementById('progressHistoryModal');
+                const titleEl = document.getElementById('progressHistoryModalLabel');
+                const bodyEl = document.getElementById('progressHistoryModalBody');
+                if (!modalEl || !titleEl || !bodyEl || !historyUrl) return;
+
+                titleEl.textContent = window.AdasiI18n.t('purchasing.js.progress_history', { material: materialName });
+                const loadingLabel = window.AdasiI18n.t('purchasing.js.loading_history');
+                const inlineLoader = window.AdasiLoader?.createInlineLoader?.(loadingLabel);
+                if (inlineLoader) {
+                    bodyEl.replaceChildren(inlineLoader);
+                } else {
+                    bodyEl.innerHTML = '<div class="ui-inline-loading" role="status" aria-live="polite"><div class="ui-inline-loading__pill"><span class="ui-spinner" aria-hidden="true"></span><span class="ui-inline-loading__text"></span></div></div>';
+                    bodyEl.querySelector('.ui-inline-loading__text').textContent = loadingLabel;
+                }
+
+                window.AdasiModal?.getOrCreateInstance?.(modalEl)?.show(detail.triggerEl || null);
+
+                fetch(historyUrl, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                    .then((res) => {
+                        if (!res.ok) throw new Error('Failed to load history');
+                        return res.json();
+                    })
+                    .then((data) => {
+                        if (!data.history || data.history.length === 0) {
+                            const emptyEl = document.createElement('div');
+                            emptyEl.className = 'tw:text-center tw:py-4 tw:text-on-surface-variant';
+                            emptyEl.textContent = window.AdasiI18n.t('purchasing.js.no_progress');
+                            bodyEl.replaceChildren(emptyEl);
+                            return;
+                        }
+                        bodyEl.replaceChildren(renderProgressHistoryRows(data.history));
+                    })
+                    .catch(() => {
+                        const errEl = document.createElement('div');
+                        errEl.className = 'tw:rounded-ui-sm tw:border tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground tw:py-2 tw:px-3';
+                        errEl.textContent = window.AdasiI18n.t('purchasing.js.history_failed');
+                        bodyEl.replaceChildren(errEl);
+                    });
             });
 
             document.addEventListener('change', (event) => {

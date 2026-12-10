@@ -13,7 +13,7 @@
 
     <x-ui.dashboard-layout audience="admin">
         <x-slot:summary>
-            <section class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:overflow-hidden" aria-labelledby="admin-summary-title">
+            <x-ui.card padding="none" aria-labelledby="admin-summary-title">
                 <h2 id="admin-summary-title" class="tw:sr-only">{{ __('admin.copy.operational_summary') }}</h2>
                 <dl class="tw:m-0 tw:grid tw:grid-cols-2 tw:lg:grid-cols-4">
                     <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-4 tw:lg:border-b-0">
@@ -37,7 +37,7 @@
                         <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('admin.copy.pending_or_supplier_response_recorded') }}</div>
                     </div>
                 </dl>
-            </section>
+            </x-ui.card>
         </x-slot:summary>
 
         <x-slot:rates>
@@ -70,11 +70,11 @@
         </x-slot:rates>
 
         <x-slot:shortcuts>
-            <section class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface" aria-labelledby="admin-shortcuts-title">
-                <header class="tw:border-b tw:border-outline-variant tw:px-4 tw:py-3">
+            <x-ui.card padding="none" aria-labelledby="admin-shortcuts-title">
+                <x-slot:header>
                     <h2 id="admin-shortcuts-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('admin.copy.administration_shortcuts_220ef8') }}</h2>
                     <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('admin.copy.open_a_maintenance_workspace_directly') }}</p>
-                </header>
+                </x-slot:header>
                 <nav class="tw:divide-y tw:divide-outline-variant" aria-label="{{ __('admin.copy.administration_shortcuts') }}">
                     @foreach([
                         ['route' => route('admin.users.index'), 'icon' => 'users', 'label' => __('admin.copy.users'), 'description' => __('admin.dashboard.account_shortcut')],
@@ -90,7 +90,7 @@
                         </a>
                     @endforeach
                 </nav>
-            </section>
+            </x-ui.card>
         </x-slot:shortcuts>
 
         <x-slot:notifications>

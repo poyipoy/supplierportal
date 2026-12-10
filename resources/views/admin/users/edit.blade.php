@@ -45,7 +45,7 @@
             :title="__('admin.copy.account_identity')"
             :description="__('profile.account_help')"
         >
-            <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
+            <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                 <div>
                     <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="user-name">
                         {{ __('admin.copy.full_name') }} <span class="tw:text-error">*</span>
@@ -79,7 +79,7 @@
             :title="__('admin.copy.access_role_and_activation')"
             :description="__('admin.copy.modifying_role_or_status_will_automatically_invalidate_existing_active_sessions_for_security')"
         >
-            <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
+            <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                 <div>
                     <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="role-select">
                         {{ __('admin.copy.portal_role') }} <span class="tw:text-error">*</span>
@@ -115,7 +115,7 @@
             :title="__('admin.copy.credential_management')"
             :description="__('admin.copy.leave_both_password_inputs_blank_if_you_do_not_wish_to_reset_the_user_s_password')"
         >
-            <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2">
+            <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2' }}">
                 <div>
                     <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="user-password">
                         {{ __('admin.copy.new_password') }}

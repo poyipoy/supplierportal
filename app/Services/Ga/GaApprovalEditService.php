@@ -108,6 +108,7 @@ class GaApprovalEditService
         $updNpk = $isUpd && filled($data['upd_npk'] ?? null) ? trim((string) $data['upd_npk']) : null;
 
         $changed = false;
+        $editHistoryId = null;
 
         $updated = DB::transaction(function () use (
             $claim,
@@ -122,6 +123,7 @@ class GaApprovalEditService
             $updPeriod,
             $updNpk,
             &$changed,
+            &$editHistoryId,
         ): GaClaim {
             // Canonical lock order: employees -> employee_bank_accounts -> ga_claims -> payment_vouchers.
             $claimant = Employee::query()->with('user')->whereKey($claim->employee_id)->lockForUpdate()->firstOrFail();
@@ -202,7 +204,7 @@ class GaApprovalEditService
                 ]);
             }
 
-            $locked->statusHistories()->create([
+            $editHistory = $locked->statusHistories()->create([
                 'from_status' => GaClaim::STATUS_PENDING_GA,
                 'to_status' => GaClaim::STATUS_PENDING_GA,
                 'actor_id' => $actor->id,
@@ -210,6 +212,7 @@ class GaApprovalEditService
                 'notes' => __('ga.history.ga_edited', ['actor' => $actor->name]),
                 'created_at' => $now,
             ]);
+            $editHistoryId = $editHistory->id;
 
             app(LocalFinanceAuditService::class)->record(
                 $locked,
@@ -222,6 +225,21 @@ class GaApprovalEditService
 
             return $locked->fresh(['paymentVoucher', 'entertainmentDetails.relations', 'updItems', 'gaEditor']);
         });
+
+        if ($changed && $editHistoryId !== null) {
+            app(GaClaimService::class)->notifyClaimantEvent(
+                $updated,
+                'ga_claim.ga_edited',
+                'ga-claim:ga-edited:'.$editHistoryId,
+                'ga.notifications.claim_ga_edited_title',
+                'ga.notifications.claim_ga_edited_body',
+                [
+                    'number' => (string) $updated->claim_number,
+                    'actor' => (string) $actor->name,
+                ],
+                'edit',
+            );
+        }
 
         $approved = false;
         if ($approveAfter) {
@@ -295,6 +313,7 @@ class GaApprovalEditService
             : null;
 
         $changed = false;
+        $editHistoryId = null;
 
         $settlement = DB::transaction(function () use (
             $advance,
@@ -309,6 +328,7 @@ class GaApprovalEditService
             $refundDate,
             $saveAction,
             &$changed,
+            &$editHistoryId,
         ): GaAdvanceSettlement {
             $current = GaAdvanceSettlement::where('advance_claim_id', $advance->id)->firstOrFail();
 
@@ -348,13 +368,10 @@ class GaApprovalEditService
             }
             $this->gaApproval->assertCanDecide($actor, $lockedAdvance);
 
-            if ($saveAction === 'save_and_approve' && $newOutcome === GaAdvanceSettlement::OUTCOME_REFUND) {
-                $hasRefundProof = $lockedSettlement->documents()->where('document_type', 'refund_proof')->exists();
-                if (! $hasRefundProof || $refundDate === null) {
-                    throw ValidationException::withMessages([
-                        'save_action' => __('ga.ga_approval.edit.refund_proof_missing_for_approve'),
-                    ]);
-                }
+            if ($saveAction === 'save_and_approve' && $newOutcome === GaAdvanceSettlement::OUTCOME_REFUND && $refundDate === null) {
+                throw ValidationException::withMessages([
+                    'save_action' => __('ga.ga_approval.edit.refund_date_missing_for_approve'),
+                ]);
             }
 
             $beforeSnapshot = $this->settlementSnapshot($lockedAdvance, $lockedSettlement);
@@ -415,7 +432,7 @@ class GaApprovalEditService
                 $lockedSettlement->update(['shortfall_claim_id' => null]);
             }
 
-            $lockedSettlement->histories()->create([
+            $editHistory = $lockedSettlement->histories()->create([
                 'from_status' => GaAdvanceSettlementStatus::PENDING_GA->value,
                 'to_status' => GaAdvanceSettlementStatus::PENDING_GA->value,
                 'event' => 'ga_edited',
@@ -424,6 +441,7 @@ class GaApprovalEditService
                 'snapshot' => $lockedSettlement->only(['outcome', 'advance_amount', 'realization_amount', 'difference_amount', 'refund_transfer_date', 'shortfall_claim_id', 'revision_number']),
                 'created_at' => $now,
             ]);
+            $editHistoryId = $editHistory->id;
 
             app(LocalFinanceAuditService::class)->record(
                 $lockedSettlement,
@@ -436,6 +454,21 @@ class GaApprovalEditService
 
             return $lockedSettlement->fresh(['advanceClaim', 'shortfallClaim.paymentVoucher', 'gaEditor']);
         });
+
+        if ($changed && $editHistoryId !== null && $settlement->advanceClaim !== null) {
+            app(GaClaimService::class)->notifyClaimantEvent(
+                $settlement->advanceClaim,
+                'ga_claim.settlement_ga_edited',
+                'ga-settlement:ga-edited:'.$advance->id.':'.$editHistoryId,
+                'ga.notifications.settlement_ga_edited_title',
+                'ga.notifications.settlement_ga_edited_body',
+                [
+                    'number' => (string) $advance->claim_number,
+                    'actor' => (string) $actor->name,
+                ],
+                'edit',
+            );
+        }
 
         if ($saveAction === 'save_and_approve') {
             $settlement = $this->settlements->gaDecide($actor, $advance, true, $notes);
@@ -555,6 +588,9 @@ class GaApprovalEditService
             'destination' => trim((string) ($item['destination'] ?? '')),
             'eligibility_code' => strtoupper(trim((string) ($item['eligibility_code'] ?? 'E'))),
             'km_over_60' => trim((string) ($item['km_over_60'] ?? '')),
+            'km_before' => ClaimRules::normalizeKmValue($item['km_before'] ?? null),
+            'km_after' => ClaimRules::normalizeKmValue($item['km_after'] ?? null),
+            'km_net' => ClaimRules::normalizeKmValue($item['km_net'] ?? null),
             'amount' => Money::normalize((string) ($item['amount'] ?? '0')),
         ], $items));
     }
@@ -570,6 +606,9 @@ class GaApprovalEditService
             'destination' => trim((string) ($item->destination ?? '')),
             'eligibility_code' => strtoupper(trim((string) ($item->eligibility_code ?? 'E'))),
             'km_over_60' => trim((string) ($item->km_over_60 ?? '')),
+            'km_before' => $item->km_before !== null ? Money::normalize((string) $item->km_before, 2) : null,
+            'km_after' => $item->km_after !== null ? Money::normalize((string) $item->km_after, 2) : null,
+            'km_net' => $item->km_net !== null ? Money::normalize((string) $item->km_net, 2) : null,
             'amount' => Money::normalize((string) ($item->amount ?? '0')),
         ])->values()->all();
     }

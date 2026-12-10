@@ -728,6 +728,13 @@
         </x-ui.data-table>
     </div>
 
+    @include('purchasing.comparison._company_reference_panel', [
+        'benchmarks' => $companyReferenceBenchmarks ?? [],
+        'currency' => $currency,
+        'regionalFormatter' => $regionalFormatter ?? null,
+        'prMode' => false,
+    ])
+
     <div id="historicalNoDataAlert" class="{{ (!$chartData && $selectedMaterialsList !== []) ? '' : 'tw:hidden' }}">
         <x-ui.alert tone="warning" :title="__('purchasing.copy.no_matching_price_history')">
             <span id="historicalNoDataMessage">{{ $activeSupportingCount > 0 ? __($pca.'.no_data_with_supporting_filters') : __('purchasing.copy.no_quotation_data_was_found_for_this_supplier_and_material_combination') }}</span>

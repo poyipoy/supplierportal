@@ -130,6 +130,14 @@
                             @if(($ind['reference']['excluded']['lines'] ?? 0) > 0)
                                 <div class="tw:text-warning" data-indicator-reference-excluded>{{ __('materials.reference_prices.historical.excluded_notice', ['lines' => $ind['reference']['excluded']['lines'], 'kg' => \App\Support\NumberFormat::maxDecimals($ind['reference']['excluded']['kg'])]) }}</div>
                             @endif
+                            @if(!empty($ind['reference']['source_lines']))
+                                @include('procurement._reference_source_list', [
+                                    'mainSources' => $ind['reference']['source_lines'],
+                                    'currencyLabel' => $currency,
+                                    'fmt' => fn ($v, $d = 2) => $v === null ? '—' : $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($v, $d), 'decimal'),
+                                    'fmtPrice' => fn ($v, $d = 2) => $v === null ? '—' : $regionalFormatter->groupedDecimal($v, $d),
+                                ])
+                            @endif
                         @elseif($ind['reference'])
                             <span class="tw:text-on-surface-variant">{{ __('materials.reference_prices.reasons.'.$ind['reference']['reason']) }}</span>
                             @if(!empty($ind['reference']['category_key']))

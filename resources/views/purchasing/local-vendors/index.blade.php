@@ -3,191 +3,94 @@
 @section('page-title', __('local_procurement.labels.vendor_approval'))
 
 @section('content')
+@php
+    $vendorTabs = [
+        [
+            'id' => 'purchasingLocalVendorsPane',
+            'label' => __('local_procurement.labels.vendor_register'),
+            'icon' => 'building-2',
+        ],
+        [
+            'id' => 'purchasingVendorRequestsPane',
+            'label' => __('common.final_review.pending_vendor_changes'),
+            'icon' => 'clock',
+            'count' => (int) ($pendingRequestCount ?? 0),
+            'tone' => 'warning',
+        ],
+    ];
+@endphp
+
 <div class="tw:grid tw:gap-3">
     <x-ui.grid-page-title :title="__('finance.copy_review.vendor_master')" />
 
-    {{-- Pending Change Requests --}}
-    @if($pendingRequests->isNotEmpty())
-        <x-ui.card
-            :title="__('common.final_review.pending_vendor_changes')"
-            :description="__('finance.copy_review.purchasing_vendor_help')"
+    <x-ui.tab-list
+        :label="__('finance.copy_review.vendor_master')"
+        :tabs="$vendorTabs"
+        active="purchasingLocalVendorsPane"
+    />
+
+    {{-- Each grid lives in its own [role="tabpanel"] so the primary Local Vendors grid stays sole grid in its section (`records` mode). --}}
+    <div id="purchasingLocalVendorsPane" role="tabpanel" aria-labelledby="purchasingLocalVendorsPane-tab" class="tab-pane show active">
+        <x-ui.ag-grid
+            id="purchasingLocalVendorsGrid"
+            :title="__('local_procurement.labels.vendor_register')"
+            variant="index"
+            table-key="purchasing.local_vendors"
+            drill-action="detail"
+            :data-url="route('purchasing.local-vendors.grid-data')"
+            :columns="$gridColumns"
+            :initial-rows="$gridInitialRows"
+            :initial-pagination="$gridInitialPagination"
+            :initial-search="$initialSearch ?? ''"
+            :initial-filters="$initialFilters ?? []"
+            :page-size="$gridPageSize"
+            :views-endpoint="$tableViewPayload['views_endpoint']"
+            :initial-view="$tableViewPayload['initial_view']"
+            :saved-views="$tableViewPayload['saved_views']"
+            :can-share-team-views="$tableViewPayload['can_share_team_views']"
+            :empty-description="__('local_procurement.vendor_ui.empty')"
+            command-bar
+            searchable
+            search-name="q"
+            :search-placeholder="__('local_procurement.vendor_ui.company_vendor')"
+            :search-label="__('table.search.vendors_label')"
         >
-            <div class="tw:space-y-4">
-                @foreach($pendingRequests as $req)
-                    <div class="tw:p-4 tw:rounded-ui-sm tw:border tw:border-warning/30 tw:bg-warning-container/20">
-                        <div class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:sm:justify-between tw:gap-3">
-                            <div>
-                                <div class="tw:flex tw:items-center tw:gap-2">
-                                    <strong class="tw:text-ui-sm tw:text-on-surface">
-                                        {{ $req->supplier->supplier?->company_name ?: $req->supplier->name }}
-                                    </strong>
-                                    <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:font-semibold tw:bg-warning tw:text-warning-foreground">
-                                        {{ __('local_procurement.vendor_ui.type', ['type' => match($req->change_type) { 'profile' => __('local_procurement.vendor_ui.change_profile'), 'bank_account' => __('local_procurement.vendor_ui.change_bank'), default => ucwords(str_replace('_', ' ', $req->change_type)) }]) }}
-                                    </span>
-                                </div>
-                                <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block tw:mt-1">
-                                    {{ __('local_procurement.vendor_ui.submitted_at', ['date' => $regionalFormatter->timestamp($req->created_at, 'datetime')]) }}
-                                </span>
-                            </div>
+            <x-slot:references>
+                <x-ui.grid-command-item icon="arrow-left" :href="\App\Support\PurchasingNavigation::listUrl('purchasing.dashboard')">
+                    {{ __('common.labels_review.dashboard') }}
+                </x-ui.grid-command-item>
+            </x-slot:references>
+            <x-slot:help>{{ __('local_procurement.labels.vendor_help') }}</x-slot:help>
+        </x-ui.ag-grid>
+    </div>
 
-                            @php
-                                $proposal = $req->proposed_data ?? [];
-                                $hasBankChange = ! empty($proposal['bank_name']) || ! empty($proposal['account_number']) || ! empty($proposal['account_holder_name']);
-                                $supplierBankDocs = $req->supplier?->supplier?->masterDocuments
-                                    ?->where('document_type', \App\Models\SupplierMasterDocument::TYPE_SURAT_PERNYATAAN_REKENING) ?? collect();
-                                $hasValidDocAttached = $supplierBankDocs->contains(fn ($d) => (int) $d->id === (int) ($proposal['bank_confirmation_document_id'] ?? 0));
-                                $canApproveDirectly = ! $hasBankChange || $hasValidDocAttached;
-                                $canSelectDocToApprove = $hasBankChange && ! $hasValidDocAttached && $supplierBankDocs->isNotEmpty();
-                                $isBlockedNoDoc = $hasBankChange && ! $hasValidDocAttached && $supplierBankDocs->isEmpty();
-                            @endphp
-
-                            <x-finance.vendor-bank-proposal :change-request="$req" />
-                            <div class="tw:flex tw:items-center tw:gap-2">
-                                @if($canApproveDirectly)
-                                    <form method="POST" action="{{ route('purchasing.local-vendors.change-requests.approve', $req) }}" onsubmit="event.preventDefault(); window.AdasiAlert.confirm({title: {{ json_encode(__('local_procurement.vendor_ui.approve_title'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, text: {{ json_encode(__('local_procurement.vendor_ui.approve_help'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, confirmText: {{ json_encode(__('local_procurement.vendor_ui.approve_yes'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}, cancelText: {{ json_encode(__('local_invoice.actions.cancel'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) }}}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });">
-                                        @csrf
-                                        <x-ui.button type="submit" variant="primary" size="sm">
-                                            <x-ui.icon name="check" size="sm" />
-                                            <span>{{ __('local_procurement.vendor_ui.approve') }}</span>
-                                        </x-ui.button>
-                                    </form>
-                                @elseif($canSelectDocToApprove)
-                                    <x-ui.button
-                                        type="button"
-                                        variant="primary"
-                                        size="sm"
-                                        data-ui-modal-open="#approveReqModal-{{ $req->id }}"
-                                    >
-                                        <x-ui.icon name="check" size="sm" />
-                                        <span>{{ __('local_procurement.vendor_ui.approve') }}</span>
-                                    </x-ui.button>
-                                @else
-                                    <x-ui.button
-                                        type="button"
-                                        variant="secondary"
-                                        size="sm"
-                                        disabled
-                                        title="{{ __('finance_controls.bank_document_missing_for_approval') }}"
-                                    >
-                                        <x-ui.icon name="check" size="sm" />
-                                        <span>{{ __('local_procurement.vendor_ui.approve') }}</span>
-                                    </x-ui.button>
-                                @endif
-
-                                <x-ui.button
-                                    type="button"
-                                    variant="danger-outline"
-                                    size="sm"
-                                    data-ui-modal-open="#rejectReqModal-{{ $req->id }}"
-                                >
-                                    <x-ui.icon name="x" size="sm" />
-                                    <span>{{ __('local_procurement.vendor_ui.reject') }}</span>
-                                </x-ui.button>
-                            </div>
-                        </div>
-
-                        {{-- Proposed changes comparison summary --}}
-                        @include('partials.vendor-change-request-details', ['changeRequest' => $req])
-                    </div>
-
-                    @if($canSelectDocToApprove)
-                        {{-- Approve with Document Selection Modal --}}
-                        <dialog class="ui-native-dialog" id="approveReqModal-{{ $req->id }}" aria-labelledby="approveReqModalTitle-{{ $req->id }}" closedby="any">
-                            <div class="modal-dialog">
-                                <form method="POST" action="{{ route('purchasing.local-vendors.change-requests.approve', $req) }}">
-                                    @csrf
-                                    <div class="modal-content">
-                                        <div class="modal-header">
-                                            <h2 id="approveReqModalTitle-{{ $req->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.approve_title') }}</h2>
-                                            <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                                        </div>
-                                        <div class="modal-body tw:space-y-3">
-                                            <div class="tw:p-2.5 tw:rounded-sm tw:bg-info/10 tw:border tw:border-info/20 tw:text-info tw:text-ui-xs">
-                                                {{ __('finance_controls.bank_document_select_for_approval') }}
-                                            </div>
-                                            <div>
-                                                <label for="lv-approve-bank-doc-{{ $req->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance_controls.bank_document_label') }} <span class="tw:text-error">*</span></label>
-                                                <select id="lv-approve-bank-doc-{{ $req->id }}" name="bank_confirmation_document_id" class="ui-select ui-select--sm" required>
-                                                    <option value="">{{ __('local_procurement.vendor_ui.document_select') }}</option>
-                                                    @foreach($supplierBankDocs as $doc)
-                                                        <option value="{{ $doc->id }}">{{ $doc->original_filename }}</option>
-                                                    @endforeach
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label for="lv-approve-notes-{{ $req->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.review_notes') }}</label>
-                                                <textarea id="lv-approve-notes-{{ $req->id }}" name="notes" class="ui-textarea" rows="2" placeholder="{{ __('local_procurement.vendor_ui.approve_help') }}"></textarea>
-                                            </div>
-                                        </div>
-                                        <div class="modal-footer">
-                                            <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('local_invoice.actions.cancel') }}</x-ui.button>
-                                            <x-ui.button type="submit" variant="primary" size="sm">{{ __('local_procurement.vendor_ui.approve') }}</x-ui.button>
-                                        </div>
-                                    </div>
-                                </form>
-                            </div>
-                        </dialog>
-                    @endif
-
-                    {{-- Reject Modal --}}
-                    <dialog class="ui-native-dialog" id="rejectReqModal-{{ $req->id }}" aria-labelledby="rejectReqModalTitle-{{ $req->id }}" closedby="any">
-                        <div class="modal-dialog">
-                            <form method="POST" action="{{ route('purchasing.local-vendors.change-requests.reject', $req) }}">
-                                @csrf
-                                <div class="modal-content">
-                                    <div class="modal-header">
-                                        <h2 id="rejectReqModalTitle-{{ $req->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('local_procurement.vendor_ui.reject_title') }}</h2>
-                                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                                    </div>
-                                    <div class="modal-body">
-                                        <div class="tw:mb-3">
-                                            <label for="lv-reject-notes-{{ $req->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.rejection_required') }} <span class="tw:text-error">*</span></label>
-                                            <textarea id="lv-reject-notes-{{ $req->id }}" name="notes" class="ui-textarea" rows="3" required placeholder="{{ __('finance.copy_review.vendor_reject') }}"></textarea>
-                                        </div>
-                                    </div>
-                                    <div class="modal-footer">
-                                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('local_invoice.actions.cancel') }}</x-ui.button>
-                                        <x-ui.button type="submit" variant="danger" size="sm">{{ __('local_procurement.vendor_ui.reject_submit') }}</x-ui.button>
-                                    </div>
-                                </div>
-                            </form>
-                        </div>
-                    </dialog>
-                @endforeach
-            </div>
-        </x-ui.card>
-    @endif
-
-    {{-- Suppliers AG Grid --}}
-    <x-ui.ag-grid
-        id="purchasingLocalVendorsGrid"
-        :title="__('local_procurement.labels.vendor_register')"
-        variant="index"
-        table-key="purchasing.local_vendors"
-        :data-url="route('purchasing.local-vendors.grid-data')"
-        :columns="$gridColumns"
-        :initial-rows="$gridInitialRows"
-        :initial-pagination="$gridInitialPagination"
-        :initial-search="$initialSearch ?? ''"
-        :initial-filters="$initialFilters ?? []"
-        :page-size="$gridPageSize"
-        :views-endpoint="$tableViewPayload['views_endpoint']"
-        :initial-view="$tableViewPayload['initial_view']"
-        :saved-views="$tableViewPayload['saved_views']"
-        :can-share-team-views="$tableViewPayload['can_share_team_views']"
-        :empty-description="__('local_procurement.vendor_ui.empty')"
-        command-bar
-        searchable
-        search-name="q"
-        :search-placeholder="__('local_procurement.vendor_ui.company_vendor')"
-        :search-label="__('table.search.vendors_label')"
-    >
-        <x-slot:references>
-            <x-ui.grid-command-item icon="arrow-left" :href="\App\Support\PurchasingNavigation::listUrl('purchasing.dashboard')">
-                {{ __('common.labels_review.dashboard') }}
-            </x-ui.grid-command-item>
-        </x-slot:references>
-        <x-slot:help>{{ __('local_procurement.labels.vendor_help') }}</x-slot:help>
-    </x-ui.ag-grid>
+    <div id="purchasingVendorRequestsPane" role="tabpanel" aria-labelledby="purchasingVendorRequestsPane-tab" class="tab-pane" hidden>
+        <x-ui.ag-grid
+            id="purchasingVendorChangeRequestsGrid"
+            :title="__('common.final_review.pending_vendor_changes')"
+            variant="index"
+            table-key="purchasing.local_vendor_change_requests"
+            :data-url="route('purchasing.local-vendors.change-requests.grid-data')"
+            :columns="$changeRequestColumns"
+            :page-size="$changeRequestPageSize"
+            :views-endpoint="$changeRequestViewPayload['views_endpoint']"
+            :initial-view="$changeRequestViewPayload['initial_view']"
+            :saved-views="$changeRequestViewPayload['saved_views']"
+            :can-share-team-views="$changeRequestViewPayload['can_share_team_views']"
+            :empty-description="__('finance.copy_review.purchasing_vendor_help')"
+            command-bar
+            searchable
+            :search-placeholder="__('table.search.vendor_change_requests_placeholder')"
+            :search-label="__('table.search.vendor_change_requests_label')"
+        >
+            <x-slot:help>{{ __('finance.copy_review.purchasing_vendor_help') }}</x-slot:help>
+        </x-ui.ag-grid>
+    </div>
 </div>
+
+@include('partials.vendor-change-request-modals', [
+    'gridId' => 'purchasingVendorChangeRequestsGrid',
+    'masterGridId' => 'purchasingLocalVendorsGrid',
+    'rejectPlaceholder' => __('finance.copy_review.vendor_reject'),
+])
 @endsection

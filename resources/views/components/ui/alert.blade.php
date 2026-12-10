@@ -1,4 +1,4 @@
-@props(['tone' => 'info', 'title' => null, 'dismissible' => false])
+@props(['tone' => 'info', 'title' => null, 'dismissible' => false, 'band' => false])
 
 @php
     $tones = [
@@ -8,12 +8,18 @@
         'error' => ['tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground', 'tw:text-error', 'circle-x'],
     ];
     [$toneClasses, $iconToneClass, $icon] = $tones[$tone] ?? $tones['info'];
+    // `band`: a page-level message that spans the panel edge to edge on the flush surface.
+    // Inline alerts keep their bordered box.
+    $isAlertBand = $band && \App\Support\Ui\Surface::flush();
+    $alertBaseClass = $isAlertBand
+        ? 'ui-alert ui-alert--band ui-flush-edge tw:flex tw:items-start tw:gap-3 tw:border-y tw:py-3'
+        : 'ui-alert tw:flex tw:items-start tw:gap-3 tw:rounded-ui-md tw:border tw:p-4';
 @endphp
 
 <div
     @if($dismissible) x-data="{ visible: true }" x-show="visible" @endif
     role="{{ $tone === 'error' ? 'alert' : 'status' }}"
-    {{ $attributes->class(['ui-alert tw:flex tw:items-start tw:gap-3 tw:rounded-ui-md tw:border tw:p-4', $toneClasses]) }}
+    {{ $attributes->class([$alertBaseClass, $toneClasses]) }}
 >
     <x-ui.icon :name="$icon" size="sm" class="tw:mt-0.5 tw:shrink-0 {{ $iconToneClass }}" />
     <div class="tw:min-w-0 tw:flex-1">

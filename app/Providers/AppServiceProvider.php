@@ -362,7 +362,7 @@ class AppServiceProvider extends ServiceProvider
             'purchasing.local-vendors.index', 'purchasing.local-vendors.show', 'purchasing.pr.show',
             'purchasing.reference-prices.index', 'purchasing.reference-prices._content',
             'qc.inspections.create', 'qc.inspections.show',
-            'supplier.announcements.index', 'supplier.announcements.show', 'supplier.claims.show',
+            'supplier.announcements.index', 'supplier.announcements.show', 'local-supplier.information-show', 'supplier.claims.show',
         ], function ($view): void {
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
         });

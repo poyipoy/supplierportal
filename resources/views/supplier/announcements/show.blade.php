@@ -4,7 +4,7 @@
 @section('page-title', __('supplier.copy.announcement_details'))
 
 @section('content')
-<div class="tw:mx-auto tw:grid tw:w-full tw:max-w-4xl tw:gap-4">
+<div class="{{ \App\Support\Ui\Surface::flush() ? 'tw:grid tw:w-full tw:gap-4' : 'tw:mx-auto tw:grid tw:w-full tw:max-w-4xl tw:gap-4' }}">
     {{-- Breadcrumb & Compact Page Header --}}
     <x-ui.breadcrumb :items="[
         __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),

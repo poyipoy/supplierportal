@@ -16,11 +16,9 @@
 
     {{-- Server-navigated section tabs (links + aria-current, not a WAI-ARIA tablist): only the table region below is swapped. --}}
     <div id="gaApprovalsTabsContainer" class="tw:grid tw:min-w-0 tw:gap-3" data-server-tabs-container>
-        <div class="tw:flex tw:max-w-full">
-            <nav aria-label="{{ __('ga.ga_approval.tabs.aria_label') }}" class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-1.5 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5 tw:sm:inline-flex tw:sm:w-auto" data-server-tabs-nav>
-                @include('ga.approvals._tabs')
-            </nav>
-        </div>
+        <x-ui.server-tab-nav :label="__('ga.ga_approval.tabs.aria_label')">
+            @include('ga.approvals._tabs')
+        </x-ui.server-tab-nav>
 
         <div id="gaApprovalsTabsContent" class="tw:grid tw:min-w-0 tw:max-w-full tw:gap-3" data-server-tabs-content>
             @include('ga.approvals._content')

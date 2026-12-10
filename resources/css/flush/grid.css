@@ -1,0 +1,129 @@
+/*
+ * Flush surface — grids and tables (PR 1.2).
+ *
+ * The grid section is a plain band in the panel (ag-grid.blade.php drops its
+ * card chrome in the flush branch and adds .ui-ag-grid--flush .ui-flush-edge).
+ * The footer becomes an LN-style status bar. Sortable column headers are
+ * underlined, as in LN UI; sort state stays carried by the icon and aria-sort,
+ * not by the underline alone.
+ */
+@media screen {
+    /* Grid commands and QBE start at the panel edge; the band keeps the same
+       inline rhythm as the rest of the page. */
+    html[data-surface="flush"] .ui-ag-grid--flush {
+        border-block-end: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush:last-child {
+        border-block-end: 0;
+    }
+
+    /* Status bar: thin, full-width, on the page surface. */
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar {
+        --ui-statusbar-block: max(.125rem, calc(var(--ui-density-table-cell-block, .625rem) / 2));
+        min-height: max(2rem, calc(var(--ui-control-height-sm) + (2 * var(--ui-statusbar-block))));
+        padding: var(--ui-statusbar-block) var(--ui-flush-inline, 1rem);
+        flex-wrap: wrap;
+        font-size: var(--ui-font-size-xs, .75rem);
+        background-color: var(--md-surface);
+    }
+
+    /* While the records window fills the page, keep the status bar on the
+       panel bottom through rounding and the filter-row reflow. */
+    html[data-surface="flush"] .ui-ag-grid--flush[data-grid-fill="true"] .ui-ag-statusbar {
+        position: sticky;
+        inset-block-end: 0;
+        z-index: 2;
+    }
+
+    /* Sortable headers are underlined (LN UI). Text decoration only: the
+       sort icon and aria-sort still carry the state. */
+    html[data-surface="flush"] .ui-ag-grid .ag-header-cell-sortable .ag-header-cell-text,
+    html[data-surface="flush"] .ui-table-sort-btn > :where(span:not(.ui-table-sort-icon, [aria-hidden="true"])),
+    html[data-surface="flush"] .ui-table > thead > tr > th[aria-sort] > :where(button, a):not(.ui-table-sort-btn) {
+        text-decoration-line: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: .2em;
+        text-decoration-color: currentColor;
+    }
+
+    /* Pager targets: at least 24×24 (WCAG 2.5.8), 44 on coarse pointers. */
+    html[data-surface="flush"] .ui-ag-statusbar .page-link {
+        min-inline-size: 24px;
+        min-block-size: 24px;
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-ag-statusbar .page-link {
+            min-inline-size: 44px;
+            min-block-size: 44px;
+        }
+    }
+
+    /* Drill-down arrow column (adasi-ag-drill.js): the header label is for
+       assistive tech only; the arrow link fills the cell (>= 24px target,
+       44px on coarse pointers) and keeps the shared focus ring. */
+    html[data-surface="flush"] .ui-ag-header--drill .ag-header-cell-label {
+        clip-path: inset(50%);
+        overflow: hidden;
+        inline-size: 1px;
+        block-size: 1px;
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ag-cell.ui-ag-cell-drill-host {
+        padding-inline: 0;
+    }
+
+    html[data-surface="flush"] .ui-ag-drill {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        inline-size: 100%;
+        block-size: 100%;
+        min-inline-size: 24px;
+        min-block-size: 24px;
+        color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-ag-drill:hover {
+        background-color: var(--md-surface-container-low);
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-ag-drill {
+            min-block-size: 44px;
+        }
+    }
+
+    /* Local detail grid status bar: total/filtered summary, optional truncation note & link. */
+    html[data-surface="flush"] .ui-ag-local-status {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem 1rem;
+        inline-size: 100%;
+    }
+
+    html[data-surface="flush"] .ui-ag-local-status__meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-ag-local-status__link {
+        color: var(--ui-primary-text);
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: .15em;
+    }
+
+    /* Semantic tables (chart tables, key-value, previews, dashboard widgets)
+       read like the grid: no trailing gap under the table. */
+    html[data-surface="flush"] .ui-table {
+        margin-block-end: 0;
+    }
+}
