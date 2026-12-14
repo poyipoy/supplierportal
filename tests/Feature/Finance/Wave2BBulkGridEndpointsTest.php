@@ -366,6 +366,8 @@ class Wave2BBulkGridEndpointsTest extends TestCase
             ->getJson(route('purchasing.purchase-orders.consolidate-awards.grid-data'))
             ->assertOk();
         $this->assertZeroRawHtml($mixedRes->json('data'));
+        $this->assertSame('detail', $mixedRes->json('data.0.actions.0.key'));
+        $this->assertSame($mixedRes->json('data.0.cells.pr_number.href'), $mixedRes->json('data.0.actions.0.url'));
         $this->assertTrue($mixedRes->json('totals.amount.unavailable'));
         $this->assertNull($mixedRes->json('totals.amount.raw'));
         $this->assertSame(__('table.totals.mixed_currencies'), $mixedRes->json('totals.amount.formatted'));

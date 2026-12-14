@@ -20,6 +20,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\Maintenance\MaintenanceModuleRegistry;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -144,7 +145,7 @@ class MaintenanceController extends Controller
             },
         );
 
-        return GridResponse::fromPage(
+        $response = GridResponse::fromPage(
             page: $page,
             rowMapper: function (MaintenanceRecord $record) use ($request, $now): array {
                 $displayStatus = $record->displayStatus($now);
@@ -218,6 +219,10 @@ class MaintenanceController extends Controller
                 );
             },
         );
+
+        PurchasingNavigation::rememberRowWindow('admin.maintenance.index', $response->rows);
+
+        return $response;
     }
 
     /**
@@ -498,6 +503,7 @@ class MaintenanceController extends Controller
             'registry' => $this->registry,
             'otherBlockers' => $otherBlockers,
             'stage' => MaintenanceRecordRequest::stageOf($maintenance->trashed() ? null : $maintenance),
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('admin.maintenance.index', 'admin.maintenance.show', $maintenance->getRouteKey()),
         ]);
     }
 

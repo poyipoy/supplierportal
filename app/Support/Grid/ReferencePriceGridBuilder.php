@@ -411,10 +411,14 @@ final class ReferencePriceGridBuilder
                 ? 'imp:'.$hRow['benchmark_line_hash']
                 : 'po:'.HashidCodec::encode((int) ($hRow['po_id'] ?? 0)).':'.(int) ($hRow['quotation_item_id'] ?? $index);
 
-            $poCell = (! $isImported && ! empty($hRow['po_id']))
+            $poUrl = (! $isImported && ! empty($hRow['po_id']))
+                ? PortalPath::routePath('purchasing.purchase-orders.show', HashidCodec::encode((int) $hRow['po_id']), $request)
+                : null;
+
+            $poCell = $poUrl !== null
                 ? GridCells::link(
                     raw: (string) $hRow['po_number'],
-                    href: PortalPath::routePath('purchasing.purchase-orders.show', HashidCodec::encode((int) $hRow['po_id']), $request),
+                    href: $poUrl,
                     formatted: (string) $hRow['po_number'],
                 )
                 : GridCells::text((string) $hRow['po_number'], (string) $hRow['po_number']);
@@ -439,6 +443,15 @@ final class ReferencePriceGridBuilder
                     : GridCells::text(null, '—'));
 
             $actions = [];
+            if ($poUrl !== null) {
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: $poUrl,
+                    primary: true,
+                    icon: 'eye',
+                );
+            }
             if ($isImported && ! empty($hRow['benchmark_line_hash']) && $canDelete) {
                 $actions[] = GridAction::make(
                     key: 'delete_benchmark',

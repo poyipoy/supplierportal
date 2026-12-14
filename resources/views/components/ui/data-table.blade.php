@@ -1,6 +1,7 @@
 @props([
     'title' => null,
     'description' => null,
+    'descriptionId' => null,
     'loading' => false,
     'empty' => false,
     'error' => null,
@@ -40,7 +41,7 @@
             <div class="tw:flex tw:flex-col tw:gap-2.5 tw:shell:flex-row tw:shell:items-center tw:shell:justify-between">
                 <div class="tw:min-w-0">
                     @if($title)<h2 id="{{ $tableTitleId }}" class="tw:m-0 tw:text-base tw:font-bold tw:text-on-surface">{{ $title }}</h2>@endif
-                    @if($description)<p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ $description }}</p>@endif
+                    @if($description)<p @if($descriptionId) id="{{ $descriptionId }}" @endif class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ $description }}</p>@endif
                 </div>
                 @if(isset($toolbar))
                     <div class="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:shell:justify-end">{{ $toolbar }}</div>

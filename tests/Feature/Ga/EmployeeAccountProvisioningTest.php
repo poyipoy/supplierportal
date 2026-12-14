@@ -98,6 +98,15 @@ class EmployeeAccountProvisioningTest extends TestCase
         $this->actingAs($this->finance)
             ->get(route('finance.employees.index'))
             ->assertOk()
+            ->assertSee('data-lookup-entity="users"', false);
+
+        $this->actingAs($this->finance)
+            ->getJson(route('ui.lookups.index', [
+                'entity' => 'users',
+                'context' => 'unlinked',
+                'search' => 'hendra.qc',
+            ]))
+            ->assertOk()
             ->assertSee('hendra.qc@astradaido.co.id');
 
         $response = $this->actingAs($this->finance)->post(route('finance.employees.store'), [

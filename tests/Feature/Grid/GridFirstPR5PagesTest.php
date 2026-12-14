@@ -168,7 +168,7 @@ class GridFirstPR5PagesTest extends TestCase
             foreach ($commandsText as $label) {
                 $this->assertStringEndsWith('…', $label, "Dialog action [$label] must end with ellipsis (D12).");
             }
-            $this->assertSame(0, $xpath->query('//section[@id="localPoGrid"]//dialog[not(@data-adasi-grid-shortcuts-dialog)]')->length);
+            $this->assertSame(0, $xpath->query('//section[@id="localPoGrid"]//dialog[not(@data-adasi-grid-shortcuts-dialog or @data-adasi-grid-print-dialog or @data-adasi-search-dialog)]')->length);
             foreach (['uploadPoDocumentModal', 'uploadGrBulkModal', 'localPoImportModal', 'localGrImportModal'] as $modalId) {
                 $this->assertSame(1, $xpath->query('//dialog[@id="'.$modalId.'"]')->length);
             }
@@ -242,7 +242,7 @@ class GridFirstPR5PagesTest extends TestCase
             $this->assertSame(1, $benchXpath->query('//section[@id="referencePriceBenchmarkGrid"]//*[@data-adasi-grid-scope-chip="shape"]')->length);
             $this->assertSame(1, $benchXpath->query('//section[@id="referencePriceBenchmarkGrid"]//*[@data-adasi-grid-scope-chip="currency"]')->length);
 
-            // Tab 3: legacy (+ New modal, QBE shape/status, currency chip)
+            // Tab 3: legacy (read-only by default; + New modal only when legacyReferencePriceWritesEnabled is on)
             $legacyHtml = $this->actingAs($actor)
                 ->get(route($prefix.'.index', [
                     'tab' => 'legacy',
@@ -253,11 +253,20 @@ class GridFirstPR5PagesTest extends TestCase
                 ->assertOk()
                 ->getContent();
             $legacyXpath = $this->assertGridFirstShell($legacyHtml, 1);
-            $this->assertCreateButtonAccessibility($legacyXpath, 'referencePriceLegacyGrid');
+            $this->assertSame(0, $legacyXpath->query('//section[@id="referencePriceLegacyGrid"]//*[@data-adasi-grid-create]')->length);
+
+            config(['procurement.legacy_reference_price_writes_enabled' => true]);
+            $legacyWritableHtml = $this->actingAs($actor)
+                ->get(route($prefix.'.index', ['tab' => 'legacy']))
+                ->assertOk()
+                ->getContent();
+            $legacyWritableXpath = $this->assertGridFirstShell($legacyWritableHtml, 1);
+            $this->assertCreateButtonAccessibility($legacyWritableXpath, 'referencePriceLegacyGrid');
             $this->assertSame(
                 1,
-                $legacyXpath->query('//section[@id="referencePriceLegacyGrid"]//*[@data-adasi-grid-create][@data-ui-modal-open="#referencePriceCreateModal"]')->length
+                $legacyWritableXpath->query('//section[@id="referencePriceLegacyGrid"]//*[@data-adasi-grid-create][@data-ui-modal-open="#referencePriceCreateModal"]')->length
             );
+            config(['procurement.legacy_reference_price_writes_enabled' => false]);
             $legacyConfig = $this->gridConfigs($legacyXpath)['referencePriceLegacyGrid'];
             $this->assertSame([
                 'shape' => ['op' => 'eq', 'val' => 'Round'],

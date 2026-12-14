@@ -155,7 +155,6 @@ class TranslationContentTest extends TestCase
         $this->assertStringNotContainsString('field(s) across', $quotationScript);
         $this->assertStringNotContainsString('field(s) across', $quotationView);
         $this->assertStringContainsString("@json(__('common.chat.sending'))", $conversationView);
-        $this->assertStringContainsString("ambiguous: @json(__('purchasing.copy.ambiguous'))", $requisitionImportView);
         $this->assertStringNotContainsString("ambiguous: 'Ambiguous'", $requisitionImportView);
         $this->assertStringContainsString("@json(__('purchasing.copy.remark_entered'))", $requisitionImportView);
     }
@@ -261,13 +260,19 @@ class TranslationContentTest extends TestCase
             }
         }
 
+        $prItemsGrid = file_get_contents(app_path('Support/Grid/ProcurementDetailLocalGrids.php'));
+        $this->assertIsString($prItemsGrid);
+        foreach (["__('purchasing.copy.auto_matched')", "__('purchasing.copy.ambiguous')", "__('purchasing.copy.legacy_source')"] as $translationCall) {
+            $this->assertStringContainsString($translationCall, $prItemsGrid);
+        }
+
         foreach ([
-            'resources/views/purchasing/pr/_material_shape_script.blade.php' => "ambiguous: @json(__('purchasing.copy.ambiguous'))",
-            'resources/views/purchasing/pr/_item_row.blade.php' => "__('purchasing.copy.auto_matched')",
-            'resources/views/purchasing/pr/show.blade.php' => "__('purchasing.copy.legacy_source')",
-        ] as $path => $translationCall) {
-            $source = file_get_contents(resource_path(str_replace('resources/', '', $path)));
-            $this->assertStringContainsString($translationCall, $source, $path);
+            'resources/views/purchasing/pr/_material_shape_script.blade.php',
+            'resources/views/purchasing/pr/_item_row.blade.php',
+            'app/Support/Grid/ProcurementDetailLocalGrids.php',
+        ] as $path) {
+            $source = file_get_contents(base_path($path));
+            $this->assertIsString($source, $path);
             $this->assertStringNotContainsString("'Ambiguous'", $source, $path);
         }
     }

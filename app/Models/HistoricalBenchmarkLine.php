@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class HistoricalBenchmarkLine extends Model
 {
@@ -53,6 +55,40 @@ class HistoricalBenchmarkLine extends Model
         $collapsed = preg_replace('/\s+/u', ' ', trim($poNumber)) ?? '';
 
         return mb_strtoupper($collapsed);
+    }
+
+    public static function normalizeSupplierName(string $name): string
+    {
+        $collapsed = preg_replace('/\s+/u', ' ', trim($name)) ?? '';
+
+        return mb_strtolower($collapsed);
+    }
+
+    public static function sqlNormalizedPoNumberExpression(string $column): string
+    {
+        return in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
+            ? "REGEXP_REPLACE(UPPER(TRIM({$column})), '[[:space:]]+', ' ')"
+            : "UPPER(TRIM({$column}))";
+    }
+
+    public static function sqlNormalizedSupplierNameExpression(string $column): string
+    {
+        return in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
+            ? "LOWER(REGEXP_REPLACE(TRIM({$column}), '[[:space:]]+', ' '))"
+            : "LOWER(TRIM({$column}))";
+    }
+
+    public static function cacheVersion(): int
+    {
+        return (int) Cache::get('purchasing:benchmark_cache_version', 1);
+    }
+
+    public static function bumpCacheVersion(): void
+    {
+        $next = self::cacheVersion() + 1;
+        Cache::forever('purchasing:benchmark_cache_version', $next);
+        Cache::forget('purchasing:historical_suppliers:v2');
+        Cache::forget('purchasing:historical_suppliers:v3');
     }
 
     public function import(): BelongsTo

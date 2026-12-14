@@ -56,6 +56,7 @@ return [
             'start_date' => 'Start Date', 'end_date' => 'End Date', 'po_number' => 'Purchase Order', 'search' => 'Search', 'status' => 'Status', 'supplier_id' => 'Supplier', 'period_id' => 'Period', 'pr_number' => 'Purchase Requisition', 'currency' => 'Currency', 'date_from' => 'From Month', 'date_to' => 'To Month', 'shipment_number' => 'Shipment Number', 'q' => 'Search', 'supplier' => 'Supplier', 'payment_status' => 'Payment Status', 'overpayment_status' => 'Refund Status', 'from' => 'Submitted From', 'to' => 'Submitted To', 'due_from' => 'Due From', 'due_to' => 'Due To', 'overdue' => 'Overdue Only', 'history' => 'Include Paid', 'period' => 'Period', 'month' => 'Invoice Month', 'year' => 'Invoice Year', 'report' => 'Report', 'materials' => 'Materials', 'period_view' => 'Aggregation', 'range' => 'Time Period', 'key_min' => 'Key Dimension From (mm)', 'key_max' => 'Key Dimension To (mm)', 'categories' => 'Category Name', 'source_currencies' => 'Source Currency', 'doc_search' => 'PR / PO Number', 'price_min' => 'Min Price/kg', 'price_max' => 'Max Price/kg', 'change_direction' => 'Price Change', 'sort_dir' => 'PO Date Order',
             'department' => 'Department',
             'payee_type' => 'Payee Type',
+            'claim_type' => 'Claim Type',
             'voucher_date_from' => 'Voucher Date From',
             'voucher_date_to' => 'Voucher Date To',
             'queue' => 'Queue',
@@ -335,6 +336,7 @@ return [
         'target_currency' => 'Comparison Currency',
         'converted_price_per_kg' => 'Converted Price/Kg',
         'converted_total' => 'Converted Total',
+        'source' => 'Source',
     ],
     'history' => ['po_date' => 'PO Date', 'price_kg' => 'Price/Kg', 'sheet_title' => 'Price History - :material', 'purchasing_sheet_title' => 'Historical Price Analysis'],
     'feedback' => [

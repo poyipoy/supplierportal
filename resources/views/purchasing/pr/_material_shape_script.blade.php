@@ -10,9 +10,6 @@ const materialSearchRequests = new WeakMap();
 const materialOptionMap = new WeakMap();
 
 const prPurchasingCopy = {
-    needsMoreData: @json(__('purchasing.copy.needs_more_data')),
-    manualSelection: @json(__('purchasing.copy.manual_selection')),
-    invalidData: @json(__('purchasing.copy.invalid_data')),
     material: @json(__('purchasing.copy.material')),
     noActiveMasterMaterialFound: @json(__('purchasing.copy.no_active_master_material_found')),
     addRemark: @json(__('purchasing.copy.add_remark')),
@@ -34,43 +31,12 @@ function resolvePrElement(input) {
     return null;
 }
 
-function setPrBadgeState(badgeEl, variantClass, text) {
-    if (!badgeEl) return;
-    badgeEl.classList.remove(
-        'ui-status-chip--success',
-        'ui-status-chip--warning',
-        'ui-status-chip--error',
-        'ui-status-chip--neutral',
-    );
-    badgeEl.classList.add(variantClass);
-    badgeEl.textContent = text;
-}
-
 function setPrInputValueAndDispatch(input, value, eventNames = ['input', 'change']) {
     if (!input) return;
     input.value = value;
     eventNames.forEach((eventName) => {
         input.dispatchEvent(new Event(eventName, { bubbles: true }));
     });
-}
-
-function getHsBadgeResolution(hs) {
-    const labelMap = {
-        matched: @json(__('purchasing.copy.auto_matched')),
-        ambiguous: @json(__('purchasing.copy.ambiguous')),
-        no_rule: @json(__('purchasing.copy.no_rule')),
-        unmapped_material: @json(__('purchasing.copy.unmapped_material')),
-        insufficient_data: @json(__('purchasing.copy.needs_more_data')),
-    };
-    const isManual = hs.source === 'manual';
-    const variantClass = isManual
-        ? 'ui-status-chip--warning'
-        : (hs.status === 'matched' ? 'ui-status-chip--success' : 'ui-status-chip--neutral');
-    const text = isManual
-        ? prPurchasingCopy.manualSelection
-        : (labelMap[hs.status] || hs.status || prPurchasingCopy.needsMoreData);
-
-    return { isManual, variantClass, text };
 }
 
 function syncPrRemarkTriggerUi(cell, value) {
@@ -236,11 +202,6 @@ function resetMaterialPreview(row) {
 
     if (hsCodeInput) hsCodeInput.value = '';
     if (hsOverrideInput) hsOverrideInput.value = '0';
-    setPrBadgeState(
-        rowEl.querySelector('.hs-status-badge'),
-        'ui-status-chip--neutral',
-        prPurchasingCopy.needsMoreData,
-    );
     if (gradeInput) {
         gradeInput.value = '';
         gradeInput.setAttribute('title', '');
@@ -401,7 +362,7 @@ function renderMaterialPreview(row, payload) {
     const hs = payload.hs_code || {};
     const weight = payload.weight || {};
     const selectedCode = hs.selected_code || hs.code || '';
-    const { isManual, variantClass, text } = getHsBadgeResolution(hs);
+    const isManual = hs.source === 'manual';
 
     const hsCodeInput = rowEl.querySelector('.hs-code-display');
     const hsOverrideInput = rowEl.querySelector('.hs-code-manual-override');
@@ -410,7 +371,6 @@ function renderMaterialPreview(row, payload) {
     const weightOverrideInput = rowEl.querySelector('.weight-manual-override');
 
     if (hsCodeInput) hsCodeInput.value = selectedCode;
-    setPrBadgeState(rowEl.querySelector('.hs-status-badge'), variantClass, text);
 
     if (hsOverrideInput) hsOverrideInput.value = isManual ? '1' : '0';
     const gradeLabel = hs.grade_label || (payload.material && payload.material.category_label) || '';
@@ -482,11 +442,6 @@ async function requestMaterialPreview(row) {
             if (weightInput) weightInput.value = '0.0000';
             notifyPrItemsChanged();
         }
-        setPrBadgeState(
-            rowEl.querySelector('.hs-status-badge'),
-            'ui-status-chip--error',
-            prPurchasingCopy.invalidData,
-        );
     } finally {
         clearPrRequestStateTimer(requestState);
         if (materialPreviewRequests.get(rowEl) === requestState) {
@@ -580,12 +535,6 @@ function duplicateRow(btn) {
         newGrade.value = sourceGrade.value;
         newGrade.setAttribute('title', sourceGrade.getAttribute('title') || '');
     }
-    const sourceBadge = sourceRow.querySelector('.hs-status-badge');
-    const newBadge = newRow.querySelector('.hs-status-badge');
-    if (sourceBadge && newBadge) {
-        newBadge.className = sourceBadge.className;
-        newBadge.textContent = sourceBadge.textContent;
-    }
     const sourceTotal = sourceRow.querySelector('[data-pr-row-total-kg]');
     const newTotal = newRow.querySelector('[data-pr-row-total-kg]');
     if (sourceTotal && newTotal) newTotal.textContent = sourceTotal.textContent;
@@ -665,6 +614,7 @@ function renderMobileMaterialCards() {
         const grade = String(rowEl.querySelector('.material-grade-display')?.value || '').trim();
         const shape = String(rowEl.querySelector('.material-shape-select')?.value || '').trim();
         const qty = parseInt(rowEl.querySelector('.material-quantity')?.value, 10) || 1;
+        const unit = String(rowEl.querySelector('.material-unit-input')?.value || 'pcs').trim() || 'pcs';
         const unitKg = Number(rowEl.querySelector('.weight-unit-display')?.value || 0);
         const rowTotalKg = String(rowEl.querySelector('[data-pr-row-total-kg]')?.textContent || '').trim() || '—';
         const hsCode = String(rowEl.querySelector('.hs-code-display')?.value || '').trim();
@@ -694,7 +644,7 @@ function renderMobileMaterialCards() {
                     </div>
                     <div class="tw:text-right tw:shrink-0">
                         <span class="tw:inline-flex tw:items-center tw:px-2 tw:py-0.5 tw:rounded-ui-xs tw:text-ui-xs tw:font-bold tw:bg-surface-container tw:text-on-surface">
-                            ${qty} Unit
+                            ${qty} ${escapePrHtml(unit)}
                         </span>
                     </div>
                 </div>
@@ -830,9 +780,6 @@ async function requestMobileModalPreview() {
         if ((hs.selected_code || hs.code) && hsCodeInput) {
             hsCodeInput.value = hs.selected_code || hs.code;
         }
-
-        const { variantClass, text } = getHsBadgeResolution(hs);
-        setPrBadgeState(document.getElementById('mmHsBadge'), variantClass, text);
 
         const unitKg = Number(weight.unit_kg || 0);
         if (weightNeededInput) weightNeededInput.value = unitKg.toFixed(4);
@@ -1000,6 +947,11 @@ function handlePrFieldInputOrChange(target) {
         return;
     }
 
+    if (target.closest('.material-unit-input')) {
+        notifyPrItemsChanged();
+        return;
+    }
+
     if (target.closest('.mm-dim-input')) {
         const weightOverride = document.getElementById('mmWeightManualOverride');
         if (weightOverride) weightOverride.value = '0';
@@ -1163,6 +1115,7 @@ document.addEventListener('click', (e) => {
         const resultsEl = document.getElementById('mmMaterialResults');
         const shapeEl = document.getElementById('mmShape');
         const qtyEl = document.getElementById('mmQuantity');
+        const unitEl = document.getElementById('mmUnit');
         const weightEl = document.getElementById('mmWeightNeeded');
         const totalWeightEl = document.getElementById('mmTotalWeightDisplay');
         const hsEl = document.getElementById('mmHsCode');
@@ -1186,10 +1139,10 @@ document.addEventListener('click', (e) => {
             el.value = '';
         });
         if (qtyEl) qtyEl.value = '1';
+        if (unitEl) unitEl.value = 'pcs';
         if (weightEl) weightEl.value = '0.0000';
         if (totalWeightEl) totalWeightEl.textContent = '0.0000 kg';
         if (hsEl) hsEl.value = '';
-        setPrBadgeState(document.getElementById('mmHsBadge'), 'ui-status-chip--neutral', 'Otomatis');
         if (hsOverrideEl) hsOverrideEl.value = '0';
         if (weightOverrideEl) weightOverrideEl.value = '0';
         if (remarkEl) remarkEl.value = '';
@@ -1215,10 +1168,10 @@ document.addEventListener('click', (e) => {
         const resultsEl = document.getElementById('mmMaterialResults');
         const shapeEl = document.getElementById('mmShape');
         const qtyEl = document.getElementById('mmQuantity');
+        const unitEl = document.getElementById('mmUnit');
         const weightEl = document.getElementById('mmWeightNeeded');
         const totalWeightEl = document.getElementById('mmTotalWeightDisplay');
         const hsEl = document.getElementById('mmHsCode');
-        const mmHsBadge = document.getElementById('mmHsBadge');
         const hsOverrideEl = document.getElementById('mmHsCodeManualOverride');
         const weightOverrideEl = document.getElementById('mmWeightManualOverride');
         const remarkEl = document.getElementById('mmRemark');
@@ -1260,6 +1213,7 @@ document.addEventListener('click', (e) => {
 
         const qty = rowEl.querySelector('.material-quantity')?.value || '1';
         if (qtyEl) qtyEl.value = qty;
+        if (unitEl) unitEl.value = rowEl.querySelector('.material-unit-input')?.value || 'pcs';
 
         const unitKg = Number(rowEl.querySelector('.weight-unit-display')?.value || 0);
         if (weightEl) weightEl.value = unitKg.toFixed(4);
@@ -1268,14 +1222,6 @@ document.addEventListener('click', (e) => {
 
         const hsCode = rowEl.querySelector('.hs-code-display')?.value || '';
         if (hsEl) hsEl.value = hsCode;
-
-        const rowBadge = rowEl.querySelector('.hs-status-badge');
-        const hsBadgeClass = rowBadge?.getAttribute('class') || 'ui-status-chip ui-status-chip--neutral';
-        const hsBadgeText = String(rowBadge?.textContent || '').trim() || 'Otomatis';
-        if (mmHsBadge) {
-            mmHsBadge.className = hsBadgeClass;
-            mmHsBadge.textContent = hsBadgeText;
-        }
 
         if (hsOverrideEl) hsOverrideEl.value = rowEl.querySelector('.hs-code-manual-override')?.value || '0';
         if (weightOverrideEl) weightOverrideEl.value = rowEl.querySelector('.weight-manual-override')?.value || '0';
@@ -1380,17 +1326,11 @@ document.addEventListener('click', (e) => {
         });
 
         setTargetField('.material-quantity', String(qty));
+        setTargetField('.material-unit-input', document.getElementById('mmUnit')?.value || 'pcs');
         setTargetField('.weight-unit-display', document.getElementById('mmWeightNeeded')?.value || '0.0000');
         setTargetField('.weight-manual-override', document.getElementById('mmWeightManualOverride')?.value || '0');
         setTargetField('.hs-code-display', document.getElementById('mmHsCode')?.value || '');
         setTargetField('.hs-code-manual-override', document.getElementById('mmHsCodeManualOverride')?.value || '0');
-
-        const mmHsBadge = document.getElementById('mmHsBadge');
-        const targetBadge = targetRow.querySelector('.hs-status-badge');
-        if (targetBadge && mmHsBadge) {
-            targetBadge.className = mmHsBadge.className;
-            targetBadge.textContent = mmHsBadge.textContent;
-        }
 
         const remark = String(document.getElementById('mmRemark')?.value || '').trim();
         setPrInputValueAndDispatch(targetRow.querySelector('.pr-item-remark'), remark, ['input', 'change']);
@@ -1423,6 +1363,23 @@ document.addEventListener('click', (e) => {
             if (label) label.textContent = 'Lihat Tabel Penuh';
         }
     }
+});
+
+document.addEventListener('adasi:lookup-picked', (e) => {
+    const detail = e.detail || {};
+    if (detail.entity !== 'materials') return;
+    const row = e.target instanceof Element ? e.target.closest('tr.item-row') : null;
+    if (!row) return;
+    e.preventDefault();
+    clearTimeout(materialSearchTimers.get(row));
+    row.dataset.selectedMaterialName = String(detail.value || '');
+    selectMaterialInRow(row, {
+        id: detail.meta?.material_master_id ?? '',
+        material_code: String(detail.value || ''),
+        category: detail.meta?.hs_category || '',
+        density_profile: detail.meta?.density_profile || '',
+    });
+    row.closest('form')?.dispatchEvent(new Event('change', { bubbles: true }));
 });
 
 // Listen for items changed event to synchronize cards

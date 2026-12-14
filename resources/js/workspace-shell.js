@@ -813,7 +813,7 @@ export function bootWorkspaceShell() {
                 pill.style.minWidth = '0px';
                 pill.style.maxWidth = 'var(--workspace-session-max-width)';
                 pill.style.fontWeight = '600';
-                if (isFinePointer && closeBtn) {
+                if (isFinePointer && closeBtn && !pill.classList.contains('is-active')) {
                     closeBtn.style.transition = 'none';
                     closeBtn.style.width = '0px';
                     closeBtn.style.minWidth = '0px';
@@ -1674,6 +1674,33 @@ export function bootWorkspaceShell() {
     const trackedTriggerEls = new Set();
     const attachedReadinessPromises = new WeakSet();
     const leavingPanelCleanups = new WeakMap();
+    const stagedDetailSwitches = new Map();
+    const stagingCommittedWindows = new WeakSet();
+
+    const cancelStagedDetailSwitch = (frameId, { clearLoading = false } = {}) => {
+        const pending = stagedDetailSwitches.get(frameId);
+        if (!pending) return false;
+        stagedDetailSwitches.delete(frameId);
+        if (pending.slotTimer) window.clearTimeout(pending.slotTimer);
+        if (pending.dataTimer) window.clearTimeout(pending.dataTimer);
+        if (pending.slowTimer) window.clearTimeout(pending.slowTimer);
+        if (pending.loaderToken !== null) {
+            window.AdasiLoader?.hide?.(pending.loaderToken, true);
+            pending.loaderToken = null;
+        }
+        try {
+            pending.iframe.src = 'about:blank';
+        } catch {}
+        pending.iframe.remove();
+        if (clearLoading) {
+            const ctx = store.getFrameContext(frameId);
+            if (ctx) {
+                ctx.frame.loading = false;
+                syncTabDom();
+            }
+        }
+        return true;
+    };
 
     const attachedShortcutDocs = new WeakSet();
     const handleGlobalWorkspaceShortcut = (event) => {
@@ -1856,6 +1883,7 @@ export function bootWorkspaceShell() {
 
     const unmountFramePanel = (frameId) => {
         if (!frameId) return;
+        cancelStagedDetailSwitch(frameId);
         pendingLocaleSyncFrames.delete(frameId);
         syncedLocaleFrames.delete(frameId);
         const iframe = frames.get(frameId);
@@ -2229,6 +2257,7 @@ export function bootWorkspaceShell() {
         btn.className = 'workspace-shortcuts__item ui-focus-ring';
         btn.dataset.shortcutHref = item.href;
         if (item.key) btn.dataset.shortcutModule = item.key;
+        if (showCategory && item.category) btn.title = item.category;
 
         const main = document.createElement('span');
         main.className = 'workspace-shortcuts__item-main';
@@ -2508,7 +2537,12 @@ export function bootWorkspaceShell() {
 
         const isPinnedParent = Boolean(group.pinned && (isStacked || frame.role === 'parent'));
 
+        const wasActive = wrapper.classList.contains('is-active');
         wrapper.classList.toggle('is-active', Boolean(isActive));
+        if (wasActive !== Boolean(isActive) && wrapper.querySelector(':scope > .workspace-session__close')) {
+            delete wrapper.dataset.naturalWidth;
+            wrapper.style.removeProperty('--workspace-session-natural-width');
+        }
         wrapper.dataset.pinned = isPinnedParent ? 'true' : 'false';
         wrapper.dataset.dirty = isDirty ? 'true' : 'false';
         wrapper.dataset.stale = isStale ? 'true' : 'false';
@@ -2750,6 +2784,7 @@ export function bootWorkspaceShell() {
             const panelId = node.dataset.workspacePanel;
             if (panelId === SHORTCUTS_KEY) return;
             if (!liveOrKeptIds.has(panelId)) {
+                cancelStagedDetailSwitch(panelId);
                 leavingPanelCleanups.get(node)?.(false);
                 frames.delete(panelId);
                 node.remove();
@@ -3566,6 +3601,9 @@ export function bootWorkspaceShell() {
     };
 
     const refreshFrameSilently = (frame) => {
+        if (frame?.frameId) {
+            cancelStagedDetailSwitch(frame.frameId);
+        }
         const iframe = frames.get(frame.frameId);
         if (!iframe || !frame) {
             if (frame && !frame.hibernated) ensureFrameMounted(frame);
@@ -3579,6 +3617,280 @@ export function bootWorkspaceShell() {
         } catch {
             iframe.src = appendEmbedParam(frame.url, origin);
         }
+    };
+
+    const stagingEntryForWindow = (frameWin) => {
+        if (!frameWin) return null;
+        for (const [frameId, entry] of stagedDetailSwitches.entries()) {
+            try {
+                if (entry.iframe.contentWindow === frameWin) {
+                    return { frameId, entry };
+                }
+            } catch {}
+        }
+        return null;
+    };
+
+    const commitStagedDetailSwitch = (frameId, stagingIframe) => {
+        const entry = stagedDetailSwitches.get(frameId);
+        if (!entry || entry.iframe !== stagingIframe) return false;
+        stagedDetailSwitches.delete(frameId);
+
+        if (entry.slotTimer) window.clearTimeout(entry.slotTimer);
+        if (entry.dataTimer) window.clearTimeout(entry.dataTimer);
+        if (entry.slowTimer) window.clearTimeout(entry.slowTimer);
+        if (entry.loaderToken !== null) {
+            window.AdasiLoader?.hide?.(entry.loaderToken, true);
+            entry.loaderToken = null;
+        }
+
+        const ctx = store.getFrameContext(frameId);
+        if (!ctx) {
+            try { stagingIframe.src = 'about:blank'; } catch {}
+            stagingIframe.remove();
+            return false;
+        }
+
+        const oldIframe = frames.get(frameId);
+        let restoreFocusDir = null;
+        let hadFrameFocus = false;
+        let hadKeyboardNavFocus = false;
+        if (oldIframe && document.activeElement === oldIframe) {
+            hadFrameFocus = true;
+            try {
+                const activeEl = oldIframe.contentDocument?.activeElement;
+                const navEl = activeEl?.closest?.('[data-record-nav], [data-record-nav-disabled]');
+                restoreFocusDir = navEl?.dataset?.recordNav || navEl?.dataset?.recordNavDisabled || null;
+                hadKeyboardNavFocus = Boolean(navEl && activeEl?.matches?.(':focus-visible'));
+            } catch {}
+        }
+
+        let liveWin = null;
+        let liveDoc = null;
+        try { liveWin = stagingIframe.contentWindow; } catch {}
+        try { liveDoc = stagingIframe.contentDocument; } catch {}
+        if (liveWin) stagingCommittedWindows.add(liveWin);
+
+        let liveHref = entry.url;
+        try {
+            if (liveWin?.location?.href && liveWin.location.href !== 'about:blank' && liveWin.location.href !== 'about:srcdoc') {
+                liveHref = liveWin.location.href;
+            }
+        } catch {}
+
+        const cleanUrl = stripEmbedParam(liveHref, origin) || entry.url;
+        const title = resolveCanonicalFrameTitle(ctx, cleanUrl, liveDoc?.title || entry.label || ctx.frame.title);
+
+        stagingIframe.classList.remove('workspace-frame--staging');
+        stagingIframe.removeAttribute('aria-hidden');
+        stagingIframe.removeAttribute('tabindex');
+        stagingIframe.name = `workspace-frame-${frameId}`;
+        stagingIframe.title = title;
+        stagingIframe.dataset.workspaceFrame = frameId;
+        stagingIframe.dataset.workspaceNavigated = 'true';
+        frames.set(frameId, stagingIframe);
+
+        if (oldIframe && oldIframe !== stagingIframe) {
+            delete oldIframe.dataset.workspaceNavigated;
+            try { oldIframe.src = 'about:blank'; } catch {}
+            oldIframe.remove();
+        }
+
+        store.setDirty(frameId, false);
+        store.markLoaded(frameId, { url: cleanUrl, label: title });
+        ctx.frame.loading = false;
+        if (ctx.frame.role === 'parent') ctx.group.baseLabel = title;
+        if (ctx.group.pinned && ctx.frame.role === 'parent') {
+            persistPinnedGroups();
+        }
+
+        if (liveWin && liveDoc) {
+            syncLocaleIfNeeded(frameId, stagingIframe, liveWin, liveDoc);
+            attachGlobalShortcutListener(liveDoc);
+        }
+
+        const activeFrame = store.activeFrame();
+        if (activeFrame && activeFrame.frameId === frameId) {
+            const topbarTitle = formatTopbarTitle(activeFrame, ctx.group);
+            syncTopbarTitle(topbarTitle);
+            syncSidebarHighlight(cleanUrl);
+            syncHistory('replace', cleanUrl, frameId, ctx.group.groupId, topbarTitle);
+            const readyMsg = String(i18n.readyAnnouncement || ':label is ready').replace(':label', title);
+            announceLiveStatus(readyMsg);
+        }
+        syncTabDom();
+
+        if (hadFrameFocus && liveWin && liveDoc) {
+            try {
+                const navTarget = hadKeyboardNavFocus && restoreFocusDir
+                    ? liveDoc.querySelector(`[data-record-nav="${CSS.escape(restoreFocusDir)}"], [data-record-nav-disabled="${CSS.escape(restoreFocusDir)}"]`)
+                    : null;
+                if (navTarget && typeof navTarget.focus === 'function') {
+                    navTarget.focus({ preventScroll: true });
+                } else {
+                    liveWin.focus?.();
+                }
+            } catch {}
+        }
+        return true;
+    };
+
+    const waitForStagedDetailSwitchReadiness = (frameId, entry, frameWin) => {
+        const readiness = frameWin?.AdasiEmbedReadiness;
+        if (!readiness || readiness.isReady) return false;
+        if (!entry.dataTimer) {
+            entry.dataTimer = window.setTimeout(() => {
+                commitStagedDetailSwitch(frameId, entry.iframe);
+            }, configuredDataReadyTimeoutMs);
+        }
+        if (!attachedReadinessPromises.has(readiness) && typeof readiness.whenReady === 'function') {
+            attachedReadinessPromises.add(readiness);
+            readiness.whenReady().then(() => {
+                commitStagedDetailSwitch(frameId, entry.iframe);
+            });
+        }
+        return true;
+    };
+
+    const onStagedDetailSwitchLoad = (frameId, stagingIframe) => {
+        const entry = stagedDetailSwitches.get(frameId);
+        if (!entry || entry.iframe !== stagingIframe) return;
+
+        let frameWin;
+        let frameDoc;
+        try {
+            frameWin = stagingIframe.contentWindow;
+            frameDoc = stagingIframe.contentDocument;
+        } catch {
+            cancelStagedDetailSwitch(frameId, { clearLoading: true });
+            reportNavigationFailure({ kind: 'detail-switch', url: entry.url, label: entry.label }, 'load-error');
+            return;
+        }
+
+        if (!frameWin || !frameDoc) {
+            cancelStagedDetailSwitch(frameId, { clearLoading: true });
+            reportNavigationFailure({ kind: 'detail-switch', url: entry.url, label: entry.label }, 'load-error');
+            return;
+        }
+
+        let frameHref = '';
+        try {
+            frameHref = frameWin.location.href;
+        } catch {
+            cancelStagedDetailSwitch(frameId, { clearLoading: true });
+            reportNavigationFailure({ kind: 'detail-switch', url: entry.url, label: entry.label }, 'load-error');
+            return;
+        }
+
+        if (!frameHref || frameHref === 'about:blank' || frameHref === 'about:srcdoc') return;
+
+        if (!isSameOriginUrl(frameHref, origin)) {
+            cancelStagedDetailSwitch(frameId, { clearLoading: true });
+            reportNavigationFailure({ kind: 'detail-switch', url: entry.url, label: entry.label }, 'load-error');
+            return;
+        }
+
+        if (frameDoc.querySelector('[data-auth-login-page]')) {
+            cancelStagedDetailSwitch(frameId, { clearLoading: true });
+            if (typeof window.AdasiSessionSync?.requestReconnect === 'function') {
+                window.AdasiSessionSync.requestReconnect(false, { reason: 'session_ended' });
+            } else {
+                breakoutToTop(frameHref);
+            }
+            return;
+        }
+
+        if (isTopLevelOnlyUrl(frameHref, origin, pathPrefix)) {
+            cancelStagedDetailSwitch(frameId, { clearLoading: true });
+            breakoutToTop(frameHref);
+            return;
+        }
+
+        if (frameDoc.querySelector('[data-workspace-shell]')) {
+            if (frameHref.includes(`${config.embedParam || '_embed'}=`)) {
+                cancelStagedDetailSwitch(frameId, { clearLoading: true });
+                breakoutToTop(frameHref);
+            } else {
+                frameWin.location.replace(appendEmbedParam(frameHref, origin));
+            }
+            return;
+        }
+
+        if (entry.slotTimer) {
+            window.clearTimeout(entry.slotTimer);
+            entry.slotTimer = 0;
+        }
+
+        if (waitForStagedDetailSwitchReadiness(frameId, entry, frameWin)) {
+            return;
+        }
+
+        commitStagedDetailSwitch(frameId, stagingIframe);
+    };
+
+    const stageDetailSwitchInFrame = (frameId, targetUrl, linkLabel = '') => {
+        if (!frameId || !targetUrl || !isSameOriginUrl(targetUrl, origin)) return false;
+        const ctx = store.getFrameContext(frameId);
+        const panel = framesEl.querySelector(`[data-workspace-panel="${CSS.escape(frameId)}"]`);
+        const currentIframe = frames.get(frameId);
+        if (!ctx || !panel || !currentIframe) return false;
+
+        cancelStagedDetailSwitch(frameId);
+
+        const resolvedUrl = canonicalizeUrl(stripEmbedParam(targetUrl, origin), origin);
+        const embedUrl = appendEmbedParam(resolvedUrl, origin);
+        const stagingIframe = document.createElement('iframe');
+        stagingIframe.className = 'workspace-frame workspace-frame--staging';
+        stagingIframe.title = linkLabel || ctx.frame.title;
+        stagingIframe.loading = 'eager';
+        stagingIframe.setAttribute('aria-hidden', 'true');
+        stagingIframe.setAttribute('tabindex', '-1');
+        stagingIframe.setAttribute('referrerpolicy', 'same-origin');
+
+        const entry = {
+            iframe: stagingIframe,
+            url: resolvedUrl,
+            label: linkLabel,
+            slotTimer: 0,
+            dataTimer: 0,
+            slowTimer: 0,
+            loaderToken: null,
+        };
+        stagedDetailSwitches.set(frameId, entry);
+
+        entry.slowTimer = window.setTimeout(() => {
+            if (stagedDetailSwitches.get(frameId) !== entry || entry.loaderToken !== null) return;
+            entry.loaderToken = window.AdasiLoader?.showImmediate?.() ?? 'shown';
+            syncStageControls();
+        }, slowLoaderThresholdMs);
+
+        entry.slotTimer = window.setTimeout(() => {
+            if (stagedDetailSwitches.get(frameId) !== entry) return;
+            cancelStagedDetailSwitch(frameId, { clearLoading: true });
+            reportNavigationFailure({ kind: 'detail-switch', url: resolvedUrl, label: linkLabel }, 'timeout');
+        }, configuredSlotTimeoutMs);
+
+        stagingIframe.addEventListener('load', () => {
+            if (stagedDetailSwitches.get(frameId) === entry) {
+                onStagedDetailSwitchLoad(frameId, stagingIframe);
+            } else if (frames.get(frameId) === stagingIframe) {
+                onFrameLoad(frameId, stagingIframe);
+            }
+        });
+        stagingIframe.addEventListener('error', () => {
+            if (stagedDetailSwitches.get(frameId) === entry) {
+                cancelStagedDetailSwitch(frameId, { clearLoading: true });
+                reportNavigationFailure({ kind: 'detail-switch', url: resolvedUrl, label: linkLabel }, 'network');
+            } else if (frames.get(frameId) === stagingIframe) {
+                void handleInaccessibleFrameLoad(frameId, stagingIframe, 'iframe-error');
+            }
+        });
+
+        ctx.frame.loading = true;
+        panel.appendChild(stagingIframe);
+        stagingIframe.src = embedUrl;
+        syncTabDom();
+        return true;
     };
 
     const notifyActiveSurface = (historyMode = 'push') => {
@@ -3683,7 +3995,7 @@ export function bootWorkspaceShell() {
         return true;
     };
 
-    const openChildInGroup = (groupId, sourceFrameId, url, label = '', triggerEl = null) => {
+    const openChildInGroup = (groupId, sourceFrameId, url, label = '', triggerEl = null, { replaceAtChildDepth = false } = {}) => {
         const target = resolveLinkTarget(url);
         const resolvedUrl = target.url || stripEmbedParam(url, origin);
         if (!resolvedUrl || !isSameOriginUrl(resolvedUrl, origin)) return;
@@ -3702,6 +4014,7 @@ export function bootWorkspaceShell() {
             url: resolvedUrl,
             stageOnly: true,
             showSessionWhileStaged: false,
+            replaceAtChildDepth: Boolean(replaceAtChildDepth),
         });
 
         if (result.blocked) {
@@ -6358,6 +6671,23 @@ export function bootWorkspaceShell() {
         openUrl(url, options = {}) {
             openNewWorkspace({ url, ...options });
         },
+        /** Opens a same-origin page as a child tab in the calling frame's session group. */
+        openChildFrame(frameWin, url, label = '', options = {}) {
+            const frameId = frameIdForWindow(frameWin);
+            const ctx = frameId ? store.getFrameContext(frameId) : null;
+            if (!ctx || !url || !isSameOriginUrl(url, origin)) return false;
+            openChildInGroup(ctx.group.groupId, frameId, url, label, options?.triggerEl || null, {
+                replaceAtChildDepth: Boolean(options?.replaceAtChildDepth),
+            });
+            return true;
+        },
+        closeCurrentFrame(frameWin) {
+            const frameId = frameIdForWindow(frameWin);
+            if (!frameId) return Promise.resolve(false);
+            const ctx = store.getFrameContext(frameId);
+            if (!ctx || ctx.frame.role === 'parent') return Promise.resolve(false);
+            return requestCloseFrame(frameId).then((res) => Boolean(res?.closed));
+        },
         handleEmbedLinkClick(frameWin, absUrl, linkLabel = '', options = {}) {
             const sourceFrameId = frameIdForWindow(frameWin);
             if (!sourceFrameId) return 'in-place';
@@ -6396,10 +6726,13 @@ export function bootWorkspaceShell() {
                 breakoutToTop(cleanTarget);
                 return 'handled';
             }
-            if (action === 'in-place') {
+            if (options?.detailSwitch && (action === 'join-child' || action === 'in-place')) {
+                if (stageDetailSwitchInFrame(ctx.frame.frameId, cleanTarget, linkLabel)) {
+                    return 'handled';
+                }
                 return 'in-place';
             }
-            if (options?.detailSwitch && action === 'join-child') {
+            if (action === 'in-place') {
                 return 'in-place';
             }
             if (action === 'focus-parent' && parentFrame) {
@@ -6407,7 +6740,9 @@ export function bootWorkspaceShell() {
                 return 'handled';
             }
             if (action === 'join-child') {
-                openChildInGroup(ctx.group.groupId, ctx.frame.frameId, cleanTarget, linkLabel);
+                openChildInGroup(ctx.group.groupId, ctx.frame.frameId, cleanTarget, linkLabel, null, {
+                    replaceAtChildDepth: true,
+                });
                 return 'handled';
             }
             openNewWorkspace({
@@ -6418,6 +6753,16 @@ export function bootWorkspaceShell() {
             return 'handled';
         },
         notifyEmbedBooted(frameWin) {
+            const staged = stagingEntryForWindow(frameWin);
+            if (staged) {
+                const { frameId, entry } = staged;
+                if (entry.slotTimer) {
+                    window.clearTimeout(entry.slotTimer);
+                    entry.slotTimer = 0;
+                }
+                waitForStagedDetailSwitchReadiness(frameId, entry, frameWin);
+                return;
+            }
             const frameId = frameIdForWindow(frameWin);
             if (!frameId) return;
             const ctx = store.getFrameContext(frameId);
@@ -6433,6 +6778,19 @@ export function bootWorkspaceShell() {
             syncTabDom();
         },
         notifyEmbedReady(frameWin) {
+            if (frameWin && stagingCommittedWindows.has(frameWin)) {
+                stagingCommittedWindows.delete(frameWin);
+                return;
+            }
+            const staged = stagingEntryForWindow(frameWin);
+            if (staged) {
+                const { frameId, entry } = staged;
+                if (waitForStagedDetailSwitchReadiness(frameId, entry, frameWin)) {
+                    return;
+                }
+                commitStagedDetailSwitch(frameId, entry.iframe);
+                return;
+            }
             const frameId = frameIdForWindow(frameWin);
             if (!frameId) return;
             const readiness = frameWin?.AdasiEmbedReadiness;

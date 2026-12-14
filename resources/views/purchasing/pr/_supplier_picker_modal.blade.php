@@ -5,6 +5,9 @@
         ->all();
     $selectedSupplierCount = count($selectedSupplierIds);
     $modalId = $modalId ?? 'supplierPickerModal';
+    // Inline: the Infor form row already carries the label, so render a compact lookup field
+    // (value box + lookup icon) with the selection summary beside it, like an Infor description.
+    $inline = (bool) ($inline ?? false);
 @endphp
 
 @once
@@ -27,6 +30,36 @@
     @endpush
 @endonce
 
+@if ($inline)
+@php
+    $supplierLookupUrl = \App\Support\PortalPath::routePath('ui.lookups.index', ['entity' => 'suppliers']);
+@endphp
+<div
+    class="supplier-picker ui-infor-form__control-pair"
+    data-supplier-picker="{{ $modalId }}"
+    data-ui-browse-field
+    data-lookup-entity="suppliers"
+    data-lookup-url="{{ $supplierLookupUrl }}"
+    data-lookup-mode="multi"
+    data-lookup-context="import"
+    data-lookup-value-key="id"
+    data-lookup-title="{{ __('purchasing.copy.select_invited_suppliers') }}"
+    data-lookup-multi-values='@json(array_values($selectedSupplierIds))'
+>
+    <button
+        type="button"
+        id="{{ $modalId }}Trigger"
+        class="ui-infor-form__lookup ui-focus-ring"
+        data-ui-browse-trigger
+        data-ui-tooltip="{{ __('purchasing.copy.select_invited_suppliers') }} (Ctrl+B)"
+        aria-labelledby="{{ $modalId }}RowLabel {{ $modalId }}Trigger"
+        aria-describedby="{{ $modalId }}Summary"
+    >
+        <span class="supplier-selected-count ui-tabular-nums">{{ $selectedSupplierCount > 0 ? $selectedSupplierCount : __('purchasing.copy.all') }}</span>
+        <x-ui.icon name="text-search" size="sm" class="ui-infor-form__lookup-icon" aria-hidden="true" />
+    </button>
+    <span id="{{ $modalId }}Summary" class="supplier-selected-summary ui-infor-form__description" data-empty-text="{{ __('purchasing.copy.all_registered_suppliers') }}">{{ __('purchasing.copy.all_registered_suppliers') }}</span>
+@else
 <div class="supplier-picker tw:grid tw:gap-1.5" data-supplier-picker="{{ $modalId }}">
     <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('purchasing.copy.supplier_audience') }}</label>
     <x-ui.button
@@ -48,6 +81,7 @@
     <div id="{{ $modalId }}Summary" class="supplier-selected-summary tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5" data-empty-text="{{ __('purchasing.copy.all_registered_suppliers') }}">
         {{ __('purchasing.copy.all_registered_suppliers') }}
     </div>
+@endif
     @error('supplier_ids') <div class="tw:text-error tw:text-ui-xs tw:mt-1">{{ $message }}</div> @enderror
     @error('supplier_ids.*') <div class="tw:text-error tw:text-ui-xs tw:mt-1">{{ $message }}</div> @enderror
 
@@ -134,6 +168,9 @@
                     const modalEl = getSupplierModal(pickerEl);
                     const checked = modalEl ? Array.from(modalEl.querySelectorAll('.supplier-checkbox:checked')) : [];
                     const count = checked.length;
+                    if (pickerEl.hasAttribute('data-ui-browse-field')) {
+                        pickerEl.dataset.lookupMultiValues = JSON.stringify(checked.map((cb) => String(cb.value)));
+                    }
                     const summaryEl = pickerEl.querySelector('.supplier-selected-summary');
                     const countEl = pickerEl.querySelector('.supplier-selected-count');
                     const emptyText = summaryEl?.dataset.emptyText || @json(__('purchasing.copy.all_registered_suppliers'));
@@ -155,6 +192,20 @@
 
                     summaryEl.textContent = visibleNames + suffix;
                 }
+
+                document.addEventListener('adasi:lookup-picked', (event) => {
+                    const pickerEl = event.target instanceof Element ? event.target.closest('[data-supplier-picker]') : null;
+                    if (!pickerEl || event.detail?.entity !== 'suppliers' || event.detail?.mode !== 'multi') return;
+                    const modalEl = getSupplierModal(pickerEl);
+                    if (!modalEl) return;
+                    const chosen = new Set((event.detail.values || []).map((v) => String(v)));
+                    modalEl.querySelectorAll('.supplier-checkbox').forEach((cb) => {
+                        cb.checked = chosen.has(String(cb.value));
+                    });
+                    updateSupplierPickerState(pickerEl);
+                    const formEl = document.getElementById('prForm');
+                    formEl?.dispatchEvent(new Event('change', { bubbles: true }));
+                });
 
                 document.addEventListener('change', (event) => {
                     const checkbox = event.target instanceof Element ? event.target.closest('.supplier-checkbox') : null;

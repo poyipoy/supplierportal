@@ -5,12 +5,15 @@ namespace App\Models;
 use App\Casts\SupplierBankAccountStatusCast;
 use App\Enums\SupplierBankAccountStatus;
 use App\Support\BankTransferMapping;
+use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SupplierBankAccount extends Model
 {
+    use HasHashids;
+
     public const STATUS_PENDING = 'PENDING';
 
     public const STATUS_VERIFIED = 'VERIFIED';

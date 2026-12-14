@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
+use App\Support\Materials\UnitCatalog;
 use App\Support\Procurement\LogisticsTerms;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,24 @@ use Illuminate\Validation\Rule;
 
 class SavePurchaseRequisitionRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $items = $this->input('items');
+        if (! is_array($items)) {
+            return;
+        }
+
+        foreach ($items as $index => $item) {
+            if (! is_array($item) || ! array_key_exists('unit', $item) || ! is_string($item['unit'])) {
+                continue;
+            }
+            $normalized = strtolower(trim($item['unit']));
+            $items[$index]['unit'] = $normalized === '' ? null : $normalized;
+        }
+
+        $this->merge(['items' => $items]);
+    }
+
     public function authorize(): bool
     {
         return $this->user() && in_array($this->user()->role, ['purchasing', 'admin'], true);
@@ -50,6 +69,7 @@ class SavePurchaseRequisitionRequest extends FormRequest
         return [
             'period_id' => ['required', 'integer', 'exists:periods,id'],
             'action' => ['required', Rule::in(['draft', 'submitted'])],
+            'save_mode' => ['nullable', 'string', Rule::in(['stay', 'exit'])],
             'notes' => ['nullable', 'string', 'max:5000'],
             // Optional on a draft, required on submit (decision 12).
             'port_of_discharge' => ['nullable', 'required_if:action,submitted', 'string', Rule::in(LogisticsTerms::ports())],
@@ -63,6 +83,7 @@ class SavePurchaseRequisitionRequest extends FormRequest
             'items.*.material_master_id' => ['required', 'integer', $activeMaterial],
             'items.*.material_name' => ['nullable', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit' => ['nullable', 'string', 'max:10', Rule::in(UnitCatalog::codes())],
             'items.*.shape' => ['nullable', Rule::in(PrItem::SHAPES)],
             'items.*.thickness' => ['nullable', 'numeric', 'gt:0'],
             'items.*.d_inner' => ['nullable', 'numeric', 'gt:0'],
@@ -85,6 +106,7 @@ class SavePurchaseRequisitionRequest extends FormRequest
             'items.*.material_master_id.required' => __('purchasing.validation.select_master'),
             'items.*.material_master_id.exists' => __('purchasing.validation.material_unavailable'),
             'items.*.quantity.min' => __('purchasing.validation.quantity_minimum'),
+            'items.*.unit.in' => __('materials.copy.invalid_unit'),
             'supplier_id.exists' => __('purchasing.validation.supplier_active'),
             'supplier_ids.*.exists' => __('purchasing.validation.supplier_active'),
             'port_of_discharge.required_if' => __('procurement.logistics.port_required_on_submit'),

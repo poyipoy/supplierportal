@@ -57,6 +57,7 @@ class WorkspaceShell
         'session.reconnect',
         'session.reauth',
         'profile.workspace-shortcuts.update',
+        'profile.print-defaults.*',
         'context-panel.*',
         'conversations.drawer.*',
         'conversations.unread-count',
@@ -90,6 +91,10 @@ class WorkspaceShell
         'table-views.*',
         '*.materials',
         '*.search',
+        // JSON endpoints that are not pages (they return data, never HTML).
+        'ui.lookups.*',
+        'finance.invoices.summary',
+        '*.eligible-prs',
         '*.po-suggestions',
         '*.pr-suggestions',
         '*.status',

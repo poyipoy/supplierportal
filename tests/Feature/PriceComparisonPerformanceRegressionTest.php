@@ -508,6 +508,74 @@ class PriceComparisonPerformanceRegressionTest extends TestCase
         $this->assertStringNotContainsString($historicalUrl, $response->getContent());
     }
 
+    public function test_vs_best_reuses_the_best_history_winners_until_procurement_data_changes(): void
+    {
+        $this->createVsBestPair('Cached Best Material', historicalPrice: 8, currentPrice: 10, quantity: 1, weightNeeded: 10);
+        $this->actingAs($this->purchasing);
+
+        [$first, $firstQueries] = $this->captureQueries(fn () => $this->vsBestRequest(length: 25));
+        [$second, $secondQueries] = $this->captureQueries(fn () => $this->vsBestRequest(length: 25));
+
+        // 8 USD/kg at the 16,000 benchmark rate.
+        $this->assertSame(128000.0, (float) $first->assertOk()->json('data.0.cells.best_price.raw'));
+        $this->assertSame(128000.0, (float) $second->assertOk()->json('data.0.cells.best_price.raw'));
+        $this->assertSame(
+            1,
+            $this->unrestrictedBestHistoryWindowCount(array_merge($firstQueries, $secondQueries)),
+            'vs-best ranked the whole purchase history again; the best-history winners must be reused across statements and requests.',
+        );
+
+        // A cheaper purchase of the same material wins immediately (creating the PO bumps the procurement cache version).
+        $this->createVsBestPair('Cached Best Material', historicalPrice: 6, currentPrice: 10, quantity: 1, weightNeeded: 10);
+        $cheaper = $this->vsBestRequest(length: 25)->assertOk()->assertJsonCount(2, 'data');
+        $this->assertSame([96000.0, 96000.0], array_map(
+            static fn (array $row): float => (float) $row['cells']['best_price']['raw'],
+            $cheaper->json('data'),
+        ));
+
+        // Cancelling the winning purchase order restores the previous best price.
+        PurchaseOrder::query()->latest('id')->firstOrFail()->update(['status' => 'cancelled']);
+        $restored = $this->vsBestRequest(length: 25)->assertOk()->assertJsonCount(2, 'data');
+        $this->assertSame([128000.0, 128000.0], array_map(
+            static fn (array $row): float => (float) $row['cells']['best_price']['raw'],
+            $restored->json('data'),
+        ));
+    }
+
+    public function test_historical_material_options_are_reused_until_procurement_data_changes(): void
+    {
+        $this->createVsBestPair('Cached Option Material', historicalPrice: 8, currentPrice: 10, quantity: 1, weightNeeded: 10);
+        $this->actingAs($this->purchasing);
+        $materialNames = static fn ($response): array => array_column($response->json('materials'), 'name');
+
+        [$first] = $this->captureQueries(fn () => $this->getJson(route('purchasing.comparison.historical.materials')));
+        [$second, $secondQueries] = $this->captureQueries(fn () => $this->getJson(route('purchasing.comparison.historical.materials')));
+
+        $this->assertContains('Cached Option Material', $materialNames($first->assertOk()));
+        $this->assertSame($first->json('materials'), $second->assertOk()->json('materials'));
+        $this->assertSame(
+            0,
+            $this->countQueriesContaining($secondQueries, 'from `po_quotations` as `pq`'),
+            'Historical material options re-read the purchase history on every request.',
+        );
+
+        $this->createVsBestPair('Newly Purchased Material', historicalPrice: 9, currentPrice: 10, quantity: 1, weightNeeded: 10);
+
+        $this->assertContains(
+            'Newly Purchased Material',
+            $materialNames($this->getJson(route('purchasing.comparison.historical.materials'))->assertOk()),
+        );
+    }
+
+    private function unrestrictedBestHistoryWindowCount(array $queries): int
+    {
+        return collect($queries)->filter(function (array $query): bool {
+            $sql = strtolower($query['query']);
+
+            return str_contains($sql, 'row_number() over') && ! str_contains($sql, '`qi`.`id` in (');
+        })->count();
+    }
+
     private function createEligibleRequisition(string $materialName): PurchaseRequisition
     {
         $requisition = $this->createRequisition($materialName);

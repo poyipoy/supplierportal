@@ -372,6 +372,17 @@ final class AwardConsolidationGridBuilder
         return GridResponse::row(
             id: (string) $award->getRouteKey(),
             cells: $cells,
+            actions: $quotationUrl !== null
+                ? [
+                    GridAction::make(
+                        key: 'detail',
+                        label: __('purchasing.copy.view_quotation'),
+                        url: $quotationUrl,
+                        primary: true,
+                        icon: 'eye',
+                    ),
+                ]
+                : [],
             selectable: true,
             extraMeta: [
                 'pr_item_id' => (int) $award->pr_item_id,

@@ -690,7 +690,11 @@
             for (const [key, value] of formData.entries()) {
                 if (key === '_token' || key === '_method') continue;
                 if (typeof value === 'string') {
-                    url.searchParams.set(key, value);
+                    if (key.endsWith('[]')) {
+                        url.searchParams.append(key, value);
+                    } else {
+                        url.searchParams.set(key, value);
+                    }
                 }
             }
 

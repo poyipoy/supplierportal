@@ -5,10 +5,15 @@ namespace Tests\Feature;
 use App\Events\ExportProgressUpdated;
 use App\Exports\Advanced\ExportColumn;
 use App\Exports\PurchaseOrdersExport;
+use App\Exports\RequisitionsExport;
 use App\Http\Requests\Export\Filters\PurchaseOrderExportFilters;
+use App\Http\Requests\Export\Filters\RequisitionExportFilters;
 use App\Jobs\ProcessExportJob;
 use App\Models\ExportJob;
+use App\Models\Period;
+use App\Models\PrItem;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequisition;
 use App\Models\User;
 use App\Services\ExportProgressService;
 use App\Support\Export\ExportDefinitions;
@@ -284,5 +289,55 @@ class AdvancedPurchaseOrderExportTest extends TestCase
                 file_put_contents(base_path('UI-REDESIGN-RESULT/export-column-designer/http-output-'.$locale.'.'.$format), file_get_contents($path));
             }
         }
+    }
+
+    public function test_report_export_filters_accept_multi_value_arrays_and_reject_numeric_supplier_ids(): void
+    {
+        $multiSupplier = PurchaseOrderExportFilters::validated(
+            Request::create('/', 'POST', ['supplier_id' => [$this->supplier->hash, $this->foreignSupplier->hash]])
+        );
+        $this->assertSame([$this->supplier->id, $this->foreignSupplier->id], $multiSupplier['supplier_id']);
+
+        $exportSingle = new PurchaseOrdersExport($this->supplier->id);
+        $this->assertSame(1, $exportSingle->query()->count());
+
+        $exportPo = new PurchaseOrdersExport($multiSupplier['supplier_id']);
+        $this->assertSame(2, $exportPo->query()->count());
+
+        $periodA = Period::create(['name' => 'Multi Period A', 'month' => 1, 'year' => 2026, 'status' => 'open', 'created_by' => $this->purchasing->id]);
+        $periodB = Period::create(['name' => 'Multi Period B', 'month' => 2, 'year' => 2026, 'status' => 'open', 'created_by' => $this->purchasing->id]);
+        $periodC = Period::create(['name' => 'Multi Period C', 'month' => 3, 'year' => 2026, 'status' => 'open', 'created_by' => $this->purchasing->id]);
+
+        foreach ([$periodA, $periodB, $periodC] as $idx => $period) {
+            $pr = PurchaseRequisition::create([
+                'period_id' => $period->id,
+                'pr_number' => 'PR-MULTI-00'.($idx + 1),
+                'created_by' => $this->purchasing->id,
+                'status' => 'draft',
+            ]);
+            PrItem::create([
+                'pr_id' => $pr->id,
+                'material_name' => 'STEEL-'.($idx + 1),
+                'shape' => 'Round',
+                'quantity' => 1,
+                'weight_needed' => '5.0000',
+            ]);
+        }
+
+        $scalarPeriod = RequisitionExportFilters::validated(Request::create('/', 'POST', ['period_id' => (string) $periodA->id]));
+        $this->assertSame($periodA->id, $scalarPeriod['period_id']);
+
+        $arrayPeriods = RequisitionExportFilters::validated(Request::create('/', 'POST', ['period_id' => [(string) $periodA->id, (string) $periodB->id]]));
+        $this->assertSame([$periodA->id, $periodB->id], $arrayPeriods['period_id']);
+
+        $csvPeriods = RequisitionExportFilters::validated(Request::create('/', 'POST', ['period_id' => $periodA->id.','.$periodB->id]));
+        $this->assertSame([$periodA->id, $periodB->id], $csvPeriods['period_id']);
+
+        $reqExport = new RequisitionsExport($arrayPeriods['period_id']);
+        $this->assertSame(2, $reqExport->query()->count());
+
+        $this->actingAs($this->purchasing)
+            ->postJson(route('purchasing.export.purchase-orders'), ['supplier_id' => [$this->supplier->hash, (string) $this->supplier->id]])
+            ->assertNotFound();
     }
 }

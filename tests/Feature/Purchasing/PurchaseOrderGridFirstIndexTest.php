@@ -114,14 +114,14 @@ class PurchaseOrderGridFirstIndexTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_search_link_opens_find_with_the_escaped_value(): void
+    public function test_search_link_marks_find_active_with_the_escaped_value(): void
     {
         $html = $this->actingAs($this->purchasing)
             ->get(route('purchasing.purchase-orders.index', ['search' => '<PO/05>']))
             ->assertOk()
             ->getContent();
 
-        $this->assertMatchesRegularExpression('/aria-controls="poGrid-find"\s+aria-expanded="true"/', $html);
+        $this->assertMatchesRegularExpression('/aria-haspopup="dialog"\s+aria-controls="poGrid-search"\s+aria-pressed="true"/', $html);
         $this->assertStringContainsString('value="&lt;PO/05&gt;"', $html);
         $this->assertSame('<PO/05>', $this->gridConfig($html)['initialSearch']);
     }

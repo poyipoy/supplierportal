@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finance;
 
 use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
+use App\Http\Controllers\Concerns\ShowsDrpLine;
 use App\Http\Controllers\Controller;
 use App\Models\GaClaim;
 use App\Models\LocalInvoice;
@@ -20,6 +21,7 @@ use App\Support\Grid\FinanceDrpGridBuilder;
 use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +29,8 @@ use Illuminate\Validation\Rule;
 
 class FinanceDrpController extends Controller
 {
+    use ShowsDrpLine;
+
     public function indexSupplier(Request $request, FinanceDrpGridBuilder $gridBuilder)
     {
         $filters = $request->validate([
@@ -136,8 +140,22 @@ class FinanceDrpController extends Controller
 
         return view('finance.drp.show', [
             'batch' => $batch,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation(
+                ['finance.drp.'.($batch->batch_type === PaymentBatch::TYPE_GA ? 'ga' : 'supplier'), 'finance.drp.paid.index'],
+                'finance.drp.show',
+                $batch->getRouteKey(),
+            ),
             'voucherService' => $voucherService,
         ]);
+    }
+
+    public function showLine(
+        PaymentBatch $batch,
+        PaymentItem $paymentItem,
+        PaymentVoucherService $voucherService,
+        Request $request,
+    ) {
+        return $this->renderDrpLine($batch, $paymentItem, $voucherService, $request, readOnly: false);
     }
 
     public function finalize(PaymentBatch $batch, Request $request, PaymentBatchService $service)

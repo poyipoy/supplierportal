@@ -121,7 +121,7 @@ class ApprovalSettingController extends Controller
         $page = GridQueryApplier::apply(
             query: $query,
             request: GridRequest::fromHttpRequest($request),
-            columns: $this->pendingGridColumnMap(),
+            columns: $this->pendingGridColumnMap($policy, $actor, $actorEmployeeId),
             defaultOrder: static function (Builder $q): void {
                 $q->orderBy('ga_claims.submitted_at')->orderBy('ga_claims.id');
             },
@@ -287,8 +287,11 @@ class ApprovalSettingController extends Controller
         return redirect($redirect)->with($count > 0 ? 'success' : 'info', $message);
     }
 
-    private function pendingGridColumnMap(): GridColumnMap
-    {
+    private function pendingGridColumnMap(
+        ?DeptHeadApprovalPolicyService $policy = null,
+        mixed $actor = null,
+        mixed $actorEmployeeId = null,
+    ): GridColumnMap {
         return new GridColumnMap([
             GridColumn::text(
                 key: 'claim_number',
@@ -336,6 +339,44 @@ class ApprovalSettingController extends Controller
                 dbColumn: 'ga_claims.amount',
                 sortable: true,
                 filterable: true,
+            ),
+            GridColumn::enum(
+                key: 'policy_status',
+                allowedValues: ['self_claim', 'required', 'exempt'],
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion) use ($policy, $actor, $actorEmployeeId): void {
+                    $values = $criterion->op === GridFilterCriterion::OP_IN
+                        ? $criterion->values
+                        : ($criterion->val !== null ? [$criterion->val] : []);
+                    if ($values === [] || $policy === null) {
+                        return;
+                    }
+                    $candidates = GaClaim::query()
+                        ->where('status', GaClaim::STATUS_PENDING_DEPT_HEAD)
+                        ->whereNull('advance_claim_id')
+                        ->with(['employee:id,user_id', 'department:id,head_employee_id,dept_head_approval_mode,is_active'])
+                        ->get(['id', 'employee_id', 'department_id', 'claim_type', 'advance_claim_id']);
+
+                    $matchedIds = [];
+                    foreach ($candidates as $candidate) {
+                        $isOwn = ($actorEmployeeId !== null && (int) $actorEmployeeId === (int) $candidate->employee_id)
+                            || ($actor !== null && $candidate->employee?->user_id !== null && (int) $candidate->employee->user_id === (int) $actor->id);
+                        $state = $isOwn
+                            ? 'self_claim'
+                            : ($policy->requiresFor((string) $candidate->claim_type, $candidate->department, $candidate->advance_claim_id) ? 'required' : 'exempt');
+                        $matches = in_array($state, $values, true);
+                        if ($criterion->op === GridFilterCriterion::OP_NEQ ? ! $matches : $matches) {
+                            $matchedIds[] = $candidate->id;
+                        }
+                    }
+
+                    if ($matchedIds === []) {
+                        $q->whereRaw('1 = 0');
+                    } else {
+                        $q->whereIn('ga_claims.id', $matchedIds);
+                    }
+                },
             ),
         ]);
     }
@@ -396,7 +437,12 @@ class ApprovalSettingController extends Controller
                 'minWidth' => 190,
                 'flex' => 1,
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'required', 'label' => __('ga.approval_settings.policy_match_required')],
+                    ['value' => 'exempt', 'label' => __('ga.approval_settings.policy_match_exempt')],
+                    ['value' => 'self_claim', 'label' => __('ga.approval_settings.self_claim_cannot_bypass')],
+                ],
             ],
             [
                 'field' => 'actions',

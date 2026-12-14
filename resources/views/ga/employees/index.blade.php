@@ -59,6 +59,7 @@
         :title="__('ga.labels.employee_register')"
         variant="index"
         table-key="ga.employees"
+        drill-action="detail"
         :data-url="route($resolvedPrefix.'.grid-data')"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
@@ -137,43 +138,84 @@
         $editLinkedUserVal = $isEditModalOld ? (int) old('linked_user_id', (int) $emp->user_id) : (int) $emp->user_id;
         $editActiveBankCount = (int) ($emp->active_bank_accounts_count ?? $emp->bankAccounts->where('is_active', true)->count());
     @endphp
-    <dialog class="ui-native-dialog ui-density-modal" id="editEmployeeModal-{{ $emp->id }}" data-employee-hash="{{ $emp->hash }}" aria-labelledby="editEmployeeModalTitle-{{ $emp->id }}" closedby="any">
+    <dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editEmployeeModal-{{ $emp->id }}" data-employee-hash="{{ $emp->hash }}" aria-labelledby="editEmployeeModalTitle-{{ $emp->id }}" closedby="any" style="--ui-dialog-max-width: 42rem;">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form method="POST" action="{{ route($resolvedPrefix.'.update', $emp) }}" x-data="{ accountMode: @js($editAccountMode) }">
+            <form method="POST" action="{{ route($resolvedPrefix.'.update', $emp) }}" x-data="{ accountMode: @js($editAccountMode) }" class="modal-content">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="_employee_modal" value="edit_{{ $emp->id }}">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h2 id="editEmployeeModalTitle-{{ $emp->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.actions.edit_employee') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                    <h2 id="editEmployeeModalTitle-{{ $emp->id }}" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.actions.edit_employee') }}</h2>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+                </div>
+
+                <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                    <div class="ui-infor-dialog__commands-group">
+                        <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                            <span class="ui-ag-command__label tw:font-bold">{{ __('local_invoice.actions.save_changes') }}</span>
+                        </button>
+                        <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                            <span class="ui-ag-command__label">{{ __('local_invoice.actions.cancel') }}</span>
+                        </button>
                     </div>
-                    <div class="modal-body tw:space-y-3 tw:text-ui-xs">
-                        <div>
-                            <label for="emp-name-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+                </div>
+
+                <div class="modal-body tw:space-y-4">
+                    <div class="ui-infor-dialog__fields">
+                        <label for="emp-name-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                        <div class="ui-infor-dialog__control">
                             <input id="emp-name-{{ $emp->id }}" type="text" name="name" maxlength="150" class="ui-input ui-input--sm" value="{{ $editNameVal }}" required>
                         </div>
-                        <div>
-                            <label for="emp-npk-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.employees.npk') }}</label>
+
+                        <label for="emp-npk-{{ $emp->id }}" class="ui-infor-dialog__label">{{ __('ga.employees.npk') }}:</label>
+                        <div class="ui-infor-dialog__control">
                             <input id="emp-npk-{{ $emp->id }}" type="text" name="npk" maxlength="40" class="ui-input ui-input--sm ui-tabular-nums" value="{{ $editNpkVal }}" placeholder="{{ __('ga.employees.npk_placeholder') }}">
                         </div>
-                        <div>
-                            <x-ui.searchable-select
+
+                        @php
+                            $editDeptOption = collect($editDeptOptions)->firstWhere('value', $editDeptVal);
+                            $editDeptLabel = (string) ($editDeptOption['label'] ?? ($emp->departmentRef?->name ?? ''));
+                            $editLinkedUserObj = $editLinkedUserVal > 0 ? $linkablePool->firstWhere('id', $editLinkedUserVal) : null;
+                            $editLinkedUserLabel = $editLinkedUserObj
+                                ? $editLinkedUserObj->name.' ('.$editLinkedUserObj->email.')'
+                                : '';
+                        @endphp
+                        <label for="emp-dept-{{ $emp->id }}" class="ui-infor-dialog__label @if($canChangeDepartment) ui-infor-dialog__label--required @endif">
+                            {{ __('local_invoice.labels.department') }}@if($canChangeDepartment) <span class="tw:text-error" aria-hidden="true">*</span>@endif:
+                        </label>
+                        <div class="ui-infor-dialog__control">
+                            <x-ui.browse-field
+                                entity="departments"
                                 name="department_id"
                                 id="emp-dept-{{ $emp->id }}"
-                                :label="__('local_invoice.labels.department')"
-                                :placeholder="__('departments.fields.target_department_placeholder')"
-                                :options="$editDeptOptions"
+                                mode="select"
+                                value-key="hash"
                                 :value="$editDeptVal"
+                                :display-value="$editDeptLabel"
+                                :placeholder="__('departments.fields.target_department_placeholder')"
                                 :disabled="! $canChangeDepartment"
-                                :helper="! $canChangeDepartment ? __('departments.employee_form.department_locked_ga_hint') : null"
-                                :error="$isEditModalOld ? $errors->first('department_id') : null"
                                 :required="$canChangeDepartment"
                                 :clearable="false"
-                                size="sm"
                             />
+                            @if(! $canChangeDepartment)
+                                <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.employee_form.department_locked_ga_hint') }}</p>
+                            @endif
+                            @if($isEditModalOld && $errors->has('department_id'))
+                                <div class="ui-field-error tw:text-ui-xs">{{ $errors->first('department_id') }}</div>
+                            @endif
                         </div>
-                        <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+
+                        <label for="emp-active-{{ $emp->id }}" class="ui-infor-dialog__label">{{ __('ga.labels.employee_status') }}:</label>
+                        <div class="ui-infor-dialog__control">
+                            <select id="emp-active-{{ $emp->id }}" name="is_active" class="ui-select ui-select--sm">
+                                <option value="1" @selected($editActiveVal)>{{ __('ga.labels.active_claims') }}</option>
+                                <option value="0" @selected(! $editActiveVal)>{{ __('common.labels_review.inactive') }}</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="ui-infor-dialog__section">
+                        <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:text-ui-xs">
                             <div class="tw:min-w-0">
                                 <span class="tw:block tw:font-semibold tw:text-on-surface">{{ __('ga.bank_accounts.primary_summary_title') }}</span>
                                 <span class="tw:block tw:text-on-surface-variant">
@@ -188,72 +230,73 @@
                                 <span>{{ __('ga.bank_accounts.manage_button') }}</span>
                             </x-ui.button>
                         </div>
-                        <div>
-                            <label for="emp-active-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.labels.employee_status') }}</label>
-                            <select id="emp-active-{{ $emp->id }}" name="is_active" class="ui-select ui-select--sm">
-                                <option value="1" @selected($editActiveVal)>{{ __('ga.labels.active_claims') }}</option>
-                                <option value="0" @selected(! $editActiveVal)>{{ __('common.labels_review.inactive') }}</option>
-                            </select>
-                        </div>
+                    </div>
 
-                        {{-- Portal Account Provisioning / Linking --}}
-                        <div class="tw:border-t tw:border-outline-variant tw:pt-3 tw:grid tw:gap-2.5">
-                            <label for="emp-acc-mode-{{ $emp->id }}" class="ui-label tw:mb-0.5 tw:font-semibold">
-                                {{ __('ga.account.section_title') }}
-                            </label>
-                            @if($emp->user)
-                                <div class="tw:rounded-ui-sm tw:bg-surface-container tw:p-2.5 tw:text-ui-xs">
-                                    {{ __('ga.account.currently_linked', ['email' => $emp->user->email, 'role' => strtoupper($emp->user->role)]) }}
-                                </div>
-                            @endif
-
-                            <select id="emp-acc-mode-{{ $emp->id }}" name="account_mode" x-model="accountMode" class="ui-select ui-select--sm">
-                                <option value="keep">{{ __('ga.account.mode_keep') }}</option>
-                                <option value="create_new">{{ __('ga.account.mode_create_new') }}</option>
-                                <option value="link_existing">{{ __('ga.account.mode_link_existing') }}</option>
-                                @if($emp->user)
-                                    <option value="unlink">{{ __('ga.account.mode_unlink') }}</option>
-                                @endif
-                            </select>
-
-                            <div x-show="accountMode === 'create_new'" x-cloak class="tw:grid tw:gap-2">
-                                <div>
-                                    <label for="emp-email-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                                    <input id="emp-email-{{ $emp->id }}" type="email" name="account_email" maxlength="255" value="{{ $editEmailVal }}" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
-                                </div>
-                                <div>
-                                    <label for="emp-pass-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                                    <input id="emp-pass-{{ $emp->id }}" type="password" name="account_password" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
-                                </div>
-                                <div>
-                                    <label for="emp-pass-confirm-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                                    <input id="emp-pass-confirm-{{ $emp->id }}" type="password" name="account_password_confirmation" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
-                                </div>
+                    {{-- Portal Account Provisioning / Linking --}}
+                    <div class="ui-infor-dialog__section tw:space-y-3">
+                        <h3 class="ui-infor-dialog__section-title">{{ __('ga.account.section_title') }}</h3>
+                        @if($emp->user)
+                            <div class="tw:rounded-ui-sm tw:bg-surface-container tw:p-2.5 tw:text-ui-xs">
+                                {{ __('ga.account.currently_linked', ['email' => $emp->user->email, 'role' => strtoupper($emp->user->role)]) }}
                             </div>
+                        @endif
 
-                            <div x-show="accountMode === 'link_existing'" x-cloak>
-                                <label for="emp-link-{{ $emp->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                                <select id="emp-link-{{ $emp->id }}" name="linked_user_id" x-bind:disabled="accountMode !== 'link_existing'" x-bind:required="accountMode === 'link_existing'" class="ui-select ui-select--sm">
-                                    <option value="">{{ __('ga.account.select_existing_placeholder') }}</option>
-                                    @foreach($linkablePool as $staffUser)
-                                        @if(! $staffUser->employee || (int) $staffUser->employee->id === (int) $emp->id)
-                                            <option value="{{ $staffUser->id }}" @selected($editLinkedUserVal === (int) $staffUser->id)>
-                                                {{ $staffUser->name }} ({{ $staffUser->email }} · {{ strtoupper($staffUser->role) }})
-                                            </option>
-                                        @endif
-                                    @endforeach
+                        <div class="ui-infor-dialog__fields">
+                            <label for="emp-acc-mode-{{ $emp->id }}" class="ui-infor-dialog__label">{{ __('ga.account.section_title') }}:</label>
+                            <div class="ui-infor-dialog__control">
+                                <select id="emp-acc-mode-{{ $emp->id }}" name="account_mode" x-model="accountMode" class="ui-select ui-select--sm">
+                                    <option value="keep">{{ __('ga.account.mode_keep') }}</option>
+                                    <option value="create_new">{{ __('ga.account.mode_create_new') }}</option>
+                                    <option value="link_existing">{{ __('ga.account.mode_link_existing') }}</option>
+                                    @if($emp->user)
+                                        <option value="unlink">{{ __('ga.account.mode_unlink') }}</option>
+                                    @endif
                                 </select>
                             </div>
                         </div>
+
+                        <div x-show="accountMode === 'create_new'" x-cloak class="ui-infor-dialog__fields">
+                            <label for="emp-email-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                            <div class="ui-infor-dialog__control">
+                                <input id="emp-email-{{ $emp->id }}" type="email" name="account_email" maxlength="255" value="{{ $editEmailVal }}" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
+                            </div>
+
+                            <label for="emp-pass-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                            <div class="ui-infor-dialog__control">
+                                <input id="emp-pass-{{ $emp->id }}" type="password" name="account_password" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
+                            </div>
+
+                            <label for="emp-pass-confirm-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                            <div class="ui-infor-dialog__control">
+                                <input id="emp-pass-confirm-{{ $emp->id }}" type="password" name="account_password_confirmation" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
+                            </div>
+                        </div>
+
+                        <fieldset x-show="accountMode === 'link_existing'" x-cloak x-bind:disabled="accountMode !== 'link_existing'" class="tw:m-0 tw:border-0 tw:p-0">
+                            <div class="ui-infor-dialog__fields">
+                                <label for="emp-link-{{ $emp->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                                <div class="ui-infor-dialog__control">
+                                    <x-ui.browse-field
+                                        entity="users"
+                                        name="linked_user_id"
+                                        id="emp-link-{{ $emp->id }}"
+                                        mode="select"
+                                        context="unlinked"
+                                        value-key="id"
+                                        :value="$editLinkedUserVal > 0 ? (string) $editLinkedUserVal : ''"
+                                        :display-value="$editLinkedUserLabel"
+                                        :placeholder="__('ga.account.select_existing_placeholder')"
+                                        :required="true"
+                                    />
+                                </div>
+                            </div>
+                        </fieldset>
                     </div>
-                    <div class="modal-footer tw:gap-2">
-                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                            <span>{{ __('local_invoice.actions.cancel') }}</span>
-                        </x-ui.button>
-                        <x-ui.button type="submit" variant="primary" size="sm">
-                            <span>{{ __('local_invoice.actions.save_changes') }}</span>
-                        </x-ui.button>
-                    </div>
+                </div>
+
+                <div class="ui-infor-dialog__statusbar">
+                    <span>{{ __('ga.actions.edit_employee') }}</span>
+                    <span>{{ $emp->name }}</span>
                 </div>
             </form>
         </div>
@@ -261,37 +304,68 @@
 @endforeach
 
 {{-- Reusable Dynamic Edit Employee Modal (hydrates Page 2+ / sorted / QBE rows via pure DOM textContent) --}}
-<dialog class="ui-native-dialog ui-density-modal" id="editEmployeeModalDynamic" aria-labelledby="editEmployeeModalDynamicTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editEmployeeModalDynamic" aria-labelledby="editEmployeeModalDynamicTitle" closedby="any" style="--ui-dialog-max-width: 42rem;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form id="editEmployeeDynamicForm" method="POST" action="">
+        <form id="editEmployeeDynamicForm" method="POST" action="" class="modal-content">
             @csrf
             @method('PUT')
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="editEmployeeModalDynamicTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.actions.edit_employee') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 id="editEmployeeModalDynamicTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.actions.edit_employee') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+            </div>
+
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('local_invoice.actions.save_changes') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('local_invoice.actions.cancel') }}</span>
+                    </button>
                 </div>
-                <div class="modal-body tw:space-y-3 tw:text-ui-xs">
-                    <div>
-                        <label for="dyn-emp-name" class="ui-label tw:mb-1 tw:font-semibold">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+            </div>
+
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="dyn-emp-name" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="dyn-emp-name" type="text" name="name" maxlength="150" class="ui-input ui-input--sm" required>
                     </div>
-                    <div>
-                        <label for="dyn-emp-npk" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.employees.npk') }}</label>
+
+                    <label for="dyn-emp-npk" class="ui-infor-dialog__label">{{ __('ga.employees.npk') }}:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="dyn-emp-npk" type="text" name="npk" maxlength="40" class="ui-input ui-input--sm ui-tabular-nums" placeholder="{{ __('ga.employees.npk_placeholder') }}">
                     </div>
-                    <div>
-                        <label for="dyn-emp-dept" class="ui-label tw:mb-1 tw:font-semibold">{{ __('local_invoice.labels.department') }}</label>
-                        <select id="dyn-emp-dept" name="department_id" class="ui-select ui-select--sm" @disabled(! $canChangeDepartment) @required($canChangeDepartment) data-native-select="true">
-                            @foreach(($activeDepartments ?? collect()) as $deptOpt)
-                                <option value="{{ $deptOpt->hash }}">{{ $deptOpt->name }}</option>
-                            @endforeach
-                        </select>
+
+                    <label for="dyn-emp-dept" class="ui-infor-dialog__label">{{ __('local_invoice.labels.department') }}:</label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="departments"
+                            name="department_id"
+                            id="dyn-emp-dept"
+                            mode="select"
+                            value-key="hash"
+                            :placeholder="__('departments.fields.target_department_placeholder')"
+                            :disabled="! $canChangeDepartment"
+                            :required="$canChangeDepartment"
+                            :clearable="false"
+                        />
                         @if(! $canChangeDepartment)
                             <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.employee_form.department_locked_ga_hint') }}</p>
                         @endif
                     </div>
-                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
+
+                    <label for="dyn-emp-active" class="ui-infor-dialog__label">{{ __('ga.labels.employee_status') }}:</label>
+                    <div class="ui-infor-dialog__control">
+                        <select id="dyn-emp-active" name="is_active" class="ui-select ui-select--sm" data-native-select="true">
+                            <option value="1">{{ __('ga.labels.active_claims') }}</option>
+                            <option value="0">{{ __('common.labels_review.inactive') }}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="ui-infor-dialog__section">
+                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:text-ui-xs">
                         <div class="tw:min-w-0">
                             <span class="tw:block tw:font-semibold tw:text-on-surface">{{ __('ga.bank_accounts.primary_summary_title') }}</span>
                             <span id="dyn-emp-bank-summary" class="tw:block tw:text-on-surface-variant ui-tabular-nums"></span>
@@ -301,59 +375,64 @@
                             <span>{{ __('ga.bank_accounts.manage_button') }}</span>
                         </a>
                     </div>
-                    <div>
-                        <label for="dyn-emp-active" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.labels.employee_status') }}</label>
-                        <select id="dyn-emp-active" name="is_active" class="ui-select ui-select--sm" data-native-select="true">
-                            <option value="1">{{ __('ga.labels.active_claims') }}</option>
-                            <option value="0">{{ __('common.labels_review.inactive') }}</option>
-                        </select>
-                    </div>
-                    <div class="tw:border-t tw:border-outline-variant tw:pt-3 tw:grid tw:gap-2.5">
-                        <label for="dyn-emp-acc-mode" class="ui-label tw:mb-0.5 tw:font-semibold">{{ __('ga.account.section_title') }}</label>
-                        <div id="dyn-emp-linked-info" class="tw:hidden tw:rounded-ui-sm tw:bg-surface-container tw:p-2.5 tw:text-ui-xs" hidden></div>
-                        <select id="dyn-emp-acc-mode" name="account_mode" class="ui-select ui-select--sm" data-native-select="true">
-                            <option value="keep">{{ __('ga.account.mode_keep') }}</option>
-                            <option value="create_new">{{ __('ga.account.mode_create_new') }}</option>
-                            <option value="link_existing">{{ __('ga.account.mode_link_existing') }}</option>
-                            <option id="dyn-emp-unlink-opt" value="unlink" hidden disabled>{{ __('ga.account.mode_unlink') }}</option>
-                        </select>
-                        <div id="dyn-emp-create-fields" class="tw:hidden tw:grid tw:gap-2" hidden>
-                            <div>
-                                <label for="dyn-emp-email" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
-                                <input id="dyn-emp-email" type="email" name="account_email" maxlength="255" disabled autocomplete="off" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
-                            </div>
-                            <div>
-                                <label for="dyn-emp-pass" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
-                                <input id="dyn-emp-pass" type="password" name="account_password" disabled minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
-                            </div>
-                            <div>
-                                <label for="dyn-emp-pass-confirm" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
-                                <input id="dyn-emp-pass-confirm" type="password" name="account_password_confirmation" disabled minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
-                            </div>
-                        </div>
-                        <div id="dyn-emp-link-fields" class="tw:hidden" hidden>
-                            <label for="dyn-emp-link" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span></label>
-                            <select id="dyn-emp-link" name="linked_user_id" disabled class="ui-select ui-select--sm" data-native-select="true">
-                                <option value="">{{ __('ga.account.select_existing_placeholder') }}</option>
-                                @foreach($linkablePool as $staffUser)
-                                    <option
-                                        value="{{ $staffUser->id }}"
-                                        data-user-email="{{ $staffUser->email }}"
-                                        data-user-taken="{{ $staffUser->employee ? '1' : '0' }}"
-                                    >{{ $staffUser->name }} ({{ $staffUser->email }} · {{ strtoupper($staffUser->role) }})</option>
-                                @endforeach
+                </div>
+
+                <div class="ui-infor-dialog__section tw:space-y-3">
+                    <h3 class="ui-infor-dialog__section-title">{{ __('ga.account.section_title') }}</h3>
+                    <div id="dyn-emp-linked-info" class="tw:hidden tw:rounded-ui-sm tw:bg-surface-container tw:p-2.5 tw:text-ui-xs" hidden></div>
+
+                    <div class="ui-infor-dialog__fields">
+                        <label for="dyn-emp-acc-mode" class="ui-infor-dialog__label">{{ __('ga.account.section_title') }}:</label>
+                        <div class="ui-infor-dialog__control">
+                            <select id="dyn-emp-acc-mode" name="account_mode" class="ui-select ui-select--sm" data-native-select="true">
+                                <option value="keep">{{ __('ga.account.mode_keep') }}</option>
+                                <option value="create_new">{{ __('ga.account.mode_create_new') }}</option>
+                                <option value="link_existing">{{ __('ga.account.mode_link_existing') }}</option>
+                                <option id="dyn-emp-unlink-opt" value="unlink" hidden disabled>{{ __('ga.account.mode_unlink') }}</option>
                             </select>
                         </div>
                     </div>
+
+                    <div id="dyn-emp-create-fields" class="tw:hidden ui-infor-dialog__fields" hidden>
+                        <label for="dyn-emp-email" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                        <div class="ui-infor-dialog__control">
+                            <input id="dyn-emp-email" type="email" name="account_email" maxlength="255" disabled autocomplete="off" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
+                        </div>
+
+                        <label for="dyn-emp-pass" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                        <div class="ui-infor-dialog__control">
+                            <input id="dyn-emp-pass" type="password" name="account_password" disabled minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
+                        </div>
+
+                        <label for="dyn-emp-pass-confirm" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                        <div class="ui-infor-dialog__control">
+                            <input id="dyn-emp-pass-confirm" type="password" name="account_password_confirmation" disabled minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
+                        </div>
+                    </div>
+
+                    <fieldset id="dyn-emp-link-fields" class="tw:hidden tw:m-0 tw:border-0 tw:p-0" hidden disabled>
+                        <div class="ui-infor-dialog__fields">
+                            <label for="dyn-emp-link" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                            <div class="ui-infor-dialog__control">
+                                <x-ui.browse-field
+                                    entity="users"
+                                    name="linked_user_id"
+                                    id="dyn-emp-link"
+                                    mode="select"
+                                    context="unlinked"
+                                    value-key="id"
+                                    :placeholder="__('ga.account.select_existing_placeholder')"
+                                    :required="true"
+                                />
+                            </div>
+                        </div>
+                    </fieldset>
                 </div>
-                <div class="modal-footer tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                        <span>{{ __('local_invoice.actions.cancel') }}</span>
-                    </x-ui.button>
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <span>{{ __('local_invoice.actions.save_changes') }}</span>
-                    </x-ui.button>
-                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('ga.actions.edit_employee') }}</span>
+                <span>{{ __('ga.account.section_title') }}</span>
             </div>
         </form>
     </div>
@@ -363,112 +442,154 @@
 @php
     $isAddModalOld = old('_employee_modal') === 'add';
 @endphp
-<dialog class="ui-native-dialog ui-density-modal" id="addEmployeeModal" aria-labelledby="addEmployeeModalTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="addEmployeeModal" aria-labelledby="addEmployeeModalTitle" closedby="any" style="--ui-dialog-max-width: 42rem;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" action="{{ route($resolvedPrefix.'.store') }}" x-data="{ accountMode: @js($isAddModalOld ? old('account_mode', EmployeeAccountService::MODE_NONE) : EmployeeAccountService::MODE_NONE) }">
+        <form method="POST" action="{{ route($resolvedPrefix.'.store') }}" x-data="{ accountMode: @js($isAddModalOld ? old('account_mode', EmployeeAccountService::MODE_NONE) : EmployeeAccountService::MODE_NONE) }" class="modal-content">
             @csrf
             <input type="hidden" name="_employee_modal" value="add">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="addEmployeeModalTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.actions.add_employee_full') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 id="addEmployeeModalTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.actions.add_employee_full') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+            </div>
+
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="plus" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('ga.actions.save_employee') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('local_invoice.actions.cancel') }}</span>
+                    </button>
                 </div>
-                <div class="modal-body tw:space-y-3 tw:text-ui-xs">
-                    <div>
-                        <label for="add-emp-name" class="ui-label tw:mb-1 tw:font-semibold">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+            </div>
+
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="add-emp-name" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('common.fields.full_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-emp-name" type="text" name="name" maxlength="150" value="{{ $isAddModalOld ? old('name') : '' }}" class="ui-input ui-input--sm" required placeholder="{{ __('ga.review.name_example') }}">
                     </div>
-                    <div>
-                        <label for="add-emp-npk" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.employees.npk') }}</label>
+
+                    <label for="add-emp-npk" class="ui-infor-dialog__label">{{ __('ga.employees.npk') }}:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-emp-npk" type="text" name="npk" maxlength="40" value="{{ $isAddModalOld ? old('npk') : '' }}" class="ui-input ui-input--sm ui-tabular-nums" placeholder="{{ __('ga.employees.npk_placeholder') }}">
                     </div>
-                    <div>
-                        <x-ui.searchable-select
+
+                    @php
+                        $addDeptVal = $isAddModalOld ? (string) old('department_id', '') : '';
+                        $addDeptObj = $addDeptVal !== '' ? collect($activeDepartmentOptions)->firstWhere('value', $addDeptVal) : null;
+                        $addDeptLabel = (string) ($addDeptObj['label'] ?? '');
+                        $addLinkedVal = $isAddModalOld ? (int) old('linked_user_id', 0) : 0;
+                        $addLinkedObj = $addLinkedVal > 0 ? ($availableUsers ?? collect())->firstWhere('id', $addLinkedVal) : null;
+                        $addLinkedLabel = $addLinkedObj ? $addLinkedObj->name.' ('.$addLinkedObj->email.')' : '';
+                    @endphp
+                    <label for="add-emp-dept" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('local_invoice.labels.department') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="departments"
                             name="department_id"
                             id="add-emp-dept"
-                            :label="__('local_invoice.labels.department')"
+                            mode="select"
+                            value-key="hash"
+                            :value="$addDeptVal"
+                            :display-value="$addDeptLabel"
                             :placeholder="__('departments.fields.target_department_placeholder')"
-                            :options="$activeDepartmentOptions"
-                            :value="$isAddModalOld ? old('department_id') : ''"
-                            :error="$isAddModalOld ? $errors->first('department_id') : null"
                             :required="true"
                             :clearable="false"
-                            size="sm"
                         />
+                        @if($isAddModalOld && $errors->has('department_id'))
+                            <div class="ui-field-error tw:text-ui-xs">{{ $errors->first('department_id') }}</div>
+                        @endif
                     </div>
-                    <div>
-                        <x-ui.searchable-select
+
+                    <label for="bank_name_add" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.review.bank') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="banks"
                             name="bank_name"
                             id="bank_name_add"
-                            :label="__('ga.review.bank')"
+                            mode="text"
+                            :value="$isAddModalOld ? old('bank_name', '') : ''"
                             :placeholder="__('ga.review.choose_bank')"
-                            :search-placeholder="__('ga.review.bank_search')"
-                            :options="\App\Support\BankList::options($isAddModalOld ? old('bank_name') : null)"
-                            :value="$isAddModalOld ? old('bank_name') : null"
-                            required
+                            :required="true"
+                            :input-class="$isAddModalOld && $errors->has('bank_name') ? 'is-invalid' : ''"
                         />
                     </div>
-                    <div>
-                        <label for="add-emp-acc" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.detail.bank_number') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+
+                    <label for="add-emp-acc" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.detail.bank_number') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-emp-acc" type="text" inputmode="numeric" autocomplete="off" maxlength="50" name="account_number" value="{{ $isAddModalOld ? old('account_number') : '' }}" class="ui-input ui-input--sm ui-tabular-nums" required placeholder="{{ __('ga.detail.bank_number') }}">
                     </div>
-                    <div>
-                        <label for="add-emp-holder" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.review.account_holder') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+
+                    <label for="add-emp-holder" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.review.account_holder') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-emp-holder" type="text" maxlength="150" name="account_holder_name" value="{{ $isAddModalOld ? old('account_holder_name') : '' }}" class="ui-input ui-input--sm" required placeholder="{{ __('local_invoice.labels.account_book') }}">
                     </div>
-                    <div>
-                        <label for="add-emp-bank-label" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.bank_accounts.label_field') }}</label>
+
+                    <label for="add-emp-bank-label" class="ui-infor-dialog__label">{{ __('ga.bank_accounts.label_field') }}:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-emp-bank-label" type="text" maxlength="60" name="bank_label" value="{{ $isAddModalOld ? old('bank_label') : '' }}" class="ui-input ui-input--sm" placeholder="{{ __('ga.bank_accounts.label_placeholder') }}">
                     </div>
+                </div>
 
-                    {{-- Portal Account Provisioning / Linking --}}
-                    <div class="tw:border-t tw:border-outline-variant tw:pt-3 tw:grid tw:gap-2.5">
-                        <label for="add-emp-acc-mode" class="ui-label tw:mb-0.5 tw:font-semibold">
-                            {{ __('ga.account.section_title') }}
-                        </label>
-                        <select id="add-emp-acc-mode" name="account_mode" x-model="accountMode" class="ui-select ui-select--sm">
-                            <option value="none">{{ __('ga.account.mode_none') }}</option>
-                            <option value="create_new">{{ __('ga.account.mode_create_new') }}</option>
-                            <option value="link_existing">{{ __('ga.account.mode_link_existing') }}</option>
-                        </select>
+                {{-- Portal Account Provisioning / Linking --}}
+                <div class="ui-infor-dialog__section tw:space-y-3">
+                    <h3 class="ui-infor-dialog__section-title">{{ __('ga.account.section_title') }}</h3>
 
-                        <div x-show="accountMode === 'create_new'" x-cloak class="tw:grid tw:gap-2">
-                            <div>
-                                <label for="add-emp-email" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                                <input id="add-emp-email" type="email" name="account_email" maxlength="255" value="{{ $isAddModalOld ? old('account_email') : '' }}" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
-                            </div>
-                            <div>
-                                <label for="add-emp-pass" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                                <input id="add-emp-pass" type="password" name="account_password" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
-                            </div>
-                            <div>
-                                <label for="add-emp-pass-confirm" class="ui-label tw:mb-1 tw:font-semibold">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                                <input id="add-emp-pass-confirm" type="password" name="account_password_confirmation" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
-                            </div>
-                        </div>
-
-                        <div x-show="accountMode === 'link_existing'" x-cloak>
-                            <label for="add-emp-link" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
-                            <select id="add-emp-link" name="linked_user_id" x-bind:disabled="accountMode !== 'link_existing'" x-bind:required="accountMode === 'link_existing'" class="ui-select ui-select--sm">
-                                <option value="">{{ __('ga.account.select_existing_placeholder') }}</option>
-                                @foreach(($availableUsers ?? collect()) as $staffUser)
-                                    <option value="{{ $staffUser->id }}" @selected($isAddModalOld && (int) old('linked_user_id') === (int) $staffUser->id)>
-                                        {{ $staffUser->name }} ({{ $staffUser->email }} · {{ strtoupper($staffUser->role) }})
-                                    </option>
-                                @endforeach
+                    <div class="ui-infor-dialog__fields">
+                        <label for="add-emp-acc-mode" class="ui-infor-dialog__label">{{ __('ga.account.section_title') }}:</label>
+                        <div class="ui-infor-dialog__control">
+                            <select id="add-emp-acc-mode" name="account_mode" x-model="accountMode" class="ui-select ui-select--sm">
+                                <option value="none">{{ __('ga.account.mode_none') }}</option>
+                                <option value="create_new">{{ __('ga.account.mode_create_new') }}</option>
+                                <option value="link_existing">{{ __('ga.account.mode_link_existing') }}</option>
                             </select>
                         </div>
                     </div>
+
+                    <div x-show="accountMode === 'create_new'" x-cloak class="ui-infor-dialog__fields">
+                        <label for="add-emp-email" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.email_address') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                        <div class="ui-infor-dialog__control">
+                            <input id="add-emp-email" type="email" name="account_email" maxlength="255" value="{{ $isAddModalOld ? old('account_email') : '' }}" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" class="ui-input ui-input--sm" placeholder="staff@astradaido.co.id">
+                        </div>
+
+                        <label for="add-emp-pass" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                        <div class="ui-infor-dialog__control">
+                            <input id="add-emp-pass" type="password" name="account_password" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm" placeholder="{{ __('admin.copy.minimum_12_characters') }}">
+                        </div>
+
+                        <label for="add-emp-pass-confirm" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('admin.copy.confirm_initial_password') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                        <div class="ui-infor-dialog__control">
+                            <input id="add-emp-pass-confirm" type="password" name="account_password_confirmation" x-bind:disabled="accountMode !== 'create_new'" x-bind:required="accountMode === 'create_new'" minlength="12" autocomplete="new-password" class="ui-input ui-input--sm">
+                        </div>
+                    </div>
+
+                    <fieldset x-show="accountMode === 'link_existing'" x-cloak x-bind:disabled="accountMode !== 'link_existing'" class="tw:m-0 tw:border-0 tw:p-0">
+                        <div class="ui-infor-dialog__fields">
+                            <label for="add-emp-link" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.account.select_existing_user') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                            <div class="ui-infor-dialog__control">
+                                <x-ui.browse-field
+                                    entity="users"
+                                    name="linked_user_id"
+                                    id="add-emp-link"
+                                    mode="select"
+                                    context="unlinked"
+                                    value-key="id"
+                                    :value="$addLinkedVal > 0 ? (string) $addLinkedVal : ''"
+                                    :display-value="$addLinkedLabel"
+                                    :placeholder="__('ga.account.select_existing_placeholder')"
+                                    :required="true"
+                                />
+                            </div>
+                        </div>
+                    </fieldset>
                 </div>
-                <div class="modal-footer tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                        <span>{{ __('local_invoice.actions.cancel') }}</span>
-                    </x-ui.button>
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <x-ui.icon name="plus" size="sm" />
-                        <span>{{ __('ga.actions.save_employee') }}</span>
-                    </x-ui.button>
-                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('ga.actions.add_employee_full') }}</span>
+                <span>{{ __('ga.actions.save_employee') }}</span>
             </div>
         </form>
     </div>
@@ -516,10 +637,10 @@
 
             linkBox.hidden = !isLink;
             linkBox.classList.toggle('tw:hidden', !isLink);
-            const linkSelect = document.getElementById('dyn-emp-link');
-            if (linkSelect) {
-                linkSelect.disabled = !isLink;
-                linkSelect.required = isLink;
+            linkBox.disabled = !isLink;
+            const linkDisplay = document.getElementById('dyn-emp-link');
+            if (linkDisplay) {
+                linkDisplay.required = isLink;
             }
         }
 
@@ -531,28 +652,22 @@
             form.setAttribute('action', String(payload.update_url || ''));
             const nameInput = document.getElementById('dyn-emp-name');
             const npkInput = document.getElementById('dyn-emp-npk');
-            const deptSelect = document.getElementById('dyn-emp-dept');
+            const deptValInput = document.getElementById('dyn-emp-dept_value');
+            const deptDisplayInput = document.getElementById('dyn-emp-dept');
             const bankSummary = document.getElementById('dyn-emp-bank-summary');
             const manageLink = document.getElementById('dyn-emp-manage-banks');
             const activeSelect = document.getElementById('dyn-emp-active');
             const linkedInfo = document.getElementById('dyn-emp-linked-info');
             const modeSelect = document.getElementById('dyn-emp-acc-mode');
             const unlinkOpt = document.getElementById('dyn-emp-unlink-opt');
-            const linkSelect = document.getElementById('dyn-emp-link');
+            const linkValInput = document.getElementById('dyn-emp-link_value');
+            const linkDisplayInput = document.getElementById('dyn-emp-link');
 
             if (nameInput) nameInput.value = String(payload.name || '');
             if (npkInput) npkInput.value = String(payload.npk || '');
-            if (deptSelect) {
-                Array.from(deptSelect.querySelectorAll('option[data-dynamic-inactive="1"]')).forEach(function (o) { o.remove(); });
-                const deptHash = String(payload.department_hash || '');
-                if (deptHash && !Array.from(deptSelect.options).some(function (o) { return o.value === deptHash; })) {
-                    const extra = document.createElement('option');
-                    extra.value = deptHash;
-                    extra.dataset.dynamicInactive = '1';
-                    extra.textContent = String(payload.department_name || '') + (payload.department_inactive ? ' (' + inactiveLabel + ')' : '');
-                    deptSelect.insertBefore(extra, deptSelect.firstChild);
-                }
-                deptSelect.value = deptHash;
+            if (deptValInput) deptValInput.value = String(payload.department_hash || '');
+            if (deptDisplayInput) {
+                deptDisplayInput.value = String(payload.department_name || '') + (payload.department_inactive ? ' (' + inactiveLabel + ')' : '');
             }
             if (bankSummary) {
                 const count = Number(payload.active_bank_count || 0);
@@ -574,19 +689,10 @@
                 unlinkOpt.hidden = !hasLinked;
                 unlinkOpt.disabled = !hasLinked;
             }
-            if (linkSelect) {
-                let matchedVal = '';
-                Array.from(linkSelect.options).forEach(function (opt) {
-                    if (!opt.value) return;
-                    const email = opt.dataset.userEmail || '';
-                    const taken = opt.dataset.userTaken === '1';
-                    const isCurrent = hasLinked && email === String(payload.linked_email);
-                    opt.hidden = taken && !isCurrent;
-                    opt.disabled = taken && !isCurrent;
-                    if (isCurrent) matchedVal = opt.value;
-                });
-                linkSelect.value = matchedVal;
-            }
+            if (linkValInput) linkValInput.value = '';
+            if (linkDisplayInput) linkDisplayInput.value = '';
+            const linkClear = linkDisplayInput?.closest('[data-ui-browse-field]')?.querySelector('[data-ui-browse-clear]');
+            if (linkClear) linkClear.hidden = true;
             if (modeSelect) modeSelect.value = 'keep';
             ['dyn-emp-email', 'dyn-emp-pass', 'dyn-emp-pass-confirm'].forEach(function (id) {
                 const input = document.getElementById(id);

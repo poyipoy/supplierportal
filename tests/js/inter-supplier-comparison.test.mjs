@@ -67,3 +67,24 @@ test('order qty errors are linked to their input for assistive technology', () =
     assert.match(orderQty, /data-required-message="\{\{ __\('procurement\.ordered_quantity\.order_qty_required'/);
     assert.match(orderQty, /data-range-message="\{\{ __\('procurement\.ordered_quantity\.order_qty_range'/);
 });
+
+test('the Flush workbench gets a square chart legend and an Infor chart dialog provider', () => {
+    assert.match(content, /@if\(\$isFlushInter\) data-legend-variant="compact" @endif/);
+    assert.match(module, /legendContainer\.dataset\.legendVariant === 'compact'/);
+    // A hidden series is struck through (text stays readable), not dimmed below contrast.
+    assert.match(module, /toggle\.classList\.toggle\('tw:line-through', !nextVisible\)/);
+    assert.match(module, /window\.AdasiChartDialogProviders\.interSupplierChartDialog = \{/);
+    assert.match(module, /ownTooltip: true/);
+    assert.match(module, /delete window\.AdasiChartDialogProviders\.interSupplierChartDialog/, 'a tab swap drops the provider');
+    assert.match(content, /<x-ui\.chart-dialog id="interSupplierChartDialog" \/>/);
+    assert.match(content, /data-ui-modal-open="#interSupplierChartDialog"/);
+});
+
+test('the card branch keeps its supplier legend cards, coverage banner and collapsible chart', () => {
+    const start = content.indexOf('@else\n\n<x-ui.toolbar');
+    assert.ok(start > 0, 'card branch present');
+    const card = content.slice(start);
+    assert.match(card, /x-data="\{ chartOpen: true \}"/);
+    assert.match(card, /id="comparisonChartCollapsibleBody" x-show="chartOpen"/);
+    assert.match(card, /Item-Level Selection Coverage Banner/);
+});

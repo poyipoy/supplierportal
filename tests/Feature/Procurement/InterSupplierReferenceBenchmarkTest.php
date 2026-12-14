@@ -66,6 +66,8 @@ class InterSupplierReferenceBenchmarkTest extends TestCase
 
     public function test_inter_supplier_price_benchmarks_shows_rule_based_reference_price_and_respects_year_filter(): void
     {
+        // data-indicator cells are the card table; Flush carries the same benchmarks in interSupplierBenchmarkGrid.
+        config(['ui.flush_layout.enabled' => false]);
         $this->travelTo(BusinessTime::parseDate('2026-11-10')->setTime(10, 0)->utc());
 
         // 2026 historical PO in 16-50 (thickness 30): 10 kg @ USD 5 = IDR 80,000/kg (16,000 rate).
@@ -125,9 +127,12 @@ class InterSupplierReferenceBenchmarkTest extends TestCase
         $this->createQuotation($pr, [['price_per_kg' => 5.2], ['price_per_kg' => 5.5], ['price_per_kg' => 5.0]]);
         $this->createQuotation($pr, [['price_per_kg' => 5.4], ['price_per_kg' => 5.6], ['price_per_kg' => 5.1]], Quotation::STATUS_SUBMITTED, $this->secondSupplier);
 
-        // Default (Year: All -> current year 2026 YTD)
+        // Current year 2026 YTD. The unfiltered default is All Years (PortalUpdateNovember2026Test r1).
         $html2026 = $this->actingAs($this->purchasing)
-            ->get(route('purchasing.comparison.inter-supplier', ['pr_id' => $pr->getRouteKey()]))
+            ->get(route('purchasing.comparison.inter-supplier', [
+                'pr_id' => $pr->getRouteKey(),
+                'benchmark_year' => 2026,
+            ]))
             ->assertOk()
             ->getContent();
 
@@ -159,6 +164,7 @@ class InterSupplierReferenceBenchmarkTest extends TestCase
 
     public function test_inter_supplier_reports_excluded_lines_when_annual_rate_is_missing(): void
     {
+        config(['ui.flush_layout.enabled' => false]);
         $this->travelTo(BusinessTime::parseDate('2026-11-10')->setTime(10, 0)->utc());
 
         // One convertible USD PO and one JPY PO without an annual JPY rate in 2026.
@@ -188,6 +194,7 @@ class InterSupplierReferenceBenchmarkTest extends TestCase
 
     public function test_quotation_history_demo_seeder_maps_material_masters_and_populates_reference_prices(): void
     {
+        config(['ui.flush_layout.enabled' => false]);
         $this->travelTo(BusinessTime::parseDate('2026-11-10')->setTime(10, 0)->utc());
 
         ExchangeRate::create(['currency' => 'CNY', 'rate_to_idr' => 2250, 'valid_from' => '2026-01-01', 'created_by' => $this->purchasing->id]);

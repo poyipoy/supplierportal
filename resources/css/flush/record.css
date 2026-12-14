@@ -1,0 +1,422 @@
+/*
+ * Flush surface: Infor LN record workspace (x-ui.record-workspace, record-pane, record-columns,
+ * record-fields, record-field). Detail pages show the record's own fields in a top pane and its
+ * satellite tabs (lines, documents, history) in a bottom pane, split by a horizontal splitter.
+ *
+ * The fixed-height split only applies once resources/js/record-workspace.js has measured the
+ * offset and set data-record-fill="true" on a split workspace, on a viewport at least 48rem wide
+ * and 30rem tall. Otherwise (no JS, phone, short window, print) the panes stack in normal flow.
+ * The panes divide the height with flex-grow: top = ratio, bottom = 100 - ratio.
+ */
+@media screen {
+    html[data-surface="flush"] .ui-record-ws {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-record-ws__body {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__top,
+    html[data-surface="flush"] .ui-record-ws__bottom {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-record-ws__bottom {
+        border-block-start: 2px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-record-ws__tabs {
+        flex: none;
+        padding-block-start: 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__panes {
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__pane {
+        padding: 0.875rem var(--ui-flush-inline, 1rem) 1rem;
+        outline-offset: -2px;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__pane--fill {
+        padding: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__pane > * + * {
+        margin-block-start: 1.25rem;
+    }
+
+    /* Top pane without header tabs: the slot content is the only pane. */
+    html[data-surface="flush"] .ui-record-ws__panes--top:not(:has(> [data-record-pane])) {
+        padding: 0.875rem var(--ui-flush-inline, 1rem) 1rem;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__panes--top:not(:has(> [data-record-pane])) > * + * {
+        margin-block-start: 1.25rem;
+    }
+
+    /* Horizontal splitter: a 2px divider that thickens to the primary colour on hover/focus/drag. */
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter {
+        position: relative;
+        display: none;
+        flex: none;
+        width: 100%;
+        height: 0.625rem;
+        margin-block-end: -0.3125rem;
+        margin-block-start: -0.3125rem;
+        z-index: 2;
+        cursor: ns-resize;
+        border-radius: 0;
+        background-color: transparent;
+    }
+
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter .ui-splitter__line {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 2px;
+        opacity: 0;
+        background-color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter .ui-splitter__grip {
+        position: static;
+        display: block;
+        flex: none;
+        width: 3rem;
+        height: 0.25rem;
+        transform: none;
+        opacity: 0;
+        border-radius: var(--md-shape-full, 9999px);
+        background-color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter:hover .ui-splitter__line,
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter:focus-visible .ui-splitter__line,
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter.is-dragging .ui-splitter__line,
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter:hover .ui-splitter__grip,
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter:focus-visible .ui-splitter__grip,
+    html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter.is-dragging .ui-splitter__grip {
+        opacity: 1;
+    }
+
+    html[data-surface="flush"] .ui-record-ws[data-pane-resizing="true"] {
+        cursor: ns-resize;
+        user-select: none;
+    }
+
+    @media (min-width: 48rem) and (min-height: 30rem) {
+        html[data-surface="flush"] .ui-record-ws[data-record-fill="true"] {
+            height: var(--ui-record-ws-height, calc(100dvh - var(--ui-record-ws-offset, 0px)));
+            overflow: hidden;
+        }
+
+        html[data-surface="flush"] .ui-record-ws[data-record-fill="true"] > .ui-record-ws__body {
+            flex: 1 1 auto;
+            min-height: 0;
+        }
+
+        html[data-surface="flush"] .ui-record-ws[data-record-fill="true"] .ui-record-ws__top {
+            flex: 0 1 calc(var(--ui-record-top-ratio, 40) * 1%);
+            min-height: 4.5rem;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        html[data-surface="flush"] .ui-record-ws[data-record-fill="true"] .ui-record-ws__bottom {
+            flex: 1 1 0%;
+            min-height: 6rem;
+        }
+
+        html[data-surface="flush"] .ui-record-ws[data-record-fill="true"] .ui-record-ws__panes--bottom {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        html[data-surface="flush"] .ui-record-ws[data-record-fill="true"] .ui-record-ws__splitter.ui-splitter {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* The session band stays on top of the fixed workspace instead of sticking to the page. */
+        html[data-surface="flush"] .ui-record-ws[data-record-fill="true"] > .ui-session-band {
+            position: static;
+            flex: none;
+        }
+    }
+
+    /* Header columns: General | Control | Text. */
+    html[data-surface="flush"] .ui-record-columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem 2.5rem;
+    }
+
+    @media (min-width: 60rem) {
+        html[data-surface="flush"] .ui-record-columns--2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        html[data-surface="flush"] .ui-record-columns--3 {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    html[data-surface="flush"] .ui-record-group {
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-group__title {
+        margin: 0 0 0.5rem;
+        font-size: var(--ui-font-size-xl);
+        font-weight: 700;
+        line-height: 1.3;
+        color: var(--md-on-surface);
+        text-transform: none;
+    }
+
+    html[data-surface="flush"] .ui-record-fields {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        margin: 0;
+    }
+
+    /* Infor field row: right-aligned "Label:" column, then the value. */
+    html[data-surface="flush"] .ui-record-field {
+        display: grid;
+        grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+        gap: 0.625rem;
+        align-items: center;
+        min-height: 1.875rem;
+    }
+
+    html[data-surface="flush"] .ui-record-field__label {
+        font-size: var(--ui-font-size-sm);
+        font-weight: 400;
+        color: var(--md-on-surface);
+        text-align: end;
+    }
+
+    html[data-surface="flush"] .ui-record-field__label::after {
+        content: ":";
+    }
+
+    html[data-surface="flush"] .ui-record-field__value {
+        min-width: 0;
+        margin: 0;
+        font-size: var(--ui-font-size-sm);
+        font-weight: 600;
+        color: var(--md-on-surface);
+        overflow-wrap: anywhere;
+    }
+
+    /* A status name must stay readable in a narrow column: wrap it, never ellipsize it. */
+    html[data-surface="flush"] .ui-record-field__value .ui-status-chip > span {
+        overflow: visible;
+        white-space: normal;
+        text-overflow: clip;
+    }
+
+    html[data-surface="flush"] .ui-record-field--wide {
+        align-items: start;
+    }
+
+    html[data-surface="flush"] .ui-record-field--wide .ui-record-field__value {
+        font-weight: 400;
+        white-space: pre-line;
+    }
+
+    @media (max-width: 39.98rem) {
+        html[data-surface="flush"] .ui-record-field {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0;
+            padding-block: 0.25rem;
+        }
+
+        html[data-surface="flush"] .ui-record-field__label {
+            text-align: start;
+            color: var(--md-on-surface-variant);
+        }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter .ui-splitter__line,
+        html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter .ui-splitter__grip {
+            transition: opacity 150ms cubic-bezier(.2, 0, 0, 1);
+        }
+    }
+
+    @media (forced-colors: active) {
+        html[data-surface="flush"] .ui-record-ws__splitter.ui-splitter .ui-splitter__line {
+            opacity: 1;
+            background-color: CanvasText;
+        }
+    }
+}
+
+/* Infor LN record toolbar (x-ui.page-header variant="toolbar"): the grid command bar (.ui-ag-commands)
+   on a detail page. Process buttons from the actions slot read as flat text commands. */
+@media screen {
+    html[data-surface="flush"] .ui-record-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25rem 1rem;
+        margin: 0;
+        padding: .375rem var(--ui-flush-inline, 1rem);
+        background-color: var(--md-surface);
+        border-block-end: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar__title {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        min-inline-size: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar__bar {
+        flex: 1 1 auto;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar__process > form {
+        display: contents;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar__process .ui-button {
+        min-block-size: var(--ui-control-height-sm);
+        padding-inline: .5rem;
+        border-color: transparent;
+        background-color: transparent;
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-xs);
+        box-shadow: none;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar__process .ui-button:hover:not(:disabled) {
+        background-color: var(--md-surface-container);
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar .ui-ag-command[aria-disabled="true"] {
+        color: var(--md-on-surface-variant);
+        cursor: default;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar .ui-ag-command[aria-disabled="true"]:hover {
+        background-color: transparent;
+    }
+
+    /* Record navigation reads as the grid's Navigate group: flat icon commands, not the boxed
+       segmented control (.ui-record-nav) that card-surface headers still use. */
+    html[data-surface="flush"] .ui-record-toolbar .ui-record-nav {
+        min-block-size: 0;
+        border: 0;
+        border-radius: 0;
+        background-color: transparent;
+        box-shadow: none;
+        overflow: visible;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar .ui-record-nav__btn {
+        min-block-size: var(--ui-control-height-sm);
+        min-inline-size: var(--ui-control-height-sm);
+        padding-inline: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar .ui-record-nav__btn .ui-icon {
+        margin-inline: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar a.ui-record-nav__btn:hover {
+        background-color: var(--md-surface-container);
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar a.ui-record-nav__btn:active {
+        background-color: var(--md-surface-container-high);
+        color: var(--md-on-surface);
+        transform: none;
+    }
+
+    html[data-surface="flush"] .ui-record-toolbar .ui-record-nav__counter {
+        min-block-size: var(--ui-control-height-sm);
+        padding-inline: .375rem;
+        border-inline: 0;
+        background-color: transparent;
+        color: var(--md-on-surface-variant);
+        font-size: var(--ui-font-size-xs);
+    }
+
+    /* Process buttons (Chat, Print PDF, ...) take the same 16px icon as every toolbar command,
+       whatever size the page passed to <x-ui.icon>. */
+    html[data-surface="flush"] .ui-record-toolbar__process .ui-button .ui-icon,
+    html[data-surface="flush"] .ui-record-toolbar__process .ui-button svg {
+        inline-size: 1rem;
+        block-size: 1rem;
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-record-toolbar :where(.ui-ag-command, .ui-record-toolbar__process .ui-button) {
+            min-block-size: 44px;
+            min-inline-size: 44px;
+        }
+    }
+
+    /* Compact Infor LN line-detail header strip (Parent + Position + Context). */
+    html[data-surface="flush"] .ui-record-line-context {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.5rem;
+        padding: 0.5rem var(--ui-flush-inline, 1rem);
+        border-block-end: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface-container-low);
+        font-size: var(--ui-font-size-sm);
+    }
+
+    html[data-surface="flush"] .ui-record-line-context__item {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-inline-size: 0;
+    }
+
+    html[data-surface="flush"] .ui-record-line-context__label {
+        color: var(--md-on-surface-variant);
+        font-weight: 400;
+    }
+
+    html[data-surface="flush"] .ui-record-line-context__value {
+        color: var(--md-on-surface);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    html[data-surface="flush"] .ui-record-line-context__badge {
+        display: inline-flex;
+        align-items: center;
+        min-block-size: 1.5rem;
+        padding-inline: 0.5rem;
+        border: 1px solid var(--md-outline);
+        border-radius: var(--ui-radius-xs, 2px);
+        background-color: var(--md-surface);
+        color: var(--md-on-surface);
+        font-weight: 600;
+    }
+}

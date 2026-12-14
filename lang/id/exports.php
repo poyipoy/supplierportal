@@ -56,6 +56,7 @@ return [
             'start_date' => 'Tanggal Awal', 'end_date' => 'Tanggal Akhir', 'po_number' => 'Purchase Order', 'search' => 'Pencarian', 'status' => 'Status', 'supplier_id' => 'Supplier', 'period_id' => 'Periode', 'pr_number' => 'Purchase Requisition', 'currency' => 'Mata Uang', 'date_from' => 'Dari Bulan', 'date_to' => 'Sampai Bulan', 'shipment_number' => 'Nomor Pengiriman', 'q' => 'Pencarian', 'supplier' => 'Supplier', 'payment_status' => 'Status Pembayaran', 'overpayment_status' => 'Status Pengembalian', 'from' => 'Diajukan Mulai', 'to' => 'Diajukan Sampai', 'due_from' => 'Jatuh Tempo Mulai', 'due_to' => 'Jatuh Tempo Sampai', 'overdue' => 'Hanya Lewat Jatuh Tempo', 'history' => 'Sertakan Lunas', 'period' => 'Periode', 'month' => 'Bulan Invoice', 'year' => 'Tahun Invoice', 'report' => 'Laporan', 'materials' => 'Material', 'period_view' => 'Agregasi', 'range' => 'Periode Waktu', 'key_min' => 'Dimensi Kunci Dari (mm)', 'key_max' => 'Dimensi Kunci Sampai (mm)', 'categories' => 'Nama Kategori', 'source_currencies' => 'Mata Uang Asal', 'doc_search' => 'Nomor PR / PO', 'price_min' => 'Harga/kg Min', 'price_max' => 'Harga/kg Maks', 'change_direction' => 'Perubahan Harga', 'sort_dir' => 'Urutan Tanggal PO',
             'department' => 'Departemen',
             'payee_type' => 'Tipe Penerima',
+            'claim_type' => 'Tipe Klaim',
             'voucher_date_from' => 'Tanggal Voucher Dari',
             'voucher_date_to' => 'Tanggal Voucher Sampai',
             'queue' => 'Antrean',
@@ -334,6 +335,7 @@ return [
         'target_currency' => 'Mata Uang Perbandingan',
         'converted_price_per_kg' => 'Harga Terkonversi/Kg',
         'converted_total' => 'Total Terkonversi',
+        'source' => 'Sumber',
     ],
     'history' => [
         'po_date' => 'Tanggal PO',

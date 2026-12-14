@@ -220,7 +220,7 @@ class AuthAuditLogController extends Controller
                 'field' => 'user_agent',
                 'headerName' => __('admin.copy.user_agent'),
                 'type' => 'text',
-                'filter' => false,
+                'filter' => 'text',
                 'sortable' => false,
                 'width' => 240,
                 'minWidth' => 160,
@@ -229,7 +229,7 @@ class AuthAuditLogController extends Controller
                 'field' => 'metadata',
                 'headerName' => __('admin.copy.context'),
                 'type' => 'text',
-                'filter' => false,
+                'filter' => 'text',
                 'sortable' => false,
                 'width' => 260,
                 'minWidth' => 160,
@@ -259,6 +259,20 @@ class AuthAuditLogController extends Controller
             ),
             GridColumn::text('email_attempted', 'auth_audit_logs.email_attempted', searchable: true, filterable: true, sortable: true),
             GridColumn::text('ip_address', 'auth_audit_logs.ip_address', searchable: true, filterable: true, sortable: true),
+            GridColumn::text('user_agent', 'auth_audit_logs.user_agent', searchable: false, filterable: true, sortable: false),
+            GridColumn::text(
+                key: 'metadata',
+                searchable: false,
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applySubqueryText(
+                        $q,
+                        "COALESCE(CAST(auth_audit_logs.metadata AS CHAR), '')",
+                        $criterion,
+                    );
+                },
+            ),
         ]);
     }
 

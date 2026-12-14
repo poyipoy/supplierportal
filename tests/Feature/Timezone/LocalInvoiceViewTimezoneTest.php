@@ -284,7 +284,8 @@ class LocalInvoiceViewTimezoneTest extends TestCase
 
         $response = $this->actingAs($finance)->get(route('finance.invoices.show', $invoice));
         $response->assertOk();
-        $timestamp = "//span[normalize-space(.)='".__('finance.invoice_ui.cashier_date')."']/following-sibling::strong[1]";
+        // Record workspace field row (x-ui.record-field): <dt>label</dt><dd>value</dd>; the colon is CSS-only.
+        $timestamp = "//dt[normalize-space(.)='".rtrim(__('finance.invoice_ui.cashier_date'), ':')."']/following-sibling::dd[1]";
         $this->assertSame('14 Oct 2026 '.$expectedTime, $this->nodeText($response->getContent(), $timestamp));
         $this->assertSame('2026-10-14 02:00:00', $invoice->fresh()->getRawOriginal('cashier_received_at'));
         $this->assertSame('2026-11-13', $invoice->fresh()->getRawOriginal('due_date'));

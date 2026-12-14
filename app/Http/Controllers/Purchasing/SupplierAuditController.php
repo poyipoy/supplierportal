@@ -16,6 +16,7 @@ use App\Services\SupplierAudit\SupplierAuditAssignmentService;
 use App\Services\SupplierAudit\SupplierAuditReviewService;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\SupplierAuditGridBuilder;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use App\Support\StatusHelper;
 use Illuminate\Http\JsonResponse;
@@ -167,6 +168,7 @@ class SupplierAuditController extends Controller
             'sections' => $supplierAudit->answerSections(),
             'progress' => $supplierAudit->progress(),
             'answerCounts' => $this->answerCounts($supplierAudit),
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('purchasing.supplier-audits.index', 'purchasing.supplier-audits.show', $supplierAudit->getRouteKey()),
         ]);
     }
 

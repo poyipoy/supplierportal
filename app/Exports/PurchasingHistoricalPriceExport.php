@@ -8,12 +8,14 @@ use App\Exports\Advanced\Concerns\UsesColumnCatalog;
 use App\Exports\Concerns\InteractsWithExportProgress;
 use App\Exports\Concerns\StylesOperationalWorkbook;
 use App\Models\ReferencePriceRule;
+use App\Models\User;
 use App\Services\Pricing\HistoricalPriceQueryService;
 use App\Services\Pricing\PurchaseHistoryPriceService;
 use App\Support\BusinessTime;
 use App\Support\Export\ExportDefinitions;
 use App\Support\Export\ExportOptions;
 use App\Support\Pricing\EvaluationContext;
+use App\Support\Pricing\HistoricalSupplierFilter;
 use Carbon\Carbon;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Support\Collection;
@@ -58,9 +60,13 @@ class PurchasingHistoricalPriceExport implements AcceptsExportOptions, FromColle
                 ->lines($queryFilter, $this->currency(), EvaluationContext::current(), 1, 1, true)['total'];
         }
 
-        return app(PurchaseHistoryPriceService::class)
-            ->eligibleLines($queryFilter)
-            ->count();
+        $historyService = app(PurchaseHistoryPriceService::class);
+        $supplierFilter = $queryFilter['supplier_filter'] ?? null;
+        $portalCount = $supplierFilter instanceof HistoricalSupplierFilter && $supplierFilter->isExternal()
+            ? 0
+            : $historyService->eligibleLines($queryFilter)->count();
+
+        return $portalCount + $historyService->eligibleBenchmarkLines($queryFilter)->count();
     }
 
     public function headings(): array
@@ -142,8 +148,17 @@ class PurchasingHistoricalPriceExport implements AcceptsExportOptions, FromColle
         $periodView = $this->periodView();
         $filter = [];
 
-        if (! empty($this->filters['supplier_id'])) {
+        if (! empty($this->filters['supplier_external_name'])) {
+            $filter['supplier_filter'] = HistoricalSupplierFilter::external((string) $this->filters['supplier_external_name']);
+        } elseif (! empty($this->filters['supplier_id'])) {
             $filter['supplier_id'] = (int) $this->filters['supplier_id'];
+            $user = User::query()
+                ->select(['id', 'name', 'role'])
+                ->with('supplier:id,user_id,company_name')
+                ->find((int) $this->filters['supplier_id']);
+            if ($user instanceof User && $user->role === 'supplier') {
+                $filter['supplier_filter'] = HistoricalSupplierFilter::portal($user);
+            }
         }
 
         if (! empty($this->filters['materials']) && is_array($this->filters['materials'])) {
@@ -257,6 +272,9 @@ class PurchasingHistoricalPriceExport implements AcceptsExportOptions, FromColle
                 'po_date' => $localDate ? $localDate->format('Y-m-d') : '-',
                 'pr_number' => $line['pr_number'] ?? '-',
                 'po_number' => $line['po_number'] ?? '-',
+                'source' => ($line['source_type'] ?? 'portal_po') === 'imported'
+                    ? __('purchasing.comparison_analytics.source_imported_benchmark')
+                    : __('purchasing.comparison_analytics.source_portal_po'),
                 'dimensions' => $line['dimension_display'] ?? '-',
                 'category_name' => $line['range_classification'] ?? '-',
                 'supplier' => $line['supplier'] ?? '-',
@@ -287,18 +305,35 @@ class PurchasingHistoricalPriceExport implements AcceptsExportOptions, FromColle
         unset($baseFilter['materials']);
 
         if ($materialSpecs === []) {
-            $materialSpecs = $service->eligibleLines($baseFilter)
-                ->whereNotNull('pi.material_name')
-                ->where('pi.material_name', '<>', '')
-                ->select('pi.material_name', 'pi.shape')
+            $supplierFilter = $baseFilter['supplier_filter'] ?? null;
+            $portalSpecs = $supplierFilter instanceof HistoricalSupplierFilter && $supplierFilter->isExternal()
+                ? collect()
+                : $service->eligibleLines($baseFilter)
+                    ->whereNotNull('pi.material_name')
+                    ->where('pi.material_name', '<>', '')
+                    ->select('pi.material_name', 'pi.shape')
+                    ->distinct()
+                    ->get();
+
+            $benchmarkSpecs = $service->eligibleBenchmarkLines($baseFilter)
+                ->whereNotNull('mm.material_code')
+                ->where('mm.material_code', '<>', '')
+                ->select(['mm.material_code as material_name', 'hbl.shape'])
                 ->distinct()
-                ->orderBy('pi.material_name')
-                ->orderBy('pi.shape')
-                ->get()
-                ->map(fn ($row) => [
+                ->get();
+
+            $materialSpecs = $portalSpecs->concat($benchmarkSpecs)
+                ->map(fn ($row): array => [
                     'name' => (string) $row->material_name,
                     'shape' => $row->shape !== null ? (string) $row->shape : null,
                 ])
+                ->unique(fn (array $spec): string => HistoricalPriceQueryService::encodeMaterialKey($spec['name'], $spec['shape']))
+                ->sort(static function (array $a, array $b): int {
+                    $cmp = strnatcasecmp($a['name'], $b['name']);
+
+                    return $cmp !== 0 ? $cmp : strnatcasecmp((string) ($a['shape'] ?? ''), (string) ($b['shape'] ?? ''));
+                })
+                ->values()
                 ->all();
         }
 
@@ -330,6 +365,7 @@ class PurchasingHistoricalPriceExport implements AcceptsExportOptions, FromColle
             'po_date' => '-',
             'pr_number' => '-',
             'po_number' => '-',
+            'source' => '-',
             'dimensions' => '-',
             'category_name' => '-',
             'supplier' => '-',

@@ -46,6 +46,7 @@ final class PurchasingPriceHistoryDefinition implements ExportDefinition
             new ExportColumn('po_date', 'po_date', fn (array $row) => $row['po_date'] ?? '-', 14, ColumnType::Date, default: true, audiences: $audiences),
             new ExportColumn('pr_number', 'pr_number', fn (array $row) => $row['pr_number'] ?? '-', 20, ColumnType::Text, default: true, audiences: $audiences),
             new ExportColumn('po_number', 'po_number', fn (array $row) => $row['po_number'] ?? '-', 20, ColumnType::Text, default: true, audiences: $audiences),
+            new ExportColumn('source', 'source', fn (array $row) => $row['source'] ?? '-', 14, ColumnType::Text, default: true, audiences: $audiences),
             new ExportColumn('dimensions', 'dimensions', fn (array $row) => $row['dimensions'] ?? '-', 22, ColumnType::Text, default: true, audiences: $audiences),
             new ExportColumn('category_name', 'category_name', fn (array $row) => $row['category_name'] ?? '-', 20, ColumnType::Text, default: true, audiences: $audiences, wrapText: true),
             new ExportColumn('supplier', 'supplier', fn (array $row) => $row['supplier'] ?? '-', 24, ColumnType::Text, default: true, audiences: $audiences, wrapText: true),

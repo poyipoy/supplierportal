@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -229,6 +230,8 @@ final class SupplierAuditGridBuilder
                 ],
             );
         }
+
+        PurchasingNavigation::rememberRowWindow('purchasing.supplier-audits.index', $rows);
 
         return ['page' => $page, 'rows' => $rows];
     }

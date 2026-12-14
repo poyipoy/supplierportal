@@ -10,8 +10,80 @@
  */
 
 const SINGLE_KEY_STORAGE_KEY = 'adasi:grid:single-key-shortcuts';
+const STANDALONE_BOOKMARKS_KEY = 'adasi:grid:standalone-bookmarks';
+const STANDALONE_FAVORITES_KEY = 'adasi:grid:standalone-favorites';
 const NAV_SELECTOR = '[data-adasi-grid-nav]';
 const COMMAND_FOCUS_SELECTOR = '[data-adasi-grid-commands] :is(a, button):not([hidden]):not([aria-disabled="true"]):not([disabled])';
+const SKIP_CSV_COL_IDS = new Set(['ag-Grid-SelectionColumn', '__drill', 'actions']);
+
+function readStandaloneSet(win, key) {
+    try {
+        const raw = win?.localStorage?.getItem?.(key);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : []);
+    } catch {
+        return new Set();
+    }
+}
+
+function writeStandaloneSet(win, key, set) {
+    try {
+        win?.localStorage?.setItem?.(key, JSON.stringify([...set].slice(0, 120)));
+    } catch {
+        // Ignore restricted storage contexts.
+    }
+}
+
+function currentPageKey(win) {
+    const loc = win?.location;
+    if (!loc) return '';
+    return `${loc.pathname || '/'}${loc.search || ''}`;
+}
+
+function escapeCsvCell(value) {
+    const raw = String(value ?? '').replace(/\r\n|\r|\n/g, ' ');
+    const safe = /^[=+\-@\t]/.test(raw) ? `'${raw}` : raw;
+    return /[",]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+export function exportVisibleGridCsv({ gridApi, container, doc, win }) {
+    if (!gridApi || !doc || !win) return false;
+    const displayedCols = (gridApi.getAllDisplayedColumns?.() || []).filter((col) => {
+        const id = String(col?.getColId?.() || col?.colId || '');
+        return id && !SKIP_CSV_COL_IDS.has(id);
+    });
+    if (displayedCols.length === 0) return false;
+
+    const headers = displayedCols.map((col) => escapeCsvCell(col?.getColDef?.()?.headerName || col?.getColId?.() || ''));
+    const lines = [headers.join(',')];
+    const rowCount = Number(gridApi.getDisplayedRowCount?.()) || 0;
+    for (let i = 0; i < rowCount; i += 1) {
+        const node = gridApi.getDisplayedRowAtIndex?.(i);
+        if (!node || node.rowPinned || !node.data) continue;
+        const vals = displayedCols.map((col) => {
+            const field = String(col?.getColDef?.()?.field || col?.getColId?.() || '');
+            const cell = node.data?.cells?.[field];
+            const txt = cell && typeof cell === 'object'
+                ? (cell.formatted ?? cell.label ?? cell.raw ?? '')
+                : (node.data?.[field] ?? '');
+            return escapeCsvCell(txt);
+        });
+        lines.push(vals.join(','));
+    }
+
+    if (typeof win.Blob !== 'function' || typeof win.URL?.createObjectURL !== 'function') return false;
+    const blob = new win.Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = win.URL.createObjectURL(blob);
+    const link = doc.createElement('a');
+    link.href = url;
+    const slug = String(container?.id || 'grid').replace(/[^a-zA-Z0-9_-]/g, '-');
+    link.download = `${slug}-visible.csv`;
+    doc.body?.appendChild?.(link);
+    link.click?.();
+    link.remove?.();
+    setTimeout(() => win.URL?.revokeObjectURL?.(url), 1000);
+    return true;
+}
 
 export function areSingleKeyShortcutsEnabled(win) {
     try {
@@ -106,6 +178,14 @@ export function createGridNavigator({ mode, state, transport, records = null, ge
         if (mode === 'paginated') {
             return kind === 'first' || kind === 'previous' ? state.page > 1 : state.page < (state.lastPage || 1);
         }
+        if (mode === 'local') {
+            const gridApi = api();
+            const count = Number(gridApi?.getDisplayedRowCount?.()) || 0;
+            if (count <= 1) return false;
+            const firstIdx = Number(gridApi?.getFirstDisplayedRowIndex?.()) || 0;
+            const lastIdx = Number(gridApi?.getLastDisplayedRowIndex?.()) || 0;
+            return kind === 'first' || kind === 'previous' ? firstIdx > 0 : lastIdx < count - 1;
+        }
         return Number(state.total) > 0;
     };
 
@@ -120,6 +200,20 @@ export function createGridNavigator({ mode, state, transport, records = null, ge
         if (mode === 'paginated') {
             const target = kind === 'first' ? 1 : kind === 'last' ? state.lastPage : state.page + (kind === 'previous' ? -1 : 1);
             void goToPage(target);
+            return true;
+        }
+        if (mode === 'local') {
+            const gridApi = api();
+            const count = Number(gridApi?.getDisplayedRowCount?.()) || 0;
+            if (!gridApi || count === 0) return false;
+            const firstIdx = Number(gridApi.getFirstDisplayedRowIndex?.()) || 0;
+            const lastIdx = Number(gridApi.getLastDisplayedRowIndex?.()) || 0;
+            const span = Math.max(1, lastIdx - firstIdx + 1);
+            let target = 0;
+            if (kind === 'last') target = count - 1;
+            else if (kind === 'next') target = Math.min(count - 1, lastIdx + span);
+            else if (kind === 'previous') target = Math.max(0, firstIdx - span);
+            gridApi.ensureIndexVisible?.(target, kind === 'next' || kind === 'last' ? 'bottom' : 'top');
             return true;
         }
         return scrollInfinite(kind);
@@ -155,16 +249,18 @@ export function createGridNavigator({ mode, state, transport, records = null, ge
 export function createGridToolbar({
     container, viewportEl, doc, win, i18n = {}, mode, state, transport, records = null,
     getGridApi, setQbeVisible = () => {}, toggleQbe = () => {}, reload = () => {}, shortcutsDialog = null,
-    announce = () => {}, listen,
+    announce = () => {}, listen, rowCommandsActions = {}, onAutofit = null, onResetCols = null, onClearSelection = null,
 }) {
     const t = i18n?.toolbar || {};
+    const keepVisible = container.dataset?.gridInforUnified === 'true';
+    const isMainInfor = container.dataset?.gridInforMain === 'true';
     const navigator = createGridNavigator({ mode, state, transport, records, getGridApi, announce, i18n });
     const navButtons = Array.from(container.querySelectorAll?.(NAV_SELECTOR) || []);
     const navGroup = container.querySelector?.('[data-command-group="navigate"]') || null;
 
     // ---- Record navigation buttons -----------------------------------------------------------
     const syncNav = () => {
-        if (navGroup) navGroup.hidden = !(Number(state.total) > 0) || state.isEmpty === true;
+        if (navGroup && !keepVisible) navGroup.hidden = !(Number(state.total) > 0) || state.isEmpty === true;
         for (const btn of navButtons) {
             btn.setAttribute('aria-disabled', navigator.canGo(btn.dataset.adasiGridNav) ? 'false' : 'true');
         }
@@ -181,46 +277,139 @@ export function createGridToolbar({
     listen(container, 'adasi:ag-grid:records-sync', syncNav);
     syncNav();
 
-    // ---- Bookmark / Favorite through the workspace shell -------------------------------------
+    // ---- Bookmark / Favorite (Workspace Shell bridge + standalone localStorage fallback) -----
     const personalGroup = container.querySelector?.('[data-command-group="personal"]') || null;
     const bookmarkBtn = container.querySelector?.('[data-adasi-grid-bookmark]') || null;
     const favoriteBtn = container.querySelector?.('[data-adasi-grid-favorite]') || null;
     const shell = resolveWorkspaceShell(win);
     const syncPersonal = () => {
-        const shortcutState = shell ? shell.getFrameShortcutState(win) : null;
-        if (bookmarkBtn) {
-            bookmarkBtn.hidden = !shortcutState?.canBookmark;
-            bookmarkBtn.setAttribute('aria-pressed', shortcutState?.bookmarked ? 'true' : 'false');
+        if (shell) {
+            const shortcutState = shell.getFrameShortcutState(win);
+            if (bookmarkBtn) {
+                bookmarkBtn.hidden = !isMainInfor && !shortcutState?.canBookmark;
+                bookmarkBtn.setAttribute('aria-pressed', shortcutState?.bookmarked ? 'true' : 'false');
+            }
+            if (favoriteBtn) {
+                favoriteBtn.hidden = !isMainInfor && !shortcutState?.canFavorite;
+                favoriteBtn.setAttribute('aria-pressed', shortcutState?.favorite ? 'true' : 'false');
+            }
+            if (personalGroup && !keepVisible) personalGroup.hidden = !(shortcutState?.canBookmark || shortcutState?.canFavorite);
+            return;
         }
-        if (favoriteBtn) {
-            favoriteBtn.hidden = !shortcutState?.canFavorite;
-            favoriteBtn.setAttribute('aria-pressed', shortcutState?.favorite ? 'true' : 'false');
+        if (isMainInfor) {
+            const pageKey = currentPageKey(win);
+            const isBookmarked = pageKey !== '' && readStandaloneSet(win, STANDALONE_BOOKMARKS_KEY).has(pageKey);
+            const isFavorited = pageKey !== '' && readStandaloneSet(win, STANDALONE_FAVORITES_KEY).has(pageKey);
+            if (bookmarkBtn) {
+                bookmarkBtn.hidden = false;
+                bookmarkBtn.setAttribute('aria-pressed', isBookmarked ? 'true' : 'false');
+            }
+            if (favoriteBtn) {
+                favoriteBtn.hidden = false;
+                favoriteBtn.setAttribute('aria-pressed', isFavorited ? 'true' : 'false');
+            }
+            if (personalGroup) personalGroup.hidden = false;
+            return;
         }
-        if (personalGroup) personalGroup.hidden = !(shortcutState?.canBookmark || shortcutState?.canFavorite);
+        if (bookmarkBtn) bookmarkBtn.hidden = true;
+        if (favoriteBtn) favoriteBtn.hidden = true;
+        if (personalGroup && !keepVisible) personalGroup.hidden = true;
     };
     const toggleBookmark = () => {
-        if (!shell || !bookmarkBtn || bookmarkBtn.hidden) return false;
-        const added = shell.toggleFrameBookmark(win);
+        if (!bookmarkBtn || bookmarkBtn.hidden) return false;
+        let added = null;
+        if (shell) {
+            added = shell.toggleFrameBookmark(win);
+        } else {
+            const pageKey = currentPageKey(win);
+            if (!pageKey) return false;
+            const set = readStandaloneSet(win, STANDALONE_BOOKMARKS_KEY);
+            if (set.has(pageKey)) { set.delete(pageKey); added = false; } else { set.add(pageKey); added = true; }
+            writeStandaloneSet(win, STANDALONE_BOOKMARKS_KEY, set);
+        }
         if (added === null || added === undefined) return false;
         syncPersonal();
-        announce(added ? (t.bookmark_added || 'Bookmark added') : (t.bookmark_removed || 'Bookmark removed'));
+        const msg = added ? (t.bookmark_added || 'Bookmark added') : (t.bookmark_removed || 'Bookmark removed');
+        announce(msg);
+        win?.AdasiToast?.info?.(msg);
         return true;
     };
     const toggleFavorite = () => {
-        if (!shell || !favoriteBtn || favoriteBtn.hidden) return false;
-        const added = shell.toggleFrameFavorite(win);
+        if (!favoriteBtn || favoriteBtn.hidden) return false;
+        let added = null;
+        if (shell) {
+            added = shell.toggleFrameFavorite(win);
+        } else {
+            const pageKey = currentPageKey(win);
+            if (!pageKey) return false;
+            const set = readStandaloneSet(win, STANDALONE_FAVORITES_KEY);
+            if (set.has(pageKey)) { set.delete(pageKey); added = false; } else { set.add(pageKey); added = true; }
+            writeStandaloneSet(win, STANDALONE_FAVORITES_KEY, set);
+        }
         if (added === null || added === undefined) return false;
         syncPersonal();
-        announce(added ? (t.favorite_added || 'Added to Favorites') : (t.favorite_removed || 'Removed from Favorites'));
+        const msg = added ? (t.favorite_added || 'Added to Favorites') : (t.favorite_removed || 'Removed from Favorites');
+        announce(msg);
+        win?.AdasiToast?.info?.(msg);
         return true;
     };
     listen(bookmarkBtn, 'click', () => toggleBookmark());
     listen(favoriteBtn, 'click', () => toggleFavorite());
-    // The tab context menu can change the same entries; re-read before the user looks at them.
     listen(personalGroup, 'pointerenter', syncPersonal);
     listen(personalGroup, 'focusin', syncPersonal);
     listen(win, 'focus', syncPersonal);
     syncPersonal();
+
+    // ---- Universal Actions / Help / Settings menu items --------------------------------------
+    container.querySelectorAll?.('[data-adasi-grid-select-all]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => { getGridApi?.()?.selectAll?.('currentPage'); });
+    });
+    container.querySelectorAll?.('[data-adasi-grid-clear-selection]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => { onClearSelection?.(); });
+    });
+    container.querySelectorAll?.('[data-adasi-grid-autofit]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => {
+            onAutofit?.();
+            announce(t.autofit_done || 'Columns fitted to content');
+        });
+    });
+    container.querySelectorAll?.('[data-adasi-grid-reset-cols]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => {
+            onResetCols?.();
+            announce(t.layout_reset || 'Column layout reset');
+        });
+    });
+    container.querySelectorAll?.('[data-adasi-grid-csv-export]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => {
+            if (exportVisibleGridCsv({ gridApi: getGridApi?.(), container, doc, win })) {
+                announce(t.csv_exported || 'Visible rows exported to CSV');
+            }
+        });
+    });
+    container.querySelectorAll?.('[data-adasi-grid-page-help]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => {
+            const helpText = container.querySelector?.('.ui-ag-help__about > div')?.textContent?.trim()
+                || t.session_help_fallback
+                || 'Use the filter row, column sorting, and toolbar menus to browse and manage records.';
+            if (typeof win?.AdasiAlert?.info === 'function') {
+                void win.AdasiAlert.info({ title: t.session_help || 'Session Help', text: helpText });
+            } else {
+                shortcutsDialog?.open?.();
+            }
+        });
+    });
+    container.querySelectorAll?.('[data-adasi-grid-about]')?.forEach?.((btn) => {
+        listen(btn, 'click', () => {
+            const total = Number(state.total) || Number(getGridApi?.()?.getDisplayedRowCount?.()) || 0;
+            const filterCount = Object.keys(state.filters || {}).length;
+            const infoText = `${container.id || 'grid'} | Mode: ${mode} | Records: ${total} | Active filters: ${filterCount}`;
+            if (typeof win?.AdasiAlert?.info === 'function') {
+                void win.AdasiAlert.info({ title: t.about_session || 'About Session', text: infoText });
+            } else {
+                announce(infoText);
+            }
+        });
+    });
 
     // ---- Enter opens the focused record (Infor "Open") --------------------------------------
     listen(viewportEl, 'keydown', (event) => {
@@ -286,10 +475,13 @@ export function createGridToolbar({
     const actions = Object.freeze({
         refresh: () => void reload({ resetPage: false }),
         create: () => clickEnabled(container.querySelector?.('[data-adasi-grid-create]')),
+        duplicate: () => (typeof rowCommandsActions?.duplicate === 'function' ? rowCommandsActions.duplicate() : false),
+        deleteSelected: () => (typeof rowCommandsActions?.deleteSelected === 'function' ? rowCommandsActions.deleteSelected() : false),
         find: () => openFind(),
         toggleFilterRow: () => toggleQbe(),
         focusFilterRow,
-        print: () => clickEnabled(container.querySelector?.('[data-export-menu-for] [data-ui-dropdown-trigger]')),
+        print: () => clickEnabled(container.querySelector?.('[data-export-menu-for] [data-ui-dropdown-trigger]'))
+            || (typeof rowCommandsActions?.printSelected === 'function' ? rowCommandsActions.printSelected() : false),
         bookmark: () => toggleBookmark(),
         favorite: () => toggleFavorite(),
         nextRecord: () => navigator.moveRecord(1),

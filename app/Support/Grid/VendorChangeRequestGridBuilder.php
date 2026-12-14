@@ -178,6 +178,16 @@ final class VendorChangeRequestGridBuilder
                 );
             }
 
+            if ($vendorShowUrl !== null) {
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: $vendorShowUrl,
+                    method: 'GET',
+                    icon: 'building-2',
+                );
+            }
+
             $actions[] = GridAction::make(
                 key: 'review_diff',
                 label: __('common.labels_review.review'),
@@ -289,6 +299,32 @@ final class VendorChangeRequestGridBuilder
                 sortable: true,
                 filterable: true,
             ),
+            GridColumn::text(
+                key: 'proposed_summary',
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applySubqueryText(
+                        $q,
+                        "COALESCE(CAST(supplier_change_requests.proposed_data AS CHAR), '')",
+                        $criterion,
+                    );
+                },
+            ),
+            GridColumn::enum(
+                key: 'bank_document',
+                allowedValues: ['has_doc', 'missing_doc'],
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    $expr = 'CASE WHEN EXISTS ('
+                        .'SELECT 1 FROM supplier_master_documents AS smd '
+                        .'INNER JOIN suppliers AS sup ON sup.id = smd.supplier_id '
+                        .'WHERE sup.user_id = supplier_change_requests.supplier_id AND smd.document_type = ?'
+                        .") THEN 'has_doc' ELSE 'missing_doc' END";
+                    GridEloquentFilters::applySubqueryEnum($q, $expr, $criterion, [SupplierMasterDocument::TYPE_SURAT_PERNYATAAN_REKENING]);
+                },
+            ),
             GridColumn::datetime(
                 key: 'requested_at',
                 dbColumn: 'supplier_change_requests.created_at',
@@ -336,7 +372,7 @@ final class VendorChangeRequestGridBuilder
                 'minWidth' => 240,
                 'flex' => 1.6,
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'text',
             ],
             [
                 'field' => 'bank_document',
@@ -345,7 +381,11 @@ final class VendorChangeRequestGridBuilder
                 'minWidth' => 190,
                 'flex' => 1,
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'has_doc', 'label' => __('finance_controls.bank_document_label')],
+                    ['value' => 'missing_doc', 'label' => __('finance_controls.bank_document_not_uploaded')],
+                ],
             ],
             [
                 'field' => 'requested_at',

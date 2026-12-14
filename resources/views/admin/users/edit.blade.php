@@ -4,12 +4,11 @@
 
 @section('content')
 <div class="tw:grid tw:gap-6 tw:pb-24">
-    <x-ui.breadcrumb :items="['Users' => route('admin.users.index'), $user->name => null]" />
-
     <x-ui.page-header
         :title="$user->name"
         :description="__('admin.copy.update_account_identity_role_access_status_credentials_and_supplier_organization_details')"
         :eyebrow="__('admin.copy.admin_users')"
+        :breadcrumbs="['Users' => route('admin.users.index'), $user->name => null]"
     >
         <x-slot:meta>
             <x-ui.status-chip :tone="$user->is_active ? 'success' : 'neutral'">

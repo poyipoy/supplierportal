@@ -12,6 +12,7 @@ use App\Services\VendorMaster\VendorMasterService;
 use App\Support\Grid\FinanceVendorGridBuilder;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\VendorChangeRequestGridBuilder;
+use App\Support\PurchasingNavigation;
 use Illuminate\Http\Request;
 
 class FinanceVendorController extends Controller
@@ -20,6 +21,7 @@ class FinanceVendorController extends Controller
     {
         $ssr = $grid->ssrPayload($request);
         $crSsr = $changeRequests->ssrPayload($request, 'finance.vendor_change_requests');
+        PurchasingNavigation::rememberRowWindow('finance.vendor-master.index', $ssr['gridInitialRows'] ?? []);
 
         return view('finance.vendors.index', [
             ...$ssr,
@@ -29,7 +31,10 @@ class FinanceVendorController extends Controller
 
     public function gridData(Request $request, FinanceVendorGridBuilder $grid): GridResponse
     {
-        return $grid->gridResponse($request);
+        $response = $grid->gridResponse($request);
+        PurchasingNavigation::rememberRowWindow('finance.vendor-master.index', $response->rows);
+
+        return $response;
     }
 
     public function changeRequestsGridData(Request $request, VendorChangeRequestGridBuilder $changeRequests): GridResponse
@@ -48,7 +53,10 @@ class FinanceVendorController extends Controller
 
         $vendor->load(['supplier.bankAccounts', 'supplier.masterDocuments', 'supplier.changeRequests']);
 
-        return view('finance.vendors.show', compact('vendor'));
+        return view('finance.vendors.show', [
+            'vendor' => $vendor,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('finance.vendor-master.index', 'finance.vendor-master.show', $vendor->getRouteKey()),
+        ]);
     }
 
     public function editPaymentTerm(User $vendor)

@@ -57,7 +57,14 @@ class RequisitionsExport implements AcceptsExportOptions, FromQuery, HasLocalePr
         }
 
         if ($this->periodId) {
-            $q->whereHas('purchaseRequisition', fn (Builder $pr) => $pr->where('period_id', $this->periodId));
+            $periodFilter = $this->periodId;
+            $q->whereHas('purchaseRequisition', static function (Builder $pr) use ($periodFilter): void {
+                if (is_array($periodFilter)) {
+                    $pr->whereIn('period_id', array_map('intval', $periodFilter));
+                } else {
+                    $pr->where('period_id', (int) $periodFilter);
+                }
+            });
         }
 
         if ($this->status) {

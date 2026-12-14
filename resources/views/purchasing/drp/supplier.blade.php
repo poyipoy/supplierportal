@@ -10,7 +10,6 @@
         id="purchasingDrpSupplierGrid"
         :title="__('finance.drp.supplier_list')"
         variant="index"
-        :selectable="false"
         table-key="purchasing.drp.supplier"
         drill-action="detail"
         :data-url="route('purchasing.drp.supplier.grid-data')"

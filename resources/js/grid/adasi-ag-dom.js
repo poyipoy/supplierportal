@@ -108,6 +108,55 @@ export function isSafeGridUrl(url) {
 }
 
 /**
+ * Determine whether a validated grid URL targets the same origin as `win`
+ * (or is a safe root-relative path `/...` without protocol-relative `//`).
+ */
+export function isSameOriginGridUrl(url, win = (typeof window !== 'undefined' ? window : null)) {
+    if (!isSafeGridUrl(url)) return false;
+    const trimmed = url.trim();
+    if (trimmed.startsWith('/')) {
+        return !trimmed.startsWith('//');
+    }
+
+    let currentOrigin = '';
+    try {
+        if (typeof win?.location?.origin === 'string' && win.location.origin !== '' && win.location.origin !== 'null') {
+            currentOrigin = win.location.origin;
+        } else if (typeof win?.location?.href === 'string' && win.location.href !== '') {
+            currentOrigin = new URL(win.location.href).origin;
+        }
+    } catch {
+        return false;
+    }
+
+    if (!currentOrigin || currentOrigin === 'null') {
+        return false;
+    }
+
+    try {
+        return new URL(trimmed).origin === currentOrigin;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Normalize a safe same-origin grid URL to a root-relative path (`pathname + search + hash`),
+ * or return `null` when it is unsafe or points to another origin.
+ */
+export function toSameOriginGridPath(url, win = (typeof window !== 'undefined' ? window : null)) {
+    if (!isSameOriginGridUrl(url, win)) return null;
+    const trimmed = url.trim();
+    if (trimmed.startsWith('/')) return trimmed;
+    try {
+        const parsed = new URL(trimmed);
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Safely clone a server-rendered Lucide icon `<template data-adasi-grid-icon="...">` without innerHTML.
  */
 export function cloneGridIcon(hostEl, iconName, doc = typeof document !== 'undefined' ? document : null) {
@@ -126,6 +175,17 @@ export function cloneGridIcon(hostEl, iconName, doc = typeof document !== 'undef
     }
 
     return null;
+}
+
+/**
+ * Sync paired `.ui-filter-icon-on` / `.ui-filter-icon-off` elements inside a Filter Row toggle.
+ */
+export function syncFilterToggleIcons(el, isOpen) {
+    if (!el) return;
+    const onIcon = el.querySelector?.('.ui-filter-icon-on');
+    const offIcon = el.querySelector?.('.ui-filter-icon-off');
+    if (onIcon) setElHidden(onIcon, !isOpen);
+    if (offIcon) setElHidden(offIcon, Boolean(isOpen));
 }
 
 function isElementVisibleForFocus(el) {
@@ -313,7 +373,12 @@ export function createGridUiController({
         }
         setElHidden(clearFiltersBtnEl, !filtered);
         setElHidden(emptyEl, false);
-        if (state.qbeVisible) {
+        const keepEmptyHeader = Boolean(
+            state.qbeVisible
+            || state.hasCornerFilter
+            || viewportEl?.classList?.contains?.('ui-ag-grid__viewport--corner-filter')
+        );
+        if (keepEmptyHeader) {
             if (container?.dataset) container.dataset.gridEmpty = 'true';
             setElHidden(viewportEl, false);
             collapseViewportToHeader();
@@ -380,6 +445,7 @@ export function queryGridContainerRefs(container, config = {}, doc = null) {
         bulkCountEl: q('[data-adasi-grid-bulk-count]'),
         bulkTotalEl: q('[data-adasi-grid-bulk-total]'),
         bulkClearBtnEl: q('[data-adasi-grid-bulk-clear]'),
+        statusSelectionEl: q('[data-adasi-grid-status-selection]'),
         filterBarEl,
         externalChipsEl,
         chipsHostEl: externalChipsEl || localQbeChipsEl,

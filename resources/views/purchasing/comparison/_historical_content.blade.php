@@ -5,6 +5,7 @@
 @php
     $formatNumber = fn ($value, $decimals = 2) => $value !== null ? (isset($regionalFormatter) ? $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($value, $decimals), 'decimal') : \App\Support\NumberFormat::maxDecimals($value, $decimals)) : '-';
     $formatPrice = fn ($value, $decimals = 2) => $value !== null ? (isset($regionalFormatter) ? $regionalFormatter->groupedDecimal($value, $decimals, 'indonesian') : \App\Support\NumberFormat::maxDecimals($value, $decimals)) : '-';
+    $formatAnalyticMoney = fn ($value) => $value === null ? '-' : ($currency === 'IDR' ? 'Rp '.$formatPrice($value, 0) : $currency.' '.$formatPrice($value, 4));
 
     $formatPct = function ($value) use ($formatNumber) {
         if ($value === null) return '-';
@@ -44,17 +45,6 @@
         ? __($pca.'.multi_material_title', ['count' => count($selectedMaterialsList)])
         : ($selectedMaterialName ?? '');
     $seriesTokenFor = static fn (int $idx): string => 'var(--md-chart-series-'.(($idx % 6) + 1).')';
-    $supportingFiltersData = $supportingFilters ?? [
-        'categories' => [],
-        'doc_search' => '',
-        'source_currencies' => [],
-        'start_date' => null,
-        'end_date' => null,
-        'price_min' => null,
-        'price_max' => null,
-        'change_direction' => null,
-    ];
-    $activeSupportingCount = (int) ($activeSupportingFilterCount ?? \App\Services\Pricing\HistoricalPriceQueryService::countActiveSupportingFilters($supportingFiltersData));
     $categoryMultiOptions = collect($categoryOptions ?? [])->map(fn (array $cat) => [
         'value' => (string) $cat['key'],
         'label' => (string) $cat['label'],
@@ -64,49 +54,32 @@
         static fn (string $code): array => ['value' => $code, 'label' => $code],
         \App\Models\ExchangeRate::CURRENCIES
     );
-    $categoryLabelMap = collect($categoryOptions ?? [])->mapWithKeys(fn (array $cat) => [(string) $cat['key'] => (string) $cat['label']])->all();
-    $changeDirectionLabels = [
-        'increased' => __($pca.'.change_increased'),
-        'decreased' => __($pca.'.change_decreased'),
-        'unchanged' => __($pca.'.change_unchanged'),
-    ];
-    $initialSupportingChips = [];
-    if (! empty($supportingFiltersData['categories'])) {
-        $catNames = array_map(fn (string $key) => $categoryLabelMap[$key] ?? $key, $supportingFiltersData['categories']);
-        $initialSupportingChips[] = ['key' => 'categories', 'label' => __($pca.'.chip_category'), 'value' => implode(', ', $catNames)];
-    }
-    if (trim((string) ($supportingFiltersData['doc_search'] ?? '')) !== '') {
-        $initialSupportingChips[] = ['key' => 'doc_search', 'label' => __($pca.'.chip_doc_search'), 'value' => (string) $supportingFiltersData['doc_search']];
-    }
-    if (! empty($supportingFiltersData['source_currencies'])) {
-        $initialSupportingChips[] = ['key' => 'source_currencies', 'label' => __($pca.'.chip_source_currency'), 'value' => implode(', ', $supportingFiltersData['source_currencies'])];
-    }
-    if (($supportingFiltersData['start_date'] ?? null) !== null || ($supportingFiltersData['end_date'] ?? null) !== null) {
-        $dateRangeText = trim(($supportingFiltersData['start_date'] ?? '...').' - '.($supportingFiltersData['end_date'] ?? '...'));
-        $initialSupportingChips[] = ['key' => 'date_range', 'label' => __($pca.'.chip_po_date'), 'value' => $dateRangeText];
-    }
-    if (($supportingFiltersData['price_min'] ?? null) !== null || ($supportingFiltersData['price_max'] ?? null) !== null) {
-        $minLabel = ($supportingFiltersData['price_min'] ?? null) !== null ? $formatPrice($supportingFiltersData['price_min'], 4) : '...';
-        $maxLabel = ($supportingFiltersData['price_max'] ?? null) !== null ? $formatPrice($supportingFiltersData['price_max'], 4) : '...';
-        $initialSupportingChips[] = ['key' => 'price_range', 'label' => __($pca.'.chip_price_range'), 'value' => $currency.' '.$minLabel.' - '.$maxLabel];
-    }
-    if (($supportingFiltersData['change_direction'] ?? null) !== null) {
-        $dirKey = (string) $supportingFiltersData['change_direction'];
-        $initialSupportingChips[] = ['key' => 'change_direction', 'label' => __($pca.'.chip_change'), 'value' => $changeDirectionLabels[$dirKey] ?? $dirKey];
-    }
+@endphp
+@php
+    // Flush: Infor LN 360 workbench (filter and key figures above the splitter, supporting grid below).
+    // Card: the original stacked layout, kept as the rollback branch.
+    $isFlushHistorical = \App\Support\Ui\Surface::flush();
+    $historicalPlotClass = $isFlushHistorical ? 'tw:h-56 ui-chart-plot-fade' : 'tw:h-72 ui-chart-plot-fade';
 @endphp
 
-@include('purchasing.comparison._evaluation_header', ['evaluation' => $evaluation, 'route' => 'purchasing.comparison.historical'])
-
-<x-ui.toolbar class="tw:mb-0">
     @php
         $supplierFilterOptions = collect([
             ['value' => '', 'label' => __('purchasing.comparison_analytics.all_suppliers')],
         ])->merge(
-            $suppliers->map(fn ($supplier) => [
-                'value' => (string) $supplier->getRouteKey(),
-                'label' => trim((string) $supplier->supplier?->company_name) ?: $supplier->name,
-            ])
+            $suppliers->map(function ($supplier) {
+                if (is_array($supplier)) {
+                    return [
+                        'value' => (string) ($supplier['value'] ?? ''),
+                        'label' => (string) ($supplier['label'] ?? ''),
+                        'sublabel' => isset($supplier['sublabel']) ? (string) $supplier['sublabel'] : null,
+                    ];
+                }
+
+                return [
+                    'value' => (string) $supplier->getRouteKey(),
+                    'label' => trim((string) $supplier->supplier?->company_name) ?: $supplier->name,
+                ];
+            })
         )->values()->all();
 
         $materialMultiOptions = collect($materials)->map(fn (array $material) => [
@@ -170,6 +143,611 @@
         $keyOptionDisabled = (bool) ($selectedMaterialsList === [] || $keyMode === 'mixed' || $selectedKeyOptions === []);
         $keyRangeDisabled = (bool) ($selectedMaterialsList === [] || $keyMode === 'none');
     @endphp
+
+        @php
+            $supportingGrid = $historicalGrids['supporting'];
+            $supportingPeriodFields = [
+                'monthly' => \App\Support\Grid\PriceComparisonLocalGrids::SUPPORTING_MONTHLY_FIELDS,
+                'yearly' => \App\Support\Grid\PriceComparisonLocalGrids::SUPPORTING_YEARLY_FIELDS,
+                'reference' => \App\Support\Grid\PriceComparisonLocalGrids::COMPANY_REFERENCE_FIELDS,
+            ];
+            // Records window (Infor LN): server order is fixed (change % depends on it), so column sort stays off;
+            // Filter Row (QBE) meta per column comes from HistoricalSupportingQbe via historicalSupportingColumns().
+            $supportingColumns = $supportingGrid['columns'];
+            $supportingExtraParams = collect(request()->query())->except([
+                'view', 'include_grid', 'include_reference', 'history_page', 'pr_id', 'clear_pr',
+                'mode', 'page', 'per_page', 'start_row', 'end_row', 'sort', 'filters', 'search',
+                'categories', 'doc_search', 'pr_search', 'po_search', 'source_currencies',
+                'start_date', 'end_date', 'price_min', 'price_max', 'change_direction',
+            ])->all();
+            $poDateSortLabel = $poDateSortDir === 'asc' ? __($pca.'.sort_po_date_asc') : __($pca.'.sort_po_date_desc');
+        @endphp
+
+{{-- Shared pieces, written once and placed by the surface branch below (ids and hooks are unchanged). --}}
+@php ob_start(); @endphp
+                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    <div
+                        id="historicalChartAxisSwitch"
+                        class="ui-chart-segmented tw:inline-flex tw:shrink-0 tw:rounded-ui-sm tw:border tw:border-input tw:overflow-hidden tw:bg-surface"
+                        role="group"
+                        aria-label="{{ __($pca.'.chart_axis_mode') }}"
+                    >
+                        <button
+                            type="button"
+                            data-historical-axis-mode="period"
+                            aria-pressed="{{ $defaultAxisMode === 'period' ? 'true' : 'false' }}"
+                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultAxisMode === 'period' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
+                        >
+                            <x-ui.icon name="calendar-days" size="xs" />
+                            <span>{{ __($pca.'.chart_axis_period') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            data-historical-axis-mode="material"
+                            aria-pressed="{{ $defaultAxisMode === 'material' ? 'true' : 'false' }}"
+                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-variant tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultAxisMode === 'material' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
+                        >
+                            <x-ui.icon name="package" size="xs" />
+                            <span>{{ __($pca.'.chart_axis_material') }}</span>
+                        </button>
+                    </div>
+                    <div
+                        id="historicalChartTypeSwitch"
+                        class="ui-chart-segmented tw:inline-flex tw:shrink-0 tw:rounded-ui-sm tw:border tw:border-input tw:overflow-hidden tw:bg-surface"
+                        role="group"
+                        aria-label="{{ __($pca.'.chart_type') }}"
+                    >
+                        <button
+                            type="button"
+                            data-historical-chart-type="line"
+                            aria-pressed="{{ $defaultChartType === 'line' ? 'true' : 'false' }}"
+                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultChartType === 'line' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
+                        >
+                            <x-ui.icon name="chart-line" size="xs" />
+                            <span>{{ __($pca.'.chart_type_line') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            data-historical-chart-type="bar"
+                            aria-pressed="{{ $defaultChartType === 'bar' ? 'true' : 'false' }}"
+                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-variant tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultChartType === 'bar' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
+                        >
+                            <x-ui.icon name="chart-column" size="xs" />
+                            <span>{{ __($pca.'.chart_type_bar') }}</span>
+                        </button>
+                    </div>
+                </div>
+@php $historicalChartControls = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+                <x-ui.chart
+                    id="historicalChart"
+                    :scrollable="! $isFlushHistorical"
+                    :summary-sr-only="true"
+                    :label="__('purchasing.copy.historical_material_price_trend')"
+                    :fallback="__('purchasing.copy.historical_material_price_trend_chart')"
+                    :plot-class="$historicalPlotClass"
+                />
+                <div id="historicalChartFooter" class="ui-chart-summary-bar" hidden>
+                    <div class="ui-chart-summary-bar__top">
+                        <div id="historicalChartSummaryLead" class="ui-chart-summary-bar__lead ui-tabular-nums"></div>
+                        <details id="historicalChartSummaryDetails" class="ui-chart-summary-details" hidden>
+                            <summary id="historicalChartSummaryToggle" class="ui-chart-summary-details__toggle ui-focus-ring">
+                                <span id="historicalChartSummaryToggleText"></span>
+                                <x-ui.icon name="chevron-down" size="xs" class="ui-chart-summary-details__chevron" aria-hidden="true" />
+                            </summary>
+                            <div id="historicalChartSummaryList" class="ui-chart-summary-grid"></div>
+                        </details>
+                    </div>
+                    <p
+                        id="historicalChartAxisCapNote"
+                        role="status"
+                        aria-live="polite"
+                        class="ui-chart-cap-note"
+                        @if(! $isPeriodCappedInitial) hidden @endif
+                    >{{ $isPeriodCappedInitial ? __($pca.'.chart_axis_capped_note', ['shown' => 6, 'total' => $chartPeriodCount]) : '' }}</p>
+                </div>
+@php $historicalChartFrame = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+        <section id="historicalSupportingSection" class="tw:grid tw:min-w-0 tw:gap-2{{ $isFlushHistorical && ! $chartData ? ' tw:hidden' : '' }}" aria-labelledby="historicalSupportingTable-title" @if($isFlushHistorical) data-historical-data-part @endif>
+            {{--
+                One records-window AG Grid for both period views: monthly PO lines and yearly aggregates share the
+                grid and swap column visibility client-side. Windows load from comparison.historical.grid-data, which
+                keeps the server-side PO date order that change % depends on, with inline Filter Row (QBE) narrowing
+                only the grid rows without altering the chart or KPI summary.
+            --}}
+            <x-ui.ag-grid
+                id="historicalSupportingTable"
+                variant="detail"
+                mode="records"
+                drill-action="detail"
+                record-dialog
+                command-bar
+                :data-url="route('purchasing.comparison.historical.grid-data')"
+                :page-size="\App\Services\Pricing\HistoricalPriceQueryService::HISTORICAL_TABLE_PER_PAGE"
+                :initial-extra-params="$supportingExtraParams"
+                :selectable="false"
+                :title="__('purchasing.copy.supporting_data')"
+                :description="__('purchasing.comparison_analytics.supporting_data_description')"
+                :columns="$supportingColumns"
+                height="clamp(22rem, 62dvh, 46rem)"
+                data-historical-supporting-grid
+                data-period-view="{{ $periodView === 'yearly' ? 'yearly' : 'monthly' }}"
+                :data-period-fields="json_encode($supportingPeriodFields)"
+            >
+                <x-slot:tools>
+                    <button
+                        type="button"
+                        id="historicalSortPoDateBtn"
+                        class="ui-ag-command ui-motion ui-focus-ring"
+                        commandfor="historicalSupportingTable"
+                        command="--sort-po-date"
+                        data-sort-dir="{{ $poDateSortDir }}"
+                        @if($periodView === 'yearly') hidden @endif
+                    >
+                        <x-ui.icon name="arrow-down-up" size="sm" aria-hidden="true" />
+                        <span class="ui-ag-command__label" data-sort-po-date-label>{{ __($pca.'.sort_po_date_command', ['direction' => $poDateSortLabel]) }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        id="historicalCompanyRefToggle"
+                        class="ui-ag-command ui-ag-command--toggle ui-motion ui-focus-ring"
+                        aria-pressed="false"
+                        data-company-ref-toggle
+                        data-ui-tooltip="{{ __($pca.'.company_ref_toggle_hint') }}"
+                    >
+                        <x-ui.icon name="scale" size="sm" aria-hidden="true" />
+                        <span class="ui-ag-command__label">{{ __($pca.'.company_ref_toggle') }}</span>
+                    </button>
+                    <x-export.grid-menu export-key="purchasing.price-history" />
+                </x-slot:tools>
+                <x-slot:references>
+                    <x-ui.grid-command-item icon="landmark" modal="#historicalCompanyReferenceDialog" data-company-ref-open>{{ __($pca.'.company_ref_open_details') }}</x-ui.grid-command-item>
+                </x-slot:references>
+            </x-ui.ag-grid>
+        </section>
+@php $historicalSupporting = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+        <x-export.advanced-modal
+            export-key="purchasing.price-history"
+            triggers="external"
+            :action="route('purchasing.export.price-history')"
+            :suppliers="$suppliers"
+            :materials="$materialMultiOptions"
+            grid-source="#historicalSupportingTable"
+            :grid-map="[
+                'category' => 'categories',
+                'source_currency' => 'source_currencies',
+                'po_number' => ['name' => 'doc_search', 'ops' => ['contains']],
+                'pr_number' => ['name' => 'doc_search', 'ops' => ['contains']],
+                'price_kg' => ['from' => 'price_min', 'to' => 'price_max'],
+                'po_date' => ['from' => 'start_date', 'to' => 'end_date'],
+                'change_pct' => 'change_direction',
+                '@param:shape' => false,
+                '@param:ref_rule' => false,
+                '@param:material_name' => false,
+            ]"
+            :filter-options="[
+                'materials' => $materialMultiOptions,
+                'categories' => $categoryMultiOptions,
+                'source_currencies' => $sourceCurrencyMultiOptions,
+            ]"
+            :initial-filters="[
+                'currency' => $currency,
+                'period_view' => $periodView,
+                'range' => $range,
+                'sort_dir' => $poDateSortDir,
+            ]"
+            :filter-selectors="[
+                'supplier_id' => '#historicalSupplierSelect',
+                'materials' => '#historicalMaterialSelect',
+                'currency' => '#historicalFilterForm input[name=currency]',
+                'period_view' => 'input[name=period_view]:checked',
+                'range' => '#historicalRangeSelect',
+                'key_min' => '#historicalKeyMin',
+                'key_max' => '#historicalKeyMax',
+                'sort_dir' => '#historicalSortDirInput',
+            ]"
+        />
+@php $historicalExportModal = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+    <div id="historicalNoDataAlert" class="{{ (!$chartData && $selectedMaterialsList !== []) ? '' : 'tw:hidden' }}">
+        <x-ui.alert tone="warning" :title="__('purchasing.copy.no_matching_price_history')">
+            <span id="historicalNoDataMessage">{{ __('purchasing.copy.no_quotation_data_was_found_for_this_supplier_and_material_combination') }}</span>
+        </x-ui.alert>
+    </div>
+
+    <div id="historicalEmptyState" class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface {{ (!$chartData && $selectedMaterialsList === []) ? '' : 'tw:hidden' }}">
+        <x-ui.empty-state icon="chart-no-axes-combined" :title="__('purchasing.comparison_analytics.select_material')">
+            <span id="historicalEmptyMessage">{{ __('purchasing.copy.choose_the_primary_filters_above_to_review_the_historical_price_trend') }}</span>
+        </x-ui.empty-state>
+    </div>
+
+    <div id="historicalErrorState" class="tw:hidden">
+        <x-ui.alert tone="warning" role="alert">
+            <span id="historicalErrorMessage">{{ __('purchasing.copy.comparison_failed_historical_data') }}</span>
+        </x-ui.alert>
+    </div>
+@php $historicalStates = ob_get_clean(); @endphp
+
+@if($isFlushHistorical)
+@php
+    $historicalResetUrl = route('purchasing.comparison.historical', array_filter(['currency' => request()->query('currency')], 'is_string'));
+    if (\App\Support\WorkspaceShell::enabled() && auth()->check() && \App\Support\WorkspaceShell::originatedFromEmbed(request())) {
+        $historicalResetUrl = \App\Support\WorkspaceShell::appendEmbedParam($historicalResetUrl);
+    }
+@endphp
+<x-purchasing.comparison-toolbar active="historical" :title="__('purchasing.copy.historical_price_analysis')">
+    <div class="ui-ag-commands__group" data-command-group="view">
+        <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-open="#historicalChartDialog" data-comparison-open-chart aria-haspopup="dialog" aria-controls="historicalChartDialog" @disabled(! $chartData) aria-disabled="{{ $chartData ? 'false' : 'true' }}">
+            <x-ui.icon name="maximize-2" size="sm" aria-hidden="true" />
+            <span class="ui-ag-command__label">{{ __('charts.dialog.open') }}</span>
+        </button>
+        <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-open="#historicalMultiSummaryDialog" data-comparison-open-multi-summary aria-haspopup="dialog" aria-controls="historicalMultiSummaryDialog" @disabled(! ($chartData && $isMultiMaterial)) aria-disabled="{{ ($chartData && $isMultiMaterial) ? 'false' : 'true' }}">
+            <x-ui.icon name="table-2" size="sm" aria-hidden="true" />
+            <span class="ui-ag-command__label" data-multi-summary-btn-label>{{ $isMultiMaterial ? __($pca.'.open_multi_summary_count', ['count' => count($selectedMaterialsList)]) : __($pca.'.per_material_summary') }}</span>
+        </button>
+    </div>
+    <div class="ui-ag-commands__group" data-command-group="menus">
+        <x-ui.grid-command-menu id="historicalToolbarReferences" :label="__('table.toolbar.references')">
+            <x-ui.grid-command-item icon="landmark" modal="#historicalCompanyReferenceDialog">{{ __($pca.'.company_ref_open_details') }}</x-ui.grid-command-item>
+        </x-ui.grid-command-menu>
+    </div>
+</x-purchasing.comparison-toolbar>
+<x-ui.workbench-360
+    id="historicalWorkbench360"
+    :company-bar="false"
+    :default-ratio="30"
+    :min-ratio="18"
+    :max-ratio="48"
+    grid-id="historicalSupportingTable"
+    :splitter-label="__($pca.'.resize_panes')"
+    class="ui-comparison-workbench ui-comparison-workbench--historical-compact"
+>
+    <x-slot:context>
+        @include('purchasing.comparison._evaluation_header', ['evaluation' => $evaluation, 'route' => 'purchasing.comparison.historical'])
+    </x-slot:context>
+    <x-slot:overview>
+        <div class="ui-workbench360__left">
+            <h2 class="tw:sr-only" id="historicalFilterHeading">{{ __($pca.'.filter_heading') }}</h2>
+            <search aria-labelledby="historicalFilterHeading">
+                <form method="GET" action="{{ route('purchasing.comparison.historical') }}" class="ui-workbench360__filter-grid ui-comparison-filter--compact" id="historicalFilterForm" data-server-tabs-form data-managed-submit>
+                    <input type="hidden" name="currency" value="{{ $currency }}">
+                    <input type="hidden" name="sort_dir" id="historicalSortDirInput" value="{{ $poDateSortDir }}">
+                    <div class="ui-workbench360__filter-fields">
+                        <div class="ui-workbench360__field ui-comparison-filter__field--supplier">
+                            <span class="ui-workbench360__field-label" aria-hidden="true">{{ __('purchasing.copy.supplier') }}</span>
+                            <div class="ui-workbench360__field-control">
+                                <div class="ui-comparison-zoom ui-workbench360__control--md">
+                                <x-ui.searchable-select
+                                    name="supplier_id"
+                                    id="historicalSupplierSelect"
+                                    :label="__('purchasing.copy.supplier')"
+                                    label-class="tw:sr-only"
+                                    size="sm"
+                                    :placeholder="__('purchasing.comparison_analytics.all_suppliers')"
+                                    :show-sublabel-on-trigger="false"
+                                    :value="$selectedSupplierId ?? ''"
+                                    :options="$supplierFilterOptions"
+                                />
+                                <x-ui.browse-proxy entity="historical_suppliers" for="#historicalSupplierSelect" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ui-workbench360__field ui-comparison-filter__field--material">
+                            <span class="ui-workbench360__field-label" aria-hidden="true">{{ __('purchasing.copy.material') }}</span>
+                            <div class="ui-workbench360__field-control">
+                                <div class="ui-comparison-zoom ui-workbench360__control--md">
+                                <x-ui.multi-select
+                                    name="materials[]"
+                                    id="historicalMaterialSelect"
+                                    :label="__('purchasing.copy.material')"
+                                    label-class="tw:sr-only"
+                                    size="sm"
+                                    :placeholder="__('purchasing.copy.select_material')"
+                                    :disabled-placeholder="__('purchasing.comparison_analytics.no_history')"
+                                    :search-placeholder="__('purchasing.copy.material').'...'"
+                                    :item-unit-label="__('purchasing.copy.material')"
+                                    :max-selection="\App\Services\Pricing\HistoricalPriceQueryService::MAX_MULTI_MATERIALS"
+                                    :value="$selectedMaterialKeys"
+                                    :options="$materialMultiOptions"
+                                    :disabled="$materials->isEmpty()"
+                                    data-filter-name="materials"
+                                />
+                                <x-ui.browse-proxy
+                                    entity="historical_materials"
+                                    for="#historicalMaterialSelect"
+                                    multiple
+                                    :params-from="['supplier' => '#historicalSupplierSelect', 'shape' => '#historicalShapeFilter']"
+                                />
+                                </div>
+                                <input type="hidden" name="shape" id="historicalShapeInput" value="{{ $selectedShape ?? '' }}">
+                            </div>
+                        </div>
+                        <div class="ui-workbench360__field ui-comparison-filter__field--shape">
+                            <span class="ui-workbench360__field-label" aria-hidden="true">{{ __('purchasing.copy.shape') }}</span>
+                            <div class="ui-workbench360__field-control">
+                                <x-ui.searchable-select
+                                    id="historicalShapeFilter"
+                                    :label="__('purchasing.copy.shape')"
+                                    label-class="tw:sr-only"
+                                    size="sm"
+                                    :placeholder="__('purchasing.comparison_analytics.all_shapes')"
+                                    :show-sublabel-on-trigger="false"
+                                    :value="$shapeFilterValue"
+                                    :options="$shapeFilterOptions"
+                                    :select-attributes="[
+                                        'aria-controls' => 'historicalMaterialSelect',
+                                        'data-label-all' => __('purchasing.comparison_analytics.all_shapes'),
+                                        'data-label-flat' => __('materials.shape.flat'),
+                                        'data-label-round' => __('materials.shape.round'),
+                                        'data-label-hollow' => __('materials.shape.hollow'),
+                                    ]"
+                                    class="ui-comparison-control--sm"
+                                />
+                            </div>
+                        </div>
+                        <div class="ui-workbench360__field ui-comparison-filter__field--range">
+                            <span class="ui-workbench360__field-label" aria-hidden="true">{{ __('purchasing.copy.time_period') }}</span>
+                            <div class="ui-workbench360__field-control">
+                                <x-ui.searchable-select
+                                    name="range"
+                                    id="historicalRangeSelect"
+                                    :label="__('purchasing.copy.time_period')"
+                                    label-class="tw:sr-only"
+                                    size="sm"
+                                    :clearable="false"
+                                    :show-sublabel-on-trigger="false"
+                                    :value="$range"
+                                    :options="$rangeFilterOptions"
+                                    class="ui-comparison-control--sm"
+                                />
+                            </div>
+                        </div>
+                        <div class="ui-workbench360__field ui-comparison-filter__field--aggregation">
+                            <span class="ui-workbench360__field-label" id="historicalAggregationLabel">{{ __('purchasing.copy.aggregation') }}</span>
+                            <div class="ui-workbench360__field-control">
+                                <div class="ui-comparison-control--sm tw:inline-flex tw:rounded-ui-sm tw:border tw:border-input tw:overflow-hidden tw:bg-surface" role="group" aria-labelledby="historicalAggregationLabel">
+                                    <label class="tw:flex-1 tw:m-0 tw:cursor-pointer" for="periodViewMonthly">
+                                        <input type="radio" class="tw:sr-only tw:peer" name="period_view" id="periodViewMonthly" value="monthly" {{ $periodView === 'monthly' ? 'checked' : '' }}>
+                                        <span class="ui-focus-ring tw:flex tw:w-full tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:justify-center tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface tw:peer-checked:bg-primary tw:peer-checked:text-primary-foreground tw:peer-checked:hover:bg-[var(--ui-primary-hover)] tw:peer-checked:hover:text-primary-foreground tw:peer-focus-visible:outline tw:peer-focus-visible:outline-2 tw:peer-focus-visible:outline-primary">{{ __('purchasing.copy.monthly') }}</span>
+                                    </label>
+                                    <label class="tw:flex-1 tw:m-0 tw:border-s tw:border-outline-variant tw:cursor-pointer" for="periodViewYearly">
+                                        <input type="radio" class="tw:sr-only tw:peer" name="period_view" id="periodViewYearly" value="yearly" {{ $periodView === 'yearly' ? 'checked' : '' }}>
+                                        <span class="ui-focus-ring tw:flex tw:w-full tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:justify-center tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface tw:peer-checked:bg-primary tw:peer-checked:text-primary-foreground tw:peer-checked:hover:bg-[var(--ui-primary-hover)] tw:peer-checked:hover:text-primary-foreground tw:peer-focus-visible:outline tw:peer-focus-visible:outline-2 tw:peer-focus-visible:outline-primary">{{ __('purchasing.copy.yearly') }}</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        {{-- Mission 07 (decisions 17-18) & R6: shape-driven key dimension, exact or inclusive range. --}}
+                        <div class="ui-workbench360__field ui-comparison-filter__field--key" id="historicalKeyDimension" role="group" aria-labelledby="historicalKeyDimensionLabel"
+                             data-label-flat="{{ $keyLabels['Flat'] }}"
+                             data-label-round="{{ $keyLabels['Round'] }}"
+                             data-label-hollow="{{ $keyLabels['Hollow'] }}"
+                             data-label-mixed="{{ __($pca.'.key_dimension_mixed') }}"
+                             data-hint-default="{{ __($pca.'.key_hint') }}"
+                             data-hint-mixed="{{ __($pca.'.key_dimension_mixed_hint') }}"
+                             @if($keyMode === 'none' && $selectedMaterialsList !== []) hidden @endif>
+                            <span class="ui-workbench360__field-label" id="historicalKeyDimensionLabel">{{ $keyMode === 'mixed' ? __($pca.'.key_dimension_mixed') : ($keyLabels[$selectedShape ?? ''] ?? $keyLabels['Flat']) }}</span>
+                            <div class="ui-workbench360__field-control ui-comparison-filter__key-control">
+                                {{-- Recorded values write into key_min/key_max; this control is never submitted. --}}
+                                <x-ui.searchable-select
+                                    id="historicalKeyOption"
+                                    :label="__($pca.'.key_options')"
+                                    label-class="tw:sr-only"
+                                    size="sm"
+                                    :allow-custom="true"
+                                    :custom-option-label="__($pca.'.use_custom_dimension')"
+                                    :placeholder="__($pca.'.key_option_all')"
+                                    :show-sublabel-on-trigger="false"
+                                    :value="$selectedKeyOptionValue"
+                                    :options="$keySelectOptions"
+                                    :disabled="$keyOptionDisabled"
+                                    :select-attributes="[
+                                        'data-label-all' => __($pca.'.key_option_all'),
+                                        'data-label-custom' => __($pca.'.key_option_custom'),
+                                        'data-label-none' => __($pca.'.key_option_none'),
+                                    ]"
+                                    class="ui-comparison-control--sm"
+                                />
+                                <span class="ui-comparison-range">
+                                    <label class="ui-comparison-range__label" for="historicalKeyMin">{{ __('purchasing.comparison_analytics.key_from') }}</label>
+                                    <input type="number" step="0.0001" min="0" name="key_min" id="historicalKeyMin" aria-describedby="historicalKeyHint" class="ui-input ui-input--sm ui-tabular-nums ui-comparison-range__input tw:min-h-[var(--ui-control-height-sm)] historical-filter-input" value="{{ $keyDimension['min'] ?? '' }}" @disabled($keyRangeDisabled)>
+                                    <label class="ui-comparison-range__label" for="historicalKeyMax">{{ __('purchasing.comparison_analytics.key_to') }}</label>
+                                    <input type="number" step="0.0001" min="0" name="key_max" id="historicalKeyMax" aria-describedby="historicalKeyHint" class="ui-input ui-input--sm ui-tabular-nums ui-comparison-range__input tw:min-h-[var(--ui-control-height-sm)] historical-filter-input" value="{{ $keyDimension['max'] ?? '' }}" @disabled($keyRangeDisabled)>
+                                </span>
+                                <p id="historicalKeyHint" class="ui-comparison-field-hint tw:sr-only">{{ $keyMode === 'mixed' ? __($pca.'.key_dimension_mixed_hint') : __($pca.'.key_hint') }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ui-workbench360__filter-actions">
+                        <x-ui.button type="submit" variant="primary" size="sm" class="tw:w-full tw:justify-center tw:whitespace-nowrap" data-historical-apply>
+                            <x-ui.icon name="list-filter" size="sm" aria-hidden="true" />
+                            <span>{{ __('purchasing.copy.apply_filters') }}</span>
+                        </x-ui.button>
+                        <x-ui.button :href="$historicalResetUrl" variant="outline" size="sm" class="tw:w-full tw:justify-center tw:whitespace-nowrap" data-server-tabs-reset>
+                            <x-ui.icon name="rotate-ccw" size="sm" aria-hidden="true" />
+                            <span>{{ __('purchasing.copy.reset') }}</span>
+                        </x-ui.button>
+                    </div>
+                </form>
+            </search>
+        </div>
+
+        <div class="ui-workbench360__left">
+            <h2 class="tw:sr-only">{{ __($pca.'.overview_heading') }}</h2>
+            <p id="historicalResultsStatus" class="tw:sr-only" aria-live="polite" role="status"></p>
+            <div id="historicalResults" class="tw:grid tw:gap-4" aria-busy="false">
+                {{-- Permanent results shell toggled via tw:hidden; the supporting grid below the splitter is
+                     toggled with it through [data-historical-data-part]. --}}
+                <div id="historicalDataWrapper" class="tw:grid tw:min-w-0 tw:gap-2 {{ $chartData ? '' : 'tw:hidden' }}">
+                    @php
+                        $multiItems = collect($summary['per_material'] ?? []);
+                        $multiBestItem = $multiItems->filter(fn ($r) => ($r['best'] ?? null) !== null)->sortBy('best')->first();
+                        $multiHighItem = $multiItems->filter(fn ($r) => ($r['highest'] ?? null) !== null)->sortByDesc('highest')->first();
+                        $multiMaterialTotal = count($summary['per_material'] ?? $selectedMaterialsList);
+                    @endphp
+                    <div id="historicalSummary" role="group" aria-label="{{ __('purchasing.copy.historical_price_summary') }}">
+                        {{-- Key figures for one material; compact multi-material aggregate tiles keep height predictable while the per-material breakdown opens in a modal. --}}
+                        <div id="historicalSingleSummary" class="{{ ($summary['is_multi'] ?? false) ? 'tw:hidden' : '' }}">
+                            <div class="ui-workbench360__kpis ui-comparison-kpis ui-comparison-kpis--compact">
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums tw:text-on-surface" id="historicalBestPriceValue">{{ $formatAnalyticMoney($summary['best'] ?? null) }}</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __($pca.'.best_price') }}</span>
+                                    <span class="ui-workbench360__kpi-sub ui-tabular-nums" id="historicalBestBasis">{{ __($pca.'.history_basis', ['pos' => $summary['po_count'] ?? 0, 'kg' => $formatNumber($summary['total_kg'] ?? 0)]) }}</span>
+                                </div>
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums tw:text-on-surface" id="historicalWeightedAverage">{{ $formatAnalyticMoney($summary['weighted_average'] ?? null) }}</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __($pca.'.weighted_average') }}</span>
+                                    <span class="ui-workbench360__kpi-sub ui-tabular-nums" id="historicalWeightedBasis">{{ __('purchasing.copy.highest_price') }}: {{ $formatAnalyticMoney($summary['highest'] ?? null) }}</span>
+                                </div>
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums {{ ($summary['average_change_pct'] ?? null) > 0 ? 'tw:text-error' : ((($summary['average_change_pct'] ?? null) < 0) ? 'tw:text-success' : 'tw:text-on-surface-variant') }}" id="averageChangeValue">{{ $formatPct($summary['average_change_pct'] ?? null) }}</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __('purchasing.copy.average_change_per_period') }}</span>
+                                </div>
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums {{ ($summary['total_change_pct'] ?? null) > 0 ? 'tw:text-error' : ((($summary['total_change_pct'] ?? null) < 0) ? 'tw:text-success' : 'tw:text-on-surface-variant') }}" id="totalChangeValue">{{ $formatPct($summary['total_change_pct'] ?? null) }}</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __('purchasing.copy.total_change_initial_to_latest') }}</span>
+                                </div>
+                            </div>
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-warning {{ ($summary['excluded']['lines'] ?? 0) > 0 ? '' : 'tw:hidden' }}" id="historicalExcludedNote">{{ ($summary['excluded']['lines'] ?? 0) > 0 ? __($pca.'.excluded_note', ['lines' => $summary['excluded']['lines'], 'kg' => $formatNumber($summary['excluded']['kg']), 'currencies' => implode(', ', $summary['excluded']['currencies'])]) : '' }}</p>
+                        </div>
+
+                        <div id="historicalMultiOverview" class="{{ ($summary['is_multi'] ?? false) ? '' : 'tw:hidden' }}">
+                            <div class="ui-workbench360__kpis ui-comparison-kpis ui-comparison-kpis--compact">
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums tw:text-on-surface" id="historicalMultiCountValue">{{ $multiMaterialTotal }}</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __($pca.'.selected_materials_count') }}</span>
+                                    <span class="ui-workbench360__kpi-sub">{{ __($pca.'.multi_summary_available_hint') }}</span>
+                                </div>
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums tw:text-on-surface" id="historicalMultiTotalKgValue">{{ $formatNumber($summary['total_kg'] ?? 0) }} kg</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __($pca.'.volume') }}</span>
+                                    <span class="ui-workbench360__kpi-sub ui-tabular-nums" id="historicalMultiVolumeBasis">{{ __($pca.'.history_basis', ['pos' => $summary['po_count'] ?? 0, 'kg' => $formatNumber($summary['total_kg'] ?? 0)]) }}</span>
+                                </div>
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums tw:text-on-surface" id="historicalMultiBestPriceValue">{{ $formatAnalyticMoney($multiBestItem['best'] ?? null) }}</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __($pca.'.lowest_best_price') }}</span>
+                                    <span class="ui-workbench360__kpi-sub tw:truncate" id="historicalMultiBestMaterial">{{ $multiBestItem['label'] ?? '-' }}</span>
+                                </div>
+                                <div class="ui-workbench360__kpi-tile">
+                                    <span class="ui-comparison-kpi-value ui-tabular-nums tw:text-on-surface" id="historicalMultiHighestPriceValue">{{ $formatAnalyticMoney($multiHighItem['highest'] ?? null) }}</span>
+                                    <span class="ui-workbench360__kpi-label">{{ __($pca.'.highest_peak_price') }}</span>
+                                    <span class="ui-workbench360__kpi-sub tw:truncate" id="historicalMultiHighestMaterial">{{ $multiHighItem['label'] ?? '-' }}</span>
+                                </div>
+                            </div>
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-warning {{ ($summary['excluded']['lines'] ?? 0) > 0 ? '' : 'tw:hidden' }}" id="historicalMultiOverviewExcludedNote">{{ ($summary['excluded']['lines'] ?? 0) > 0 ? __($pca.'.excluded_note', ['lines' => $summary['excluded']['lines'], 'kg' => $formatNumber($summary['excluded']['kg']), 'currencies' => implode(', ', $summary['excluded']['currencies'])]) : '' }}</p>
+                        </div>
+                    </div>
+
+                    <div class="ui-comparison-overview-bar">
+                        <h3 class="ui-comparison-overview-bar__title" id="historicalChartTitle">
+                            <span id="historicalChartTitleText">{{ __('common.final_review.price_trend', ['material' => $chartTitleMaterial, 'supplier' => ($payload['supplierName'] ?? null) ?: __('purchasing.comparison_analytics.all_suppliers')]) }}</span>
+                        </h3>
+                        <div class="ui-comparison-overview-bar__actions">
+                            <x-ui.button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                id="historicalOpenMultiSummaryBtn"
+                                data-ui-modal-open="#historicalMultiSummaryDialog"
+                                data-comparison-open-multi-summary
+                                aria-haspopup="dialog"
+                                aria-controls="historicalMultiSummaryDialog"
+                                :disabled="! ($chartData && $isMultiMaterial)"
+                                aria-disabled="{{ ($chartData && $isMultiMaterial) ? 'false' : 'true' }}"
+                                class="ui-comparison-overview-bar__action {{ ($chartData && $isMultiMaterial) ? '' : 'tw:hidden' }}"
+                                :hidden="! ($chartData && $isMultiMaterial)"
+                            >
+                                <x-ui.icon name="table-2" size="sm" aria-hidden="true" />
+                                <span data-multi-summary-btn-label>{{ $isMultiMaterial ? __($pca.'.open_multi_summary_count', ['count' => $multiMaterialTotal]) : __($pca.'.per_material_summary') }}</span>
+                            </x-ui.button>
+                            <x-ui.button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                data-ui-modal-open="#historicalChartDialog"
+                                data-comparison-open-chart
+                                aria-haspopup="dialog"
+                                aria-controls="historicalChartDialog"
+                                :disabled="! $chartData"
+                                aria-disabled="{{ $chartData ? 'false' : 'true' }}"
+                                class="ui-comparison-overview-bar__action"
+                            >
+                                <x-ui.icon name="chart-column" size="sm" aria-hidden="true" />
+                                <span>{{ __($pca.'.open_chart_modal') }}</span>
+                            </x-ui.button>
+                        </div>
+                    </div>
+                </div>
+                {!! $historicalStates !!}
+            </div>
+        </div>
+    </x-slot:overview>
+
+    {!! $historicalSupporting !!}
+</x-ui.workbench-360>
+
+{!! $historicalExportModal !!}
+
+{{-- Enlarged Infor chart (Show Chart); the provider is registered in _scripts.blade.php. --}}
+<x-ui.chart-dialog id="historicalChartDialog" />
+
+{{-- Per-material price summary modal (Summary by Material); keeps the compact Flush overview single-height when 2+ materials are active. --}}
+<dialog
+    id="historicalMultiSummaryDialog"
+    class="ui-native-dialog ui-lookup-modal ui-comparison-zoom-dialog ui-comparison-multi-summary-dialog"
+    aria-labelledby="historicalMultiSummaryDialogHeading"
+    aria-describedby="historicalMultiSummaryDialogDesc"
+    closedby="any"
+>
+    <div class="ui-lookup-modal__shell">
+        <header class="ui-lookup-modal__header">
+            <div class="tw:min-w-0">
+                <h2 id="historicalMultiSummaryDialogHeading" class="ui-lookup-modal__title" tabindex="-1">{{ __($pca.'.per_material_summary') }}</h2>
+                <p id="historicalMultiSummaryDialogDesc" class="ui-comparison-zoom-dialog__desc">{{ __($pca.'.multi_summary_dialog_description') }}</p>
+            </div>
+            <button type="button" class="ui-lookup-modal__close ui-focus-ring" data-ui-modal-close aria-label="{{ __('common.actions.close') }}">
+                <x-ui.icon name="x" size="sm" aria-hidden="true" />
+            </button>
+        </header>
+        <div class="ui-lookup-modal__toolbar" role="group" aria-label="{{ __('table.lookup.toolbar_label') }}">
+            <div class="ui-lookup-modal__toolbar-left">
+                <button type="button" class="ui-ag-command ui-motion ui-lookup-modal__cmd--strong ui-focus-ring" data-ui-modal-close autofocus>{{ __('common.actions.close') }}</button>
+            </div>
+            <div class="ui-lookup-modal__toolbar-right">
+                <span class="ui-status-chip ui-status-chip--info ui-tabular-nums" id="historicalMultiSummaryDialogCount">{{ __($pca.'.multi_material_title', ['count' => $multiMaterialTotal]) }}</span>
+            </div>
+        </div>
+        <div class="ui-comparison-zoom-dialog__body ui-comparison-multi-summary-dialog__body">
+            <section
+                id="historicalMultiSummary"
+                class="tw:grid tw:min-w-0 {{ ($summary['is_multi'] ?? false) ? '' : 'tw:hidden' }}"
+                aria-labelledby="historicalMultiSummaryGrid-title"
+            >
+                {{-- One row per selected material; refreshed from the JSON payload (summaryGrid) without a page reload. --}}
+                <x-ui.ag-grid
+                    id="historicalMultiSummaryGrid"
+                    variant="detail"
+                    mode="local"
+                    record-dialog
+                    :title="__($pca.'.per_material_summary')"
+                    :columns="$historicalGrids['summary']['columns']"
+                    :initial-rows="$historicalGrids['summary']['rows']"
+                    :local-total="$historicalGrids['summary']['total']"
+                    :local-truncated="$historicalGrids['summary']['truncated']"
+                    :selectable="false"
+                    :qbe-open="false"
+                    height="min(56dvh, 27rem)"
+                />
+                <p class="tw:m-0 tw:mt-2 tw:text-ui-xs tw:text-warning {{ ($summary['excluded']['lines'] ?? 0) > 0 ? '' : 'tw:hidden' }}" id="historicalMultiExcludedNote">{{ ($summary['excluded']['lines'] ?? 0) > 0 ? __($pca.'.excluded_note', ['lines' => $summary['excluded']['lines'], 'kg' => $formatNumber($summary['excluded']['kg']), 'currencies' => implode(', ', $summary['excluded']['currencies'])]) : '' }}</p>
+            </section>
+        </div>
+    </div>
+</dialog>
+@else
+@include('purchasing.comparison._evaluation_header', ['evaluation' => $evaluation, 'route' => 'purchasing.comparison.historical'])
+
+<x-ui.toolbar class="tw:mb-0">
     <form method="GET" action="{{ route('purchasing.comparison.historical') }}" class="tw:grid tw:w-full tw:gap-3 tw:md:grid-cols-2 tw:xl:grid-cols-12 tw:xl:items-end" id="historicalFilterForm" data-server-tabs-form data-managed-submit>
         <input type="hidden" name="currency" value="{{ $currency }}">
         <input type="hidden" name="sort_dir" id="historicalSortDirInput" value="{{ $poDateSortDir }}">
@@ -323,87 +901,10 @@
                     <x-ui.icon name="chart-no-axes-combined" class="tw:text-primary tw:shrink-0" />
                     <span id="historicalChartTitleText">{{ __('common.final_review.price_trend', ['material' => $chartTitleMaterial, 'supplier' => ($payload['supplierName'] ?? null) ?: __('purchasing.comparison_analytics.all_suppliers')]) }}</span>
                 </h2>
-                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <div
-                        id="historicalChartAxisSwitch"
-                        class="ui-chart-segmented tw:inline-flex tw:shrink-0 tw:rounded-ui-sm tw:border tw:border-input tw:overflow-hidden tw:bg-surface"
-                        role="group"
-                        aria-label="{{ __($pca.'.chart_axis_mode') }}"
-                    >
-                        <button
-                            type="button"
-                            data-historical-axis-mode="period"
-                            aria-pressed="{{ $defaultAxisMode === 'period' ? 'true' : 'false' }}"
-                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultAxisMode === 'period' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
-                        >
-                            <x-ui.icon name="calendar-days" size="xs" />
-                            <span>{{ __($pca.'.chart_axis_period') }}</span>
-                        </button>
-                        <button
-                            type="button"
-                            data-historical-axis-mode="material"
-                            aria-pressed="{{ $defaultAxisMode === 'material' ? 'true' : 'false' }}"
-                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-variant tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultAxisMode === 'material' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
-                        >
-                            <x-ui.icon name="package" size="xs" />
-                            <span>{{ __($pca.'.chart_axis_material') }}</span>
-                        </button>
-                    </div>
-                    <div
-                        id="historicalChartTypeSwitch"
-                        class="ui-chart-segmented tw:inline-flex tw:shrink-0 tw:rounded-ui-sm tw:border tw:border-input tw:overflow-hidden tw:bg-surface"
-                        role="group"
-                        aria-label="{{ __($pca.'.chart_type') }}"
-                    >
-                        <button
-                            type="button"
-                            data-historical-chart-type="line"
-                            aria-pressed="{{ $defaultChartType === 'line' ? 'true' : 'false' }}"
-                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultChartType === 'line' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
-                        >
-                            <x-ui.icon name="chart-line" size="xs" />
-                            <span>{{ __($pca.'.chart_type_line') }}</span>
-                        </button>
-                        <button
-                            type="button"
-                            data-historical-chart-type="bar"
-                            aria-pressed="{{ $defaultChartType === 'bar' ? 'true' : 'false' }}"
-                            class="ui-chart-segmented__btn ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:gap-1.5 tw:border-0 tw:border-s tw:border-outline-variant tw:px-3 tw:text-ui-xs tw:font-semibold tw:cursor-pointer {{ $defaultChartType === 'bar' ? $chartSwitchActiveClass : $chartSwitchInactiveClass }}"
-                        >
-                            <x-ui.icon name="chart-column" size="xs" />
-                            <span>{{ __($pca.'.chart_type_bar') }}</span>
-                        </button>
-                    </div>
-                </div>
+{!! $historicalChartControls !!}
             </header>
             <div class="tw:p-4">
-                <x-ui.chart
-                    id="historicalChart"
-                    :scrollable="true"
-                    :summary-sr-only="true"
-                    :label="__('purchasing.copy.historical_material_price_trend')"
-                    :fallback="__('purchasing.copy.historical_material_price_trend_chart')"
-                    plot-class="tw:h-72 ui-chart-plot-fade"
-                />
-                <div id="historicalChartFooter" class="ui-chart-summary-bar" hidden>
-                    <div class="ui-chart-summary-bar__top">
-                        <div id="historicalChartSummaryLead" class="ui-chart-summary-bar__lead ui-tabular-nums"></div>
-                        <details id="historicalChartSummaryDetails" class="ui-chart-summary-details" hidden>
-                            <summary id="historicalChartSummaryToggle" class="ui-chart-summary-details__toggle ui-focus-ring">
-                                <span id="historicalChartSummaryToggleText"></span>
-                                <x-ui.icon name="chevron-down" size="xs" class="ui-chart-summary-details__chevron" aria-hidden="true" />
-                            </summary>
-                            <div id="historicalChartSummaryList" class="ui-chart-summary-grid"></div>
-                        </details>
-                    </div>
-                    <p
-                        id="historicalChartAxisCapNote"
-                        role="status"
-                        aria-live="polite"
-                        class="ui-chart-cap-note"
-                        @if(! $isPeriodCappedInitial) hidden @endif
-                    >{{ $isPeriodCappedInitial ? __($pca.'.chart_axis_capped_note', ['shown' => 6, 'total' => $chartPeriodCount]) : '' }}</p>
-                </div>
+{!! $historicalChartFrame !!}
             </div>
         </section>
 
@@ -450,498 +951,47 @@
 
             <section
                 id="historicalMultiSummary"
-                class="tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface {{ ($summary['is_multi'] ?? false) ? '' : 'tw:hidden' }}"
-                aria-labelledby="historicalMultiSummaryTitle"
+                class="tw:grid tw:min-w-0 {{ ($summary['is_multi'] ?? false) ? '' : 'tw:hidden' }}"
+                aria-labelledby="historicalMultiSummaryGrid-title"
             >
-                <header class="tw:border-b tw:border-outline-variant tw:px-4 tw:py-2.5">
-                    <h3 id="historicalMultiSummaryTitle" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __($pca.'.per_material_summary') }}</h3>
-                </header>
-                <div class="tw:overflow-x-auto">
-                    <table class="ui-table ui-table--sm ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm">
-                        <thead>
-                            <tr>
-                                <th scope="col" class="tw:text-start">{{ __('purchasing.copy.material') }}</th>
-                                <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __($pca.'.best_price') }}</th>
-                                <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __($pca.'.weighted_average') }}</th>
-                                <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('purchasing.copy.average_change_per_period') }}</th>
-                                <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('purchasing.copy.total_change_initial_to_latest') }}</th>
-                                <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __($pca.'.volume') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody id="historicalMultiSummaryBody">
-                            @foreach($summary['per_material'] ?? [] as $matSummary)
-                                <tr>
-                                    <td class="tw:text-start tw:font-semibold tw:text-on-surface">
-                                        <span class="tw:inline-flex tw:items-center tw:gap-2">
-                                            <span data-historical-material-dot @if($defaultAxisMode === 'material') hidden @endif class="tw:inline-block tw:size-2.5 tw:shrink-0 tw:rounded-full" style="background-color: {{ $seriesTokenFor((int) ($matSummary['index'] ?? 0)) }};" aria-hidden="true"></span>
-                                            <span>{{ $matSummary['label'] ?? $matSummary['material_name'] }}</span>
-                                        </span>
-                                    </td>
-                                    <td class="tw:text-end tw:font-semibold tw:text-success ui-tabular-nums tw:whitespace-nowrap">{{ ($matSummary['best'] ?? null) !== null ? $currency.' '.$formatPrice($matSummary['best'], 4) : '-' }}</td>
-                                    <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums tw:whitespace-nowrap">{{ ($matSummary['weighted_average'] ?? null) !== null ? $currency.' '.$formatPrice($matSummary['weighted_average'], 4) : '-' }}</td>
-                                    <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">{!! $changeBadge($matSummary['average_change_pct'] ?? null) !!}</td>
-                                    <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">{!! $changeBadge($matSummary['total_change_pct'] ?? null) !!}</td>
-                                    <td class="tw:text-end tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap">{{ __($pca.'.history_basis', ['pos' => $matSummary['po_count'] ?? 0, 'kg' => $formatNumber($matSummary['total_kg'] ?? 0)]) }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
+                {{-- One row per selected material; refreshed from the JSON payload (summaryGrid) without a page reload. --}}
+                <x-ui.ag-grid
+                    id="historicalMultiSummaryGrid"
+                    variant="detail"
+                    mode="local"
+                    record-dialog
+                    :title="__($pca.'.per_material_summary')"
+                    :columns="$historicalGrids['summary']['columns']"
+                    :initial-rows="$historicalGrids['summary']['rows']"
+                    :local-total="$historicalGrids['summary']['total']"
+                    :local-truncated="$historicalGrids['summary']['truncated']"
+                    :selectable="false"
+                    :qbe-open="false"
+                    height="auto"
+                />
                 <div class="tw:border-t tw:border-outline-variant tw:px-4 tw:py-2 tw:text-ui-xs tw:text-warning {{ ($summary['excluded']['lines'] ?? 0) > 0 ? '' : 'tw:hidden' }}" id="historicalMultiExcludedNote">
                     {{ ($summary['excluded']['lines'] ?? 0) > 0 ? __($pca.'.excluded_note', ['lines' => $summary['excluded']['lines'], 'kg' => $formatNumber($summary['excluded']['kg']), 'currencies' => implode(', ', $summary['excluded']['currencies'])]) : '' }}
                 </div>
             </section>
         </div>
 
-        <x-ui.data-table sticky :title="__('purchasing.copy.supporting_data')" :description="__('purchasing.comparison_analytics.supporting_data_description')">
-            <x-slot:actions>
-                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <x-ui.button
-                        type="button"
-                        id="historicalSupportingFilterBtn"
-                        variant="outline"
-                        size="sm"
-                        data-ui-modal-open="#historicalSupportingFilterModal"
-                        aria-haspopup="dialog"
-                        aria-controls="historicalSupportingFilterModal"
-                    >
-                        <x-ui.icon name="sliders-horizontal" size="sm" />
-                        <span>{{ __('common.labels_review.filter') }}</span>
-                        <span
-                            id="historicalSupportingFilterCount"
-                            class="ui-filter-bar__badge ui-tabular-nums {{ $activeSupportingCount > 0 ? '' : 'tw:hidden' }}"
-                        >{{ $activeSupportingCount }}</span>
-                    </x-ui.button>
-                    <x-export.advanced-modal
-                        export-key="purchasing.price-history"
-                        :action="route('purchasing.export.price-history')"
-                        :suppliers="$suppliers"
-                        :materials="$materialMultiOptions"
-                        :filter-options="[
-                            'materials' => $materialMultiOptions,
-                            'categories' => $categoryMultiOptions,
-                            'source_currencies' => $sourceCurrencyMultiOptions,
-                        ]"
-                        :initial-filters="[
-                            'currency' => $currency,
-                            'period_view' => $periodView,
-                            'range' => $range,
-                            'sort_dir' => $poDateSortDir,
-                        ]"
-                        :filter-selectors="[
-                            'supplier_id' => '#historicalSupplierSelect',
-                            'materials' => '#historicalMaterialSelect',
-                            'currency' => '#historicalFilterForm input[name=currency]',
-                            'period_view' => 'input[name=period_view]:checked',
-                            'range' => '#historicalRangeSelect',
-                            'key_min' => '#historicalKeyMin',
-                            'key_max' => '#historicalKeyMax',
-                            'categories' => '#historicalFilterCategories',
-                            'doc_search' => '#historicalFilterDocSearch',
-                            'source_currencies' => '#historicalFilterSourceCurrencies',
-                            'start_date' => '#historicalFilterStartDate',
-                            'end_date' => '#historicalFilterEndDate',
-                            'price_min' => '#historicalFilterPriceMin',
-                            'price_max' => '#historicalFilterPriceMax',
-                            'change_direction' => '#historicalSupportingFilterForm input[name=change_direction]:checked',
-                            'sort_dir' => '#historicalSortDirInput',
-                        ]"
-                    />
-                </div>
-            </x-slot:actions>
-            <x-slot:filters>
-                <div
-                    id="historicalSupportingFilterChips"
-                    role="region"
-                    aria-label="{{ rtrim(__('common.filters.active'), ':') }}"
-                    aria-live="polite"
-                    aria-atomic="false"
-                    class="ui-filter-chips tw:w-full {{ $activeSupportingCount > 0 ? '' : 'tw:hidden' }}"
-                >
-                    @if($activeSupportingCount > 0)
-                        <span class="ui-filter-chips__label">{{ __('common.filters.active') }}</span>
-                        @foreach($initialSupportingChips as $chip)
-                            <span class="ui-filter-chip" data-filter-chip-key="{{ $chip['key'] }}">
-                                <span class="ui-filter-chip__key">{{ $chip['label'] }}:</span>
-                                <span class="ui-filter-chip__value">{{ $chip['value'] }}</span>
-                                <button
-                                    type="button"
-                                    class="ui-filter-chip__remove ui-focus-ring"
-                                    data-supporting-chip-remove="{{ $chip['key'] }}"
-                                    aria-label="{{ __('common.filters.remove_filter', ['label' => $chip['label'].': '.$chip['value']]) }}"
-                                >
-                                    <x-ui.icon name="x" size="xs" />
-                                </button>
-                            </span>
-                        @endforeach
-                        <button
-                            type="button"
-                            class="ui-filter-chips__clear ui-focus-ring"
-                            data-supporting-chips-clear
-                        >{{ __('common.filters.clear_all') }}</button>
-                    @endif
-                </div>
-            </x-slot:filters>
-            <table id="historicalSupportingTable" class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-sm">
-                <caption class="tw:sr-only">{{ __('purchasing.copy.supporting_data') }}</caption>
-                <thead id="historicalTableHead">
-                    @if($periodView === 'yearly')
-                        <tr>
-                            <th scope="col" class="tw:text-start ui-sticky-col tw:whitespace-nowrap">{{ __('purchasing.copy.year') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('purchasing.copy.material') }}</th>
-                            <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __($pca.'.volume') }}</th>
-                            <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('purchasing.copy.lowest_price') }}</th>
-                            <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __($pca.'.average_per_kg', ['currency' => $currency]) }}</th>
-                            <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('purchasing.copy.highest_price') }}</th>
-                            <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __($pca.'.yoy_change') }}</th>
-                        </tr>
-                    @else
-                        <tr>
-                            <th scope="col" class="tw:text-start ui-sticky-col tw:whitespace-nowrap">{{ __('purchasing.copy.pr_number') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('purchasing.copy.material') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('purchasing.copy.dimensions') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('materials.reference_prices.rules.category_name') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('purchasing.copy.supplier') }}</th>
-                            <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('purchasing.copy.price_kg') }}</th>
-                            <th scope="col" data-converted-total-header class="tw:text-end tw:whitespace-nowrap">{{ __($pca.'.converted_total', ['currency' => $currency]) }}</th>
-                            <th scope="col" aria-sort="{{ $poDateAriaSort }}" class="tw:text-start tw:whitespace-nowrap">
-                                <button
-                                    type="button"
-                                    id="historicalSortPoDateBtn"
-                                    class="ui-table-sort-btn"
-                                    commandfor="historicalSupportingTable"
-                                    command="--sort-po-date"
-                                >
-                                    <span>{{ __('purchasing.copy.po_date') }}</span>
-                                    <span class="ui-table-sort-icon" aria-hidden="true"><x-ui.icon name="arrow-down" size="xs" class="tw:shrink-0 tw:text-current" /></span>
-                                </button>
-                            </th>
-                            <th scope="col" class="tw:text-end tw:whitespace-nowrap">{{ __('purchasing.copy.change') }}</th>
-                        </tr>
-                    @endif
-                </thead>
-                <tbody id="historicalTableBody">
-                    @forelse($tableData as $row)
-                        @if($periodView === 'yearly')
-                            <tr>
-                                <td class="tw:text-start tw:font-semibold ui-sticky-col ui-tabular-nums tw:whitespace-nowrap">{{ $row['period'] }}</td>
-                                <td class="tw:text-start tw:font-semibold ui-col-data-name">
-                                    <span class="tw:inline-flex tw:items-center tw:gap-2">
-                                        <span data-historical-material-dot @if($defaultAxisMode === 'material') hidden @endif class="tw:inline-block tw:size-2.5 tw:shrink-0 tw:rounded-full" style="background-color: {{ $seriesTokenFor((int) ($row['series_index'] ?? 0)) }};" aria-hidden="true"></span>
-                                        <span>{{ $row['material_label'] ?? $row['material_name'] ?? $selectedMaterialName ?? '-' }}</span>
-                                    </span>
-                                </td>
-                                <td class="tw:text-end tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap">{{ __($pca.'.history_basis', ['pos' => $row['po_count'] ?? 0, 'kg' => $formatNumber($row['total_kg'] ?? 0)]) }}</td>
-                                <td class="tw:text-end tw:font-semibold tw:text-success ui-tabular-nums tw:whitespace-nowrap">{{ $row['min_idr'] !== null ? $currency.' '.$formatPrice($row['min_idr'], 4) : '-' }}</td>
-                                <td class="tw:text-end tw:text-primary tw:font-bold ui-tabular-nums tw:whitespace-nowrap">{{ $row['price_idr'] !== null ? $currency.' '.$formatPrice($row['price_idr'], 4) : '-' }}</td>
-                                <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">{{ $row['max_idr'] !== null ? $currency.' '.$formatPrice($row['max_idr'], 4) : '-' }}</td>
-                                <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">{!! $changeBadge($row['change_pct'] ?? null) !!}</td>
-                            </tr>
-                        @else
-                            <tr>
-                                <td class="tw:text-start tw:font-semibold ui-sticky-col tw:whitespace-nowrap">
-                                    @if(!empty($row['pr_id']) && !empty($row['pr_url']))
-                                        <a href="{{ $row['pr_url'] }}" class="ui-focus-ring tw:rounded-ui-xs tw:text-primary tw:no-underline tw:hover:underline">
-                                            {{ $row['pr_number'] }}
-                                            <x-ui.icon name="arrow-right" class="tw:ms-1 tw:text-ui-sm" />
-                                        </a>
-                                    @else
-                                        {{ $row['pr_number'] ?? '-' }}
-                                    @endif
-                                </td>
-                                <td class="tw:text-start tw:font-semibold ui-col-data-name">
-                                    <span class="tw:inline-flex tw:items-center tw:gap-1.5">
-                                        @if($isMultiMaterial)
-                                            <span data-historical-material-dot @if($defaultAxisMode === 'material') hidden @endif class="tw:inline-block tw:size-2 tw:shrink-0 tw:rounded-full" style="background-color: {{ $seriesTokenFor((int) ($row['series_index'] ?? 0)) }};" aria-hidden="true"></span>
-                                        @endif
-                                        <span>{{ $row['material_name'] ?? $selectedMaterialName ?? '-' }}</span>
-                                    </span>
-                                </td>
-                                <td class="tw:text-start ui-tabular-nums tw:whitespace-nowrap">{{ $row['dimension_display'] ?? '-' }}</td>
-                                <td class="tw:text-start">
-                                    <span class="ui-status-chip ui-status-chip--neutral">{{ $row['range_classification'] ?? '-' }}</span>
-                                </td>
-                                <td class="tw:text-start ui-col-data-name">{{ $row['supplier'] ?? '-' }}</td>
-                                <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">
-                                    {{ $formatPrice($row['price_per_kg'], 4) }}
-                                    <span class="ui-status-chip ui-status-chip--neutral tw:ms-1">{{ $row['currency'] }}</span>
-                                    <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $row['annual_price_display'] }}</div>
-                                </td>
-                                <td class="tw:text-end tw:text-primary tw:font-bold ui-tabular-nums tw:whitespace-nowrap">{{ $row['total_idr'] !== null ? $currency.' '.$formatPrice($row['total_idr']) : __('purchasing.comparison_analytics.rate_unavailable') }}</td>
-                                <td class="tw:text-start tw:whitespace-nowrap">
-                                    @if(!empty($row['purchase_order_at_display']))
-                                        {{ $row['purchase_order_at_display'] }}
-                                    @else
-                                        <span class="ui-status-chip ui-status-chip--neutral">{{ __('purchasing.copy.draft') }}</span>
-                                    @endif
-                                </td>
-                                <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">{!! $changeBadge($row['change_pct'] ?? null) !!}</td>
-                            </tr>
-                        @endif
-                    @empty
-                        <tr>
-                            <td colspan="{{ $periodView === 'yearly' ? 7 : 9 }}" class="tw:py-6 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">
-                                {{ __($pca.'.no_matching_supporting_rows') }}
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-            <nav
-                id="historicalPagination"
-                aria-label="{{ __('pagination.navigation') }}"
-                class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:px-4 tw:py-3 {{ $tablePagination ? '' : 'tw:hidden' }}"
-            >
-                <span id="historicalPaginationSummary" class="tw:text-ui-xs tw:text-on-surface-variant">
-                    @if($tablePagination)
-                        {{ __('purchasing.audit_ui.pagination_summary', ['from' => $tablePagination['from'] ?? 0, 'to' => $tablePagination['to'] ?? 0, 'total' => $tablePagination['total']]) }}
-                    @endif
-                </span>
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    <x-ui.button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        id="historicalPreviousPage"
-                        data-history-page="{{ max(1, (int) ($tablePagination['current_page'] ?? 1) - 1) }}"
-                        :disabled="!$tablePagination || $tablePagination['current_page'] <= 1"
-                    >
-                        {{ __('purchasing.copy.previous') }}
-                    </x-ui.button>
-                    <span id="historicalPaginationPage" class="tw:min-w-20 tw:text-center tw:text-ui-xs tw:font-semibold tw:text-on-surface">
-                        @if($tablePagination)
-                            {{ __('purchasing.audit_ui.pagination_page', ['current' => $tablePagination['current_page'], 'last' => $tablePagination['last_page']]) }}
-                        @endif
-                    </span>
-                    <x-ui.button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        id="historicalNextPage"
-                        data-history-page="{{ min((int) ($tablePagination['last_page'] ?? 1), (int) ($tablePagination['current_page'] ?? 1) + 1) }}"
-                        :disabled="!$tablePagination || $tablePagination['current_page'] >= $tablePagination['last_page']"
-                    >
-                        {{ __('purchasing.copy.next') }}
-                    </x-ui.button>
-                </div>
-            </nav>
-        </x-ui.data-table>
+{!! $historicalSupporting !!}
+
+{!! $historicalExportModal !!}
     </div>
 
-    @include('purchasing.comparison._company_reference_panel', [
-        'benchmarks' => $companyReferenceBenchmarks ?? [],
-        'currency' => $currency,
-        'regionalFormatter' => $regionalFormatter ?? null,
-        'prMode' => false,
-    ])
-
-    <div id="historicalNoDataAlert" class="{{ (!$chartData && $selectedMaterialsList !== []) ? '' : 'tw:hidden' }}">
-        <x-ui.alert tone="warning" :title="__('purchasing.copy.no_matching_price_history')">
-            <span id="historicalNoDataMessage">{{ $activeSupportingCount > 0 ? __($pca.'.no_data_with_supporting_filters') : __('purchasing.copy.no_quotation_data_was_found_for_this_supplier_and_material_combination') }}</span>
-            <div id="historicalNoDataFilterActions" class="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2 {{ $activeSupportingCount > 0 ? '' : 'tw:hidden' }}">
-                <x-ui.button
-                    type="button"
-                    variant="outline-primary"
-                    size="sm"
-                    id="historicalNoDataAdjustFiltersBtn"
-                    data-ui-modal-open="#historicalSupportingFilterModal"
-                >
-                    <x-ui.icon name="sliders-horizontal" size="sm" />
-                    <span>{{ __($pca.'.adjust_filters') }}</span>
-                </x-ui.button>
-                <x-ui.button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    id="historicalNoDataResetFiltersBtn"
-                >
-                    <x-ui.icon name="rotate-ccw" size="sm" />
-                    <span>{{ __($pca.'.reset_supporting_filters') }}</span>
-                </x-ui.button>
-            </div>
-        </x-ui.alert>
-    </div>
-
-    <div id="historicalEmptyState" class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface {{ (!$chartData && $selectedMaterialsList === []) ? '' : 'tw:hidden' }}">
-        <x-ui.empty-state icon="chart-no-axes-combined" :title="__('purchasing.comparison_analytics.select_material')">
-            <span id="historicalEmptyMessage">{{ __('purchasing.copy.choose_the_primary_filters_above_to_review_the_historical_price_trend') }}</span>
-        </x-ui.empty-state>
-    </div>
-
-    <div id="historicalErrorState" class="tw:hidden">
-        <x-ui.alert tone="warning" role="alert">
-            <span id="historicalErrorMessage">{{ __('purchasing.copy.comparison_failed_historical_data') }}</span>
-        </x-ui.alert>
-    </div>
+{!! $historicalStates !!}
 </div>
+@endif
 
-{{-- Mounted outside #historicalDataWrapper so Adjust Filters stays accessible even when filters yield 0 rows. --}}
-<dialog
-    id="historicalSupportingFilterModal"
-    class="ui-native-dialog"
-    aria-labelledby="historicalSupportingFilterModalTitle"
-    aria-describedby="historicalSupportingFilterModalDesc"
-    closedby="any"
->
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content tw:border-outline tw:bg-surface tw:text-on-surface">
-            <div class="modal-header">
-                <div class="tw:min-w-0">
-                    <h2 class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface" id="historicalSupportingFilterModalTitle" tabindex="-1">{{ __($pca.'.supporting_filters_title') }}</h2>
-                    <p id="historicalSupportingFilterModalDesc" class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __($pca.'.supporting_filters_description') }}</p>
-                </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('common.actions.close') }}"></button>
-            </div>
-            <form id="historicalSupportingFilterForm" data-managed-submit data-no-loader class="tw:flex tw:flex-col tw:min-h-0 tw:overflow-hidden">
-                <div class="modal-body tw:grid tw:gap-4">
-                    <fieldset class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low/40 tw:p-3.5">
-                        <legend class="tw:float-none tw:w-auto tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __($pca.'.panel_classification_doc') }}</legend>
-                        <div class="tw:grid tw:gap-3 tw:md:grid-cols-2">
-                            <div class="tw:min-w-0">
-                                <x-ui.multi-select
-                                    name="categories[]"
-                                    id="historicalFilterCategories"
-                                    :label="__('materials.reference_prices.rules.category_name')"
-                                    label-class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface"
-                                    size="sm"
-                                    :placeholder="__($pca.'.all_categories')"
-                                    :disabled-placeholder="__($pca.'.all_categories')"
-                                    :search-placeholder="__('materials.reference_prices.rules.category_name').'...'"
-                                    :item-unit-label="__('materials.reference_prices.rules.category_name')"
-                                    :value="$supportingFiltersData['categories'] ?? []"
-                                    :options="$categoryMultiOptions"
-                                    class="tw:gap-1"
-                                />
-                            </div>
-                            <div class="tw:grid tw:content-start tw:gap-1 tw:min-w-0">
-                                <label for="historicalFilterDocSearch" class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __($pca.'.doc_search_label') }}</label>
-                                <input
-                                    type="search"
-                                    id="historicalFilterDocSearch"
-                                    name="doc_search"
-                                    maxlength="100"
-                                    autocomplete="off"
-                                    class="ui-input ui-input--sm tw:min-h-[var(--ui-control-height-sm)]"
-                                    placeholder="{{ __($pca.'.doc_search_placeholder') }}"
-                                    value="{{ $supportingFiltersData['doc_search'] ?? '' }}"
-                                >
-                            </div>
-                        </div>
-                    </fieldset>
-
-                    <fieldset class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low/40 tw:p-3.5">
-                        <legend class="tw:float-none tw:w-auto tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __($pca.'.panel_date_currency') }}</legend>
-                        <div class="tw:grid tw:gap-3 tw:md:grid-cols-2">
-                            <div class="tw:min-w-0">
-                                <x-ui.multi-select
-                                    name="source_currencies[]"
-                                    id="historicalFilterSourceCurrencies"
-                                    :label="__($pca.'.source_currency')"
-                                    label-class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface"
-                                    size="sm"
-                                    :placeholder="__($pca.'.all_currencies')"
-                                    :disabled-placeholder="__($pca.'.all_currencies')"
-                                    :search-placeholder="__($pca.'.source_currency').'...'"
-                                    :item-unit-label="__($pca.'.source_currency')"
-                                    :value="$supportingFiltersData['source_currencies'] ?? []"
-                                    :options="$sourceCurrencyMultiOptions"
-                                    class="tw:gap-1"
-                                />
-                            </div>
-                            <div class="tw:grid tw:content-start tw:gap-1 tw:min-w-0">
-                                <span class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __($pca.'.po_date_range') }}</span>
-                                <x-ui.date-range-picker
-                                    id="historicalFilterPoDateRange"
-                                    granularity="day"
-                                    start-name="start_date"
-                                    start-id="historicalFilterStartDate"
-                                    :start-label="__('exports.advanced.filters.start_date')"
-                                    end-name="end_date"
-                                    end-id="historicalFilterEndDate"
-                                    :end-label="__('exports.advanced.filters.end_date')"
-                                    :start-value="$supportingFiltersData['start_date'] ?? null"
-                                    :end-value="$supportingFiltersData['end_date'] ?? null"
-                                    :compact="true"
-                                    :helper="__($pca.'.po_date_range_hint')"
-                                />
-                            </div>
-                        </div>
-                    </fieldset>
-
-                    <fieldset class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low/40 tw:p-3.5">
-                        <legend class="tw:float-none tw:w-auto tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __($pca.'.panel_price_change') }}</legend>
-                        <div class="tw:grid tw:gap-4 tw:md:grid-cols-2">
-                            <div class="tw:grid tw:content-start tw:gap-1.5 tw:min-w-0">
-                                <span id="historicalFilterPriceRangeLabel" class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __($pca.'.price_per_kg_range', ['currency' => $currency]) }}</span>
-                                <div class="tw:grid tw:grid-cols-2 tw:gap-2">
-                                    <div class="tw:min-w-0">
-                                        <label for="historicalFilterPriceMin" class="tw:sr-only">{{ __($pca.'.price_min') }}</label>
-                                        <input
-                                            type="number"
-                                            step="any"
-                                            min="0"
-                                            id="historicalFilterPriceMin"
-                                            name="price_min"
-                                            aria-describedby="historicalFilterPriceHint"
-                                            class="ui-input ui-input--sm ui-tabular-nums tw:min-h-[var(--ui-control-height-sm)]"
-                                            placeholder="{{ __($pca.'.price_min') }}"
-                                            value="{{ $supportingFiltersData['price_min'] ?? '' }}"
-                                        >
-                                    </div>
-                                    <div class="tw:min-w-0">
-                                        <label for="historicalFilterPriceMax" class="tw:sr-only">{{ __($pca.'.price_max') }}</label>
-                                        <input
-                                            type="number"
-                                            step="any"
-                                            min="0"
-                                            id="historicalFilterPriceMax"
-                                            name="price_max"
-                                            aria-describedby="historicalFilterPriceHint"
-                                            class="ui-input ui-input--sm ui-tabular-nums tw:min-h-[var(--ui-control-height-sm)]"
-                                            placeholder="{{ __($pca.'.price_max') }}"
-                                            value="{{ $supportingFiltersData['price_max'] ?? '' }}"
-                                        >
-                                    </div>
-                                </div>
-                                <p id="historicalFilterPriceHint" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __($pca.'.price_range_hint') }}</p>
-                            </div>
-
-                            <div class="tw:grid tw:content-start tw:gap-1.5 tw:min-w-0">
-                                <span class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __($pca.'.change_direction') }}</span>
-                                <div class="tw:inline-flex tw:w-full tw:rounded-ui-sm tw:border tw:border-input tw:overflow-hidden tw:bg-surface" role="group" aria-label="{{ __($pca.'.change_direction') }}" aria-describedby="historicalFilterChangeHint">
-                                    @foreach(['' => __($pca.'.change_all'), 'increased' => __($pca.'.change_increased'), 'decreased' => __($pca.'.change_decreased'), 'unchanged' => __($pca.'.change_unchanged')] as $dirVal => $dirLabel)
-                                        @php
-                                            $dirId = 'historicalFilterChangeDir_'.($dirVal !== '' ? $dirVal : 'all');
-                                            $dirChecked = (string) ($supportingFiltersData['change_direction'] ?? '') === (string) $dirVal;
-                                        @endphp
-                                        <label class="tw:flex-1 tw:m-0 {{ $loop->first ? '' : 'tw:border-s tw:border-outline-variant' }} tw:cursor-pointer" for="{{ $dirId }}">
-                                            <input type="radio" class="tw:sr-only tw:peer" name="change_direction" id="{{ $dirId }}" value="{{ $dirVal }}" @checked($dirChecked)>
-                                            <span class="ui-focus-ring tw:flex tw:w-full tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:justify-center tw:px-2 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface tw:peer-checked:bg-primary tw:peer-checked:text-primary-foreground tw:peer-checked:hover:bg-[var(--ui-primary-hover)] tw:peer-checked:hover:text-primary-foreground tw:peer-focus-visible:outline tw:peer-focus-visible:outline-2 tw:peer-focus-visible:outline-primary">{{ $dirLabel }}</span>
-                                        </label>
-                                    @endforeach
-                                </div>
-                                <p id="historicalFilterChangeHint" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __($pca.'.change_direction_hint') }}</p>
-                            </div>
-                        </div>
-                    </fieldset>
-                </div>
-                <div class="modal-footer tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" id="historicalSupportingFilterResetBtn">
-                        <x-ui.icon name="rotate-ccw" size="sm" />
-                        <span>{{ __('common.filters.reset') }}</span>
-                    </x-ui.button>
-                    <div class="tw:flex tw:items-center tw:gap-2">
-                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('common.actions.cancel') }}</x-ui.button>
-                        <x-ui.button type="submit" variant="primary" size="sm" id="historicalSupportingFilterApplyBtn">
-                            <x-ui.icon name="check" size="sm" />
-                            <span>{{ __('purchasing.copy.apply_filters') }}</span>
-                        </x-ui.button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</dialog>
+{{-- Company-Wide Reference Price details: opened from the supporting grid References menu (no extra table on the page). --}}
+@include('purchasing.comparison._company_reference_panel', [
+    'benchmarks' => $companyReferenceBenchmarks ?? [],
+    'currency' => $currency,
+    'regionalFormatter' => $regionalFormatter ?? null,
+    'prMode' => false,
+    'dialog' => true,
+])
 
 @php
     $selectedMaterialsConfig = array_values(array_map(fn (array $m) => [
@@ -950,36 +1000,13 @@
         'shape' => $m['shape'] ?? null,
         'label' => $m['label'] ?? $m['name'],
     ], $selectedMaterialsList));
-    $supportingFiltersConfig = [
-        'categories' => array_values($supportingFiltersData['categories'] ?? []),
-        'doc_search' => (string) ($supportingFiltersData['doc_search'] ?? ''),
-        'source_currencies' => array_values($supportingFiltersData['source_currencies'] ?? []),
-        'start_date' => $supportingFiltersData['start_date'] ?? null,
-        'end_date' => $supportingFiltersData['end_date'] ?? null,
-        'price_min' => $supportingFiltersData['price_min'] ?? null,
-        'price_max' => $supportingFiltersData['price_max'] ?? null,
-        'change_direction' => $supportingFiltersData['change_direction'] ?? null,
-    ];
     $supportingFilterLabelsConfig = [
-        'active' => __('common.filters.active'),
-        'clearAll' => __('common.filters.clear_all'),
-        'removeTemplate' => __('common.filters.remove_filter', ['label' => ':label']),
-        'priceRangeLabelTemplate' => __($pca.'.price_per_kg_range', ['currency' => ':currency']),
-        'noMatchingRows' => __($pca.'.no_matching_supporting_rows'),
-        'noDataWithFilters' => __($pca.'.no_data_with_supporting_filters'),
         'sortPoDateDesc' => __($pca.'.sort_po_date_desc'),
         'sortPoDateAsc' => __($pca.'.sort_po_date_asc'),
         'sortAnnouncementTemplate' => __($pca.'.sorted_po_date_announcement'),
-        'chips' => [
-            'categories' => __($pca.'.chip_category'),
-            'doc_search' => __($pca.'.chip_doc_search'),
-            'source_currencies' => __($pca.'.chip_source_currency'),
-            'date_range' => __($pca.'.chip_po_date'),
-            'price_range' => __($pca.'.chip_price_range'),
-            'change_direction' => __($pca.'.chip_change'),
-        ],
-        'categoryLabels' => $categoryLabelMap,
-        'changeLabels' => $changeDirectionLabels,
+        'sortPoDateCommand' => __($pca.'.sort_po_date_command', ['direction' => ':direction']),
+        'companyRefShown' => __($pca.'.company_ref_shown'),
+        'companyRefHidden' => __($pca.'.company_ref_hidden'),
     ];
 @endphp
 <script id="historicalConfig" type="application/json">
@@ -997,7 +1024,6 @@
     "selectedMaterialName": @json($selectedMaterialName),
     "selectedMaterialKeys": @json($selectedMaterialKeys),
     "selectedMaterials": @json($selectedMaterialsConfig),
-    "supportingFilters": @json($supportingFiltersConfig),
     "supportingFilterLabels": @json($supportingFilterLabelsConfig),
     "supplierName": @json($payload['supplierName'] ?? ''),
     "maxMaterials": @json(\App\Services\Pricing\HistoricalPriceQueryService::MAX_MULTI_MATERIALS),

@@ -19,6 +19,7 @@ use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -130,7 +131,7 @@ class PurchasingRequestController extends Controller
             },
         );
 
-        return GridResponse::fromPage(
+        $response = GridResponse::fromPage(
             page: $page,
             rowMapper: function (PurchaseRequisition $pr) use ($request, $supplierId, $regionalFormatter): array {
                 $isCancelled = $pr->isCancelledForSupplier($supplierId);
@@ -185,6 +186,10 @@ class PurchasingRequestController extends Controller
                 );
             },
         );
+
+        PurchasingNavigation::rememberRowWindow('supplier.requests.index', $response->rows);
+
+        return $response;
     }
 
     public function show($pr_id)
@@ -199,19 +204,21 @@ class PurchasingRequestController extends Controller
             ])
             ->findOrFail($pr_id);
 
+        $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.requests.index', 'supplier.requests.show', $pr->getRouteKey());
+
         $isCancelledForSupplier = $pr->isCancelledForSupplier($supplierId);
         if ($isCancelledForSupplier) {
             $cancelledAt = $pr->supplierCancelledAt($supplierId);
             $action = ['type' => null, 'url' => null, 'quotation' => null];
 
-            return view('supplier.requests.show', compact('pr', 'action', 'isCancelledForSupplier', 'cancelledAt'));
+            return view('supplier.requests.show', compact('pr', 'action', 'isCancelledForSupplier', 'cancelledAt', 'recordNav'));
         }
 
         $pr->load(['items' => fn ($q) => $q->orderBy('id')]);
         $action = $pr->supplierQuotationAction(auth()->user());
         $cancelledAt = null;
 
-        return view('supplier.requests.show', compact('pr', 'action', 'isCancelledForSupplier', 'cancelledAt'));
+        return view('supplier.requests.show', compact('pr', 'action', 'isCancelledForSupplier', 'cancelledAt', 'recordNav'));
     }
 
     /** Only the supplier's own quotation and invitation flags; never the full invitation list. */

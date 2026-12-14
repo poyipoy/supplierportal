@@ -555,6 +555,7 @@ class HistoricalBenchmarkImportService
         if (app()->resolved(HistoricalReferencePriceService::class)) {
             app(HistoricalReferencePriceService::class)->clearMemo();
         }
+        HistoricalBenchmarkLine::bumpCacheVersion();
         app()->forgetInstance(ReferencePriceRuleResolver::class);
         app()->forgetInstance(HistoricalReferencePriceService::class);
         app()->forgetInstance(ReferencePriceBenchmarkResolver::class);

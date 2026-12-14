@@ -13,6 +13,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\LocalPurchaseOrderGridBuilder;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 
@@ -27,6 +28,7 @@ class PurchaseOrderController extends Controller
             dataUrl: PortalPath::routePath('local-supplier.purchase-orders.grid-data', [], $request),
             gridId: 'supplierLocalPoGrid',
             owner: (int) $request->user()->id,
+            rememberWindow: true,
         );
 
         return view('local-supplier.purchase-orders.index', $gridData);
@@ -39,6 +41,7 @@ class PurchaseOrderController extends Controller
             profile: LocalPurchaseOrderGridBuilder::PROFILE_LOCAL_SUPPLIER,
             routePrefix: 'local-supplier.purchase-orders',
             owner: (int) $request->user()->id,
+            rememberWindow: true,
         );
     }
 
@@ -79,6 +82,11 @@ class PurchaseOrderController extends Controller
             'grGridColumns' => $grGridColumns,
             'grInitialRows' => $grInitial['rows'],
             'grInitialPagination' => $grInitial['pagination'],
+            'recordNav' => PurchasingNavigation::recordWindowNavigation(
+                'local-supplier.purchase-orders.index',
+                'local-supplier.purchase-orders.show',
+                $purchaseOrder->getRouteKey(),
+            ),
         ]);
     }
 

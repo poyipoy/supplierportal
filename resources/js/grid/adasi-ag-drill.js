@@ -11,12 +11,28 @@
  */
 
 import { buildContextualActionLabel, resolveRowContextLabel } from './adasi-ag-actions.js';
-import { cloneGridIcon, isSafeGridUrl } from './adasi-ag-dom.js';
+import { cloneGridIcon, isSafeGridUrl, isSameOriginGridUrl } from './adasi-ag-dom.js';
 
 export const DRILL_COL_ID = '__drill';
+export const SELECTION_COL_ID = 'ag-Grid-SelectionColumn';
 export const DRILL_COLUMN_WIDTH = 36;
 
 const DRILL_KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+const TOTALS_ROW_ID = '__adasi_totals__';
+const recordDetailHandlers = new WeakMap();
+
+/** Register a client-side record-detail drill handler for a grid container (for grids without a server show URL). */
+export function setRecordDetailHandler(hostEl, handler) {
+    if (!hostEl || typeof hostEl !== 'object') return;
+    if (typeof handler === 'function') recordDetailHandlers.set(hostEl, handler);
+    else recordDetailHandlers.delete(hostEl);
+}
+
+/** Resolve any registered client-side record-detail drill handler for a grid container. */
+export function getRecordDetailHandler(hostEl) {
+    return hostEl && typeof hostEl === 'object' ? (recordDetailHandlers.get(hostEl) || null) : null;
+}
 
 /** Returns the configured drill action key, or null when absent/invalid. */
 export function sanitizeDrillKey(value) {
@@ -34,48 +50,83 @@ export function findDrillAction(rowData, drillKey) {
     return action;
 }
 
-/** Build the drill cell: an `<a>` with a contextual name, or an empty `aria-hidden` span. */
-export function createDrillCellElement({ rowData, drillKey, hostEl = null, i18n = {}, doc, win }) {
+/** Build the drill cell: an `<a>` with a contextual name, a button for universal record detail, or an empty `aria-hidden` span. */
+export function createDrillCellElement({ rowData, rowNode = null, drillKey, onRecordDetail = null, hostEl = null, i18n = {}, doc, win }) {
     const action = findDrillAction(rowData, drillKey);
-    if (!action) {
-        const empty = doc.createElement('span');
-        empty.className = 'ui-ag-cell ui-ag-cell--drill';
-        empty.setAttribute('aria-hidden', 'true');
-        return empty;
-    }
+    if (action) {
+        const link = doc.createElement('a');
+        link.className = 'ui-ag-drill ui-focus-ring';
+        link.setAttribute('href', action.url);
+        link.setAttribute('data-ag-drill', 'true');
+        link.setAttribute('data-mmt-ignore', 'true');
+        const rowLabel = resolveRowContextLabel(rowData);
+        link.setAttribute('aria-label', buildContextualActionLabel(
+            String(i18n?.a11y?.open_record || action.label || 'Open'),
+            rowLabel,
+            i18n?.a11y?.action_with_context || ':action — :row',
+        ));
 
-    const link = doc.createElement('a');
-    link.className = 'ui-ag-drill ui-focus-ring';
-    link.setAttribute('href', action.url);
-    link.setAttribute('data-ag-drill', 'true');
-    link.setAttribute('data-mmt-ignore', 'true');
-    link.setAttribute('aria-label', buildContextualActionLabel(
-        String(i18n?.a11y?.open_record || action.label || 'Open'),
-        resolveRowContextLabel(rowData),
-        i18n?.a11y?.action_with_context || ':action — :row',
-    ));
-
-    if (action.target === '_blank') {
-        link.setAttribute('target', '_blank');
-        link.setAttribute('rel', 'noopener noreferrer');
-    } else if (typeof win?.AdasiNavigateUrl === 'function' && action.url.startsWith('/')) {
-        link.addEventListener('click', (event) => {
-            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-                return;
+        if (action.target === '_blank') {
+            link.setAttribute('target', '_blank');
+            link.setAttribute('rel', 'noopener noreferrer');
+        } else if (isSameOriginGridUrl(action.url, win)) {
+            if (typeof win?.AdasiDrillNavigate === 'function') {
+                link.addEventListener('click', (event) => {
+                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                        return;
+                    }
+                    event.preventDefault();
+                    win.AdasiDrillNavigate(action.url, { label: rowLabel, replaceAtChildDepth: true });
+                });
+            } else if (typeof win?.AdasiNavigateUrl === 'function') {
+                link.addEventListener('click', (event) => {
+                    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                        return;
+                    }
+                    event.preventDefault();
+                    win.AdasiNavigateUrl(action.url);
+                });
             }
-            event.preventDefault();
-            win.AdasiNavigateUrl(action.url);
-        });
+        }
+
+        const icon = cloneGridIcon(hostEl, 'arrow-right', doc);
+        if (icon) link.appendChild(icon);
+
+        return link;
     }
 
-    const icon = cloneGridIcon(hostEl, 'arrow-right', doc);
-    if (icon) link.appendChild(icon);
+    const detailHandler = typeof onRecordDetail === 'function' ? onRecordDetail : getRecordDetailHandler(hostEl);
+    if (detailHandler && rowData && String(rowData.id ?? '') !== TOTALS_ROW_ID) {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.className = 'ui-ag-drill ui-focus-ring';
+        button.setAttribute('data-ag-drill', 'record-detail');
+        button.setAttribute('data-mmt-ignore', 'true');
+        const rowLabel = resolveRowContextLabel(rowData);
+        button.setAttribute('aria-label', buildContextualActionLabel(
+            String(i18n?.a11y?.open_record || 'Open'),
+            rowLabel,
+            i18n?.a11y?.action_with_context || ':action — :row',
+        ));
+        button.addEventListener('click', (event) => {
+            if (event.defaultPrevented) return;
+            event.preventDefault();
+            detailHandler(rowNode || { data: rowData }, button, { newTab: Boolean(event.ctrlKey || event.metaKey) });
+        });
+        const icon = cloneGridIcon(hostEl, 'arrow-right', doc);
+        if (icon) button.appendChild(icon);
 
-    return link;
+        return button;
+    }
+
+    const empty = doc.createElement('span');
+    empty.className = 'ui-ag-cell ui-ag-cell--drill';
+    empty.setAttribute('aria-hidden', 'true');
+    return empty;
 }
 
 /** AG Grid column definition for the drill arrow, pinned left and excluded from personalisation. */
-export function buildDrillColumnDef({ drillKey, hostEl = null, i18n = {}, doc = null, win = null }) {
+export function buildDrillColumnDef({ drillKey, onRecordDetail = null, hostEl = null, i18n = {}, doc = null, win = null }) {
     return {
         colId: DRILL_COL_ID,
         headerName: String(i18n?.a11y?.drill_column || 'Open record'),
@@ -96,31 +147,67 @@ export function buildDrillColumnDef({ drillKey, hostEl = null, i18n = {}, doc = 
         maxWidth: DRILL_COLUMN_WIDTH,
         comparator: () => 0,
         valueGetter: () => '',
-        cellRenderer: class AdasiAgDrillCellRenderer {
-            init(params) {
-                const ownerDoc = doc || params?.eGridDiv?.ownerDocument || document;
-                const ownerWin = win || ownerDoc?.defaultView || null;
-                this.gui = params?.node?.rowPinned
-                    ? ownerDoc.createElement('span')
-                    : createDrillCellElement({ rowData: params?.data || null, drillKey, hostEl, i18n, doc: ownerDoc, win: ownerWin });
-            }
+        cellRenderer: createDrillCellRendererClass({ drillKey, onRecordDetail, hostEl, i18n, doc, win }),
+    };
+}
 
-            getGui() {
-                return this.gui;
-            }
+/** Cell renderer class drawing the row's drill arrow (empty for pinned rows or rows without the action). */
+export function createDrillCellRendererClass({ drillKey, onRecordDetail = null, hostEl = null, i18n = {}, doc = null, win = null }) {
+    return class AdasiAgDrillCellRenderer {
+        init(params) {
+            const ownerDoc = doc || params?.eGridDiv?.ownerDocument || document;
+            const ownerWin = win || ownerDoc?.defaultView || null;
+            this.gui = params?.node?.rowPinned
+                ? ownerDoc.createElement('span')
+                : createDrillCellElement({
+                    rowData: params?.data || null,
+                    rowNode: params?.node || null,
+                    drillKey,
+                    onRecordDetail,
+                    hostEl,
+                    i18n,
+                    doc: ownerDoc,
+                    win: ownerWin,
+                });
+        }
 
-            refresh() {
-                return false;
-            }
-        },
+        getGui() {
+            return this.gui;
+        }
+
+        refresh() {
+            return false;
+        }
+    };
+}
+
+export const SELECTION_DRILL_COLUMN_WIDTH = 64;
+
+/**
+ * Infor LN lead cell: checkbox and drill arrow share one column. Overrides for the AG Grid selection
+ * column (`selectionColumnDef`); AG Grid inserts the checkbox before this renderer's output.
+ */
+export function buildSelectionDrillOverrides({ drillKey, onRecordDetail = null, hostEl = null, i18n = {}, doc = null, win = null } = {}) {
+    const key = sanitizeDrillKey(drillKey);
+    const detailHandler = typeof onRecordDetail === 'function' ? onRecordDetail : getRecordDetailHandler(hostEl);
+    if (!key && !detailHandler) return {};
+    return {
+        width: SELECTION_DRILL_COLUMN_WIDTH,
+        minWidth: SELECTION_DRILL_COLUMN_WIDTH,
+        maxWidth: SELECTION_DRILL_COLUMN_WIDTH,
+        cellClass: 'ui-ag-cell-select-drill',
+        headerClass: 'ui-ag-header--select-drill',
+        valueGetter: () => '',
+        cellRenderer: createDrillCellRendererClass({ drillKey: key, onRecordDetail: detailHandler, hostEl, i18n, doc, win }),
     };
 }
 
 /** Prepend the drill column when the grid opted in; otherwise return the defs untouched. */
-export function withDrillColumn(columnDefs, { drillKey, hostEl = null, i18n = {}, doc = null, win = null } = {}) {
+export function withDrillColumn(columnDefs, { drillKey, onRecordDetail = null, hostEl = null, i18n = {}, doc = null, win = null, inSelectionColumn = false } = {}) {
     const key = sanitizeDrillKey(drillKey);
-    if (!key || !Array.isArray(columnDefs)) return columnDefs;
-    return [buildDrillColumnDef({ drillKey: key, hostEl, i18n, doc, win }), ...columnDefs];
+    const detailHandler = typeof onRecordDetail === 'function' ? onRecordDetail : getRecordDetailHandler(hostEl);
+    if ((!key && !detailHandler) || inSelectionColumn || !Array.isArray(columnDefs)) return columnDefs;
+    return [buildDrillColumnDef({ drillKey: key, onRecordDetail: detailHandler, hostEl, i18n, doc, win }), ...columnDefs];
 }
 
 /**
@@ -131,8 +218,29 @@ export function withoutDrillColumnState(columnState, container = null) {
     if (!Array.isArray(columnState)) return [];
     const autoHidden = new Set(String(container?.dataset?.actionsAutoHidden || '').split(',').filter(Boolean));
     return columnState
-        .filter((entry) => entry?.colId !== DRILL_COL_ID)
+        .filter((entry) => entry?.colId !== DRILL_COL_ID && entry?.colId !== SELECTION_COL_ID)
         .map((entry) => (autoHidden.has(entry?.colId) ? { ...entry, hide: false } : entry));
+}
+
+/**
+ * `applyColumnState()` params with the selection and drill columns kept at the very front.
+ *
+ * Saved views and the personalise dialog work on `withoutDrillColumnState()`, which leaves both
+ * columns out; with `applyOrder: true` AG Grid then moves them behind every column the view pins
+ * left (PO | checkbox | arrow instead of checkbox | arrow | PO). Only ordered applies are touched.
+ */
+export function withLeadColumnsFirst(params, gridApi) {
+    if (!params?.applyOrder || !Array.isArray(params.state)) return params;
+    const leadIds = [SELECTION_COL_ID, DRILL_COL_ID].filter((id) => gridApi?.getColumn?.(id));
+    if (leadIds.length === 0) return params;
+    const given = new Map(params.state.filter((entry) => leadIds.includes(entry?.colId)).map((entry) => [entry.colId, entry]));
+    return {
+        ...params,
+        state: [
+            ...leadIds.map((colId) => ({ ...(given.get(colId) || {}), colId, pinned: 'left' })),
+            ...params.state.filter((entry) => !leadIds.includes(entry?.colId)),
+        ],
+    };
 }
 
 /** Whether a row still has something to show in the actions column once the drill action is skipped. */

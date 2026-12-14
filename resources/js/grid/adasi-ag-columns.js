@@ -12,7 +12,7 @@ import {
 } from './adasi-ag-dom.js';
 import { normalizeGridVariant } from './adasi-ag-theme.js';
 import { createAgCellRendererClass, resolveCellPayload } from './adasi-ag-renderers.js';
-import { createAdasiSelectFloatingFilterClass, resolveColumnFilterType } from './adasi-ag-qbe.js';
+import { GRID_TO_AG_OP, createAdasiSelectFloatingFilterClass, resolveColumnFilterType, resolveColumnOperators } from './adasi-ag-qbe.js';
 import { createAdasiStatusMultiFilterClass } from './adasi-ag-status-filter.js';
 import {
     LONG_TEXT_AUTO_SIZE_MAX_WIDTH,
@@ -41,6 +41,18 @@ export function readGridConfig(container) {
         return parsed;
     }
     return {};
+}
+
+export function stripDefaultPinnedColumns(columns = []) {
+    if (!Array.isArray(columns)) return [];
+    return columns.map((col) => {
+        if (!col || typeof col !== 'object') return col;
+        const field = String(col.field || col.colId || '');
+        const type = String(col.type || 'text').toLowerCase();
+        if (type === 'actions' || field === 'actions' || field === 'ag-Grid-SelectionColumn' || field === '__drill') return col;
+        const { pinned: _p, lockPinned: _lp, lockPosition: _lpos, ...rest } = col;
+        return rest;
+    });
 }
 
 export function buildColumnDictionaries(columns) {
@@ -306,6 +318,14 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, win, mode = 'paginate
     const debounceMs = mode === 'infinite' ? 300 : 0;
     const textPlaceholder = i18n?.qbe?.text_placeholder || i18n?.locale?.filterOoo || 'Filter...';
     const numberPlaceholder = i18n?.qbe?.number_placeholder || i18n?.locale?.filterOoo || 'Filter...';
+    const restrictedGridOps = Array.isArray(col.operators) && col.operators.length > 0
+        ? resolveColumnOperators(col)
+        : null;
+    const toAgFilterOptions = (defaults) => {
+        if (!restrictedGridOps || restrictedGridOps.length === 0) return defaults;
+        const mapped = restrictedGridOps.map((op) => GRID_TO_AG_OP[op]).filter(Boolean);
+        return mapped.length > 0 ? mapped : defaults;
+    };
 
     if (filterType === 'select') {
         const colType = String(col.type || 'text').toLowerCase();
@@ -346,7 +366,7 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, win, mode = 'paginate
                 maxNumConditions: 1,
                 buttons: [...QBE_COMMIT_BUTTONS],
                 closeOnApply: true,
-                filterOptions: ['equals', 'notEqual', 'greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual', 'inRange', 'blank', 'notBlank'],
+                filterOptions: toAgFilterOptions(['equals', 'notEqual', 'greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual', 'inRange', 'blank', 'notBlank']),
             },
         };
     }
@@ -363,7 +383,7 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, win, mode = 'paginate
                 maxNumConditions: 1,
                 buttons: ['reset'],
                 includeTime: false,
-                filterOptions: ['equals', 'notEqual', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'inRange', 'blank', 'notBlank'],
+                filterOptions: toAgFilterOptions(['equals', 'notEqual', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'inRange', 'blank', 'notBlank']),
             },
         };
     }
@@ -381,7 +401,7 @@ function buildFilterDefForColumn(col, { hostEl, i18n, doc, win, mode = 'paginate
             maxNumConditions: 1,
             buttons: [...QBE_COMMIT_BUTTONS],
             closeOnApply: true,
-            filterOptions: ['contains', 'notContains', 'equals', 'notEqual', 'startsWith', 'endsWith', 'blank', 'notBlank'],
+            filterOptions: toAgFilterOptions(['contains', 'notContains', 'equals', 'notEqual', 'startsWith', 'endsWith', 'blank', 'notBlank']),
         },
     };
 }
@@ -400,9 +420,19 @@ export function buildColumnDefs(columns = [], {
     win = typeof window !== 'undefined' ? window : null,
     fetchImpl = null,
     skipActionKeys = [],
+    hideActionsColumn = false,
+    demotePrimaryLink = false,
+    drillKey = null,
 } = {}) {
     const resolvedVariant = normalizeGridVariant(variant);
-    const list = Array.isArray(columns) ? columns : [];
+    const rawList = Array.isArray(columns) ? columns : [];
+    const list = hideActionsColumn
+        ? rawList.filter((col) => {
+            const field = String(col?.field || col?.colId || '');
+            const type = String(col?.type || 'text').toLowerCase();
+            return type !== 'actions' && field !== 'actions';
+        })
+        : rawList;
     const sortByCol = new Map();
     if (Array.isArray(initialSort)) {
         initialSort.slice(0, 3).forEach((entry, index) => {
@@ -496,6 +526,8 @@ export function buildColumnDefs(columns = [], {
                 win,
                 fetchImpl,
                 skipActionKeys: isActions ? skipActionKeys : [],
+                demotePrimaryLink,
+                drillKey,
             }),
             ...filterConfig,
             ...(!isFilterable ? { floatingFilter: false } : {}),

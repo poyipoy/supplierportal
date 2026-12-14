@@ -21,6 +21,9 @@ class ComparisonDimensionsTest extends TestCase
 
     public function test_each_shape_displays_pr_and_supplier_dimensions_in_the_existing_cells(): void
     {
+        // The comparison matrix table is the card surface; Flush shows the same values in the offer grid
+        // (InterSupplierFlushWorkbenchTest).
+        config(['ui.flush_layout.enabled' => false]);
         $pr = $this->createRequisition([[], [], []]);
         $requested = [
             ['shape' => 'Flat', 'thickness' => 30, 'width' => 300, 'length' => 2000, 'd_outer' => null, 'd_inner' => null],
@@ -81,6 +84,7 @@ class ComparisonDimensionsTest extends TestCase
 
     public function test_unavailable_and_missing_quotes_keep_their_supplier_cell_span(): void
     {
+        config(['ui.flush_layout.enabled' => false]);
         $pr = $this->createRequisition([[], []]);
         $quote = $this->createQuotation($pr);
         $quote->items[0]->forceFill(['is_available' => false])->save();

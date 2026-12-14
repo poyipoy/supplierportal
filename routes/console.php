@@ -70,7 +70,24 @@ Schedule::command('storage:inode-guard --hours=2')
     ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
 
-Schedule::command('queue:work --queue=exports,imports,default --stop-when-empty --max-time=50 --tries=3')
+// failed_jobs is the dead letter queue; its payloads and traces are kept for
+// queue.failed.retention_hours (default 14 days) and no longer.
+Schedule::command('queue:prune-failed', ['--hours' => (int) config('queue.failed.retention_hours', 336)])
+    ->dailyAt('02:25')
+    ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();
+
+// Alerts (queue log channel, ERROR) on a stalled queue or a burst of failures.
+Schedule::command('dlq:inspect --health')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+// Fallback single-process worker for hosts without separate worker crons.
+// Realtime pushes first; --timeout matches the longest job (exports, 600 s);
+// in the background so a long job never blocks schedule:run, and the mutex
+// outlives one --max-time cycle plus one job.
+Schedule::command('queue:work --queue=default,imports,exports --max-time=50 --tries=3 --timeout=600 --backoff=30,120')
     ->everyMinute()
     ->when(fn () => (bool) config('queue.cpanel_cron_worker', false))
-    ->withoutOverlapping(2);
+    ->runInBackground()
+    ->withoutOverlapping(15);

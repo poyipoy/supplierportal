@@ -193,6 +193,10 @@ return [
         'start' => 'Start QC Inspection: :number - ADASI Portal',
         'detail' => 'QC Inspection Details: :number - ADASI Portal',
     ],
+    'record' => [
+        'tab_items' => 'Inspected Items',
+        'tab_ng_evidence' => 'NG Evidence',
+    ],
     'page' => [
         'report_title' => 'Inspection Report — :po',
         'actual_weight' => 'Actual Weight: :weight Kg',

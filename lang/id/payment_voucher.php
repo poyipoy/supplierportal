@@ -194,4 +194,7 @@ return [
         'reference_prefix' => 'Ref:',
         'scroll_label' => 'Tabel daftar voucher bayar',
     ],
+    'record' => [
+        'group_amounts' => 'Nominal',
+    ],
 ];

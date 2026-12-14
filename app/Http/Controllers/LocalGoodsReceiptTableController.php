@@ -9,12 +9,16 @@ use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
 use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridEloquentFilters;
+use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -85,6 +89,7 @@ class LocalGoodsReceiptTableController extends Controller
             page: $page,
             rowMapper: static fn (LocalGoodsReceipt $gr): array => self::mapGrRow(
                 $gr,
+                $purchaseOrder,
                 $request,
                 $formatter,
                 $supplier,
@@ -93,6 +98,71 @@ class LocalGoodsReceiptTableController extends Controller
                 $canRestoreGr,
             ),
         );
+    }
+
+    /**
+     * Render Infor LN-style Goods Receipt line detail child page (`tdpur2502m000` pattern).
+     */
+    public function show(
+        Request $request,
+        LocalPurchaseOrder $purchaseOrder,
+        LocalGoodsReceipt $goodsReceipt,
+    ): View {
+        Gate::authorize('view', $purchaseOrder);
+        abort_unless((int) $goodsReceipt->local_purchase_order_id === (int) $purchaseOrder->id, 404);
+
+        $routeName = (string) $request->route()?->getName();
+        $readOnly = str_starts_with($routeName, 'local-supplier.');
+        if ($readOnly) {
+            abort_unless((int) $purchaseOrder->supplier_id === (int) auth()->id(), 403);
+            abort_if($goodsReceipt->status === LocalGoodsReceipt::STATUS_CANCELLED, 404);
+        }
+
+        $prefix = $readOnly
+            ? 'local-supplier.purchase-orders'
+            : (str_starts_with($routeName, 'purchasing.') ? 'purchasing.local-procurement' : 'finance.local-procurement');
+
+        $goodsReceipt->load(['currentInvoice', 'latestGrAttachment']);
+
+        $siblings = $purchaseOrder->goodsReceipts()
+            ->when($readOnly, static fn (Builder $q) => $q->where('local_goods_receipts.status', '!=', LocalGoodsReceipt::STATUS_CANCELLED))
+            ->orderByDesc('local_goods_receipts.gr_date')
+            ->orderByDesc('local_goods_receipts.id')
+            ->get(['id']);
+
+        $orderedKeys = $siblings->map(static fn (LocalGoodsReceipt $row): string => (string) $row->getRouteKey())->all();
+        $recordNav = PurchasingNavigation::siblingLineNavigation(
+            $orderedKeys,
+            (string) $goodsReceipt->getRouteKey(),
+            static fn (string|int $hash): string => PortalPath::routePath(
+                $prefix.'.gr.show',
+                ['purchaseOrder' => $purchaseOrder, 'goodsReceipt' => $hash],
+                $request,
+            ),
+        );
+
+        $invoiceRoute = $readOnly
+            ? 'local-supplier.invoices.show'
+            : ($prefix === 'purchasing.local-procurement' ? 'purchasing.local-invoices.show' : 'finance.invoices.show');
+
+        $invoiceUrl = null;
+        if ($goodsReceipt->currentInvoice && Gate::allows('view', $goodsReceipt->currentInvoice)) {
+            $invoiceUrl = PortalPath::routePath($invoiceRoute, $goodsReceipt->currentInvoice, $request);
+        }
+
+        $document = $goodsReceipt->latestGrDocument();
+        $documentUrl = $document ? PortalPath::routePath('attachments.show', $document, $request) : null;
+
+        return view('finance.local-procurement.gr-show', [
+            'purchaseOrder' => $purchaseOrder,
+            'goodsReceipt' => $goodsReceipt,
+            'poUrl' => PortalPath::routePath($prefix.'.show', $purchaseOrder, $request),
+            'invoiceUrl' => $invoiceUrl,
+            'document' => $document,
+            'documentUrl' => $documentUrl,
+            'recordNav' => $recordNav,
+            'readOnly' => $readOnly,
+        ]);
     }
 
     /**
@@ -132,7 +202,7 @@ class LocalGoodsReceiptTableController extends Controller
 
         $rows = [];
         foreach ($items as $gr) {
-            $rows[] = self::mapGrRow($gr, $request, $formatter, $readOnly, $routePrefix, $invoiceRoute, $canRestoreGr);
+            $rows[] = self::mapGrRow($gr, $purchaseOrder, $request, $formatter, $readOnly, $routePrefix, $invoiceRoute, $canRestoreGr);
         }
 
         $count = count($rows);
@@ -155,6 +225,7 @@ class LocalGoodsReceiptTableController extends Controller
      */
     private static function mapGrRow(
         LocalGoodsReceipt $gr,
+        LocalPurchaseOrder $purchaseOrder,
         Request $request,
         RegionalDisplayFormatter $formatter,
         bool $supplier,
@@ -167,11 +238,11 @@ class LocalGoodsReceiptTableController extends Controller
             'gr_number' => GridCells::text($gr->gr_number, $gr->gr_number),
             'gr_date' => GridCells::date(
                 $gr->gr_date?->toDateString(),
-                $formatter->date($gr->gr_date, 'human') ?? '—',
+                $formatter->date($gr->gr_date, 'human') ?? '-',
             ),
             'description' => GridCells::text(
                 $gr->description,
-                $gr->description ?: '—',
+                $gr->description ?: '-',
                 $gr->description ?: null,
             ),
             'qty' => GridCells::number(
@@ -179,7 +250,7 @@ class LocalGoodsReceiptTableController extends Controller
                 LocalGoodsReceipt::formatQuantity($gr->qty),
                 4,
             ),
-            'uom' => GridCells::text($gr->uom, $gr->uom ?: '—'),
+            'uom' => GridCells::text($gr->uom, $gr->uom ?: '-'),
             'status' => GridCells::status(
                 (string) $gr->status,
                 StatusHelper::localFinanceLabel($gr->status),
@@ -204,7 +275,15 @@ class LocalGoodsReceiptTableController extends Controller
                 : GridCells::text(null, __('local_procurement.gr_documents.empty')),
         ];
 
-        $actions = [];
+        $actions = [
+            GridAction::make(
+                key: 'detail',
+                label: __('common.actions.details'),
+                url: PortalPath::routePath($prefix.'.gr.show', ['purchaseOrder' => $purchaseOrder, 'goodsReceipt' => $gr], $request),
+                icon: 'eye',
+                primary: $supplier,
+            ),
+        ];
         $extraMeta = [];
 
         if (! $supplier) {
@@ -379,7 +458,7 @@ class LocalGoodsReceiptTableController extends Controller
                 'field' => 'invoice',
                 'headerName' => __('local_procurement.labels.gr_invoice'),
                 'type' => 'link',
-                'filter' => false,
+                'filter' => 'text',
                 'sortable' => false,
                 'width' => 175,
                 'minWidth' => 140,
@@ -388,7 +467,11 @@ class LocalGoodsReceiptTableController extends Controller
                 'field' => 'document',
                 'headerName' => __('local_procurement.gr_documents.column'),
                 'type' => 'link',
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'has_doc', 'label' => 'PDF'],
+                    ['value' => 'missing_doc', 'label' => __('local_procurement.gr_documents.empty')],
+                ],
                 'sortable' => false,
                 'width' => 140,
                 'minWidth' => 115,
@@ -439,6 +522,24 @@ class LocalGoodsReceiptTableController extends Controller
             GridColumn::number('qty', 'local_goods_receipts.qty', searchable: false, filterable: true, sortable: true),
             GridColumn::text('uom', 'local_goods_receipts.uom', searchable: false, filterable: true, sortable: true),
             GridColumn::enum('status', 'local_goods_receipts.status', $allowedStatuses, searchable: false, filterable: true, sortable: true),
+            GridColumn::text(
+                key: 'invoice',
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applyRelatedText($q, 'currentInvoice', 'local_invoices.invoice_number', $criterion);
+                },
+            ),
+            GridColumn::enum(
+                key: 'document',
+                allowedValues: ['has_doc', 'missing_doc'],
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    $expr = "CASE WHEN EXISTS (SELECT 1 FROM attachments AS att WHERE att.attachable_type = ? AND att.attachable_id = local_goods_receipts.id) THEN 'has_doc' ELSE 'missing_doc' END";
+                    GridEloquentFilters::applySubqueryEnum($q, $expr, $criterion, [LocalGoodsReceipt::class]);
+                },
+            ),
         ];
 
         if (! $supplier) {

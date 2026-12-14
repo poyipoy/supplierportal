@@ -29,11 +29,18 @@ class SupplierAuditAccessAndAssignmentTest extends SupplierAuditTestCase
         $audit = $this->assign($supplier);
         app(SupplierAuditReviewService::class)->cancel($this->purchasing, $audit, 'Periode diganti');
 
+        $showPath = route('local-supplier.supplier-audits.show', $audit, false);
+
         $this->actingAs($supplier)->get(route('local-supplier.supplier-audits.index'))
             ->assertOk()
             ->assertSee(__('supplier_audit.empty.no_access'))
             ->assertSee($audit->period_label)
-            ->assertSee(route('local-supplier.supplier-audits.show', $audit), false);
+            ->assertSee($showPath, false);
+
+        $this->actingAs($supplier)->getJson(route('local-supplier.supplier-audits.grid-data'))
+            ->assertOk()
+            ->assertSee($audit->period_label)
+            ->assertJsonFragment(['url' => $showPath]);
     }
 
     public function test_import_only_supplier_is_forbidden(): void
@@ -123,6 +130,40 @@ class SupplierAuditAccessAndAssignmentTest extends SupplierAuditTestCase
         $this->assertStringContainsString('Vendor '.$pending->id, $warning);
 
         Notification::assertSentTo($a, SystemNotification::class, fn ($n) => $n->event() === 'supplier_audit.assigned');
+    }
+
+    public function test_flush_assign_page_adds_suppliers_from_a_zoom_that_lists_only_unassigned_ones(): void
+    {
+        $free = $this->supplier(['local']);
+        $busy = $this->supplier(['local']);
+        $this->assign($busy);
+        $importOnly = $this->supplier(['import']);
+
+        $html = $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.create'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-lookup-entity="audit_suppliers"', $html);
+        $this->assertStringNotContainsString('data-supplier-audit-supplier-list', $html);
+        preg_match('#data-audit-suppliers>(.*?)</script>#s', $html, $match);
+        $this->assertSame([$free->hash], array_column(json_decode($match[1], true), 'value'), 'D7: a supplier with an active audit is not offered');
+
+        $zoom = $this->getJson(route('ui.lookups.index', ['entity' => 'audit_suppliers']))->assertOk();
+        $this->assertSame([$free->hash], collect($zoom->json('rows'))->pluck('value')->all());
+        $this->assertNotContains($importOnly->hash, collect($zoom->json('rows'))->pluck('value')->all());
+        $this->getJson(route('ui.lookups.index', ['entity' => 'audit_suppliers', 'search' => '100%_']))
+            ->assertOk()->assertJsonPath('pagination.total', 0);
+
+        // A finished audit no longer blocks a new one, so the supplier is offered again.
+        SupplierAudit::query()->where('supplier_id', $busy->id)->update(['status' => SupplierAudit::STATUS_CANCELLED]);
+        $after = $this->getJson(route('ui.lookups.index', ['entity' => 'audit_suppliers']))->assertOk();
+        $this->assertEqualsCanonicalizing([$free->hash, $busy->hash], collect($after->json('rows'))->pluck('value')->all());
+
+        $this->actingAs(User::factory()->create(['role' => 'finance']))
+            ->getJson(route('ui.lookups.index', ['entity' => 'audit_suppliers']))->assertForbidden();
+
+        config(['ui.flush_layout.enabled' => false]);
+        $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.create'))
+            ->assertOk()
+            ->assertSee('data-supplier-audit-supplier-list', false)
+            ->assertDontSee('data-supplier-audit-assign', false);
     }
 
     public function test_assignment_fails_when_every_supplier_is_rejected(): void

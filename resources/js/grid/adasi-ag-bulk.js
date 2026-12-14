@@ -105,7 +105,30 @@ export function formatBulkTotalText(summary, i18n = {}, win = null) {
     });
 }
 
-export function buildBulkRowSelectionConfig() {
+export const SELECTION_COL_ID = 'ag-Grid-SelectionColumn';
+
+export function buildSelectionColumnDef(overrides = {}) {
+    return {
+        pinned: 'left',
+        lockPosition: 'left',
+        lockPinned: true,
+        width: 38,
+        minWidth: 38,
+        maxWidth: 42,
+        resizable: false,
+        suppressMovable: true,
+        suppressHeaderMenuButton: true,
+        ...overrides,
+    };
+}
+
+export function isRowNodeSelectable(node, { enforceRowSelectable = true } = {}) {
+    if (!node || !node.data || node.rowPinned || node.data.id === '__adasi_totals__') return false;
+    if (node.selectable === false) return false;
+    return enforceRowSelectable ? node.data?.meta?.selectable !== false : true;
+}
+
+export function buildBulkRowSelectionConfig({ enforceRowSelectable = true } = {}) {
     return {
         mode: 'multiRow',
         checkboxes: true,
@@ -113,11 +136,14 @@ export function buildBulkRowSelectionConfig() {
         selectAll: 'currentPage',
         enableClickSelection: false,
         hideDisabledCheckboxes: false,
-        isRowSelectable: (node) => node?.data?.meta?.selectable !== false,
+        isRowSelectable: (node) => {
+            if (!node?.data || node.rowPinned || node.data.id === '__adasi_totals__') return false;
+            return enforceRowSelectable ? node.data?.meta?.selectable !== false : true;
+        },
     };
 }
 
-export function applyRangeSelection(gridApi, fromIndex, toIndex, targetSelected) {
+export function applyRangeSelection(gridApi, fromIndex, toIndex, targetSelected, { enforceRowSelectable = true } = {}) {
     if (!gridApi || typeof gridApi.getDisplayedRowAtIndex !== 'function') return 0;
     if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex)) return 0;
     const start = Math.min(fromIndex, toIndex);
@@ -125,7 +151,7 @@ export function applyRangeSelection(gridApi, fromIndex, toIndex, targetSelected)
     let changed = 0;
     for (let idx = start; idx <= end; idx += 1) {
         const node = gridApi.getDisplayedRowAtIndex(idx);
-        if (!node || node.rowPinned || node.selectable === false || node.data?.meta?.selectable === false) continue;
+        if (!isRowNodeSelectable(node, { enforceRowSelectable })) continue;
         if (Boolean(node.isSelected?.()) !== Boolean(targetSelected)) {
             node.setSelected?.(Boolean(targetSelected));
             changed += 1;
@@ -145,6 +171,9 @@ export function createGridBulkController({
     bulkBarEl,
     bulkCountEl,
     bulkTotalEl,
+    statusSelectionEl = null,
+    persistAcrossWindows = false,
+    enforceRowSelectable = true,
     getGridApi,
     i18n = {},
     win = typeof window !== 'undefined' ? window : null,
@@ -153,6 +182,7 @@ export function createGridBulkController({
     let lastShiftModifier = false;
     let applyingRange = false;
     let busy = false;
+    const selectedMap = new Map();
     const savedDisabled = new WeakMap();
     const externalControls = new Set();
     const cleanups = [];
@@ -191,12 +221,12 @@ export function createGridBulkController({
         if (event.shiftKey && anchorIndex !== null && anchorIndex !== rowIndex) {
             const api = getGridApi?.();
             const node = api?.getDisplayedRowAtIndex?.(rowIndex);
-            if (!node || node.rowPinned || node.selectable === false || node.data?.meta?.selectable === false) return;
+            if (!isRowNodeSelectable(node, { enforceRowSelectable })) return;
             event.preventDefault();
             const nextState = !Boolean(node.isSelected?.());
             applyingRange = true;
             try {
-                applyRangeSelection(api, anchorIndex, rowIndex, nextState);
+                applyRangeSelection(api, anchorIndex, rowIndex, nextState, { enforceRowSelectable });
             } finally {
                 applyingRange = false;
                 lastShiftModifier = false;
@@ -228,7 +258,7 @@ export function createGridBulkController({
         if (shiftActive && anchorIndex !== null && anchorIndex !== rowIndex) {
             applyingRange = true;
             try {
-                applyRangeSelection(event.api || getGridApi?.(), anchorIndex, rowIndex, Boolean(event.node?.isSelected?.()));
+                applyRangeSelection(event.api || getGridApi?.(), anchorIndex, rowIndex, Boolean(event.node?.isSelected?.()), { enforceRowSelectable });
             } finally {
                 applyingRange = false;
             }
@@ -236,31 +266,73 @@ export function createGridBulkController({
         anchorIndex = rowIndex;
     };
 
+    const syncSelectedMapFromVisible = () => {
+        if (!persistAcrossWindows) return;
+        const api = getGridApi?.();
+        if (typeof api?.forEachNode !== 'function') return;
+        api.forEachNode((node) => {
+            if (!node?.data || node.rowPinned || node.data.id === '__adasi_totals__') return;
+            const id = String(node.data.id ?? '').trim();
+            if (!id) return;
+            if (node.isSelected?.()) {
+                selectedMap.set(id, node.data);
+            } else {
+                selectedMap.delete(id);
+            }
+        });
+    };
+
+    const rehydrateSelection = () => {
+        if (!persistAcrossWindows) {
+            return sync({ emitEvent: false });
+        }
+        const api = getGridApi?.();
+        if (typeof api?.forEachNode === 'function' && selectedMap.size > 0) {
+            applyingRange = true;
+            try {
+                api.forEachNode((node) => {
+                    if (!node?.data || node.rowPinned || node.data.id === '__adasi_totals__') return;
+                    const id = String(node.data.id ?? '').trim();
+                    if (!id || !selectedMap.has(id)) return;
+                    selectedMap.set(id, node.data);
+                    if (isRowNodeSelectable(node, { enforceRowSelectable }) && !node.isSelected?.()) {
+                        node.setSelected?.(true);
+                    }
+                });
+            } finally {
+                applyingRange = false;
+            }
+        }
+        return sync({ emitEvent: false });
+    };
+
     const getSelectionSummary = () => {
+        if (persistAcrossWindows) {
+            syncSelectedMapFromVisible();
+            return computeSelectionSummary([...selectedMap.values()]);
+        }
         const api = getGridApi?.();
         return computeSelectionSummary(typeof api?.getSelectedRows === 'function' ? api.getSelectedRows() : []);
     };
 
     const sync = ({ emitEvent = true } = {}) => {
         const summary = getSelectionSummary();
+        const isEmpty = summary.count === 0;
+        const countText = isEmpty ? '' : formatTemplate(i18n?.selection?.selected_count || ':count selected', { count: summary.count });
+        const totalText = isEmpty ? '' : formatBulkTotalText(summary, i18n, win);
+
+        if (bulkCountEl) {
+            bulkCountEl.textContent = countText;
+        }
+        if (bulkTotalEl) {
+            bulkTotalEl.textContent = totalText;
+            setElHidden(bulkTotalEl, !totalText);
+        }
         if (bulkBarEl) {
-            if (summary.count === 0) {
-                setElHidden(bulkBarEl, true);
-                if (bulkTotalEl) {
-                    bulkTotalEl.textContent = '';
-                    setElHidden(bulkTotalEl, true);
-                }
-            } else {
-                if (bulkCountEl) {
-                    bulkCountEl.textContent = formatTemplate(i18n?.selection?.selected_count || ':count selected', { count: summary.count });
-                }
-                if (bulkTotalEl) {
-                    const totalText = formatBulkTotalText(summary, i18n, win);
-                    bulkTotalEl.textContent = totalText;
-                    setElHidden(bulkTotalEl, !totalText);
-                }
-                setElHidden(bulkBarEl, false);
-            }
+            setElHidden(bulkBarEl, isEmpty);
+        }
+        if (statusSelectionEl) {
+            setElHidden(statusSelectionEl, isEmpty);
         }
         if (emitEvent) {
             const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
@@ -286,6 +358,7 @@ export function createGridBulkController({
     const resetOnDataReload = () => {
         anchorIndex = null;
         lastShiftModifier = false;
+        selectedMap.clear();
         const api = getGridApi?.();
         if (typeof api?.deselectAll === 'function') {
             applyingRange = true;
@@ -342,6 +415,7 @@ export function createGridBulkController({
     return {
         handleRowSelected,
         sync,
+        rehydrateSelection,
         resetOnDataReload,
         getSelectionSummary,
         registerBusyControl,
@@ -352,6 +426,7 @@ export function createGridBulkController({
             for (const fn of cleanups) {
                 try { fn(); } catch { /* ignore */ }
             }
+            selectedMap.clear();
             externalControls.clear();
         },
     };
@@ -392,7 +467,9 @@ export function createOrderQtyCellElement({
     if (hostEl && !(hostEl.__adasiOrderQtyState instanceof Map)) {
         hostEl.__adasiOrderQtyState = new Map();
     }
-    const persisted = hostEl?.__adasiOrderQtyState?.get?.(prItemId) || null;
+    // Keyed per row: the inter-supplier offer grid shows several offers of one PR item, each with its own qty.
+    const stateKey = rowData?.id !== undefined && rowData?.id !== null ? String(rowData.id) : prItemId;
+    const persisted = hostEl?.__adasiOrderQtyState?.get?.(stateKey) || null;
     const initialQty = persisted?.orderQty !== undefined
         ? persisted.orderQty
         : (cell.value !== undefined && cell.value !== null ? String(cell.value) : String(Math.min(requested || offered, offered)));
@@ -437,7 +514,7 @@ export function createOrderQtyCellElement({
         const nextOrderQty = String(input.value ?? '').trim();
         const nextAcceptSpec = specDifferent ? Boolean(specCheckbox?.checked) : false;
         renderHint(nextOrderQty);
-        hostEl?.__adasiOrderQtyState?.set?.(prItemId, { orderQty: nextOrderQty, acceptSpec: nextAcceptSpec, specDifferent });
+        hostEl?.__adasiOrderQtyState?.set?.(stateKey, { orderQty: nextOrderQty, acceptSpec: nextAcceptSpec, specDifferent });
         const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
         if (hostEl && typeof hostEl.dispatchEvent === 'function' && CustomEvt) {
             hostEl.dispatchEvent(new CustomEvt('adasi:ag-grid:order-qty-change', {

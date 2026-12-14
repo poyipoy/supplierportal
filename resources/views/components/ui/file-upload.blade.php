@@ -17,6 +17,7 @@
     'existingFileName' => null,
     'existingFileUrl' => null,
     'layout' => 'stacked',
+    'variant' => 'default',
 ])
 
 @php
@@ -47,6 +48,7 @@
     $formatText = __('common.upload.format', ['formats' => $accept ? strtoupper(str_replace(['.', ','], ['', ', '], $accept)) : '', 'size' => $maxSizeMb]);
     $inputName = $multiple && !str_ends_with($name, '[]') ? $name . '[]' : $name;
     $isHorizontal = ($layout === 'horizontal');
+    $isInfor = ($variant === 'infor');
 @endphp
 
 <div
@@ -72,6 +74,122 @@
         </span>
     </template>
 
+    @if($isInfor)
+        {{-- Compact Infor LN single-row file picker + drag-and-drop bar --}}
+        <div class="ui-file-infor" :class="{ 'is-invalid': serverError || clientError, 'is-dragging': isDragging }">
+            <div
+                x-show="!hasFiles"
+                class="ui-file-infor__row"
+                @dragover.prevent="isDragging = true"
+                @dragleave.prevent="isDragging = false"
+                @drop.prevent="handleDrop($event)"
+            >
+                <button
+                    type="button"
+                    data-file-upload-trigger
+                    @disabled($disabled)
+                    @click="$refs.fileInput.click()"
+                    class="ui-file-infor__browse ui-motion ui-focus-ring"
+                    aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
+                    :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
+                >
+                    <x-ui.icon name="folder-open" size="xs" aria-hidden="true" />
+                    <span>{{ __('common.upload.choose') }}</span>
+                </button>
+                <span class="ui-file-infor__placeholder">
+                    {{ __('common.upload.drag') }} · {{ $formatText }}
+                </span>
+            </div>
+
+            <template x-if="hasFiles">
+                <div
+                    class="ui-file-infor__selected"
+                    @dragover.prevent="if (canAddMore || !isMultiple) isDragging = true"
+                    @dragleave.prevent="isDragging = false"
+                    @drop.prevent="if (canAddMore || !isMultiple) handleDrop($event)"
+                >
+                    <div class="ui-file-infor__files">
+                        <template x-for="(file, idx) in existingFiles" :key="'infor-exist-' + idx">
+                            <div class="ui-file-infor__item">
+                                <x-ui.icon name="file-check" size="xs" class="tw:shrink-0 tw:text-success" aria-hidden="true" />
+                                <span class="ui-file-infor__name" x-text="file.name" :data-ui-tooltip="file.name" data-ui-tooltip-when="overflow"></span>
+                                <template x-if="file.size">
+                                    <span class="ui-file-infor__meta ui-tabular-nums" x-text="file.size"></span>
+                                </template>
+                                <button
+                                    type="button"
+                                    class="ui-file-infor__icon-btn ui-motion ui-focus-ring"
+                                    @click.stop="removeExistingFile(idx)"
+                                    title="{{ __('common.upload.remove_saved') }}"
+                                    aria-label="{{ __('common.upload.remove_saved') }}"
+                                >
+                                    <x-ui.icon name="x" size="xs" aria-hidden="true" />
+                                </button>
+                            </div>
+                        </template>
+                        <template x-for="(file, idx) in stagedFiles" :key="'infor-staged-' + idx">
+                            <div class="ui-file-infor__item">
+                                <x-ui.icon name="file-text" size="xs" class="tw:shrink-0 tw:text-primary" aria-hidden="true" />
+                                <span class="ui-file-infor__name" x-text="file.name" :data-ui-tooltip="file.name" data-ui-tooltip-when="overflow"></span>
+                                <span class="ui-file-infor__meta ui-tabular-nums" x-text="formatBytes(file.size)"></span>
+                                <button
+                                    type="button"
+                                    class="ui-file-infor__icon-btn ui-motion ui-focus-ring"
+                                    @click.stop="removeStagedFile(idx)"
+                                    title="{{ __('common.upload.cancel_file') }}"
+                                    aria-label="{{ __('common.upload.cancel_file') }}"
+                                >
+                                    <x-ui.icon name="x" size="xs" aria-hidden="true" />
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                    <button
+                        type="button"
+                        data-file-upload-trigger
+                        @disabled($disabled)
+                        @click="$refs.fileInput.click()"
+                        class="ui-file-infor__replace ui-motion ui-focus-ring"
+                        title="{{ __('common.upload.replace_title') }}"
+                    >
+                        <x-ui.icon name="refresh-cw" size="xs" aria-hidden="true" />
+                        <span>{{ __('common.upload.replace') }}</span>
+                    </button>
+                </div>
+            </template>
+        </div>
+
+        @if($helper)
+            <p id="{{ $helperId }}" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant tw:leading-normal">
+                {{ $helper }}
+            </p>
+        @endif
+
+        <input
+            x-ref="fileInput"
+            id="{{ $resolvedId }}"
+            name="{{ $inputName }}"
+            type="file"
+            class="tw:sr-only"
+            @if($requiredWhen !== null)
+                @required($required && !$hasExisting)
+                :required="({{ $requiredWhen }}) && existingFiles.length === 0"
+                :aria-required="Boolean({{ $requiredWhen }}) ? 'true' : 'false'"
+            @elseif($required)
+                @required(!$hasExisting)
+                :required="existingFiles.length === 0"
+                aria-required="true"
+            @endif
+            @disabled($disabled)
+            @if($multiple) multiple @endif
+            @if($accept) accept="{{ $accept }}" @endif
+            :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
+            :aria-invalid="(clientError || serverError) ? 'true' : 'false'"
+            {{ $attributes->except(['class', 'accept', 'id', 'name', 'type', 'layout', 'variant']) }}
+        >
+
+        <p id="{{ $errorId }}" x-show="clientError || serverError" x-text="clientError || serverError" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error tw:mt-1" role="alert">{{ $message }}</p>
+    @else
     {{-- Balanced Document Card Container --}}
     <div
         class="tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container/25 tw:p-4 tw:flex tw:flex-col tw:h-full tw:transition-colors tw:hover:border-outline"
@@ -320,10 +438,11 @@
             @if($accept) accept="{{ $accept }}" @endif
             :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
             :aria-invalid="(clientError || serverError) ? 'true' : 'false'"
-            {{ $attributes->except(['class', 'accept', 'id', 'name', 'type', 'layout']) }}
+            {{ $attributes->except(['class', 'accept', 'id', 'name', 'type', 'layout', 'variant']) }}
         >
 
         {{-- Error Alert / Message --}}
         <p id="{{ $errorId }}" x-show="clientError || serverError" x-text="clientError || serverError" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error tw:mt-2.5" role="alert">{{ $message }}</p>
     </div>
+    @endif
 </div>

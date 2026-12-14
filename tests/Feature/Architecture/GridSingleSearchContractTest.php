@@ -183,4 +183,46 @@ BLADE);
         $this->assertStringContainsString('Filter Kolom', $renderedId);
         $this->assertStringContainsString('Menampilkan :first sampai :last dari :total hasil', $renderedId);
     }
+
+    public function test_search_zoom_components_and_js_uphold_security_size_and_translation_contracts(): void
+    {
+        foreach (['infor-search-dialog.js', 'infor-search-zoom-model.js', 'infor-search-zoom-qbe.js', 'infor-search-zoom.js'] as $script) {
+            $path = resource_path('js/'.$script);
+            $this->assertFileExists($path);
+            $source = file_get_contents($path) ?: '';
+            $this->assertLessThan(800, substr_count($source, "\n") + 1, "{$script} must stay below 800 lines");
+            $this->assertDoesNotMatchRegularExpression('/\.\s*innerHTML\s*=|\.\s*outerHTML\s*=|\binsertAdjacentHTML\s*\(|\beval\s*\(|[\'"]#[0-9a-fA-F]{3,8}[\'"]/', $source);
+        }
+
+        $searchHtml = Blade::render('<x-ui.infor-search-dialog id="testSearchDlg" title="Purchase Orders" />');
+        $this->assertStringContainsString('data-search-zoom-wrap', $searchHtml);
+        $this->assertStringContainsString('data-search-zoom-btn', $searchHtml);
+        $this->assertDoesNotMatchRegularExpression('/style="/i', $searchHtml);
+
+        $zoomHtml = Blade::render('<x-ui.infor-search-zoom-dialog />');
+        $this->assertStringContainsString('id="adasiSearchZoomDialog"', $zoomHtml);
+        $this->assertStringContainsString('ui-lookup-modal__shell', $zoomHtml);
+        $this->assertStringContainsString('data-zoom-thead', $zoomHtml);
+        $this->assertStringContainsString('data-zoom-corner-filter', $zoomHtml);
+        $this->assertStringContainsString('data-zoom-rail', $zoomHtml);
+        $this->assertStringContainsString('data-zoom-sort-trigger', $zoomHtml);
+        $this->assertStringContainsString('data-lookup-rail-nav', $zoomHtml);
+        $this->assertStringContainsString('data-adasi-grid-icon="calendar-days"', $zoomHtml);
+        $this->assertStringContainsString('data-adasi-grid-icon="list-filter"', $zoomHtml);
+        $this->assertStringContainsString('"clear_filter_menu"', $zoomHtml);
+        $this->assertStringContainsString('"date_placeholder"', $zoomHtml);
+        $this->assertStringContainsString('<polygon points="8.5,2.2 3,6 8.5,9.8"', $zoomHtml);
+        $this->assertDoesNotMatchRegularExpression('/<input\b[^>]*type=["\']search["\']/i', $zoomHtml);
+        $this->assertDoesNotMatchRegularExpression('/style="/i', $zoomHtml);
+
+        foreach (['en', 'id'] as $locale) {
+            app()->setLocale($locale);
+            $zoom = __('table.search_zoom');
+            $this->assertIsArray($zoom);
+            $this->assertArrayHasKey('title', $zoom);
+            $this->assertArrayHasKey('empty_filtered', $zoom);
+            $this->assertArrayHasKey('retry', $zoom);
+            $this->assertStringNotContainsString('—', implode(' ', $zoom));
+        }
+    }
 }

@@ -23,11 +23,14 @@ const COMPACT_UNITS = [
 // Font objects carry no family, so Chart.js falls back to defaults.font.family (the portal token).
 const TICK_FONT = { size: 12, weight: '500' };
 const TITLE_FONT = { size: 12, weight: '600' };
+// Infor-style dotted value gridlines (Chart.js 4 reads the grid dash from scale.border.dash).
+export const GRID_DASH = Object.freeze([2, 3]);
 const FALLBACK_FONT_FAMILY = '"Source Sans Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 export const BAR_STYLE = Object.freeze({
     borderWidth: 0,
-    borderRadius: 6,
+    // Infor-style flat bars: square ends, no rounded caps.
+    borderRadius: 0,
     borderSkipped: 'start',
     minBarLength: 2,
     maxBarThickness: 32,
@@ -567,6 +570,7 @@ export function getChartScales(options = {}) {
             },
             border: {
                 display: false,
+                dash: [...GRID_DASH],
             },
             ticks: {
                 font: TICK_FONT,
@@ -600,6 +604,7 @@ export function getChartScales(options = {}) {
             },
             border: {
                 display: false,
+                dash: [...GRID_DASH],
             },
             ticks: {
                 maxTicksLimit: yMaxTicks,
@@ -655,6 +660,8 @@ function defaultLegendLabels(chart) {
             : item.fillStyle;
         return {
             ...item,
+            // Bars read as Infor square swatches; lines keep their point shape as the non-color cue.
+            pointStyle: isLine ? style : 'rect',
             fillStyle: isLine ? stroke : barFill,
             strokeStyle: isLine ? stroke : item.strokeStyle,
             lineWidth: STROKE_ONLY_STYLES.includes(style) ? 2 : item.lineWidth,
@@ -663,17 +670,17 @@ function defaultLegendLabels(chart) {
     });
 }
 
-/** Legend that mirrors the marks (point shape for lines, square for bars) in 12px text. */
+/** Infor-style legend below the plot, centred, mirroring the marks (point shape for lines, square for bars). */
 export function getChartLegend(custom = {}) {
     return {
-        position: 'top',
-        align: 'start',
+        position: 'bottom',
+        align: 'center',
         ...custom,
         labels: {
             usePointStyle: true,
-            boxWidth: 8,
-            boxHeight: 8,
-            padding: 20,
+            boxWidth: 10,
+            boxHeight: 10,
+            padding: 16,
             font: TICK_FONT,
             color: currentChartColors().onSurfaceVariant,
             generateLabels: defaultLegendLabels,
@@ -1189,6 +1196,7 @@ export function fitChartScrollWidth(canvas, {
 const AdasiChart = {
     BAR_STYLE,
     LINE_STYLE,
+    GRID_DASH,
     getColors: currentChartColors,
     getSeriesPalette,
     getSeriesStyle,

@@ -37,6 +37,21 @@ class HistoricalReferencePriceService
      */
     private array $preloadedLines = [];
 
+    /**
+     * Request-scoped imported benchmark lines shared from PurchaseHistoryPriceService
+     * so Inter-Supplier avoids querying historical_benchmark_lines twice per request.
+     *
+     * @var Collection<int, object>|null
+     */
+    private ?Collection $sharedImportedLines = null;
+
+    /**
+     * Master IDs covered by $sharedImportedLines.
+     *
+     * @var array<int, true>
+     */
+    private array $sharedImportedMasterIds = [];
+
     public function __construct(
         private readonly AnnualExchangeRateResolver $annualRates,
         private readonly ReferencePriceRuleResolver $ruleResolver,
@@ -326,6 +341,7 @@ class HistoricalReferencePriceService
         $latestLineId = 0;
         $poIds = [];
         $lineCount = 0;
+        $importedLineCount = 0;
         $excludedLineCount = 0;
         $excludedTotalKg = '0';
         $excludedCurrencies = [];
@@ -388,6 +404,9 @@ class HistoricalReferencePriceService
             $sumAmount = bcadd($sumAmount, $lineAmount, self::WORK);
             $sumKg = bcadd($sumKg, $kg, self::WORK);
             $lineCount++;
+            if ($sourceType === 'imported') {
+                $importedLineCount++;
+            }
             $poKey = $sourceType === 'imported'
                 ? 'import:'.HistoricalBenchmarkLine::normalizePoNumber((string) $line->po_number)
                 : 'portal:'.(string) $poId;
@@ -482,6 +501,7 @@ class HistoricalReferencePriceService
             'last_purchase_price_per_kg' => $lastPrice !== null ? Money::normalize($lastPrice, self::SCALE) : null,
             'latest_po_at' => $latestPoAt,
             'line_count' => $lineCount,
+            'imported_line_count' => $importedLineCount,
             'po_count' => count($poIds),
             'total_kg' => Money::normalize($sumKg, self::SCALE),
             'excluded_line_count' => $excludedLineCount,
@@ -570,6 +590,31 @@ class HistoricalReferencePriceService
             );
         }
 
+        $this->loadPreloadSpecs($specs, $cutoffStr, $excludePoIds);
+    }
+
+    /**
+     * Batch-preload live historical lines for explicit material/shape/rule triples, e.g. every active rule
+     * category of the materials on the Historical comparison page, in the same 2–3 queries as above.
+     *
+     * @param  iterable<array{material_master_id: int, shape: string, rule: ReferencePriceRule}>  $pairs
+     */
+    public function preloadForMaterialRules(iterable $pairs): void
+    {
+        $specs = [];
+        foreach ($pairs as $pair) {
+            $this->addPreloadSpec((int) $pair['material_master_id'], (string) $pair['shape'], $pair['rule'], null, [], $specs);
+        }
+
+        $this->loadPreloadSpecs($specs, null, []);
+    }
+
+    /**
+     * @param  array<string, array{mm_id: int, shape: string, dim_field: string, min: int, max: int}>  $specs
+     * @param  array<int, int>  $excludePoIds
+     */
+    private function loadPreloadSpecs(array $specs, ?string $cutoffStr, array $excludePoIds): void
+    {
         if ($specs === []) {
             return;
         }
@@ -639,67 +684,82 @@ class HistoricalReferencePriceService
             ->orderByDesc('qi.id')
             ->get();
 
-        $importedQuery = DB::table('historical_benchmark_lines as hbl')
-            ->join('material_masters as mm', 'mm.id', '=', 'hbl.material_master_id')
-            ->where(function ($outer) use ($specs): void {
-                foreach ($specs as $spec) {
-                    $outer->orWhere(function ($branch) use ($spec): void {
-                        $branch->where('hbl.material_master_id', $spec['mm_id'])
-                            ->where('hbl.shape', $spec['shape'])
-                            ->where('hbl.rounded_dimension', '>=', $spec['min'])
-                            ->where('hbl.rounded_dimension', '<=', $spec['max']);
-                    });
-                }
-            });
-
-        if ($cutoffStr !== null) {
-            $importedQuery->where('hbl.po_datetime_utc', '<=', $cutoffStr);
-        }
-
-        $importedLines = $importedQuery
-            ->selectRaw("'imported' as source_type")
-            ->addSelect([
-                'hbl.id as benchmark_line_id',
-                'hbl.po_number_normalized',
-            ])
-            ->selectRaw('NULL as quotation_item_id')
-            ->selectRaw('NULL as po_id')
-            ->addSelect([
-                'hbl.po_number',
-                'hbl.po_datetime_utc as po_created_at',
-                'hbl.currency',
-            ])
-            ->selectRaw('NULL as pr_id')
-            ->addSelect([
-                'hbl.pr_number',
-                'mm.material_code as material_name',
-                'hbl.material_master_id',
-                'hbl.shape',
-                'hbl.supplier_name',
-                'hbl.price_per_kg',
-                'hbl.ordered_weight_kg as kg',
-                'hbl.key_dimension as raw_dimension',
-                'hbl.rounded_dimension',
-            ])
-            ->orderByDesc('hbl.po_datetime_utc')
-            ->orderByDesc('hbl.id')
-            ->get();
-
-        if ($importedLines->isNotEmpty()) {
-            $activePoNormalized = [];
-            $activePoNumbers = DB::table('purchase_orders')
-                ->whereNull('deleted_at')
-                ->where('status', '<>', 'cancelled')
-                ->pluck('po_number');
-            foreach ($activePoNumbers as $poNum) {
-                $norm = HistoricalBenchmarkLine::normalizePoNumber((string) $poNum);
-                if ($norm !== '') {
-                    $activePoNormalized[$norm] = true;
+        if ($cutoffStr === null && $this->sharedImportedLines !== null) {
+            $allMastersCovered = true;
+            foreach ($specs as $spec) {
+                if (! isset($this->sharedImportedMasterIds[(int) $spec['mm_id']])) {
+                    $allMastersCovered = false;
+                    break;
                 }
             }
-            $importedLines = $importedLines
-                ->reject(static fn (object $line): bool => isset($activePoNormalized[(string) ($line->po_number_normalized ?? '')]))
-                ->values();
+            if ($allMastersCovered) {
+                $importedLines = $this->sharedImportedLines;
+            }
+        }
+
+        if (! isset($importedLines)) {
+            $importedQuery = DB::table('historical_benchmark_lines as hbl')
+                ->join('material_masters as mm', 'mm.id', '=', 'hbl.material_master_id')
+                ->where(function ($outer) use ($specs): void {
+                    foreach ($specs as $spec) {
+                        $outer->orWhere(function ($branch) use ($spec): void {
+                            $branch->where('hbl.material_master_id', $spec['mm_id'])
+                                ->where('hbl.shape', $spec['shape'])
+                                ->where('hbl.rounded_dimension', '>=', $spec['min'])
+                                ->where('hbl.rounded_dimension', '<=', $spec['max']);
+                        });
+                    }
+                });
+
+            if ($cutoffStr !== null) {
+                $importedQuery->where('hbl.po_datetime_utc', '<=', $cutoffStr);
+            }
+
+            $importedLines = $importedQuery
+                ->selectRaw("'imported' as source_type")
+                ->addSelect([
+                    'hbl.id as benchmark_line_id',
+                    'hbl.po_number_normalized',
+                ])
+                ->selectRaw('NULL as quotation_item_id')
+                ->selectRaw('NULL as po_id')
+                ->addSelect([
+                    'hbl.po_number',
+                    'hbl.po_datetime_utc as po_created_at',
+                    'hbl.currency',
+                ])
+                ->selectRaw('NULL as pr_id')
+                ->addSelect([
+                    'hbl.pr_number',
+                    'mm.material_code as material_name',
+                    'hbl.material_master_id',
+                    'hbl.shape',
+                    'hbl.supplier_name',
+                    'hbl.price_per_kg',
+                    'hbl.ordered_weight_kg as kg',
+                    'hbl.key_dimension as raw_dimension',
+                    'hbl.rounded_dimension',
+                ])
+                ->orderByDesc('hbl.po_datetime_utc')
+                ->orderByDesc('hbl.id')
+                ->get();
+
+            if ($importedLines->isNotEmpty()) {
+                $activePoNormalized = [];
+                $activePoNumbers = DB::table('purchase_orders')
+                    ->whereNull('deleted_at')
+                    ->where('status', '<>', 'cancelled')
+                    ->pluck('po_number');
+                foreach ($activePoNumbers as $poNum) {
+                    $norm = HistoricalBenchmarkLine::normalizePoNumber((string) $poNum);
+                    if ($norm !== '') {
+                        $activePoNormalized[$norm] = true;
+                    }
+                }
+                $importedLines = $importedLines
+                    ->reject(static fn (object $line): bool => isset($activePoNormalized[(string) ($line->po_number_normalized ?? '')]))
+                    ->values();
+            }
         }
 
         foreach ($specs as $cacheKey => $spec) {
@@ -1243,10 +1303,28 @@ class HistoricalReferencePriceService
             : "UPPER(TRIM({$column}))";
     }
 
+    /**
+     * @param  Collection<int, object>  $lines
+     * @param  list<int>  $coveredMasterIds
+     */
+    public function seedSharedImportedBenchmarkLines(Collection $lines, array $coveredMasterIds): void
+    {
+        $this->sharedImportedLines = $lines
+            ->sort(static function (object $a, object $b): int {
+                $cmp = strcmp((string) ($b->po_created_at ?? ''), (string) ($a->po_created_at ?? ''));
+
+                return $cmp !== 0 ? $cmp : ((int) ($b->benchmark_line_id ?? 0) <=> (int) ($a->benchmark_line_id ?? 0));
+            })
+            ->values();
+        $this->sharedImportedMasterIds = array_fill_keys(array_map('intval', $coveredMasterIds), true);
+    }
+
     public function clearMemo(): void
     {
         $this->memo = [];
         $this->preloadedLines = [];
+        $this->sharedImportedLines = null;
+        $this->sharedImportedMasterIds = [];
     }
 
     private function formatCutoff(DateTimeInterface|string|null $cutoff): ?string

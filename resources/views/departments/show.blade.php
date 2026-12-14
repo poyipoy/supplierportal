@@ -48,203 +48,282 @@
     $defaultHeadHash = $department->hasValidHead() ? ($department->head?->hash ?? '') : '';
     $editNameVal = $isEditOld ? old('name', $department->name) : $department->name;
     $editHeadVal = $isEditOld ? (string) old('head_employee_id', $defaultHeadHash) : $defaultHeadHash;
+    $editHeadLabel = $editHeadVal !== ''
+        ? (string) ($headCandidates->firstWhere('hash', $editHeadVal)?->name ?? ($department->hasValidHead() ? ($department->head?->name ?? '') : ''))
+        : '';
     $editModeVal = $isEditOld ? (string) old('dept_head_approval_mode', $department->dept_head_approval_mode ?? \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) : (string) ($department->dept_head_approval_mode ?? \App\Models\Department::DEPT_HEAD_MODE_DEFAULT);
     $reopenEdit = $errors->any() && $isEditOld;
 @endphp
 
-<div class="tw:grid tw:gap-6 tw:pb-12"@if($reopenEdit) data-reopen-edit-modal="1"@endif>
-    <x-ui.page-header
-        :title="$department->name"
-        :eyebrow="__('departments.title')"
-    >
-        <x-slot:status>
-            <x-ui.status-chip :tone="$department->is_active ? 'success' : 'neutral'">
-                {{ __($department->is_active ? 'departments.status.active' : 'departments.status.inactive') }}
-            </x-ui.status-chip>
-        </x-slot:status>
+@php
+    $topTabs = [
+        ['id' => 'department-record', 'label' => __('departments.sections.summary')],
+        ['id' => 'department-add-member', 'label' => __('departments.actions.add_member')],
+    ];
+    $topActive = $errors->has('employee_id') && ! $isEditOld ? 'department-add-member' : 'department-record';
+    $bottomTabs = [
+        ['id' => 'department-members', 'label' => __('departments.sections.members'), 'count' => $totalCount],
+    ];
+@endphp
 
-        <x-slot:actions>
-            <x-ui.button :href="route($resolvedPrefix.'.index')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('departments.actions.back_to_list') }}</span>
-            </x-ui.button>
+<x-ui.record-workspace
+    id="department-ws"
+    storage-key="department"
+    :top-tabs="$topTabs"
+    :top-active="$topActive"
+    :bottom-tabs="$bottomTabs"
+    bottom-active="department-members"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="$department->name"
+            :eyebrow="__('departments.title')"
+            :record-nav="$recordNav ?? null"
+            menu-id="department-menu"
+        >
+            <x-slot:status>
+                <x-ui.status-chip :tone="$department->is_active ? 'success' : 'neutral'" size="md">
+                    {{ __($department->is_active ? 'departments.status.active' : 'departments.status.inactive') }}
+                </x-ui.status-chip>
+            </x-slot:status>
 
-            <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#editDepartmentModal">
-                <x-ui.icon name="pencil" size="sm" />
-                <span>{{ __('departments.actions.edit') }}</span>
-            </x-ui.button>
-
-            <form
-                method="POST"
-                action="{{ route($resolvedPrefix.'.status', $department) }}"
-                class="tw:inline"
-                data-track-unsaved="false"
-            >
-                @csrf
-                @method('PATCH')
-                <input type="hidden" name="is_active" value="{{ $department->is_active ? '0' : '1' }}">
-                <x-ui.button
-                    type="submit"
-                    :variant="$department->is_active ? 'danger' : 'primary'"
-                    size="sm"
-                    data-department-confirm
-                    data-confirm-danger="{{ $department->is_active ? '1' : '0' }}"
-                    data-confirm-title="{{ __($department->is_active ? 'departments.confirm.deactivate_title' : 'departments.confirm.activate_title') }}"
-                    data-confirm-text="{{ __($department->is_active ? 'departments.confirm.deactivate_text' : 'departments.confirm.activate_text') }}"
-                    data-confirm-label="{{ __($department->is_active ? 'departments.actions.deactivate' : 'departments.actions.activate') }}"
-                    data-confirm-cancel="{{ __('departments.actions.cancel') }}"
-                >
-                    <span>{{ __($department->is_active ? 'departments.actions.deactivate' : 'departments.actions.activate') }}</span>
+            <x-slot:actions>
+                <x-ui.button :href="route($resolvedPrefix.'.index')" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('departments.actions.back_to_list') }}</span>
                 </x-ui.button>
-            </form>
-        </x-slot:actions>
-    </x-ui.page-header>
 
-    @if(session('success'))
-        <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
-    @endif
+                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#editDepartmentModal">
+                    <x-ui.icon name="pencil" size="sm" />
+                    <span>{{ __('departments.actions.edit') }}</span>
+                </x-ui.button>
 
-    @if(session('error'))
-        <x-ui.alert tone="error">{{ session('error') }}</x-ui.alert>
-    @endif
+                <form
+                    method="POST"
+                    action="{{ route($resolvedPrefix.'.status', $department) }}"
+                    class="tw:inline"
+                    data-track-unsaved="false"
+                >
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="is_active" value="{{ $department->is_active ? '0' : '1' }}">
+                    <x-ui.button
+                        type="submit"
+                        :variant="$department->is_active ? 'danger' : 'primary'"
+                        size="sm"
+                        data-department-confirm
+                        data-confirm-danger="{{ $department->is_active ? '1' : '0' }}"
+                        data-confirm-title="{{ __($department->is_active ? 'departments.confirm.deactivate_title' : 'departments.confirm.activate_title') }}"
+                        data-confirm-text="{{ __($department->is_active ? 'departments.confirm.deactivate_text' : 'departments.confirm.activate_text') }}"
+                        data-confirm-label="{{ __($department->is_active ? 'departments.actions.deactivate' : 'departments.actions.activate') }}"
+                        data-confirm-cancel="{{ __('departments.actions.cancel') }}"
+                    >
+                        <span>{{ __($department->is_active ? 'departments.actions.deactivate' : 'departments.actions.activate') }}</span>
+                    </x-ui.button>
+                </form>
+            </x-slot:actions>
+        </x-ui.page-header>
+    </x-slot:header>
 
-    @if($errors->any())
-        <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
-            <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
-                @foreach($errors->all() as $err)
-                    <li>{{ $err }}</li>
-                @endforeach
-            </ul>
-        </x-ui.alert>
-    @endif
+    {{-- Header tab: the department record (General | Control). --}}
+    <x-ui.record-pane id="department-record" :active="$topActive === 'department-record'">
+        @if($reopenEdit)
+            <div hidden data-reopen-edit-modal="1"></div>
+        @endif
 
-    @if($isInvalidHead)
-        <x-ui.alert tone="warning">{{ __('departments.status.head_inactive_notice') }}</x-ui.alert>
-    @endif
+        @if(session('success'))
+            <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
+        @endif
 
-    {{-- Summary Card --}}
-    <x-ui.card :title="__('departments.sections.summary')">
-        <dl class="tw:m-0 tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:lg:grid-cols-4 tw:gap-4 tw:text-ui-xs">
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('departments.fields.name') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $department->name }}</dd>
-            </div>
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('departments.fields.head') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
+        @if(session('error'))
+            <x-ui.alert tone="error">{{ session('error') }}</x-ui.alert>
+        @endif
+
+        @if($errors->any() && $topActive === 'department-record')
+            <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
+                <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
+            </x-ui.alert>
+        @endif
+
+        @if($isInvalidHead)
+            <x-ui.alert tone="warning">{{ __('departments.status.head_inactive_notice') }}</x-ui.alert>
+        @endif
+
+        <x-ui.record-columns :count="2">
+            <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+                <x-ui.record-field :label="__('departments.fields.name')" :value="$department->name" />
+                <x-ui.record-field :label="__('departments.fields.head')">
                     @if($department->head)
-                        <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $department->head->name }}</span>
-                        @if($isInvalidHead)
-                            <x-ui.status-chip tone="warning">{{ __('departments.status.invalid_head') }}</x-ui.status-chip>
-                        @endif
+                        <span class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-1.5">
+                            <span>{{ $department->head->name }}</span>
+                            @if($isInvalidHead)
+                                <x-ui.status-chip tone="warning">{{ __('departments.status.invalid_head') }}</x-ui.status-chip>
+                            @endif
+                        </span>
                     @else
                         <span class="tw:text-on-surface-variant">{{ __('departments.status.no_head') }}</span>
                     @endif
-                </dd>
-            </div>
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('departments.fields.active_members') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:font-bold tw:text-primary ui-tabular-nums">{{ number_format($activeCount) }}</dd>
-            </div>
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('departments.fields.inactive_members') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant ui-tabular-nums">{{ number_format($inactiveCount) }}</dd>
-            </div>
-            <div class="tw:sm:col-span-2 tw:lg:col-span-4 tw:border-t tw:border-outline-variant tw:pt-3">
-                <dt class="tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <x-ui.status-chip :tone="$department->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_REQUIRED ? 'warning' : ($department->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_EXEMPT ? 'info' : 'neutral')">
-                        {{ \App\Models\Department::deptHeadModeLabel($department->dept_head_approval_mode ?? \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) }}
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('departments.fields.dept_head_approval_mode')">
+                    <span class="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-2">
+                        <x-ui.status-chip :tone="$department->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_REQUIRED ? 'warning' : ($department->dept_head_approval_mode === \App\Models\Department::DEPT_HEAD_MODE_EXEMPT ? 'info' : 'neutral')">
+                            {{ \App\Models\Department::deptHeadModeLabel($department->dept_head_approval_mode ?? \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) }}
+                        </x-ui.status-chip>
+                        @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                            <a href="{{ route('finance.approval-settings.index') }}" class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:underline">
+                                {{ __('navigation.approval_settings') }}
+                            </a>
+                        @endif
+                    </span>
+                </x-ui.record-field>
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                <x-ui.record-field :label="__('departments.fields.status')">
+                    <x-ui.status-chip :tone="$department->is_active ? 'success' : 'neutral'">
+                        {{ __($department->is_active ? 'departments.status.active' : 'departments.status.inactive') }}
                     </x-ui.status-chip>
-                    @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
-                        <a href="{{ route('finance.approval-settings.index') }}" class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:underline">
-                            {{ __('navigation.approval_settings') }}
-                        </a>
-                    @endif
-                </dd>
-            </div>
-        </dl>
-    </x-ui.card>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('departments.fields.active_members')" :value="$regionalFormatter->number($activeCount)" :numeric="true" />
+                <x-ui.record-field :label="__('departments.fields.inactive_members')" :value="$regionalFormatter->number($inactiveCount)" :numeric="true" />
+            </x-ui.record-fields>
+        </x-ui.record-columns>
+    </x-ui.record-pane>
 
-    {{-- Add Member Card --}}
-    <x-ui.card :title="__('departments.actions.add_member')" :description="__('departments.sections.members_subtitle')">
-        @if(! $department->is_active)
-            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.sections.add_member_inactive_note') }}</p>
-        @elseif(empty($assignableEmployeeOptions))
-            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.sections.no_other_employees') }}</p>
-        @else
-            <form method="POST" action="{{ route($resolvedPrefix.'.members.store', $department) }}" class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-end tw:gap-3">
-                @csrf
-                <div class="tw:flex-1 tw:min-w-0">
-                    <x-ui.searchable-select
-                        name="employee_id"
-                        id="add-member-employee-select"
-                        :label="__('departments.fields.employee')"
-                        :placeholder="__('departments.fields.employee_placeholder')"
-                        :options="$assignableEmployeeOptions"
-                        :error="$errors->first('employee_id')"
-                        :required="true"
-                        size="sm"
-                    />
-                </div>
-                <div class="tw:shrink-0">
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <x-ui.icon name="user-plus" size="sm" />
-                        <span>{{ __('departments.actions.add_member') }}</span>
-                    </x-ui.button>
-                </div>
-            </form>
-        @endif
-    </x-ui.card>
+    {{-- Header tab: add an employee to this department. --}}
+    <x-ui.record-pane id="department-add-member" :active="$topActive === 'department-add-member'">
+        <div class="tw:grid tw:gap-3 tw:max-w-2xl">
+            <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('departments.actions.add_member') }}</h2>
+            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.sections.members_subtitle') }}</p>
 
-    {{-- Members Tier 1 Detail Grid --}}
-    <x-ui.ag-grid
-        id="departmentMembersGrid"
-        variant="detail"
-        table-key="departments.members"
-        :title="__('departments.sections.members')"
-        :data-url="route($resolvedPrefix.'.members.grid-data', $department)"
-        :views-endpoint="$membersTableViewPayload['views_endpoint']"
-        :initial-view="$membersTableViewPayload['initial_view']"
-        :saved-views="$membersTableViewPayload['saved_views']"
-        :can-share-team-views="$membersTableViewPayload['can_share_team_views']"
-        :columns="$membersGridColumns"
-        :page-size="$membersPageSize"
-        :initial-search="$memberSearch ?? ''"
-        :empty-title="__('departments.empty.no_members_title')"
-        :empty-description="__('departments.empty.no_members_body')"
-        command-bar
-        searchable
-        :search-placeholder="__('table.search.department_members_placeholder')"
-        :search-label="__('table.search.department_members_label')"
-    >
-        <x-slot:help>{{ __('departments.sections.members_subtitle') }}</x-slot:help>
-    </x-ui.ag-grid>
-</div>
+            @if(! $department->is_active)
+                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.sections.add_member_inactive_note') }}</p>
+            @elseif(empty($assignableEmployeeOptions))
+                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.sections.no_other_employees') }}</p>
+            @else
+                <form method="POST" action="{{ route($resolvedPrefix.'.members.store', $department) }}" class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-end tw:gap-3">
+                    @csrf
+                    <div class="tw:flex-1 tw:min-w-0">
+                        <label for="add-member-employee-select" class="ui-label tw:mb-1 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            {{ __('departments.fields.employee') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
+                        </label>
+                        <x-ui.browse-field
+                            entity="employees"
+                            name="employee_id"
+                            id="add-member-employee-select"
+                            mode="select"
+                            context="all"
+                            value-key="hash"
+                            :exclude="$department->hash"
+                            :placeholder="__('departments.fields.employee_placeholder')"
+                            :required="true"
+                            :input-class="$errors->has('employee_id') ? 'is-invalid' : ''"
+                        />
+                        @error('employee_id')
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div class="tw:shrink-0">
+                        <x-ui.button type="submit" variant="primary" size="sm">
+                            <x-ui.icon name="user-plus" size="sm" />
+                            <span>{{ __('departments.actions.add_member') }}</span>
+                        </x-ui.button>
+                    </div>
+                </form>
+            @endif
+        </div>
+    </x-ui.record-pane>
+
+    <x-slot:bottom>
+        {{-- Members Tier 1 records grid --}}
+        <x-ui.record-pane id="department-members" :active="true" :fill="true">
+            <x-ui.ag-grid
+                id="departmentMembersGrid"
+                variant="detail"
+                mode="records"
+                table-key="departments.members"
+                height="var(--ui-record-grid-height, 24rem)"
+                :drill-action="($canDrillToEmployee ?? false) ? 'detail' : null"
+                :title="__('departments.sections.members')"
+                :data-url="route($resolvedPrefix.'.members.grid-data', $department)"
+                :views-endpoint="$membersTableViewPayload['views_endpoint']"
+                :initial-view="$membersTableViewPayload['initial_view']"
+                :saved-views="$membersTableViewPayload['saved_views']"
+                :can-share-team-views="$membersTableViewPayload['can_share_team_views']"
+                :columns="$membersGridColumns"
+                :page-size="$membersPageSize"
+                :initial-search="$memberSearch ?? ''"
+                :empty-title="__('departments.empty.no_members_title')"
+                :empty-description="__('departments.empty.no_members_body')"
+                command-bar
+                searchable
+                :search-placeholder="__('table.search.department_members_placeholder')"
+                :search-label="__('table.search.department_members_label')"
+            >
+                <x-slot:help>{{ __('departments.sections.members_subtitle') }}</x-slot:help>
+            </x-ui.ag-grid>
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 
 {{-- Edit Department Modal --}}
-<dialog class="ui-native-dialog ui-density-modal" id="editDepartmentModal" aria-labelledby="editDepartmentModalTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editDepartmentModal" aria-labelledby="editDepartmentModalTitle" closedby="any">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" action="{{ route($resolvedPrefix.'.update', $department) }}">
+        <form method="POST" action="{{ route($resolvedPrefix.'.update', $department) }}" class="modal-content">
             @csrf
             @method('PUT')
             <input type="hidden" name="_department_modal" value="edit_show">
             <input type="hidden" name="_redirect_to" value="show">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="editDepartmentModalTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('departments.actions.edit') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                </div>
-                <div class="modal-body tw:space-y-4 tw:text-ui-xs">
-                    @if($isInvalidHead)
-                        <x-ui.alert tone="warning">{{ __('departments.status.head_inactive_notice') }}</x-ui.alert>
-                    @endif
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 id="editDepartmentModalTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('departments.actions.edit') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+            </div>
 
-                    <div>
-                        <label for="show-edit-department-name" class="ui-label tw:mb-1 tw:font-semibold">
-                            {{ __('departments.fields.name') }}
-                            <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
-                        </label>
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('departments.actions.save') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('departments.actions.cancel') }}</span>
+                    </button>
+                </div>
+                @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                    <div class="ui-infor-dialog__commands-group">
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.help') }}"
+                            aria-expanded="false"
+                            aria-controls="showEditDepartmentModalHelp"
+                            data-ui-tooltip="{{ __('table.toolbar.help') }}"
+                            data-infor-help-toggle
+                        >
+                            <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                        </button>
+                    </div>
+                @endif
+            </div>
+
+            @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                <p id="showEditDepartmentModalHelp" class="ui-infor-dialog__help" hidden>{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
+            @endif
+
+            <div class="modal-body tw:space-y-4">
+                @if($isInvalidHead)
+                    <x-ui.alert tone="warning">{{ __('departments.status.head_inactive_notice') }}</x-ui.alert>
+                @endif
+
+                <div class="ui-infor-dialog__fields">
+                    <label for="show-edit-department-name" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __('departments.fields.name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
                         <input
                             id="show-edit-department-name"
                             type="text"
@@ -263,25 +342,35 @@
                         @endif
                     </div>
 
-                    <div>
-                        <x-ui.searchable-select
+                    <label for="show-edit-department-head" class="ui-infor-dialog__label">
+                        {{ __('departments.fields.head') }}:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="employees"
                             name="head_employee_id"
                             id="show-edit-department-head"
-                            :label="__('departments.fields.head')"
-                            :placeholder="__('departments.fields.head_placeholder')"
-                            :options="$headSelectOptions"
+                            mode="select"
+                            context="local"
+                            value-key="hash"
                             :value="$editHeadVal"
-                            :error="$isEditOld ? $errors->first('head_employee_id') : null"
+                            :display-value="$editHeadLabel"
+                            :placeholder="__('departments.fields.head_placeholder')"
                             :clearable="true"
-                            size="sm"
+                            :input-class="$isEditOld && $errors->has('head_employee_id') ? 'is-invalid' : ''"
                         />
+                        @if($isEditOld && $errors->has('head_employee_id'))
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">
+                                {{ $errors->first('head_employee_id') }}
+                            </p>
+                        @endif
                     </div>
 
                     @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
-                        <div>
-                            <label for="show-edit-department-approval-mode" class="ui-label tw:mb-1 tw:font-semibold">
-                                {{ __('departments.fields.dept_head_approval_mode') }}
-                            </label>
+                        <label for="show-edit-department-approval-mode" class="ui-infor-dialog__label">
+                            {{ __('departments.fields.dept_head_approval_mode') }}:
+                        </label>
+                        <div class="ui-infor-dialog__control">
                             <select
                                 id="show-edit-department-approval-mode"
                                 name="dept_head_approval_mode"
@@ -300,14 +389,11 @@
                         </div>
                     @endif
                 </div>
-                <div class="modal-footer tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                        <span>{{ __('departments.actions.cancel') }}</span>
-                    </x-ui.button>
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <span>{{ __('departments.actions.save') }}</span>
-                    </x-ui.button>
-                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('departments.actions.edit') }}</span>
+                <span>{{ $department->name }}</span>
             </div>
         </form>
     </div>
@@ -315,42 +401,56 @@
 
 {{-- Move Member Modal --}}
 @if(! empty($moveTargetOptions))
-<dialog class="ui-native-dialog ui-density-modal" id="moveMemberModal" aria-labelledby="moveMemberModalTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="moveMemberModal" aria-labelledby="moveMemberModalTitle" closedby="any">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form id="moveMemberForm" method="POST" action="" data-move-action-urls="{{ json_encode($moveActionUrls, JSON_THROW_ON_ERROR) }}">
+        <form id="moveMemberForm" method="POST" action="" data-move-action-urls="{{ json_encode($moveActionUrls, JSON_THROW_ON_ERROR) }}" data-move-url-template="{{ route($resolvedPrefix.'.members.store', '__DEPT__') }}" class="modal-content">
             @csrf
             <input type="hidden" id="moveMemberEmployeeHash" name="employee_id" value="">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="moveMemberModalTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('departments.actions.move_member_title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                </div>
-                <div class="modal-body tw:space-y-4 tw:text-ui-xs">
-                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3">
-                        <span class="tw:block tw:text-on-surface-variant">{{ __('departments.fields.employee') }}</span>
-                        <strong id="moveMemberEmployeeName" class="tw:block tw:mt-0.5 tw:text-ui-sm tw:text-on-surface"></strong>
-                    </div>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 id="moveMemberModalTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('departments.actions.move_member_title') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+            </div>
 
-                    <div>
-                        <x-ui.searchable-select
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="arrow-right-left" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('departments.actions.confirm_move') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('departments.actions.cancel') }}</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="modal-body tw:space-y-4">
+                <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3">
+                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.fields.employee') }}</span>
+                    <strong id="moveMemberEmployeeName" class="tw:block tw:mt-0.5 tw:text-ui-sm tw:text-on-surface"></strong>
+                </div>
+
+                <div class="ui-infor-dialog__fields">
+                    <label for="move-member-target-dept" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __('departments.fields.target_department') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="departments"
                             name="target_department_hash"
                             id="move-member-target-dept"
-                            :label="__('departments.fields.target_department')"
+                            mode="select"
+                            value-key="hash"
+                            :exclude="$department->hash"
                             :placeholder="__('departments.fields.target_department_placeholder')"
-                            :options="$moveTargetOptions"
                             :required="true"
-                            size="sm"
                         />
                     </div>
                 </div>
-                <div class="modal-footer tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                        <span>{{ __('departments.actions.cancel') }}</span>
-                    </x-ui.button>
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <span>{{ __('departments.actions.confirm_move') }}</span>
-                    </x-ui.button>
-                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('departments.actions.move_member_title') }}</span>
+                <span>{{ __('departments.fields.target_department') }}</span>
             </div>
         </form>
     </div>
@@ -429,7 +529,9 @@
         const moveForm = document.getElementById('moveMemberForm');
         const moveHashInput = document.getElementById('moveMemberEmployeeHash');
         const moveNameLabel = document.getElementById('moveMemberEmployeeName');
-        const moveTargetSelect = document.getElementById('move-member-target-dept');
+        const moveTargetValInput = document.getElementById('move-member-target-dept_value');
+        const moveTargetDisplayInput = document.getElementById('move-member-target-dept');
+        const moveUrlTemplate = moveForm ? (moveForm.dataset.moveUrlTemplate || '') : '';
         let moveActionUrls = {};
         if (moveForm && moveForm.dataset.moveActionUrls) {
             try {
@@ -444,9 +546,10 @@
             moveHashInput.value = employeeHash || '';
             moveNameLabel.textContent = employeeName || '';
 
-            window.dispatchEvent(new CustomEvent('set-select-value', {
-                detail: { id: 'move-member-target-dept', value: '', silent: true }
-            }));
+            if (moveTargetValInput) moveTargetValInput.value = '';
+            if (moveTargetDisplayInput) moveTargetDisplayInput.value = '';
+            const clearBtn = moveTargetDisplayInput?.closest('[data-ui-browse-field]')?.querySelector('[data-ui-browse-clear]');
+            if (clearBtn) clearBtn.hidden = true;
 
             if (window.AdasiModal && typeof window.AdasiModal.open === 'function') {
                 window.AdasiModal.open(moveDialog);
@@ -473,17 +576,16 @@
             openMoveMemberDialog(btn.getAttribute('data-employee-hash') || '', btn.getAttribute('data-employee-name') || '');
         });
 
-        if (moveForm && moveTargetSelect) {
+        if (moveForm && moveTargetValInput) {
             moveForm.addEventListener('submit', function (event) {
-                const targetHash = moveTargetSelect.value;
-                const actionUrl = moveActionUrls[targetHash];
+                const targetHash = String(moveTargetValInput.value || '').trim();
+                const actionUrl = targetHash
+                    ? (moveActionUrls[targetHash] || (moveUrlTemplate ? moveUrlTemplate.replace('__DEPT__', encodeURIComponent(targetHash)) : ''))
+                    : '';
                 if (!actionUrl) {
                     event.preventDefault();
                     event.stopImmediatePropagation();
-                    const triggerBtn = document.getElementById('move-member-target-dept-trigger');
-                    if (triggerBtn && typeof triggerBtn.focus === 'function') {
-                        triggerBtn.focus();
-                    }
+                    moveTargetDisplayInput?.focus?.();
                     return;
                 }
                 moveForm.action = actionUrl;

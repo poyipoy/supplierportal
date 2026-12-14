@@ -10,6 +10,8 @@
  * Strictly zero `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `eval`.
  */
 
+import { withLeadColumnsFirst } from './adasi-ag-drill.js';
+
 export const LONG_TEXT_AUTO_SIZE_MAX_WIDTH = 350;
 export const MAX_NON_VIRTUAL_COLUMNS = 24;
 
@@ -210,6 +212,82 @@ export function createAutoSizeScheduler({
 }
 
 /**
+ * Strip `width` and `flex` from column-state entries that are NOT explicitly user-resized so
+ * `api.applyColumnState()` preserves auto-size eligibility (`isUserSized() === false`).
+ */
+export function preserveUserResizedWidthsInColumnState(colState = [], userResizedCols = null) {
+    if (!Array.isArray(colState)) return [];
+    return colState.map((entry) => {
+        if (!entry || !entry.colId) return null;
+        const keepWidth = Boolean(userResizedCols?.has?.(entry.colId));
+        return {
+            colId: entry.colId,
+            hide: entry.hide,
+            pinned: entry.pinned,
+            sort: entry.sort ?? null,
+            sortIndex: entry.sortIndex ?? null,
+            ...(keepWidth && Number.isFinite(Number(entry.width)) ? { width: Number(entry.width) } : {}),
+        };
+    }).filter(Boolean);
+}
+
+/**
+ * Clear AG Grid's internal `isUserSized` flag on columns not locked in `userResizedCols`.
+ */
+export function clearUserSizedFlags(api, userResizedCols = null) {
+    const displayed = api?.getAllDisplayedColumns?.();
+    if (!Array.isArray(displayed)) return;
+    for (const col of displayed) {
+        const colId = String(col?.getColId?.() || col?.getColDef?.()?.colId || '');
+        if (!colId || !userResizedCols?.has?.(colId)) {
+            col?.setUserSized?.(false);
+        }
+    }
+}
+
+/**
+ * Re-apply lead-column order/pinning while preserving ONLY `userResizedCols` widths so
+ * AG Grid's `autoSizeStrategy` and manual auto-fit continue to fill available viewport width.
+ */
+export function reapplyLeadOrderPreservingUserWidths(api, userResizedCols = null) {
+    if (!api?.getColumnState || !api?.applyColumnState) return false;
+    const current = api.getColumnState();
+    if (!Array.isArray(current) || current.length === 0) return false;
+    api.applyColumnState(withLeadColumnsFirst({
+        state: preserveUserResizedWidthsInColumnState(current, userResizedCols),
+        applyOrder: true,
+    }, api));
+    return true;
+}
+
+/**
+ * Observe `viewportEl` horizontal width changes (sidebar toggle, window resize, custom rail gutter)
+ * without firing on vertical-only height changes such as QBE row toggling.
+ */
+export function createViewportWidthResizeObserver({
+    viewportEl,
+    win = typeof window !== 'undefined' ? window : null,
+    state = null,
+    shouldRun = null,
+    onWidthChange = null,
+} = {}) {
+    if (!viewportEl || typeof win?.ResizeObserver !== 'function' || typeof onWidthChange !== 'function') {
+        return () => {};
+    }
+    let lastWidth = Math.round(Number(viewportEl.clientWidth) || 0);
+    const observer = new win.ResizeObserver(() => {
+        if (state?.destroyed) return;
+        const nextWidth = Math.round(Number(viewportEl.clientWidth) || 0);
+        if (nextWidth <= 0 || nextWidth === lastWidth) return;
+        lastWidth = nextWidth;
+        if (typeof shouldRun === 'function' && !shouldRun()) return;
+        onWidthChange(nextWidth);
+    });
+    observer.observe(viewportEl);
+    return () => observer.disconnect();
+}
+
+/**
  * Replace grid `columnDefs` (e.g., when QBE filter visibility toggles its minWidth floor) while preserving
  * visibility, pinning, order, sort, and manually dragged column widths (`userResizedCols`).
  */
@@ -222,20 +300,7 @@ export function refreshColumnDefsPreservingUserWidths({
     if (!api || typeof api.setGridOption !== 'function') return;
 
     const prevState = typeof api.getColumnState === 'function' ? api.getColumnState() : [];
-    const preserved = Array.isArray(prevState)
-        ? prevState.map((entry) => {
-            if (!entry || !entry.colId) return null;
-            const keepWidth = Boolean(userResizedCols?.has?.(entry.colId));
-            return {
-                colId: entry.colId,
-                hide: entry.hide,
-                pinned: entry.pinned,
-                sort: entry.sort ?? null,
-                sortIndex: entry.sortIndex ?? null,
-                ...(keepWidth && Number.isFinite(Number(entry.width)) ? { width: Number(entry.width) } : {}),
-            };
-        }).filter(Boolean)
-        : [];
+    const preserved = preserveUserResizedWidthsInColumnState(prevState, userResizedCols);
 
     if (autoSizeStrategy) {
         api.setGridOption('autoSizeStrategy', autoSizeStrategy);
@@ -243,6 +308,83 @@ export function refreshColumnDefsPreservingUserWidths({
     api.setGridOption('columnDefs', columnDefs);
 
     if (preserved.length > 0 && typeof api.applyColumnState === 'function') {
-        api.applyColumnState({ state: preserved, applyOrder: true });
+        api.applyColumnState(withLeadColumnsFirst({ state: preserved, applyOrder: true }, api));
     }
+}
+
+const EDGE_SKIP_COL_IDS = new Set(['ag-Grid-SelectionColumn', 'ag-Grid-AutoColumn', '__drill', 'actions']);
+export const EDGE_LOCKED_RESIZE_CLASS = 'ui-ag-resize--edge-locked';
+
+function lastDataColumn(columns) {
+    const list = Array.isArray(columns) ? columns : [];
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+        const id = String(list[i]?.getColId?.() || '');
+        if (id && !EDGE_SKIP_COL_IDS.has(id)) return list[i];
+    }
+    return null;
+}
+
+/** Width the center columns leave empty at the right edge of the viewport (0 when they overflow). */
+export function computeTrailingGap(api) {
+    const range = api?.getHorizontalPixelRange?.();
+    const viewportWidth = range ? Number(range.right) - Number(range.left) : 0;
+    const center = api?.getDisplayedCenterColumns?.() || [];
+    if (!(viewportWidth > 0) || center.length === 0) return 0;
+    const used = center.reduce((sum, col) => sum + (Number(col?.getActualWidth?.()) || 0), 0);
+    return Math.max(0, Math.floor(viewportWidth - used));
+}
+
+/**
+ * Edge-to-edge columns (Infor LN): the last data column absorbs any empty space left at the right
+ * edge after autosize, user resizes, column moves or hides, and its own resize handle is removed,
+ * so no column action can open a gap at either edge. The fill uses source `api`, so it is never
+ * recorded as a user resize nor saved into a table view.
+ */
+export function bindEdgeToEdgeColumns({ api, rootEl, win = typeof window !== 'undefined' ? window : null } = {}) {
+    if (!api || typeof api.addEventListener !== 'function') return () => {};
+    let rafId = null;
+    let filling = false;
+
+    const lockLastResizeHandle = () => {
+        rootEl?.querySelectorAll?.(`.${EDGE_LOCKED_RESIZE_CLASS}`)?.forEach?.((el) => el.classList.remove(EDGE_LOCKED_RESIZE_CLASS));
+        const last = lastDataColumn(api.getAllDisplayedColumns?.());
+        const colId = last?.getColId?.();
+        if (!colId || !rootEl?.querySelectorAll) return;
+        const escaped = typeof win?.CSS?.escape === 'function' ? win.CSS.escape(colId) : colId.replace(/["\\]/g, '\\$&');
+        rootEl.querySelectorAll(`.ag-header-cell[col-id="${escaped}"] .ag-header-cell-resize`)
+            .forEach((el) => el.classList.add(EDGE_LOCKED_RESIZE_CLASS));
+    };
+
+    const fillTrailingGap = () => {
+        const gap = computeTrailingGap(api);
+        const filler = lastDataColumn(api.getDisplayedCenterColumns?.());
+        if (gap < 1 || !filler || typeof api.setColumnWidths !== 'function') return;
+        filling = true;
+        try {
+            api.setColumnWidths([{ key: filler.getColId(), newWidth: (Number(filler.getActualWidth?.()) || 0) + gap }], true);
+        } finally {
+            filling = false;
+        }
+    };
+
+    const run = () => {
+        rafId = null;
+        if (api.isDestroyed?.()) return;
+        fillTrailingGap();
+        lockLastResizeHandle();
+    };
+    const schedule = (event) => {
+        if (filling || (event?.type === 'columnResized' && event?.finished === false)) return;
+        if (rafId !== null) return;
+        rafId = typeof win?.requestAnimationFrame === 'function' ? win.requestAnimationFrame(run) : (run(), null);
+    };
+
+    const events = ['firstDataRendered', 'displayedColumnsChanged', 'virtualColumnsChanged', 'columnResized', 'gridSizeChanged', 'rowDataUpdated'];
+    events.forEach((type) => api.addEventListener(type, schedule));
+    schedule();
+
+    return () => {
+        if (rafId !== null && typeof win?.cancelAnimationFrame === 'function') win.cancelAnimationFrame(rafId);
+        if (!api.isDestroyed?.()) events.forEach((type) => api.removeEventListener?.(type, schedule));
+    };
 }

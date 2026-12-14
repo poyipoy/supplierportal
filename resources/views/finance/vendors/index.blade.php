@@ -70,6 +70,7 @@
             :title="__('local_procurement.vendor_ui.requests_title')"
             variant="index"
             table-key="finance.vendor_change_requests"
+            drill-action="detail"
             :data-url="route('finance.vendor-change-requests.grid-data')"
             :columns="$changeRequestColumns"
             :page-size="$changeRequestPageSize"

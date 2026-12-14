@@ -9,8 +9,16 @@
  * handlers always see the current value.
  */
 
-import { MAX_SORT_COLUMNS, mapAgFilterModelToGridFilters, mapColumnStateToGridSort } from './adasi-ag-qbe.js';
+import {
+    MAX_SORT_COLUMNS,
+    ensureFloatingFilterLabels,
+    mapAgFilterModelToGridFilters,
+    mapColumnStateToGridSort,
+    syncQbeFilterChips,
+} from './adasi-ag-qbe.js';
+import { syncHeaderFilterIndicators } from './adasi-ag-qbe-indicators.js';
 import { applyPendingOperatorsOnFilterChange } from './adasi-ag-operator-menu.js';
+import { clearGridQbeFilters, removeGridQbeFilter } from './adasi-ag-interactions.js';
 import { formatTemplate } from './adasi-ag-dom.js';
 
 export function createSortFilterHandlers({
@@ -89,4 +97,85 @@ export function createSortFilterHandlers({
     };
 
     return { onSortChanged, onFilterChanged };
+}
+
+/**
+ * Synchronizes floating-filter aria-labels, Infor 3-bar active markers, collapsed header icons,
+ * and QBE filter chips for `createAdasiAgGrid`.
+ */
+export function createGridQbeUiSync({
+    container,
+    viewportEl,
+    chipsHostEl,
+    state,
+    i18n,
+    doc,
+    pendingOperators,
+    columnLabels,
+    columnValueLabels,
+    columnMetaMap,
+    mode,
+    persistViewLayout,
+    transport,
+    syncEmptyState,
+    chipFiltersFor,
+    getGridApi,
+    getCornerFilter,
+} = {}) {
+    let syncingQbeChips = false;
+
+    const decorateFloatingFilters = () => {
+        if (state.destroyed) return;
+        syncHeaderFilterIndicators(viewportEl, {
+            qbeVisible: state.qbeVisible,
+            activeFilters: state.filters,
+            hostEl: container,
+            i18n,
+            doc,
+        });
+        if (state.qbeVisible) {
+            ensureFloatingFilterLabels(viewportEl, columnLabels, i18n?.qbe?.filter_column || 'Filter :column', {
+                activeFilters: state.filters,
+                pendingOperators,
+                columnMetaMap,
+                i18n,
+                hostEl: container,
+                qbeVisible: true,
+            });
+        }
+    };
+
+    const syncQbeChips = () => {
+        const gridApi = getGridApi();
+        decorateFloatingFilters();
+        getCornerFilter()?.sync?.();
+        if (!chipsHostEl || syncingQbeChips) return;
+        syncingQbeChips = true;
+        try {
+            syncQbeFilterChips({
+                chipsHostEl,
+                activeFilters: chipFiltersFor({ container, state, gridApi }),
+                columnLabels,
+                columnValueLabels,
+                i18n,
+                doc,
+                onRemoveFilter: (colKey) => {
+                    pendingOperators.delete(colKey);
+                    removeGridQbeFilter({ colKey, gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState });
+                },
+                onClearAllQbe: () => {
+                    pendingOperators.clear();
+                    return clearGridQbeFilters({ gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState });
+                },
+            });
+        } finally {
+            syncingQbeChips = false;
+        }
+    };
+
+    return {
+        decorateFloatingFilters,
+        syncQbeChips,
+        isSyncing: () => syncingQbeChips,
+    };
 }

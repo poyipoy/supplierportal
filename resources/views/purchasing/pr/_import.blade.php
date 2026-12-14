@@ -1,46 +1,100 @@
-<dialog class="ui-native-dialog" id="prImportModal" aria-labelledby="prImportModalLabel" closedby="any">
+@php
+    $prDialogId = 'prImportModal';
+    $prHelpId = $prDialogId.'Help';
+@endphp
+
+<dialog class="ui-native-dialog ui-infor-dialog ui-infor-dialog--xl" id="{{ $prDialogId }}" aria-labelledby="prImportModalLabel" closedby="any">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header">
-                <div>
-                    <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="prImportModalLabel">{{ __('purchasing.copy.import_pr_materials_from_spreadsheet') }}</h2>
-                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5">{{ __('purchasing.copy.validate_your_excel_spreadsheet_xlsx_xls_csv_before_inserting_into_the_requisition') }}</div>
-                </div>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="prImportModalLabel">{{ __('purchasing.copy.import_pr_materials_from_spreadsheet') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('purchasing.copy.close')" data-ui-modal-close />
             </div>
-            <div class="modal-body tw:p-3.5">
-                <div class="tw:grid tw:gap-4 tw:md:grid-cols-[minmax(0,1.4fr)_minmax(14rem,1fr)]">
-                    <x-ui.file-upload
-                        name="import_file"
-                        id="prImportFile"
-                        :label="__('purchasing.copy.spreadsheet_file')"
-                        :helper="__('purchasing.copy.xlsx_xls_or_csv_format_maximum_10_mb_and_up_to_1_000_rows')"
-                        accept=".xlsx,.xls,.csv"
-                    />
-                    <div>
-                        <x-ui.select name="import_mode" id="prImportMode" :label="__('purchasing.copy.import_mode')" aria-describedby="prImportModeHelp">
+
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('purchasing.copy.import_commands_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" id="btnParsePrImport">
+                        <span class="ui-spinner tw:hidden" id="prImportSpinner" aria-hidden="true"></span>
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('purchasing.copy.parse_validate') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" id="btnApplyPrImport" disabled>
+                        <x-ui.icon name="circle-check" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('purchasing.copy.apply_to_form') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('purchasing.copy.close') }}</span>
+                    </button>
+                </div>
+
+                <div class="ui-infor-dialog__commands-group">
+                    <a href="{{ route('purchasing.requisitions.import-template') }}" download class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="download" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label">{{ __('purchasing.copy.import_template_download') }}</span>
+                    </a>
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.help') }}"
+                        aria-expanded="false"
+                        aria-controls="{{ $prHelpId }}"
+                        data-ui-tooltip="{{ __('table.toolbar.help') }}"
+                        data-infor-help-toggle
+                    >
+                        <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                    </button>
+                </div>
+            </div>
+
+            <p id="{{ $prHelpId }}" class="ui-infor-dialog__help" hidden>{{ __('purchasing.copy.validate_your_excel_spreadsheet_xlsx_xls_csv_before_inserting_into_the_requisition') }}</p>
+
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="prImportFile" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __('purchasing.copy.spreadsheet_file') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.file-upload
+                            variant="infor"
+                            name="import_file"
+                            id="prImportFile"
+                            :label="__('purchasing.copy.spreadsheet_file')"
+                            :helper="__('purchasing.copy.xlsx_xls_or_csv_format_maximum_10_mb_and_up_to_1_000_rows')"
+                            accept=".xlsx,.xls,.csv"
+                        />
+                    </div>
+
+                    <label for="prImportMode" class="ui-infor-dialog__label">
+                        {{ __('purchasing.copy.import_mode') }}
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <select
+                            name="import_mode"
+                            id="prImportMode"
+                            aria-describedby="prImportModeHelp"
+                            class="ui-select ui-motion tw:cursor-pointer tw:min-h-[var(--ui-control-height-sm)] tw:w-full tw:max-w-sm tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:py-1 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+                        >
                             <option value="replace" selected>{{ __('purchasing.copy.replace_current_rows') }}</option>
                             <option value="append">{{ __('purchasing.copy.append_to_current_rows') }}</option>
-                        </x-ui.select>
-                        <div id="prImportModeHelp" class="ui-field-help tw:text-ui-xs" aria-live="polite"></div>
+                        </select>
+                        <p id="prImportModeHelp" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant" aria-live="polite"></p>
                     </div>
                 </div>
 
-                <div id="prImportResult" class="tw:hidden tw:mt-4">
-                    <div id="prImportSummary" class="tw:mb-3 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface-container tw:px-3 tw:py-2 tw:text-ui-xs tw:font-semibold tw:text-on-surface" role="status"></div>
+                <div id="prImportResult" class="tw:hidden tw:space-y-3">
+                    <div id="prImportSummary" class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low tw:px-3 tw:py-2 tw:text-ui-xs tw:font-semibold tw:text-on-surface" role="status"></div>
 
-                    <div id="prImportWarningsPanel" class="ui-alert tw:hidden tw:rounded-ui-md tw:border tw:border-warning/40 tw:bg-warning-container tw:px-3 tw:py-2.5 tw:text-ui-xs tw:text-warning-container-foreground" role="status">
+                    <div id="prImportWarningsPanel" class="ui-alert tw:hidden tw:rounded-ui-sm tw:border tw:border-warning/40 tw:bg-warning-container tw:px-3 tw:py-2.5 tw:text-ui-xs tw:text-warning-container-foreground" role="status">
                         <div class="tw:font-bold tw:mb-1 tw:flex tw:items-center tw:gap-1.5"><x-ui.icon name="triangle-alert" size="sm" class="tw:shrink-0 tw:text-warning" /> {{ __('purchasing.copy.warnings') }}</div>
                         <ul id="prImportWarnings" class="tw:mb-0 tw:ps-3"></ul>
                     </div>
 
-                    <div id="prImportErrorsPanel" class="ui-alert tw:hidden tw:rounded-ui-md tw:border tw:border-error/40 tw:bg-error-container tw:px-3 tw:py-2.5 tw:text-ui-xs tw:text-error-container-foreground" role="alert">
+                    <div id="prImportErrorsPanel" class="ui-alert tw:hidden tw:rounded-ui-sm tw:border tw:border-error/40 tw:bg-error-container tw:px-3 tw:py-2.5 tw:text-ui-xs tw:text-error-container-foreground" role="alert">
                         <div class="tw:font-bold tw:mb-1 tw:flex tw:items-center tw:gap-1.5"><x-ui.icon name="circle-x" size="sm" class="tw:shrink-0 tw:text-error" /> {{ __('purchasing.copy.import_errors') }}</div>
                         <ul id="prImportErrors" class="tw:mb-0 tw:ps-3"></ul>
                     </div>
 
-                    <div id="prImportPreviewPanel" class="tw:hidden">
-                        <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mb-2">{{ __('purchasing.copy.parsed_materials_preview') }}</div>
+                    <div id="prImportPreviewPanel" class="tw:hidden tw:space-y-2">
+                        <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm">{{ __('purchasing.copy.parsed_materials_preview') }}</div>
                         <div class="pr-import-preview ui-table-responsive tw:border tw:border-outline-variant tw:rounded-ui-sm">
                             <table class="ui-table ui-table--sm ui-table--striped ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs">
                                 <thead class="tw:sticky tw:top-0">
@@ -76,15 +130,10 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer tw:bg-surface-low tw:border-t tw:border-outline-variant">
-                <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
-                <x-ui.button type="button" variant="outline" size="sm" id="btnParsePrImport">
-                    <span class="ui-spinner tw:me-1 tw:hidden" id="prImportSpinner" aria-hidden="true"></span>
-                    {{ __('purchasing.copy.parse_validate') }}
-                </x-ui.button>
-                <x-ui.button type="button" size="sm" id="btnApplyPrImport" disabled>
-                    <x-ui.icon name="circle-check" size="sm" class="tw:me-1" /> {{ __('purchasing.copy.apply_to_form') }}
-                </x-ui.button>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span id="prImportStatusNote" aria-live="polite">{{ __('purchasing.copy.import_ready_status') }}</span>
+                <span class="ui-tabular-nums">{{ __('purchasing.copy.xlsx_xls_or_csv_format_maximum_10_mb_and_up_to_1_000_rows') }}</span>
             </div>
         </div>
     </div>
@@ -108,8 +157,6 @@
     const prImportCsrfToken = @json(csrf_token());
 
     const prImportCopy = {
-        needsMoreData: @json(__('purchasing.copy.needs_more_data')),
-        manualSelection: @json(__('purchasing.copy.manual_selection')),
         selectFileBeforeContinuing: @json(__('purchasing.copy.select_an_xlsx_xls_or_csv_file_before_continuing')),
         spreadsheetProcessingFailed: @json(__('purchasing.copy.the_spreadsheet_could_not_be_processed')),
         importApplied: @json(__('purchasing.copy.import_applied')),
@@ -150,6 +197,7 @@
             hs_code: data.hs_code ?? '',
             shape: data.shape ?? '',
             quantity: data.quantity ?? 1,
+            unit: data.unit ?? 'pcs',
             thickness: data.thickness ?? '',
             d_inner: data.d_inner ?? '',
             d_outer: data.d_outer ?? '',
@@ -168,37 +216,8 @@
         applyMaterialShapeRules(rowEl, true);
         rowEl.dataset.selectedMaterialName = data.material_name ?? '';
 
-        // Render badge and format values directly without firing scheduleMaterialPreview()
-        const isManual = String(data.manual_hs_code) === '1';
-        const hsStatus = data.hs_code_resolution_status || 'insufficient_data';
-        const labelMap = {
-            matched: @json(__('purchasing.copy.auto_matched')),
-            ambiguous: @json(__('purchasing.copy.ambiguous')),
-            no_rule: @json(__('purchasing.copy.no_rule')),
-            unmapped_material: @json(__('purchasing.copy.unmapped_material')),
-            insufficient_data: @json(__('purchasing.copy.needs_more_data'))
-        };
-
         const hsCodeInput = rowEl.querySelector('.hs-code-display');
         if (hsCodeInput) hsCodeInput.value = data.hs_code ?? '';
-
-        const hsBadge = rowEl.querySelector('.hs-status-badge');
-        if (hsBadge) {
-            hsBadge.classList.remove(
-                'ui-status-chip--success',
-                'ui-status-chip--warning',
-                'ui-status-chip--error',
-                'ui-status-chip--neutral'
-            );
-            hsBadge.classList.add(
-                isManual
-                    ? 'ui-status-chip--warning'
-                    : (hsStatus === 'matched' ? 'ui-status-chip--success' : 'ui-status-chip--neutral')
-            );
-            hsBadge.textContent = isManual
-                ? prImportCopy.manualSelection
-                : (labelMap[hsStatus] || hsStatus || prImportCopy.needsMoreData);
-        }
 
         const gradeLabel = data.grade_label ?? '';
         const gradeInput = rowEl.querySelector('.material-grade-display');
@@ -257,13 +276,14 @@
 
         document.getElementById('prImportResult')?.classList.remove('tw:hidden');
         const summaryEl = document.getElementById('prImportSummary');
-        if (summaryEl) {
-            summaryEl.textContent = window.AdasiI18n.t('js.import.summary', {
-                total: summary.total || 0,
-                valid: summary.valid || 0,
-                invalid: summary.invalid || 0,
-            });
-        }
+        const statusNoteEl = document.getElementById('prImportStatusNote');
+        const summaryText = window.AdasiI18n.t('js.import.summary', {
+            total: summary.total || 0,
+            valid: summary.valid || 0,
+            invalid: summary.invalid || 0,
+        });
+        if (summaryEl) summaryEl.textContent = summaryText;
+        if (statusNoteEl) statusNoteEl.textContent = summaryText;
 
         const warningsEl = document.getElementById('prImportWarnings');
         if (warningsEl) {
@@ -344,6 +364,9 @@
         const modeEl = document.getElementById('prImportMode');
         if (parseBtn) parseBtn.disabled = isBusy;
         if (fileEl) fileEl.disabled = isBusy;
+        fileEl?.closest('[x-data]')?.querySelectorAll('[data-file-upload-trigger]').forEach((btn) => {
+            btn.disabled = isBusy;
+        });
         if (modeEl) modeEl.disabled = isBusy;
         document.getElementById('prImportSpinner')?.classList.toggle('tw:hidden', !isBusy);
     }
@@ -356,8 +379,11 @@
         const fileInput = document.getElementById('prImportFile');
         const file = fileInput?.files[0];
         if (!file) {
-            fileInput?.setCustomValidity(prImportCopy.selectFileBeforeContinuing);
-            fileInput?.reportValidity();
+            if (fileInput) {
+                fileInput.setCustomValidity(prImportCopy.selectFileBeforeContinuing);
+                fileInput.dispatchEvent(new Event('invalid'));
+                fileInput.closest('[x-data]')?.querySelector('[data-file-upload-trigger]')?.focus();
+            }
             return;
         }
         fileInput.setCustomValidity('');
@@ -470,7 +496,11 @@
             }
 
             const fileInput = document.getElementById('prImportFile');
+            const dropzone = fileInput?.closest('[x-data]');
+            if (dropzone && window.Alpine?.$data) window.Alpine.$data(dropzone).clearAll?.();
             if (fileInput) fileInput.value = '';
+            const statusNoteEl = document.getElementById('prImportStatusNote');
+            if (statusNoteEl) statusNoteEl.textContent = @json(__('purchasing.copy.import_ready_status'));
             if (modeSelect) modeSelect.value = 'replace';
             updateImportModeHelp();
             document.getElementById('prImportResult')?.classList.add('tw:hidden');

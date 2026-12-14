@@ -4,12 +4,11 @@
 
 @section('content')
 <div class="tw:grid tw:gap-6 tw:pb-24">
-    <x-ui.breadcrumb :items="[__('purchasing.breadcrumbs.announcements') => route('admin.announcements.index'), $announcement->title => null]" />
-
     <x-ui.page-header
         :title="__('admin.copy.edit_announcement')"
         :description="__('admin.copy.update_the_notice_content_and_publication_state')"
         :eyebrow="__('admin.copy.admin_content')"
+        :breadcrumbs="[__('purchasing.breadcrumbs.announcements') => route('admin.announcements.index'), $announcement->title => null]"
     >
         <x-slot:meta>
             <x-ui.status-chip :tone="$announcement->published_at ? 'success' : 'neutral'">

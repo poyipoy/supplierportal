@@ -5,16 +5,14 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.material_claims') => \App\Support\PurchasingNavigation::backUrl('purchasing.claims.index'),
-        __('purchasing.breadcrumbs.submit_claim') => null,
-    ]" />
-
     <x-ui.page-header
         :title="__('claims.copy.submit_material_claim')"
         :eyebrow="__('claims.copy.quality_discrepancy_action')"
         :description="__('claims.page.submission_help', ['po' => $inspection->purchaseOrder->po_number])"
+        :breadcrumbs="[
+            __('purchasing.breadcrumbs.material_claims') => \App\Support\PurchasingNavigation::backUrl('purchasing.claims.index'),
+            __('purchasing.breadcrumbs.submit_claim') => null,
+        ]"
     >
         <x-slot:actions>
             <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.claims.index')" variant="outline" size="sm">

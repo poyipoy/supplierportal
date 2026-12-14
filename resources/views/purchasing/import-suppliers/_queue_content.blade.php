@@ -32,6 +32,14 @@
     :search-placeholder="__('table.search.import_suppliers_placeholder')"
     :search-label="__('table.search.import_suppliers_label')"
 >
+    <x-slot:create>
+        <x-ui.grid-command
+            create
+            :href="route('purchasing.import-suppliers.create')"
+            :aria-label="__('table.toolbar.new').': '.__('supplier_contact.register.cta')"
+            :data-ui-tooltip="__('supplier_contact.register.cta').' (c)'"
+        />
+    </x-slot:create>
     <x-slot:scope>
         <input type="hidden" name="contact" value="{{ $queue }}" data-filter-bar-preserve="true">
     </x-slot:scope>

@@ -194,4 +194,7 @@ return [
         'reference_prefix' => 'Ref:',
         'scroll_label' => 'Payment voucher register table',
     ],
+    'record' => [
+        'group_amounts' => 'Amounts',
+    ],
 ];

@@ -15,13 +15,16 @@
     'initialFilters' => [],
     'pageSize' => null,
     'pageSizes' => [10, 25, 50, 100],
-    'selectable' => false,
+    'selectable' => null,
     'qbe' => true,
     'qbeOpen' => true,
     'autoLoad' => true,
     'filterBarSelector' => null,
     'filterChipsSelector' => null,
     'mmtWorkspaceSelector' => null,
+    // Infor LN record zoom (Flush / Infor Unified only): the checked or double-clicked row as a
+    // label / value form with First / Previous / Next / Last (x-ui.ag-grid-record-dialog).
+    'recordDialog' => false,
     'height' => null,
     'tableKey' => null,
     'viewsEndpoint' => null,
@@ -66,11 +69,16 @@
     }
     $isLocalMode = $resolvedMode === 'local';
     $isPagedMode = in_array($resolvedMode, ['auto', 'paginated'], true);
-    $effectiveSelectable = ! $isLocalMode && (bool) $selectable && $isPagedMode;
+    $isFlushSurface = \App\Support\Ui\Surface::flush();
+    // Flush Infor LN surface: checkboxes work across records, paginated, and local modes.
+    // Card surface keeps its exact prior paginated-only opt-in contract.
+    $effectiveSelectable = $isFlushSurface
+        ? ($selectable === false ? false : true)
+        : (! $isLocalMode && (bool) $selectable && $isPagedMode);
     $effectiveTableKey = $isLocalMode ? null : $tableKey;
     $resolvedPageSize = $pageSize !== null && in_array((int) $pageSize, [10, 25, 50, 100], true) ? (int) $pageSize : null;
     $defaultHeight = $isLocalMode
-        ? (count($initialRows) <= 15 ? 'auto' : 'clamp(16rem, 45dvh, 28rem)')
+        ? (count($initialRows) <= 8 ? 'auto' : 'clamp(14rem, 42dvh, 26rem)')
         : 'clamp(22rem, 62dvh, 46rem)';
     $resolvedHeight = is_string($height) && trim($height) !== '' ? trim($height) : $defaultHeight;
     $resolvedLocalFullListUrl = $isLocalMode && is_string($localFullListUrl) && trim($localFullListUrl) !== ''
@@ -88,17 +96,21 @@
         : __('table.selection.bulk_actions');
     $shortcutsDialogId = $resolvedId.'-shortcuts';
     // Flush surface (Infor LN session): no card chrome; the card branch stays byte-identical.
-    $isFlushSurface = \App\Support\Ui\Surface::flush();
     $gridSurfaceClass = $isFlushSurface
         ? 'ui-ag-grid ui-ag-grid--flush ui-data-table ui-flush-edge tw:min-w-0 tw:max-w-full tw:overflow-clip tw:bg-surface'
         : 'ui-ag-grid ui-data-table tw:min-w-0 tw:max-w-full tw:overflow-clip tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface';
     $shortcutsTitleId = $resolvedId.'-shortcuts-title';
 
-    // Command bar (Grid-First Workspace Contract): one Infor-style bar replaces the title block,
-    // the external filter bar, and page-header actions. Opt-in until every grid page has migrated.
-    $isCommandBar = (bool) $commandBar;
+    // Command bar (Infor LN session toolbar): enabled on explicit command-bar grids and automatically
+    // on Flush local detail/satellite sub-tables so every grid removes the per-row Actions column.
+    $isCommandBar = (bool) $commandBar || ($isFlushSurface && $isLocalMode);
+    $isInforUnified = $isFlushSurface && $isCommandBar;
+    $isMainInforToolbar = $isInforUnified && ! $isLocalMode && $resolvedVariant !== 'detail';
+    $hasRecordDialog = $isInforUnified && (bool) $recordDialog;
+    $showLocalTitleHeading = $isFlushSurface && $isLocalMode && ! (bool) $commandBar && $titleId;
     $resolvedSearchName = in_array($searchName, ['search', 'q'], true) ? $searchName : 'search';
     $isSearchable = $isCommandBar && (bool) $searchable;
+    $hasClientQuickFind = $isInforUnified && ! $isSearchable && blank($filterBarSelector);
     $resolvedScopeChips = collect(is_array($scopeChips) ? $scopeChips : [])
         ->filter(fn ($chip) => is_array($chip)
             && is_string($chip['name'] ?? null) && preg_match('/^[a-z][a-z0-9_]{0,63}$/', $chip['name']) === 1
@@ -111,13 +123,18 @@
         ])
         ->values()
         ->all();
-    $hasFindHost = $isCommandBar && ($isSearchable || $resolvedScopeChips !== [] || isset($scope));
+    $hasFindHost = $isCommandBar && ($isSearchable || $hasClientQuickFind || $resolvedScopeChips !== [] || isset($scope));
+    $hasSearchModal = $isCommandBar && ($isSearchable || $hasClientQuickFind);
+    $hasInitialSearch = $isSearchable && trim((string) $initialSearch) !== '';
     $findId = $resolvedId.'-find';
     $findInputId = $resolvedId.'-find-input';
+    $searchDialogId = $resolvedId.'-search';
     $commandsLabel = $resolvedLabel
         ? __('table.toolbar.commands_label', ['title' => $resolvedLabel])
         : __('table.toolbar.commands_label_generic');
     $hasHelp = $isCommandBar && isset($help);
+    $printKeyCandidate = (string) ($effectiveTableKey ?: $resolvedId);
+    $printKey = preg_match(\App\Support\Grid\PrintDefaults::KEY_PATTERN, $printKeyCandidate) === 1 ? $printKeyCandidate : null;
 
     $gridConfig = [
         'id' => $resolvedId,
@@ -134,6 +151,11 @@
         'pageSize' => $resolvedPageSize,
         'pageSizes' => array_values(is_array($pageSizes) ? $pageSizes : [10, 25, 50, 100]),
         'selectable' => $effectiveSelectable,
+        'enforceRowSelectable' => $selectable === true,
+        'unpinDataColumns' => $isFlushSurface,
+        'hideActionsColumn' => $isInforUnified,
+        'demotePrimaryLink' => $isInforUnified && is_string($drillAction) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $drillAction) === 1,
+        'cornerFilter' => $isInforUnified && (bool) $qbe,
         'qbe' => (bool) $qbe,
         'qbeOpen' => (bool) $qbe && (bool) $qbeOpen,
         'autoLoad' => (bool) $autoLoad,
@@ -156,6 +178,19 @@
         'drillAction' => \App\Support\Ui\Surface::flush() && is_string($drillAction) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $drillAction) === 1
             ? $drillAction
             : null,
+        'recordDetailDrill' => $isFlushSurface
+            && auth()->check()
+            && ! (is_string($drillAction) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $drillAction) === 1),
+        'recordDetailUrl' => $isFlushSurface && auth()->check()
+            ? route('grid-record-detail.show', ['recordJob' => 'recordjobplaceholder'])
+            : null,
+        'print' => $isInforUnified && auth()->check() ? [
+            'key' => $printKey,
+            'previewUrl' => route('print-preview.show', ['printJob' => 'printjobplaceholder']),
+            'listReportUrl' => route('print-preview.list-report'),
+            'defaultsUrl' => $printKey ? route('profile.print-defaults.show', ['printKey' => $printKey]) : null,
+        ] : null,
+        ...($hasRecordDialog ? ['recordDialog' => true] : []),
         ...($isLocalMode ? [
             'businessTimezone' => \App\Support\BusinessTime::tz(),
             'localTotal' => $localTotal !== null ? max(count($initialRows), (int) $localTotal) : count($initialRows),
@@ -177,20 +212,98 @@
     data-qbe-open="{{ $qbe && $qbeOpen ? 'true' : 'false' }}"
     @if($effectiveTableKey) data-grid-table-key="{{ $effectiveTableKey }}" @endif
     @if($isCommandBar) data-grid-command-bar @endif
+    @if($isInforUnified) data-grid-infor-unified="true" @endif
+    @if($isMainInforToolbar) data-grid-infor-main="true" @endif
     aria-busy="false"
     @if($titleId) aria-labelledby="{{ $titleId }}" @else aria-label="{{ $ariaLabel ?? __('table.a11y.grid_region') }}" @endif
     {{ $attributes->except('id')->class([$gridSurfaceClass]) }}
 >
     @if($isCommandBar)
     <header class="ui-data-table__header ui-ag-grid__header ui-ag-grid__header--commands tw:grid tw:border-b tw:border-outline-variant">
-        @if($titleId)
+        @if($showLocalTitleHeading)
+            <div class="ui-ag-local-heading">
+                <h2 id="{{ $titleId }}" class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $title }}</h2>
+                @if($description)
+                    <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ $description }}</p>
+                @endif
+            </div>
+        @elseif($titleId)
             <h2 id="{{ $titleId }}" class="tw:sr-only">{{ $title }}</h2>
         @endif
 
         <div class="ui-ag-commands" role="group" aria-label="{{ $commandsLabel }}" data-adasi-grid-commands>
-            @isset($create)
+            @if($isInforUnified)
+                <div class="ui-ag-commands__group" data-command-group="record">
+                    @if($isMainInforToolbar)
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.save_exit') }}"
+                            aria-disabled="true"
+                            data-ui-tooltip="{{ __('table.toolbar.save_exit') }} (e)"
+                            data-adasi-grid-save-exit
+                        >
+                            <x-ui.icon name="save-x" size="sm" aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.save') }}"
+                            aria-disabled="true"
+                            data-ui-tooltip="{{ __('table.toolbar.save') }} (s)"
+                            data-adasi-grid-save
+                        >
+                            <x-ui.icon name="save" size="sm" aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.revert') }}"
+                            aria-disabled="true"
+                            data-ui-tooltip="{{ __('table.toolbar.revert') }} (z)"
+                            data-adasi-grid-revert
+                        >
+                            <x-ui.icon name="undo-2" size="sm" aria-hidden="true" />
+                        </button>
+                    @endif
+                    @isset($create)
+                        {{ $create }}
+                    @else
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.new_record') }}"
+                            aria-disabled="true"
+                            data-ui-tooltip="{{ __('table.toolbar.new_record') }} (c)"
+                            data-adasi-grid-create-disabled
+                        >
+                            <x-ui.icon name="file-plus" size="sm" aria-hidden="true" />
+                        </button>
+                    @endisset
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.duplicate') }}"
+                        aria-disabled="true"
+                        data-ui-tooltip="{{ __('table.toolbar.duplicate') }} (d)"
+                        data-adasi-grid-duplicate
+                    >
+                        <x-ui.icon name="copy-plus" size="sm" aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.delete') }}"
+                        aria-disabled="true"
+                        data-ui-tooltip="{{ __('table.toolbar.delete') }} (Del)"
+                        data-adasi-grid-delete
+                    >
+                        <x-ui.icon name="trash-2" size="sm" aria-hidden="true" />
+                    </button>
+                </div>
+            @elseif(isset($create))
                 <div class="ui-ag-commands__group" data-command-group="record">{{ $create }}</div>
-            @endisset
+            @endif
 
             <div class="ui-ag-commands__group" data-command-group="data">
                 <button
@@ -203,19 +316,64 @@
                     <x-ui.icon name="refresh-cw" size="sm" aria-hidden="true" />
                 </button>
 
-                @if(! $isLocalMode)
-                    @isset($export)
-                        {{ $export }}
-                    @endisset
+                @if(! $isLocalMode && isset($export))
+                    {{ $export }}
+                @elseif($isInforUnified)
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.print') }}"
+                        aria-disabled="true"
+                        aria-haspopup="dialog"
+                        aria-controls="{{ $resolvedId }}-print"
+                        data-ui-tooltip="{{ __('table.toolbar.print') }} (p)"
+                        data-adasi-grid-print-btn
+                    >
+                        <x-ui.icon name="printer" size="sm" aria-hidden="true" />
+                    </button>
                 @endif
 
-                @if($isSearchable)
+                @isset($tools)
+                    {{ $tools }}
+                @endisset
+
+                @if($isInforUnified && filled($mmtWorkspaceSelector))
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.mmt_dialog.open') }}"
+                        aria-disabled="true"
+                        aria-haspopup="dialog"
+                        data-ui-tooltip="{{ __('table.mmt_dialog.open') }}"
+                        data-adasi-grid-mmt-open
+                    >
+                        <x-ui.icon name="layers" size="sm" aria-hidden="true" />
+                    </button>
+                @endif
+
+                @if($hasRecordDialog)
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.record_dialog.open') }}"
+                        aria-disabled="true"
+                        aria-haspopup="dialog"
+                        aria-controls="{{ $resolvedId }}-record"
+                        data-ui-tooltip="{{ __('table.record_dialog.open') }}"
+                        data-adasi-grid-record-open
+                    >
+                        <x-ui.icon name="file-text" size="sm" aria-hidden="true" />
+                    </button>
+                @endif
+
+                @if($hasSearchModal)
                     <button
                         type="button"
                         class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
                         aria-label="{{ __('table.toolbar.find') }}"
-                        aria-controls="{{ $findId }}"
-                        aria-expanded="{{ $initialSearch !== '' ? 'true' : 'false' }}"
+                        aria-haspopup="dialog"
+                        aria-controls="{{ $searchDialogId }}"
+                        aria-pressed="{{ $hasInitialSearch ? 'true' : 'false' }}"
                         data-ui-tooltip="{{ __('table.toolbar.find') }} (f)"
                         data-adasi-grid-find-toggle
                     >
@@ -224,68 +382,64 @@
                 @endif
 
                 @if($hasFindHost)
-                    <search
+                    <div
                         id="{{ $findId }}"
-                        class="ui-ag-find"
-                        aria-label="{{ $searchLabel ?? __('table.toolbar.search_label') }}"
                         data-adasi-grid-find
-                        @if(! $isSearchable || trim((string) $initialSearch) === '') hidden @endif
+                        @if($hasClientQuickFind) data-adasi-grid-local-find="true" @endif
+                        hidden
                     >
-                        @if($isSearchable)
-                            <label for="{{ $findInputId }}" class="tw:sr-only">{{ $searchLabel ?? __('table.toolbar.search_label') }}</label>
-                            <input
-                                id="{{ $findInputId }}"
-                                type="search"
-                                name="{{ $resolvedSearchName }}"
-                                value="{{ trim((string) $initialSearch) }}"
-                                class="ui-ag-find__input ui-focus-ring"
-                                placeholder="{{ $searchPlaceholder ?? __('table.toolbar.search_placeholder') }}"
-                                maxlength="200"
-                                autocomplete="off"
-                                spellcheck="false"
-                                enterkeyhint="search"
-                                data-adasi-grid-find-input
-                            >
-                        @endif
                         @foreach($resolvedScopeChips as $chip)
                             <input type="hidden" name="{{ $chip['name'] }}" value="{{ $chip['value'] }}" data-adasi-grid-scope-input>
                         @endforeach
                         @isset($scope)
                             {{ $scope }}
                         @endisset
-                    </search>
+                    </div>
                 @endif
 
-                {{-- Infor LN "Filter" (shortcut `-`): a toggle button whose name comes from sr-only text, so the
-                     pressed state is the only thing that changes (GridSingleSearchContractTest). --}}
-                @if($qbe)
+                @if($isInforUnified)
                     <button
                         type="button"
                         class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
-                        aria-pressed="{{ $qbeOpen ? 'true' : 'false' }}"
-                        data-ui-tooltip="{{ __('table.toolbar.filter_row') }} (-)"
-                        data-adasi-grid-qbe-toggle
+                        aria-label="{{ __('table.toolbar.document_chain') }}"
+                        aria-disabled="true"
+                        aria-haspopup="dialog"
+                        data-ui-tooltip="{{ __('table.toolbar.document_chain') }}"
+                        data-adasi-grid-doc-chain
                     >
-                        <x-ui.icon name="filter" size="sm" aria-hidden="true" />
-                        <span class="tw:sr-only">{{ __('table.toolbar.filter_row') }}</span>
+                        <x-ui.icon name="network" size="sm" aria-hidden="true" />
+                    </button>
+                @else
+                    @if($qbe)
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-pressed="{{ $qbeOpen ? 'true' : 'false' }}"
+                            data-ui-tooltip="{{ __('table.toolbar.filter_row') }} (-)"
+                            data-adasi-grid-qbe-toggle
+                        >
+                            <x-ui.icon name="list-filter" size="sm" class="ui-filter-icon-on" aria-hidden="true" :hidden="! $qbeOpen" />
+                            <x-ui.icon name="list-filter-off" size="sm" class="ui-filter-icon-off" aria-hidden="true" :hidden="$qbeOpen" />
+                            <span class="tw:sr-only">{{ __('table.toolbar.filter_row') }}</span>
+                        </button>
+                    @endif
+
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.clear_filters') }}"
+                        aria-disabled="true"
+                        data-ui-tooltip="{{ __('table.toolbar.clear_filters') }}"
+                        data-adasi-grid-clear-all
+                    >
+                        <x-ui.icon name="filter-x" size="sm" aria-hidden="true" />
                     </button>
                 @endif
-
-                <button
-                    type="button"
-                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
-                    aria-label="{{ __('table.toolbar.clear_filters') }}"
-                    aria-disabled="true"
-                    data-ui-tooltip="{{ __('table.toolbar.clear_filters') }}"
-                    data-adasi-grid-clear-all
-                >
-                    <x-ui.icon name="filter-x" size="sm" aria-hidden="true" />
-                </button>
             </div>
 
-            {{-- Infor LN First / Previous / Next / Last set. Hidden until rows exist (adasi-ag-toolbar.js). --}}
-            @if(! in_array($resolvedMode, ['infinite', 'local'], true))
-                <div class="ui-ag-commands__group" role="group" aria-label="{{ __('table.toolbar.navigate_label') }}" data-command-group="navigate" hidden>
+            {{-- Infor LN First / Previous / Next / Last set. Always visible on Flush Infor grids (including local). --}}
+            @if($resolvedMode !== 'infinite' && ($isInforUnified || ! $isLocalMode))
+                <div class="ui-ag-commands__group" role="group" aria-label="{{ __('table.toolbar.navigate_label') }}" data-command-group="navigate" @unless($isInforUnified) hidden @endunless>
                     @foreach([
                         ['first', 'chevron-first', 'first_records', 'Home'],
                         ['previous', 'chevron-left', 'previous_records', 'PgUp'],
@@ -306,33 +460,48 @@
                 </div>
             @endif
 
-            {{-- Infor LN Bookmark / Favorite: only inside the workspace shell, which owns both lists. --}}
-            <div class="ui-ag-commands__group" data-command-group="personal" hidden>
-                <button
-                    type="button"
-                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
-                    aria-pressed="false"
-                    data-ui-tooltip="{{ __('table.toolbar.bookmark') }} (b)"
-                    data-adasi-grid-bookmark
-                    hidden
-                >
-                    <x-ui.icon name="bookmark" size="sm" aria-hidden="true" />
-                    <span class="tw:sr-only">{{ __('table.toolbar.bookmark') }}</span>
-                </button>
-                <button
-                    type="button"
-                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
-                    aria-pressed="false"
-                    data-ui-tooltip="{{ __('table.toolbar.favorite') }}"
-                    data-adasi-grid-favorite
-                    hidden
-                >
-                    <x-ui.icon name="star" size="sm" aria-hidden="true" />
-                    <span class="tw:sr-only">{{ __('table.toolbar.favorite') }}</span>
-                </button>
+            {{-- Infor LN Bookmark / Favorite (main index grids) + Text/Notes (all Flush grids). --}}
+            <div class="ui-ag-commands__group" data-command-group="personal" @unless($isInforUnified) hidden @endunless>
+                @if(! $isInforUnified || $isMainInforToolbar)
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-pressed="false"
+                        data-ui-tooltip="{{ __('table.toolbar.bookmark') }} (b)"
+                        data-adasi-grid-bookmark
+                        @unless($isMainInforToolbar) hidden @endunless
+                    >
+                        <x-ui.icon name="bookmark" size="sm" aria-hidden="true" />
+                        <span class="tw:sr-only">{{ __('table.toolbar.bookmark') }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-pressed="false"
+                        data-ui-tooltip="{{ __('table.toolbar.favorite') }}"
+                        data-adasi-grid-favorite
+                        @unless($isMainInforToolbar) hidden @endunless
+                    >
+                        <x-ui.icon name="star" size="sm" aria-hidden="true" />
+                        <span class="tw:sr-only">{{ __('table.toolbar.favorite') }}</span>
+                    </button>
+                @endif
+                @if($isInforUnified)
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.text_notes') }}"
+                        aria-disabled="true"
+                        aria-haspopup="dialog"
+                        data-ui-tooltip="{{ __('table.toolbar.text_notes') }} (t)"
+                        data-adasi-grid-text-notes
+                    >
+                        <x-ui.icon name="notebook-text" size="sm" aria-hidden="true" />
+                    </button>
+                @endif
             </div>
 
-            @if($effectiveTableKey || isset($references) || isset($commands))
+            @if($effectiveTableKey || isset($references) || isset($commands) || $isInforUnified)
                 <div class="ui-ag-commands__group" data-command-group="menus">
                     @if($effectiveTableKey)
                         <button
@@ -343,30 +512,104 @@
                         >
                             <span class="ui-ag-command__label" data-adasi-grid-views-label>{{ __('table.toolbar.views') }}</span>
                         </button>
+                    @elseif($isInforUnified)
+                        <x-ui.grid-command-menu :id="$resolvedId.'-views'" :label="__('table.toolbar.views')">
+                            @if($qbe)
+                                <x-ui.grid-command-item data-adasi-grid-qbe-toggle>
+                                    <x-slot:leadingIcon>
+                                        <x-ui.icon name="list-filter" size="xs" class="ui-filter-icon-on" aria-hidden="true" :hidden="! $qbeOpen" />
+                                        <x-ui.icon name="list-filter-off" size="xs" class="ui-filter-icon-off" aria-hidden="true" :hidden="$qbeOpen" />
+                                    </x-slot:leadingIcon>
+                                    {{ __('table.toolbar.filter_row') }}
+                                </x-ui.grid-command-item>
+                            @endif
+                            <x-ui.grid-command-item icon="filter-x" aria-disabled="true" data-adasi-grid-clear-all>{{ __('table.toolbar.clear_filters') }}</x-ui.grid-command-item>
+                            <x-ui.grid-command-item icon="columns-3" data-adasi-grid-autofit>{{ __('table.toolbar.autofit_columns') }}</x-ui.grid-command-item>
+                            <x-ui.grid-command-item icon="rotate-ccw" data-adasi-grid-reset-cols>{{ __('table.toolbar.reset_layout') }}</x-ui.grid-command-item>
+                        </x-ui.grid-command-menu>
                     @endif
-                    @isset($references)
+
+                    @if($isInforUnified)
+                        <div class="tw:inline-flex" data-adasi-grid-references-host>
+                            <x-ui.grid-command-menu :id="$resolvedId.'-references'" :label="__('table.toolbar.references')">
+                                @isset($references){{ $references }}@endisset
+                            </x-ui.grid-command-menu>
+                        </div>
+                    @elseif(isset($references))
                         <x-ui.grid-command-menu :id="$resolvedId.'-references'" :label="__('table.toolbar.references')">{{ $references }}</x-ui.grid-command-menu>
-                    @endisset
-                    @isset($commands)
+                    @endif
+
+                    @if($isInforUnified)
+                        <div class="tw:inline-flex" data-adasi-grid-actions-host>
+                            <x-ui.grid-command-menu :id="$resolvedId.'-commands'" :label="__('table.toolbar.commands')">
+                                @if(isset($commands) && trim((string) $commands) !== '')
+                                    {{ $commands }}
+                                    <x-ui.grid-command-item separator />
+                                @endif
+                                <x-ui.grid-command-item icon="list-checks" data-adasi-grid-select-all>{{ __('table.toolbar.select_all_visible') }}</x-ui.grid-command-item>
+                                <x-ui.grid-command-item icon="square" data-adasi-grid-clear-selection>{{ __('table.toolbar.clear_selection') }}</x-ui.grid-command-item>
+                                <x-ui.grid-command-item icon="download" data-adasi-grid-csv-export>{{ __('table.toolbar.export_visible_csv') }}</x-ui.grid-command-item>
+                            </x-ui.grid-command-menu>
+                        </div>
+                    @elseif(isset($commands))
                         <x-ui.grid-command-menu :id="$resolvedId.'-commands'" :label="__('table.toolbar.commands')">{{ $commands }}</x-ui.grid-command-menu>
-                    @endisset
+                    @endif
+                </div>
+            @endif
+
+            @if($isInforUnified && $effectiveSelectable && isset($bulkActions))
+                <div
+                    class="ui-ag-commands__group ui-ag-commands__bulk-inline tw:hidden"
+                    role="region"
+                    aria-label="{{ $bulkRegionLabel }}"
+                    data-adasi-grid-bulk-bar
+                    data-adasi-grid-bulk-inline
+                    hidden
+                >
+                    {{ $bulkActions }}
                 </div>
             @endif
 
             <div class="ui-ag-commands__group ui-ag-commands__group--end" data-command-group="help">
-                <button
-                    type="button"
-                    class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
-                    aria-label="{{ __('table.toolbar.help') }}"
-                    aria-haspopup="dialog"
-                    data-ui-tooltip="{{ __('table.toolbar.help') }} (?)"
-                    data-adasi-grid-shortcuts-trigger
-                >
-                    <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
-                </button>
-                @if($effectiveTableKey)
+                @if($isInforUnified)
+                    <x-ui.grid-command-menu :id="$resolvedId.'-help'" :label="__('table.toolbar.help')" icon="circle-help" icon-only align="end">
+                        <x-ui.grid-command-item icon="info" data-adasi-grid-page-help>{{ __('table.toolbar.session_help') }}</x-ui.grid-command-item>
+                        <x-ui.grid-command-item icon="keyboard" data-adasi-grid-shortcuts-trigger>{{ __('table.toolbar.keyboard_shortcuts') }}</x-ui.grid-command-item>
+                        <x-ui.grid-command-item icon="file-text" data-adasi-grid-about>{{ __('table.toolbar.about_session') }}</x-ui.grid-command-item>
+                    </x-ui.grid-command-menu>
+                @else
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.help') }}"
+                        aria-haspopup="dialog"
+                        data-ui-tooltip="{{ __('table.toolbar.help') }} (?)"
+                        data-adasi-grid-shortcuts-trigger
+                    >
+                        <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                    </button>
+                @endif
+                @if($effectiveTableKey || $isInforUnified)
                     <x-ui.grid-command-menu :id="$resolvedId.'-settings'" :label="__('table.toolbar.settings')" icon="settings" icon-only align="end">
-                        <x-ui.grid-command-item icon="sliders-horizontal" data-adasi-grid-columns-trigger>{{ __('table.toolbar.personalize_columns') }}</x-ui.grid-command-item>
+                        @if($effectiveTableKey)
+                            <x-ui.grid-command-item icon="sliders-horizontal" data-adasi-grid-columns-trigger>{{ __('table.toolbar.personalize_columns') }}</x-ui.grid-command-item>
+                        @endif
+                        @if($isInforUnified && $qbe)
+                            <x-ui.grid-command-item data-adasi-grid-qbe-toggle>
+                                <x-slot:leadingIcon>
+                                    <x-ui.icon name="list-filter" size="xs" class="ui-filter-icon-on" aria-hidden="true" :hidden="! $qbeOpen" />
+                                    <x-ui.icon name="list-filter-off" size="xs" class="ui-filter-icon-off" aria-hidden="true" :hidden="$qbeOpen" />
+                                </x-slot:leadingIcon>
+                                {{ __('table.toolbar.filter_row') }}
+                            </x-ui.grid-command-item>
+                        @endif
+                        @if($isInforUnified)
+                            <x-ui.grid-command-item icon="filter-x" aria-disabled="true" data-adasi-grid-clear-all>{{ __('table.toolbar.clear_filters') }}</x-ui.grid-command-item>
+                            <x-ui.grid-command-item separator />
+                            <x-ui.grid-command-item icon="columns-3" data-adasi-grid-autofit>{{ __('table.toolbar.autofit_columns') }}</x-ui.grid-command-item>
+                            <x-ui.grid-command-item icon="rotate-ccw" data-adasi-grid-reset-cols>{{ __('table.toolbar.reset_layout') }}</x-ui.grid-command-item>
+                            <x-ui.grid-command-item icon="download" data-adasi-grid-csv-export>{{ __('table.toolbar.export_visible_csv') }}</x-ui.grid-command-item>
+                        @endif
                     </x-ui.grid-command-menu>
                 @endif
             </div>
@@ -413,6 +656,9 @@
             </div>
 
             <div class="ui-ag-grid__toolbar-controls tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:shell:justify-end">
+                @isset($tools)
+                    {{ $tools }}
+                @endisset
                 @isset($toolbar)
                     {{ $toolbar }}
                 @elseif(isset($actions))
@@ -487,7 +733,7 @@
     </header>
     @endif
 
-    @if($effectiveSelectable)
+    @if($effectiveSelectable && ! $isInforUnified)
         <div
             class="ui-ag-grid__bulk-bar tw:hidden tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:bg-primary-container tw:px-4 tw:py-2"
             role="region"
@@ -584,7 +830,30 @@
         @endif
         data-adasi-grid-footer
         @unless($reserveFooter) hidden @endunless
-    ></footer>
+    >
+        @if($isInforUnified)
+            <div class="ui-ag-statusbar__pager" data-adasi-grid-footer-content></div>
+            @if($effectiveSelectable)
+                <div
+                    class="ui-ag-statusbar__selection tw:hidden"
+                    role="status"
+                    aria-live="polite"
+                    data-adasi-grid-status-selection
+                    hidden
+                >
+                    <span class="ui-ag-statusbar__selection-count ui-tabular-nums" data-adasi-grid-bulk-count></span>
+                    <span class="ui-ag-statusbar__selection-total ui-tabular-nums tw:hidden" data-adasi-grid-bulk-total hidden></span>
+                    <button
+                        type="button"
+                        class="ui-ag-statusbar__selection-clear ui-focus-ring"
+                        data-adasi-grid-bulk-clear
+                    >
+                        {{ __('table.selection.clear_selection') }}
+                    </button>
+                </div>
+            @endif
+        @endif
+    </footer>
 
     <div
         class="tw:sr-only"
@@ -703,6 +972,26 @@
         </div>
     </dialog>
 
+    @if($gridConfig['print'])
+        <x-ui.ag-grid-print-dialog :grid-id="$resolvedId" :title="$resolvedLabel" />
+    @endif
+
+    @if($hasRecordDialog)
+        <x-ui.ag-grid-record-dialog :grid-id="$resolvedId" :title="$resolvedLabel" />
+    @endif
+
+    @if($hasSearchModal)
+        <x-ui.infor-search-dialog
+            :id="$searchDialogId"
+            :title="$resolvedLabel"
+            :search-name="$isSearchable ? $resolvedSearchName : null"
+            :initial-search="$isSearchable ? trim((string) $initialSearch) : ''"
+            :include-grid-find-input="true"
+            :placeholder="$searchPlaceholder"
+            :search-label="$searchLabel"
+        />
+    @endif
+
     <script type="application/json" data-adasi-grid-config>{!! json_encode($gridConfig, $jsonFlags) !!}</script>
 
     @once('adasi-grid-i18n')
@@ -747,6 +1036,7 @@
         <template data-adasi-grid-icon="shield-alert"><x-ui.icon name="shield-alert" size="xs" /></template>
         <template data-adasi-grid-icon="list"><x-ui.icon name="list" size="xs" /></template>
         <template data-adasi-grid-icon="list-filter"><x-ui.icon name="list-filter" size="xs" /></template>
+        <template data-adasi-grid-icon="list-filter-off"><x-ui.icon name="list-filter-off" size="xs" /></template>
         <template data-adasi-grid-icon="send"><x-ui.icon name="send" size="xs" /></template>
         <template data-adasi-grid-icon="plus"><x-ui.icon name="plus" size="xs" /></template>
         <template data-adasi-grid-icon="package"><x-ui.icon name="package" size="xs" /></template>
@@ -766,5 +1056,19 @@
         <template data-adasi-grid-icon="credit-card"><x-ui.icon name="credit-card" size="xs" /></template>
         <template data-adasi-grid-icon="user-x"><x-ui.icon name="user-x" size="xs" /></template>
         <template data-adasi-grid-icon="user-check"><x-ui.icon name="user-check" size="xs" /></template>
+        <template data-adasi-grid-icon="arrow-up-to-line"><x-ui.icon name="arrow-up-to-line" size="xs" /></template>
+        <template data-adasi-grid-icon="arrow-down-to-line"><x-ui.icon name="arrow-down-to-line" size="xs" /></template>
+        <template data-adasi-grid-icon="chevrons-up"><x-ui.icon name="chevrons-up" size="xs" /></template>
+        <template data-adasi-grid-icon="chevrons-down"><x-ui.icon name="chevrons-down" size="xs" /></template>
+        <template data-adasi-grid-icon="filter"><x-ui.icon name="filter" size="xs" /></template>
+        <template data-adasi-grid-icon="filter-x"><x-ui.icon name="filter-x" size="xs" /></template>
+        <template data-adasi-grid-icon="copy-plus"><x-ui.icon name="copy-plus" size="xs" /></template>
+        <template data-adasi-grid-icon="network"><x-ui.icon name="network" size="xs" /></template>
+        <template data-adasi-grid-icon="notebook-text"><x-ui.icon name="notebook-text" size="xs" /></template>
+        <template data-adasi-grid-icon="receipt"><x-ui.icon name="receipt" size="xs" /></template>
+        <template data-adasi-grid-icon="corner-up-left"><x-ui.icon name="corner-up-left" size="xs" /></template>
+        <template data-adasi-grid-icon="bar-chart-2"><x-ui.icon name="bar-chart-2" size="xs" /></template>
+        <template data-adasi-grid-icon="building-2"><x-ui.icon name="building-2" size="xs" /></template>
+        <template data-adasi-grid-icon="arrow-right-left"><x-ui.icon name="arrow-right-left" size="xs" /></template>
     @endonce
 </section>

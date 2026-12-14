@@ -109,7 +109,7 @@ function setup(options = {}, pillTabs = []) {
         addEventListener: (type, handler) => { (listeners[type] ??= []).push(handler); },
         dispatchEvent: () => true,
         querySelector: (query) => elements[query] ?? null,
-        querySelectorAll: (query) => (query === '[data-server-tab]:not([data-server-tab-card])' ? pillTabs : []),
+        querySelectorAll: (query) => (query === '[data-server-tab]:not([data-server-tab-card]):not(.ui-ag-command)' ? pillTabs.filter((tab) => !tab.classList.contains('ui-ag-command')) : []),
     });
     containers.set(selector, container);
     window.AdasiServerTabs.init(selector, options);
@@ -300,6 +300,28 @@ test('tabs inside a flush underline strip ([data-tab-strip]) only move aria-curr
         assert.equal(stripTabA.getAttribute('aria-current'), null);
         assert.equal(stripTabB.getAttribute('aria-current'), 'page');
         assert.equal(stripTabB.classList.contains('tw:bg-primary'), false, 'strip tabs are styled by aria-current, not by the legacy pill class list');
+    } finally {
+        restoreNetwork();
+    }
+});
+
+test('updateTabActiveStates ignores .ui-ag-command action buttons outside tab strips', async () => {
+    const calls = stubNetwork();
+    const strip = makeElement();
+    const stripTabB = makeTabLink('/page?tab=b', 'b');
+    stripTabB.closest = (selector) => (selector === '[data-server-tab]' ? stripTabB : selector === '[data-tab-strip]' ? strip : null);
+    const resetCommandBtn = makeTabLink('/page?tab=b', 'b');
+    resetCommandBtn.classList.add('ui-ag-command');
+
+    try {
+        const page = setup({}, [stripTabB, resetCommandBtn]);
+        page.click(stripTabB);
+        calls[0].respond({ html: '<p>b</p>', tab: 'b', url: '/page?tab=b' });
+        await settle();
+
+        assert.equal(stripTabB.getAttribute('aria-current'), 'page');
+        assert.equal(resetCommandBtn.getAttribute('aria-current'), null);
+        assert.equal(resetCommandBtn.classList.contains('tw:bg-primary'), false, 'command buttons must never turn solid primary during tab updates');
     } finally {
         restoreNetwork();
     }

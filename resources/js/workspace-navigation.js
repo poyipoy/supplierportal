@@ -87,7 +87,9 @@ export async function navigateInWorkspaceOrTop(
     rawUrl,
     {
         win = (typeof window !== 'undefined' ? window : null),
+        label = '',
         ensureShell = null,
+        newWorkspace = false,
     } = {},
 ) {
     if (!rawUrl || typeof rawUrl !== 'string' || !win?.location?.href) {
@@ -107,7 +109,30 @@ export async function navigateInWorkspaceOrTop(
 
     const isSameOrigin = target.origin === win.location.origin;
     const inEmbed = isWorkspaceEmbedContext(win);
-    let shell = win.AdasiWorkspaceShell || (isSameOrigin && inEmbed ? getSameOriginParentShell(win) : null);
+    const parentShell = (isSameOrigin && inEmbed) ? getSameOriginParentShell(win) : null;
+
+    if (!newWorkspace && parentShell && typeof parentShell.handleEmbedLinkClick === 'function') {
+        const plan = resolveEmbedSafeNavigation(target.href, win);
+        if (plan?.mode === 'breakout' && typeof parentShell.breakoutToTop === 'function') {
+            parentShell.breakoutToTop(plan.url);
+            return { navigated: true, inShell: true, url: plan.url };
+        }
+        const outcome = parentShell.handleEmbedLinkClick(win, target.href, label);
+        if (outcome === 'handled') {
+            return { navigated: true, inShell: true, url: target.href };
+        }
+        if (outcome === 'in-place') {
+            const inPlaceUrl = plan ? plan.url : target.href;
+            if (typeof win.location.assign === 'function') {
+                win.location.assign(inPlaceUrl);
+            } else {
+                win.location.href = inPlaceUrl;
+            }
+            return { navigated: true, inShell: false, url: inPlaceUrl };
+        }
+    }
+
+    let shell = win.AdasiWorkspaceShell || parentShell;
 
     if (!shell && isSameOrigin && !inEmbed && typeof ensureShell === 'function') {
         try {
@@ -149,5 +174,57 @@ export async function navigateInWorkspaceOrTop(
     }
 
     return { navigated: true, inShell: false, url: nextUrl };
+}
+
+/**
+ * Drill-down navigation inside the current workspace group (`openChildFrame`), keeping one child
+ * tab per depth level when `replaceAtChildDepth` is true. Falls back to `navigateInWorkspaceOrTop`.
+ */
+export async function navigateDrillInWorkspaceOrTop(
+    rawUrl,
+    {
+        win = (typeof window !== 'undefined' ? window : null),
+        label = '',
+        ensureShell = null,
+        replaceAtChildDepth = true,
+    } = {},
+) {
+    if (!rawUrl || typeof rawUrl !== 'string' || !win?.location?.href) {
+        return { navigated: false, inShell: false, url: null };
+    }
+
+    let target;
+    try {
+        target = new URL(rawUrl, win.location.href);
+    } catch {
+        return { navigated: false, inShell: false, url: null };
+    }
+
+    if (!['http:', 'https:'].includes(target.protocol)) {
+        return { navigated: false, inShell: false, url: null };
+    }
+
+    const isSameOrigin = target.origin === win.location.origin;
+    const inEmbed = isWorkspaceEmbedContext(win);
+    if (isSameOrigin && inEmbed) {
+        const parentShell = getSameOriginParentShell(win);
+        if (parentShell) {
+            const plan = resolveEmbedSafeNavigation(target.href, win);
+            if (plan?.mode === 'breakout' && typeof parentShell.breakoutToTop === 'function') {
+                parentShell.breakoutToTop(plan.url);
+                return { navigated: true, inShell: true, url: plan.url };
+            }
+            if (typeof parentShell.openChildFrame === 'function') {
+                const opened = parentShell.openChildFrame(win, target.href, label, {
+                    replaceAtChildDepth: Boolean(replaceAtChildDepth),
+                });
+                if (opened) {
+                    return { navigated: true, inShell: true, url: target.href };
+                }
+            }
+        }
+    }
+
+    return navigateInWorkspaceOrTop(target.href, { win, label, ensureShell });
 }
 

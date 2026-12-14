@@ -4,7 +4,7 @@ namespace App\Http\Requests\Export\Filters;
 
 use App\Http\Requests\LocalInvoice\InvoiceFilterRequest;
 use App\Models\LocalInvoice;
-use App\Models\User;
+use App\Services\LocalInvoice\InvoiceQuery;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -18,8 +18,7 @@ final class LocalInvoiceExportFilters
         }
         $filters = validator($request->all(), $rules)->validate();
         if (! empty($filters['supplier'])) {
-            $supplier = (new User)->resolveRouteBinding($filters['supplier']);
-            abort_unless($supplier && ($supplier->hasSupplierScope('local') || LocalInvoice::where('supplier_id', $supplier->id)->exists()), 422);
+            InvoiceQuery::resolveSupplierIds($filters['supplier'], 422);
         }
 
         return $filters;

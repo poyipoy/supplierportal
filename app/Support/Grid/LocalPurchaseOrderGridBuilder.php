@@ -258,7 +258,11 @@ final class LocalPurchaseOrderGridBuilder
                 'field' => 'po_document',
                 'headerName' => __('local_procurement.labels.po_document'),
                 'type' => 'link',
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'has_doc', 'label' => 'PDF'],
+                    ['value' => 'missing_doc', 'label' => __('local_procurement.gr_documents.empty')],
+                ],
                 'sortable' => false,
                 'width' => 135,
                 'minWidth' => 115,
@@ -443,7 +447,18 @@ final class LocalPurchaseOrderGridBuilder
             GridColumn::enum('status', 'local_purchase_orders.status', self::STATUSES, sortable: true, filterable: true),
         ];
 
-        if (! $isSupplier) {
+        if ($isSupplier) {
+            $cols[] = GridColumn::enum(
+                key: 'po_document',
+                allowedValues: ['has_doc', 'missing_doc'],
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    $expr = "CASE WHEN EXISTS (SELECT 1 FROM attachments AS att WHERE att.attachable_type = ? AND att.attachable_id = local_purchase_orders.id) THEN 'has_doc' ELSE 'missing_doc' END";
+                    GridEloquentFilters::applySubqueryEnum($q, $expr, $criterion, [LocalPurchaseOrder::class]);
+                },
+            );
+        } else {
             $cols[] = GridColumn::text(
                 key: 'supplier_name',
                 sortable: true,

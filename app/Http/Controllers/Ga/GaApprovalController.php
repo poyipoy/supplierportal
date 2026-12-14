@@ -11,6 +11,7 @@ use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\BusinessTime;
 use App\Support\Grid\GaApprovalGridBuilder;
 use App\Support\Grid\GridResponse;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -117,6 +118,7 @@ class GaApprovalController extends Controller
             'hasRefundProof' => $settlement !== null && $settlement->documents->where('document_type', 'refund_proof')->isNotEmpty(),
             'relationSearchUrl' => route('ga.payment-vouchers.relations.search'),
             'today' => BusinessTime::today()->toDateString(),
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('ga.approvals.index', 'ga.approvals.show', $claim->getRouteKey()),
         ]);
     }
 

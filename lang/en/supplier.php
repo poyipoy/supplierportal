@@ -576,4 +576,11 @@ return [
         'saving' => 'Saving...',
         'quotation_opportunities' => '{1} You have :count active requisition awaiting your quotation pricing. Submit before period closing.|[0,*] You have :count active requisitions awaiting your quotation pricing. Submit before period closing.',
     ],
+    'record' => [
+        'title' => 'Title',
+        'published_at' => 'Published',
+        'status' => 'Status',
+        'status_published' => 'Published',
+        'content' => 'Content',
+    ],
 ];

@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 
 class LocalInvoicePaymentTransfer extends Model
 {
+    use HasHashids;
+
     public const TYPE_PRIMARY = 'PRIMARY';
 
     public const TYPE_CORRECTION = 'CORRECTION';

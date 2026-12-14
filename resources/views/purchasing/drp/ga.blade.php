@@ -16,7 +16,6 @@
         id="purchasingDrpGaGrid"
         :title="__('finance.drp.ga_list')"
         variant="index"
-        :selectable="false"
         table-key="purchasing.drp.ga"
         drill-action="detail"
         :data-url="route('purchasing.drp.ga.grid-data')"

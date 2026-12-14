@@ -27,10 +27,11 @@
     }
 
     html[data-surface="flush"] .ui-surface--flush > .ui-surface__band :where(h2, h3) {
-        font-size: var(--ui-font-size-xs, .75rem);
+        font-size: var(--ui-font-size-lg, 1.0625rem);
         font-weight: 700;
-        letter-spacing: .04em;
-        text-transform: uppercase;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+        text-transform: none;
     }
 
     html[data-surface="flush"] :where(.ui-card__header, .ui-card__footer, .ui-form-section__header).ui-surface__band,
@@ -219,7 +220,7 @@
 }
 
 @media screen {
-    /* Underline tab strip (x-ui.tab-list flush branch). */
+    /* Underline tab strip (x-ui.tab-list and x-ui.server-tab-nav flush branch). */
     html[data-surface="flush"] .ui-tab-strip-host {
         padding-inline: var(--ui-flush-inline, 1rem);
     }
@@ -231,13 +232,19 @@
         border-block-end: 0;
     }
 
-    /* Server-tab nav strip (x-ui.server-tab-nav): it scrolls horizontally, so the
-       strip line is an inset shadow instead of a border + negative link margin,
-       which would overflow vertically and show a scrollbar. The selected link's
-       2px underline paints over it. Forced colors drop shadows, so keep a border. */
-    html[data-surface="flush"] .ui-server-tab-nav {
+    /* Underline tab strips (x-ui.server-tab-nav and x-ui.tab-list): both scroll
+       horizontally, so the strip line is an inset shadow instead of a border +
+       negative link margin, which would overflow vertically and show a scrollbar.
+       The selected tab's 2.5px underline paints over it. Forced colors drop shadows,
+       so keep a border. */
+    html[data-surface="flush"] .ui-tab-strip {
         box-shadow: inset 0 -1px 0 var(--md-outline-variant);
         scrollbar-width: thin;
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(a, button) .ui-icon {
+        inline-size: 1.25rem;
+        block-size: 1.25rem;
     }
 
     /* The strip joins the session it switches: no stack gap between the strip
@@ -248,8 +255,12 @@
     }
 
     @media (forced-colors: active) {
-        html[data-surface="flush"] .ui-server-tab-nav {
+        html[data-surface="flush"] .ui-tab-strip {
             border-block-end: 1px solid CanvasText;
+        }
+
+        html[data-surface="flush"] .ui-tab-strip > :is(a[aria-current="page"], button[aria-selected="true"]) {
+            border-block-end-color: Highlight;
         }
     }
 

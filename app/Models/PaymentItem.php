@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class PaymentItem extends Model
 {
+    use HasHashids;
+
     public const STATUS_ACTIVE = 'ACTIVE';
 
     public const STATUS_REMOVED = 'REMOVED';

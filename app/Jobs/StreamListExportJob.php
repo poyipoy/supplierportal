@@ -4,6 +4,10 @@ namespace App\Jobs;
 
 use App\Contracts\AcceptsExportOptions;
 use App\Contracts\GeneratesWorkbook;
+use App\Contracts\Queue\IdentifiesQueueEntity;
+use App\Exceptions\Queue\PermanentJobFailure;
+use App\Jobs\Concerns\RetriesWithBackoff;
+use App\Jobs\Middleware\ClassifyJobFailure;
 use App\Models\ExportJob;
 use App\Services\Export\OpenSpoutListWriter;
 use App\Services\ExportProgressService;
@@ -17,24 +21,35 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Maatwebsite\Excel\Concerns\FromQuery;
-use RuntimeException;
 use Throwable;
 
-class StreamListExportJob implements ShouldQueue
+class StreamListExportJob implements IdentifiesQueueEntity, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, RetriesWithBackoff, SerializesModels;
 
     public int $tries = 3;
 
-    public int $backoff = 30;
-
     public int $timeout = 600;
+
+    /** A job that hits its timeout fails at once instead of blocking the queue again. */
+    public bool $failOnTimeout = true;
 
     public string $locale = 'en';
 
     public function __construct(public readonly int $exportJobId, string $locale = 'en')
     {
         $this->locale = UserPreferenceService::normalizeLocale($locale);
+    }
+
+    public function queueEntity(): ?array
+    {
+        return ['type' => IdentifiesQueueEntity::EXPORT_JOB, 'id' => $this->exportJobId];
+    }
+
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        return [new ClassifyJobFailure];
     }
 
     public function handle(ExportProgressService $progress, OpenSpoutListWriter $writer): void
@@ -60,7 +75,7 @@ class StreamListExportJob implements ShouldQueue
             || ! ExportDispatcher::isListExport($record->export_class)
             || ! class_exists($record->export_class)
         ) {
-            throw new RuntimeException('Unsupported export class for streaming.');
+            throw new PermanentJobFailure('Unsupported export class for streaming.');
         }
 
         $previousLocale = app()->getLocale();
@@ -72,23 +87,23 @@ class StreamListExportJob implements ShouldQueue
             $export->setExportLocale($this->locale);
 
             if (! $export instanceof FromQuery || $export instanceof GeneratesWorkbook) {
-                throw new RuntimeException('The export does not support OpenSpout query streaming.');
+                throw new PermanentJobFailure('The export does not support OpenSpout query streaming.');
             }
 
             $format = $record->format ?? 'xlsx';
             if (! in_array($format, ['xlsx', 'csv'], true)) {
-                throw new RuntimeException('Unsupported export format.');
+                throw new PermanentJobFailure('Unsupported export format.');
             }
 
             if ($record->export_options !== null) {
                 $options = ExportOptions::fromArray($record->export_options);
                 if (! $export instanceof AcceptsExportOptions || $options->format !== $format) {
-                    throw new RuntimeException('The export does not accept these options.');
+                    throw new PermanentJobFailure('The export does not accept these options.');
                 }
                 $export->applyOptions($options);
                 ExportOptionsResolver::authorizeStored($exportClass, $record->user()->firstOrFail(), $options);
             } elseif ($format !== 'xlsx') {
-                throw new RuntimeException('CSV exports require explicit export options.');
+                throw new PermanentJobFailure('CSV exports require explicit export options.');
             }
 
             $path = $record->file_path ?: ('exports/'.$record->user_id.'/'.$record->getKey().'/'.$record->file_name);

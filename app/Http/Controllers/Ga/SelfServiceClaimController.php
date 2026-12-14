@@ -21,6 +21,7 @@ use App\Support\BusinessTime;
 use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\SelfServiceClaimGridBuilder;
+use App\Support\PurchasingNavigation;
 use App\Support\Security\InlinePreviewResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -252,10 +253,13 @@ class SelfServiceClaimController extends Controller
             'advanceSettlement.shortfallClaim.paymentVoucher',
         ]);
 
+        $routePrefix = $this->routePrefix($request);
+
         return view('employee.claims.show', [
             'claim' => $claim,
-            'routePrefix' => $this->routePrefix($request),
+            'routePrefix' => $routePrefix,
             'claimTypes' => GaClaim::CLAIM_TYPES,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation($routePrefix.'.index', $routePrefix.'.show', $claim->getRouteKey()),
         ]);
     }
 

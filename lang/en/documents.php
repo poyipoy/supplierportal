@@ -224,6 +224,13 @@ return [
             'not_applied' => 'Not applied because another selected row in the batch was refused.',
         ],
     ],
+    'po_table' => [
+        'shipments_files' => 'Shipments & Files',
+        'updated' => 'Updated',
+        'col_actions' => 'Action',
+        'no_files' => 'No files attached',
+        'mtc_manage_hint' => 'Attached per shipment.',
+    ],
     'a11y' => [
         'change_status' => 'Change :document status',
     ],

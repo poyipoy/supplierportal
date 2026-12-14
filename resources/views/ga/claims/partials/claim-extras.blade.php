@@ -1,6 +1,7 @@
 {{--
     Multi-event nominative data, UPD expense lines, shortfall link, and Advance Payment settlement panel for a claim detail page.
     @param GaClaim     $claim
+    @param string|null $extrasSection        'lines' (UPD + nominative) or 'settlement'; null renders both
     @param string|null $settleUrl            settlement form (when the viewer may settle)
     @param string|null $verifyUrl            Finance verification endpoint
     @param string|null $nominativePrintUrl   voucher print route for settled Entertainment Advance (?format=nominative)
@@ -24,6 +25,8 @@
         'advanceSettlement.gaEditor:id,name',
         'advanceSettlement.shortfallClaim.paymentVoucher',
     ]);
+    // Optional: render one half only, so record pages can put lines and settlement in separate tabs.
+    $extrasSection = $extrasSection ?? null;
     $details = $claim->resolvedEntertainmentDetails();
     $updItems = $claim->updItems;
     $settlement = $claim->advanceSettlement;
@@ -46,6 +49,7 @@
         && ! empty($nominativePrintUrl);
 @endphp
 
+@if($extrasSection !== 'settlement')
 @if($claim->isUpd() || $updItems->isNotEmpty())
     <x-ui.card :title="__('ga.upd.detail_title')">
         <div class="tw:grid tw:gap-3">
@@ -223,6 +227,9 @@
     </x-ui.card>
 @endif
 
+@endif
+
+@if($extrasSection !== 'lines')
 @if($claim->isAdvanceShortfall() && $claim->advanceClaim)
     <x-ui.alert tone="info">{{ __('ga.settlement.shortfall_description', ['number' => $claim->advanceClaim->claim_number]) }}</x-ui.alert>
 @endif
@@ -372,4 +379,5 @@
             </section>
         @endif
     </x-ui.card>
+@endif
 @endif

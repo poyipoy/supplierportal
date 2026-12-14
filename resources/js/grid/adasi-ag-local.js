@@ -101,10 +101,11 @@ export function createLocalGridTransport({
 
     const renderLocalStatusBar = ({ shown, sourceTotal, filtered }) => {
         if (!footerEl || !doc) return;
+        const footerContentHost = footerEl.querySelector?.('[data-adasi-grid-footer-content]') || footerEl;
         const shouldShow = sourceTotal > 0 || isTruncated;
         setElHidden(footerEl, !shouldShow);
         if (!shouldShow) {
-            clearNode(footerEl);
+            clearNode(footerContentHost);
             return;
         }
 
@@ -150,8 +151,8 @@ export function createLocalGridTransport({
             wrap.appendChild(meta);
         }
 
-        clearNode(footerEl);
-        footerEl.appendChild(wrap);
+        clearNode(footerContentHost);
+        footerContentHost.appendChild(wrap);
     };
 
     const dispatchLoadedEvent = (rows, sourceTotal) => {
@@ -290,4 +291,23 @@ export function createLocalGridTransport({
         reload,
         scheduleDebouncedReload,
     };
+}
+
+/**
+ * Replaces the rows of a live `mode="local"` grid with a zero-HTML payload the page already holds
+ * (for example rows fetched with `include_grid=1`). Accepts a row list or `{ rows }`.
+ */
+export function replaceLocalRows({ mode, destroyed, transport }, payload = {}) {
+    const rows = Array.isArray(payload) ? payload : payload?.rows;
+    if (mode !== 'local' || destroyed || !Array.isArray(rows)) return false;
+    transport.applyPaginatedPayload({ data: rows });
+    return true;
+}
+
+/** Shows or hides columns by field; AG Grid ignores fields it does not know. */
+export function setGridColumnsVisible(gridApi, fields = [], visible = true) {
+    const keys = [fields].flat().filter((field) => typeof field === 'string' && field !== '');
+    if (keys.length === 0 || typeof gridApi?.setColumnsVisible !== 'function') return false;
+    gridApi.setColumnsVisible(keys, Boolean(visible));
+    return true;
 }

@@ -145,6 +145,9 @@ function gridLabels(container) {
 function labelFor(entry, container, columnLabels) {
     if (entry.kind === 'filter') return columnLabels[entry.key] || entry.key;
     if (entry.kind === 'search') {
+        const dialog = container?.querySelector?.('[data-adasi-search-dialog]');
+        const dialogLabel = dialog?.getAttribute?.('data-search-global-label');
+        if (dialogLabel && dialogLabel.trim() !== '') return dialogLabel.trim();
         const input = container?.querySelector?.('[data-adasi-grid-find-input]');
         const label = input?.id ? container.querySelector?.(`label[for="${cssEscape(input.id)}"]`) : null;
         return String(label?.textContent || input?.getAttribute?.('aria-label') || 'search').trim();

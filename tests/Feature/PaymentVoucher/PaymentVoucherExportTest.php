@@ -331,24 +331,26 @@ class PaymentVoucherExportTest extends TestCase
         $this->assertEqualsCanonicalizing(['creator', 'gaClaim'], array_keys($export->query()->getEagerLoads()));
     }
 
-    public function test_claim_type_column_is_finance_only_and_maps_claim_label_or_blank(): void
+    public function test_claim_type_column_is_available_across_audiences_and_maps_claim_label_or_blank(): void
     {
+        Queue::fake();
         $finance = $this->user('finance');
-        $financeCatalog = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get('finance.payment-vouchers'))['columns'])
-            ->pluck('key')->all();
-        $purchasingCatalog = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get('purchasing.payment-vouchers'))['columns'])
-            ->pluck('key')->all();
-        $gaCatalog = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get('ga.payment-vouchers'))['columns'])
-            ->pluck('key')->all();
+        foreach (self::audiences() as [$role, $key, $route]) {
+            $columns = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get($key))['columns'])
+                ->pluck('key')->all();
+            $this->assertContains('claim_type', $columns, "Missing claim_type export column for [{$key}]");
 
-        $this->assertContains('claim_type', $financeCatalog);
-        $this->assertNotContains('claim_type', $purchasingCatalog);
-        $this->assertNotContains('claim_type', $gaCatalog);
+            $filters = collect(ExportDefinitions::toClientCatalog(ExportDefinitions::get($key))['filters'])
+                ->keyBy('name');
+            $this->assertTrue($filters->has('claim_type'), "Missing claim_type filter for [{$key}]");
+            $this->assertSame('select', $filters->get('claim_type')['type']);
+            $this->assertSame(GaClaim::CLAIM_TYPES, $filters->get('claim_type')['options']);
 
-        // Purchasing / GA exporting claim_type must be rejected with 422
-        $this->actingAs($this->user('purchasing'))
-            ->postJson(route('purchasing.payment-vouchers.export'), ['options' => ['columns' => ['voucher_number', 'claim_type']]])
-            ->assertUnprocessable();
+            $this->actingAs($this->user($role))
+                ->postJson(route($route), ['options' => ['columns' => ['voucher_number', 'claim_type']]])
+                ->assertAccepted();
+        }
+        $this->assertSame(3, ExportJob::count());
 
         // Manual voucher without GA claim -> null/blank; voucher with GA claim -> canonical label
         $dept = Department::create(['name' => 'General Affairs', 'is_active' => true]);
@@ -384,6 +386,122 @@ class PaymentVoucherExportTest extends TestCase
         $rows = $export->query()->get()->mapWithKeys(fn (PaymentVoucher $v) => [$v->voucher_number => $export->map($v)]);
         $this->assertSame('-', $rows['PV/MAN/001'][1]);
         $this->assertSame(GaClaim::claimTypeLabel(GaClaim::TYPE_UPD_EMPLOYEE), $rows['PV/CLM/002'][1]);
+    }
+
+    public function test_claim_type_filter_filters_exports_previews_suggestions_index_and_presets(): void
+    {
+        $finance = $this->user('finance');
+        $dept = Department::create(['name' => 'Operations', 'is_active' => true]);
+        $emp = Employee::create([
+            'name' => 'Dina Filter',
+            'department_id' => $dept->id,
+            'department' => $dept->name,
+            'bank_name' => 'BANK BCA',
+            'account_number' => '9876543210',
+            'account_holder_name' => 'Dina Filter',
+            'is_active' => true,
+        ]);
+
+        $entClaim = GaClaim::create([
+            'claim_number' => 'CLM-ENT-001',
+            'employee_id' => $emp->id,
+            'payee_user_id' => $finance->id,
+            'department_id' => $dept->id,
+            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+            'claim_date' => '2026-11-15',
+            'amount' => '150000.00',
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+            'submitted_by' => $finance->id,
+            'submitted_at' => now(),
+        ]);
+        $travelClaim = GaClaim::create([
+            'claim_number' => 'CLM-TRV-001',
+            'employee_id' => $emp->id,
+            'payee_user_id' => $finance->id,
+            'department_id' => $dept->id,
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+            'claim_date' => '2026-11-16',
+            'amount' => '450000.00',
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+            'submitted_by' => $finance->id,
+            'submitted_at' => now(),
+        ]);
+
+        $this->voucher($finance, ['voucher_number' => 'PV/NO/001']);
+        $this->voucher($finance, ['voucher_number' => 'PV/ENT/001', 'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE, 'payee_employee_id' => $emp->id, 'ga_claim_id' => $entClaim->id]);
+        $this->voucher($finance, ['voucher_number' => 'PV/TRV/001', 'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE, 'payee_employee_id' => $emp->id, 'ga_claim_id' => $travelClaim->id]);
+
+        $export = new PaymentVouchersExport($finance->id, ['claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL]);
+        $export->applyOptions(new ExportOptions(['voucher_number', 'claim_type'], 'xlsx', 'finance'));
+        $this->assertSame(['PV/TRV/001'], $export->query()->pluck('voucher_number')->all());
+        $this->assertSame(1, $export->progressTotalRows());
+
+        $this->actingAs($finance);
+        $this->postJson(route('finance.payment-vouchers.export'), ['claim_type' => 'INVALID_TYPE'])
+            ->assertUnprocessable();
+        $this->postJson(route('exports.preview-count'), ['export_key' => 'finance.payment-vouchers', 'claim_type' => 'INVALID_TYPE'])
+            ->assertUnprocessable();
+
+        $this->postJson(route('exports.preview-count'), ['export_key' => 'finance.payment-vouchers', 'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL])
+            ->assertOk()
+            ->assertJson(['total_rows' => 1]);
+
+        $this->getJson(route('exports.search-suggestions', [
+            'export_key' => 'finance.payment-vouchers',
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+        ]))
+            ->assertOk()
+            ->assertJsonFragment(['value' => 'PV/TRV/001'])
+            ->assertJsonMissing(['value' => 'PV/ENT/001'])
+            ->assertJsonMissing(['value' => 'PV/NO/001']);
+
+        $this->postJson(route('export-presets.store'), [
+            'export_key' => 'finance.payment-vouchers',
+            'name' => 'Business travel vouchers',
+            'columns' => ['voucher_number', 'claim_type'],
+            'format' => 'xlsx',
+            'filters' => ['claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL],
+        ])->assertCreated();
+
+        foreach (self::audiences() as [$role, $key, $route, $index]) {
+            $page = $this->actingAs($this->user($role))
+                ->get(route($index, ['claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL]))
+                ->assertOk()
+                ->assertSee('name="claim_type"', false)
+                ->assertSee('"field":"claim_type"', false)
+                ->assertSee('PV/TRV/001')
+                ->assertDontSee('PV/ENT/001')
+                ->assertDontSee('PV/NO/001');
+
+            foreach (GaClaim::CLAIM_TYPES as $claimType) {
+                $page->assertSee(GaClaim::claimTypeLabel($claimType));
+            }
+        }
+
+        $gridAll = $this->actingAs($finance)
+            ->getJson(route('finance.payment-vouchers.grid-data', ['sort' => [['col' => 'claim_type', 'dir' => 'desc']]]))
+            ->assertOk();
+        $this->assertSame(
+            ['PV/ENT/001', 'PV/TRV/001', 'PV/NO/001'],
+            array_map(static fn (array $row): ?string => $row['cells']['voucher_number']['raw'] ?? null, $gridAll->json('data')),
+        );
+        $gridByNumber = collect($gridAll->json('data'))->keyBy(static fn (array $row): string => (string) $row['cells']['voucher_number']['raw']);
+        $this->assertSame(GaClaim::TYPE_BUSINESS_TRAVEL, $gridByNumber['PV/TRV/001']['cells']['claim_type']['raw']);
+        $this->assertSame(GaClaim::claimTypeLabel(GaClaim::TYPE_BUSINESS_TRAVEL), $gridByNumber['PV/TRV/001']['cells']['claim_type']['formatted']);
+        $this->assertNull($gridByNumber['PV/NO/001']['cells']['claim_type']['raw']);
+        $this->assertSame('—', $gridByNumber['PV/NO/001']['cells']['claim_type']['formatted']);
+
+        $voucherNumbersFor = function (array $criterion): array {
+            $res = $this->getJson(route('finance.payment-vouchers.grid-data', ['filters' => ['claim_type' => $criterion]]))->assertOk();
+
+            return array_map(static fn (array $row): string => (string) $row['cells']['voucher_number']['raw'], $res->json('data'));
+        };
+
+        $this->assertSame(['PV/TRV/001'], $voucherNumbersFor(['op' => 'eq', 'val' => GaClaim::TYPE_BUSINESS_TRAVEL]));
+        $this->assertEqualsCanonicalizing(['PV/ENT/001', 'PV/NO/001'], $voucherNumbersFor(['op' => 'neq', 'val' => GaClaim::TYPE_BUSINESS_TRAVEL]));
+        $this->assertEqualsCanonicalizing(['PV/ENT/001', 'PV/TRV/001'], $voucherNumbersFor(['op' => 'in', 'values' => [GaClaim::TYPE_ENTERTAINMENT_SALES, GaClaim::TYPE_BUSINESS_TRAVEL]]));
+        $this->assertSame(['PV/NO/001'], $voucherNumbersFor(['op' => 'empty']));
+        $this->assertEqualsCanonicalizing(['PV/ENT/001', 'PV/TRV/001'], $voucherNumbersFor(['op' => 'not_empty']));
     }
 
     public function test_actor_without_voucher_access_cannot_run_the_export_in_the_worker(): void

@@ -3,9 +3,12 @@
 namespace App\Support\Grid;
 
 use App\Models\Attachment;
+use App\Models\GaClaimDocument;
 use App\Models\LocalGoodsReceipt;
 use App\Models\LocalInvoice;
 use App\Models\MaterialClaim;
+use App\Models\PaymentVoucher;
+use App\Models\PaymentVoucherDocument;
 use App\Models\PurchaseOrder;
 use App\Models\Shipment;
 use App\Services\RegionalDisplayFormatter;
@@ -95,7 +98,7 @@ final class MmtSatelliteLocalGrids
                 ['field' => 'qty', 'headerName' => __('common.fields.qty'), 'type' => 'number', 'minWidth' => 105, 'width' => 115, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'status', 'headerName' => __('local_invoice.labels.status'), 'type' => 'status', 'minWidth' => 125, 'width' => 135, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
                 ['field' => 'gr_invoice', 'headerName' => __('local_procurement.labels.gr_invoice'), 'type' => 'link', 'minWidth' => 150, 'flex' => 1, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
-                ['field' => 'gr_document', 'headerName' => __('local_procurement.gr_documents.column'), 'type' => 'link', 'minWidth' => 95, 'width' => 105, 'sortable' => false, 'filter' => false],
+                ['field' => 'gr_document', 'headerName' => __('local_procurement.gr_documents.column'), 'type' => 'link', 'minWidth' => 95, 'width' => 105, 'sortable' => false, 'filter' => 'text'],
             ],
             ...$built,
         ];
@@ -210,6 +213,79 @@ final class MmtSatelliteLocalGrids
     }
 
     /**
+     * GA claim attachments as the Documents satellite of the claim record pages.
+     *
+     * @param  iterable<GaClaimDocument>  $documents
+     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, total: int, truncated: bool}
+     */
+    public static function gaClaimDocuments(iterable $documents, RegionalDisplayFormatter $formatter): array
+    {
+        // Root-relative like every other grid URL: GridUrl rejects an absolute URL whose host has an underscore (our APP_URL).
+        return self::recordDocuments($documents, $formatter, static fn (GaClaimDocument $doc): string => PortalPath::routePath('ga-claim-documents.show', $doc), withClaimColumns: true);
+    }
+
+    /**
+     * Payment voucher attachments, opened through the portal-scoped voucher document route.
+     *
+     * @param  iterable<PaymentVoucherDocument>  $documents
+     * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, total: int, truncated: bool}
+     */
+    public static function voucherDocuments(iterable $documents, PaymentVoucher $voucher, string $routePrefix, RegionalDisplayFormatter $formatter): array
+    {
+        return self::recordDocuments($documents, $formatter, static fn (PaymentVoucherDocument $doc): string => PortalPath::routePath($routePrefix.'.documents.show', [$voucher, $doc]), withClaimColumns: false);
+    }
+
+    private static function recordDocuments(iterable $documents, RegionalDisplayFormatter $formatter, callable $openUrl, bool $withClaimColumns): array
+    {
+        $map = new GridColumnMap(array_values(array_filter([
+            GridColumn::text('file_name'),
+            $withClaimColumns ? GridColumn::text('document_type') : null,
+            $withClaimColumns ? GridColumn::number('revision_number') : null,
+            GridColumn::number('file_size'),
+            GridColumn::datetime('uploaded_at'),
+        ])));
+
+        $built = LocalGridRows::make($map, $documents, static function (GaClaimDocument|PaymentVoucherDocument $doc) use ($formatter, $openUrl, $withClaimColumns): array {
+            $url = $openUrl($doc);
+            $cells = [
+                'file_name' => GridCells::link((string) $doc->original_filename, $url, target: '_blank'),
+                'file_size' => GridCells::number((int) $doc->file_size, number_format(((int) $doc->file_size) / 1024, 1).' KB', 0),
+                'uploaded_at' => GridCells::datetime($doc->created_at, formatted: $doc->created_at ? $formatter->timestamp($doc->created_at, 'datetime_comma') : '—'),
+            ];
+            if ($withClaimColumns) {
+                $cells['document_type'] = GridCells::text((string) $doc->document_type, match ($doc->document_type) {
+                    'supporting' => __('ga.claims.document_supporting'),
+                    'refund_proof' => __('ga.record.type_refund_proof'),
+                    'settlement_receipt' => __('ga.record.type_receipt'),
+                    default => (string) $doc->document_type,
+                });
+                $cells['revision_number'] = GridCells::number((int) $doc->revision_number, (string) $doc->revision_number, 0);
+            }
+
+            return GridResponse::row(
+                id: (string) $doc->getRouteKey(),
+                cells: $cells,
+                actions: [
+                    GridAction::make(key: 'detail', label: __('local_invoice.actions.download'), url: $url, primary: true, icon: 'download', target: '_blank'),
+                ],
+                mmtRef: (string) $doc->original_filename,
+            );
+        });
+
+        return [
+            'columns' => array_values(array_filter([
+                ['field' => 'file_name', 'headerName' => __('local_procurement.mmt.fields.document_file'), 'type' => 'link', 'minWidth' => 220, 'flex' => 1.6, 'sortable' => true, 'filter' => 'text', 'searchable' => true, 'nameColumn' => true],
+                $withClaimColumns ? ['field' => 'document_type', 'headerName' => __('ga.record.col_type'), 'type' => 'text', 'minWidth' => 140, 'width' => 180, 'sortable' => true, 'filter' => 'text'] : null,
+                $withClaimColumns ? ['field' => 'revision_number', 'headerName' => __('local_invoice.labels.revision'), 'type' => 'number', 'minWidth' => 96, 'width' => 110, 'sortable' => true, 'filter' => 'number', 'align' => 'right'] : null,
+                ['field' => 'file_size', 'headerName' => __('ga.record.col_size'), 'type' => 'number', 'minWidth' => 100, 'width' => 120, 'sortable' => true, 'filter' => 'number', 'align' => 'right'],
+                ['field' => 'uploaded_at', 'headerName' => __('local_procurement.mmt.fields.uploaded_at'), 'type' => 'datetime', 'minWidth' => 160, 'width' => 190, 'sortable' => true, 'filter' => 'date'],
+                ['field' => 'actions', 'headerName' => __('common.table.action'), 'type' => 'actions', 'width' => 110, 'minWidth' => 96, 'sortable' => false, 'filter' => false, 'pinned' => 'right', 'lockPinned' => true],
+            ])),
+            ...$built,
+        ];
+    }
+
+    /**
      * @param  iterable<object>  $orderedLines
      * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, total: int, truncated: bool}
      */
@@ -251,7 +327,7 @@ final class MmtSatelliteLocalGrids
 
         return [
             'columns' => [
-                ['field' => 'line_no', 'headerName' => __('purchasing.copy.no'), 'type' => 'number', 'width' => 64, 'minWidth' => 56, 'sortable' => true, 'filter' => false],
+                ['field' => 'line_no', 'headerName' => __('purchasing.copy.no'), 'type' => 'number', 'width' => 64, 'minWidth' => 56, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'material_name', 'headerName' => __('purchasing.copy.material'), 'type' => 'text', 'minWidth' => 200, 'flex' => 1.6, 'sortable' => true, 'filter' => 'text', 'searchable' => true, 'nameColumn' => true],
                 ['field' => 'qty', 'headerName' => __('purchasing.copy.qty'), 'type' => 'number', 'width' => 100, 'minWidth' => 90, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'weight_kg', 'headerName' => __('purchasing.copy.total_weight'), 'type' => 'number', 'width' => 125, 'minWidth' => 110, 'sortable' => true, 'filter' => 'number'],

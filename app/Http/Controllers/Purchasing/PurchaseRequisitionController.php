@@ -32,6 +32,7 @@ use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
+use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\NumberFormat;
 use App\Support\PortalPath;
@@ -39,6 +40,7 @@ use App\Support\Procurement\LogisticsTerms;
 use App\Support\PurchasingNavigation;
 use App\Support\SpreadsheetImportReader;
 use DomainException;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,9 +80,17 @@ class PurchaseRequisitionController extends Controller
         $initialSearch = trim((string) ($filters['search'] ?? ''));
         $scopeChips = [];
         if (! empty($filters['period_id'])) {
-            $period = $periods->firstWhere('id', (int) $filters['period_id']);
-            if ($period instanceof Period) {
-                $scopeChips[] = ['name' => 'period_id', 'value' => (string) $period->id, 'label' => __('purchasing.copy.period'), 'valueLabel' => (string) $period->display_label];
+            $periodIds = is_array($filters['period_id']) ? array_map('intval', $filters['period_id']) : [(int) $filters['period_id']];
+            $labels = collect($periodIds)
+                ->map(static fn (int $pid) => $periods->firstWhere('id', $pid)?->display_label)
+                ->filter()
+                ->values()
+                ->all();
+            if ($labels !== []) {
+                $valueLabel = count($labels) === 1
+                    ? (string) $labels[0]
+                    : __('table.lookup.selected_summary_more', ['first' => (string) $labels[0], 'count' => count($labels) - 1]);
+                $scopeChips[] = ['name' => 'period_id', 'value' => implode(',', array_map('strval', $periodIds)), 'label' => __('purchasing.copy.period'), 'valueLabel' => $valueLabel];
             }
         }
 
@@ -692,7 +702,7 @@ class PurchaseRequisitionController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request, RegionalDisplayFormatter $regionalFormatter)
     {
         $periods = Period::where('status', 'open')->orderByDesc('year')->orderByRaw('month IS NULL DESC')->orderByDesc('month')->get();
         $suppliers = User::importEligible()
@@ -705,7 +715,23 @@ class PurchaseRequisitionController extends Controller
                 ->with('error', __('purchasing.copy.no_active_open_period_please_contact_admin_to_open_a_period'));
         }
 
-        return view('purchasing.pr.create', compact('periods', 'suppliers'));
+        $duplicatePr = null;
+        $duplicateParam = trim((string) $request->query('duplicate', ''));
+        if ($duplicateParam !== '') {
+            $candidate = (new PurchaseRequisition)->resolveRouteBinding($duplicateParam);
+            if ($candidate instanceof PurchaseRequisition) {
+                $candidate->load([
+                    'items.hsCodeRule:id,material_category',
+                    'items.materialMaster:id,material_code,hs_category',
+                    'invitedSuppliers:id',
+                ]);
+                $duplicatePr = $candidate;
+            }
+        }
+
+        $prFormContext = $this->buildPrFormViewContext(null, $regionalFormatter, $request);
+
+        return view('purchasing.pr.create', compact('periods', 'suppliers', 'duplicatePr', 'prFormContext'));
     }
 
     public function importTemplate()
@@ -847,11 +873,15 @@ class PurchaseRequisitionController extends Controller
         $validated = $request->validated();
 
         try {
-            $this->submissionService->create($validated, auth()->user());
+            $pr = $this->submissionService->create($validated, auth()->user());
 
             $message = $validated['action'] === 'submitted'
                 ? __('purchasing.copy.purchase_requisition_successfully_submitted')
                 : __('purchasing.copy.purchase_requisition_successfully_saved_as_draft');
+
+            if ($validated['action'] === 'draft' && ($validated['save_mode'] ?? 'exit') === 'stay') {
+                return redirect()->route('purchasing.requisitions.edit', $pr)->with('success', $message);
+            }
 
             return redirect(PurchasingNavigation::backUrl('purchasing.requisitions.index'))->with('success', $message);
 
@@ -959,6 +989,42 @@ class PurchaseRequisitionController extends Controller
         ));
     }
 
+    public function showLine(
+        Request $request,
+        PurchaseRequisition $requisition,
+        PrItem $prItem,
+    ): View {
+        abort_unless((int) $prItem->pr_id === (int) $requisition->id, 404);
+
+        $requisition->loadMissing('period');
+        $prItem->load([
+            'hsCodeRule:id,material_category',
+            'materialMaster:id,material_code,hs_category',
+            'quotationItems' => static fn ($q) => $q->with([
+                'quotation.supplier.supplier',
+            ])->orderBy('id'),
+        ]);
+
+        $orderedIds = $requisition->items()->orderBy('id')->pluck('id')->all();
+        $recordNav = PurchasingNavigation::siblingLineNavigation(
+            $orderedIds,
+            $prItem->id,
+            static fn (string|int $id): string => PortalPath::routePath(
+                'purchasing.requisitions.lines.show',
+                ['requisition' => $requisition, 'prItem' => HashidCodec::encode((int) $id)],
+                $request,
+            ),
+        );
+
+        return view('purchasing.pr.line-show', [
+            'pr' => $requisition,
+            'prItem' => $prItem,
+            'quotationItems' => $prItem->quotationItems,
+            'prUrl' => PortalPath::routePath('purchasing.requisitions.show', $requisition, $request),
+            'recordNav' => $recordNav,
+        ]);
+    }
+
     /**
      * Terminally cancel a submitted Purchase Requisition that has zero quotations.
      */
@@ -1010,10 +1076,11 @@ class PurchaseRequisitionController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(string $id)
+    public function edit(Request $request, string $id, RegionalDisplayFormatter $regionalFormatter)
     {
         $pr = PurchaseRequisition::with([
             'period',
+            'creator',
             'items.hsCodeRule:id,material_category',
             'items.materialMaster:id,material_code,hs_category',
             'invitedSuppliers.supplier',
@@ -1037,7 +1104,55 @@ class PurchaseRequisitionController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('purchasing.pr.edit', compact('pr', 'periods', 'suppliers'));
+        $prFormContext = $this->buildPrFormViewContext($pr, $regionalFormatter, $request);
+
+        return view('purchasing.pr.edit', compact('pr', 'periods', 'suppliers', 'prFormContext'));
+    }
+
+    /**
+     * Build formatted Infor LN tdpur2600m000 form metadata (requester, timestamps, bounded edit navigation).
+     *
+     * @return array<string, mixed>
+     */
+    private function buildPrFormViewContext(
+        ?PurchaseRequisition $pr,
+        RegionalDisplayFormatter $regionalFormatter,
+        Request $request,
+    ): array {
+        $requester = $pr?->creator ?? $request->user();
+        $timestamp = $pr?->created_at ?? BusinessTime::now();
+        $navUrls = ['first' => null, 'prev' => null, 'next' => null, 'last' => null];
+
+        if ($pr instanceof PurchaseRequisition && $request->user()) {
+            $ownerScope = static fn () => PurchaseRequisition::query()
+                ->select(['id'])
+                ->where('created_by', $request->user()->id)
+                ->whereIn('status', ['draft', 'rejected']);
+
+            $first = $ownerScope()->orderBy('id')->first();
+            $last = $ownerScope()->orderByDesc('id')->first();
+            $prev = $ownerScope()->where('id', '<', $pr->id)->orderByDesc('id')->first();
+            $next = $ownerScope()->where('id', '>', $pr->id)->orderBy('id')->first();
+
+            $toEdit = static fn (?PurchaseRequisition $target): ?string => $target && $target->id !== $pr->id
+                ? route('purchasing.requisitions.edit', $target)
+                : null;
+
+            $navUrls = [
+                'first' => $toEdit($first),
+                'prev' => $toEdit($prev),
+                'next' => $toEdit($next),
+                'last' => $toEdit($last),
+            ];
+        }
+
+        return [
+            'requester_code' => $requester ? str_pad((string) $requester->id, 4, '0', STR_PAD_LEFT) : '',
+            'requester_name' => $requester ? (string) $requester->name : '',
+            'date_display' => $regionalFormatter->timestamp($timestamp, 'date'),
+            'time_display' => $regionalFormatter->time($timestamp),
+            'nav_urls' => $navUrls,
+        ];
     }
 
     /**
@@ -1060,6 +1175,10 @@ class PurchaseRequisitionController extends Controller
             $message = $validated['action'] === 'submitted'
                 ? __('purchasing.copy.purchase_requisition_successfully_submitted')
                 : __('purchasing.copy.draft_purchase_requisition_successfully_updated');
+
+            if ($validated['action'] === 'draft' && ($validated['save_mode'] ?? 'exit') === 'stay') {
+                return redirect()->route('purchasing.requisitions.edit', $pr)->with('success', $message);
+            }
 
             return redirect(PurchasingNavigation::backUrl('purchasing.requisitions.index'))->with('success', $message);
 

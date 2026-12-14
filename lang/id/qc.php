@@ -192,6 +192,10 @@ return [
         'start' => 'Mulai Inspeksi QC: :number - ADASI Portal',
         'detail' => 'Detail Inspeksi QC: :number - ADASI Portal',
     ],
+    'record' => [
+        'tab_items' => 'Item Diinspeksi',
+        'tab_ng_evidence' => 'Bukti NG',
+    ],
     'page' => [
         'report_title' => 'Laporan Inspeksi — :po',
         'actual_weight' => 'Berat Aktual: :weight Kg',

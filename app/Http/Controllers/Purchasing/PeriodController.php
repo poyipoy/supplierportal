@@ -126,7 +126,17 @@ class PeriodController extends Controller
                 'field' => 'month',
                 'headerName' => __('purchasing.copy.scope'),
                 'type' => 'text',
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => array_merge(
+                    [['value' => 'annual', 'label' => __('purchasing.copy.annual')]],
+                    array_map(
+                        static fn (int $m): array => [
+                            'value' => (string) $m,
+                            'label' => date('F', mktime(0, 0, 0, $m, 1)).' ('.$m.')',
+                        ],
+                        range(1, 12),
+                    ),
+                ),
                 'sortable' => true,
                 'width' => 165,
                 'minWidth' => 125,
@@ -182,7 +192,18 @@ class PeriodController extends Controller
     {
         return GridColumnMap::make([
             GridColumn::text('name', 'periods.name', searchable: true, filterable: true, sortable: true),
-            GridColumn::number('month', 'periods.month', searchable: false, filterable: false, sortable: true),
+            GridColumn::enum(
+                key: 'month',
+                dbColumn: 'periods.month',
+                allowedValues: ['annual', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'],
+                searchable: false,
+                filterable: true,
+                sortable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    $expr = "CASE WHEN periods.month IS NULL THEN 'annual' ELSE CAST(periods.month AS CHAR) END";
+                    GridEloquentFilters::applySubqueryEnum($q, $expr, $criterion);
+                },
+            ),
             GridColumn::number('year', 'periods.year', searchable: true, filterable: true, sortable: true),
             GridColumn::enum('status', 'periods.status', ['open', 'closed'], searchable: false, filterable: true, sortable: true),
             GridColumn::text(

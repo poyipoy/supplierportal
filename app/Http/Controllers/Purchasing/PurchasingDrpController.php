@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Purchasing;
 
+use App\Http\Controllers\Concerns\ShowsDrpLine;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Finance\LocalInvoiceSettlementController;
 use App\Models\GaClaim;
 use App\Models\LocalInvoiceVoucher;
 use App\Models\PaymentBatch;
+use App\Models\PaymentItem;
 use App\Models\SupplierOverpaymentRefund;
 use App\Services\Payment\PaymentVoucherService;
 use App\Support\Grid\FinanceDrpGridBuilder;
 use App\Support\Grid\GridResponse;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -22,6 +25,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class PurchasingDrpController extends Controller
 {
+    use ShowsDrpLine;
+
     public function indexSupplier(Request $request, FinanceDrpGridBuilder $gridBuilder): View
     {
         return view('purchasing.drp.supplier', $gridBuilder->supplierBatchesSsr($request, readOnly: true));
@@ -58,8 +63,22 @@ class PurchasingDrpController extends Controller
 
         return view('purchasing.drp.show', [
             'batch' => $batch,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation(
+                ['purchasing.drp.'.($batch->batch_type === PaymentBatch::TYPE_GA ? 'ga' : 'supplier'), 'purchasing.drp.paid.index'],
+                'purchasing.drp.show',
+                $batch->getRouteKey(),
+            ),
             'voucherService' => $voucherService,
         ]);
+    }
+
+    public function showLine(
+        PaymentBatch $batch,
+        PaymentItem $paymentItem,
+        PaymentVoucherService $voucherService,
+        Request $request,
+    ): View {
+        return $this->renderDrpLine($batch, $paymentItem, $voucherService, $request, readOnly: true);
     }
 
     public function indexPaid(Request $request, FinanceDrpGridBuilder $gridBuilder): View|JsonResponse

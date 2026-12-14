@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 const app = read('resources/js/app.js');
 
 test('page-specific modules are not part of the entry bundle', () => {
-    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select']) {
+    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select', 'workbench-360', 'pr-infor-form', 'record-workspace', 'lookup-modal', 'chart-dialog', 'comparison-flush', 'inter-supplier-offer-grid']) {
         assert.doesNotMatch(app, new RegExp(`^import[^\\n]*'\\./${module}(\\.js)?'`, 'm'), `${module} must stay a dynamic import`);
         assert.match(app, new RegExp(`import\\('\\./${module}'\\)`), `${module} must still be loaded where its markup is present`);
     }
@@ -43,10 +43,18 @@ test('each marker selector matches the markup that needs the module', () => {
         ['[data-quotation-entry-config]', 'resources/views/supplier/quotations/create.blade.php', 'data-quotation-entry-config'],
         ['#interSupplierConfig', 'resources/views/purchasing/comparison/_inter_supplier_content.blade.php', 'id="interSupplierConfig"'],
         ['[data-adasi-matrix]', 'resources/views/purchasing/comparison/_inter_supplier_content.blade.php', 'data-adasi-matrix'],
+        ['[data-comparison-toolbar]', 'resources/views/components/purchasing/comparison-toolbar.blade.php', 'data-comparison-toolbar'],
+        ['[data-inter-comparison-matrix], [data-inter-award-form]', 'resources/views/purchasing/comparison/_inter_supplier_content.blade.php', 'data-inter-award-form'],
         ['[data-adasi-matrix]', 'resources/views/supplier/shipments/create.blade.php', 'data-adasi-matrix'],
         ['[data-group-toggle]', 'resources/views/supplier/shipments/create.blade.php', 'data-group-toggle'],
         ['[data-group-toggle]', 'resources/views/procurement/_po_group_banner_row.blade.php', 'data-group-toggle'],
         ['[data-range-select]', 'resources/views/supplier/po/show.blade.php', 'data-range-select'],
+        ['[data-workbench-360]', 'resources/views/components/ui/workbench-360.blade.php', 'data-workbench-360'],
+        ['[data-adasi-chart-dialog]', 'resources/views/components/ui/chart-dialog.blade.php', 'data-adasi-chart-dialog'],
+        ['[data-pr-infor-form]', 'resources/views/purchasing/pr/create.blade.php', 'data-pr-infor-form'],
+        ['[data-pr-infor-form]', 'resources/views/purchasing/pr/edit.blade.php', 'data-pr-infor-form'],
+        ['[data-ui-browse-field], [data-ui-lookup-modal]', 'resources/views/components/ui/browse-field.blade.php', 'data-ui-browse-field'],
+        ['[data-record-workspace]', 'resources/views/components/ui/record-workspace.blade.php', 'data-record-workspace'],
     ];
     for (const [selector, view, markup] of markers) {
         assert.ok(app.includes(selector), `app.js gates on ${selector}`);

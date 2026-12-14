@@ -56,6 +56,18 @@ class NotificationPreferenceService
         return null;
     }
 
+    /** Resolve a broadcast `event` string to a registry key the user is eligible for. */
+    public function keyForSourceEvent(User $user, string $sourceEvent): ?string
+    {
+        foreach ($this->eventsFor($user) as $key => $event) {
+            if (($event['source_event'] ?? null) === $sourceEvent) {
+                return (string) $key;
+            }
+        }
+
+        return null;
+    }
+
     public function eventsFor(User $user): array
     {
         return array_filter($this->registry(), fn (array $event): bool => $this->eligible($user, $event));

@@ -30,10 +30,11 @@
     // A series with nothing plotted keeps no legend entry; the excluded list explains why.
     // Swatches are always filled in the series color (an Indicative first point must not make the
     // legend hollow); line charts keep each series' own point shape so legend and markers match.
-    function legend(shape = 'rectRounded') {
+    function legend(shape = 'rect') {
         return {
-            position: 'top',
-            align: 'start',
+            // Infor-style legend: centred under the plot with square swatches.
+            position: 'bottom',
+            align: 'center',
             labels: {
                 usePointStyle: true,
                 ...(shape ? { pointStyle: shape } : {}),
@@ -135,9 +136,10 @@
                         legend: legend(),
                         tooltip: {
                             callbacks: {
+                                // The value is parsed.x when the chart dialog lays the bars horizontally.
                                 label: (context) => tooltipLines(
                                     context.dataset.tooltipMeta[context.dataIndex],
-                                    context.dataset.label + ': ' + format(context.parsed.y, chart.basis) + '/kg',
+                                    context.dataset.label + ': ' + format(context.chart?.options?.indexAxis === 'y' ? context.parsed.x : context.parsed.y, chart.basis) + '/kg',
                                     i18n,
                                 ),
                             },
@@ -279,7 +281,11 @@
 
     window.initHistoricalPrComparison = function() {
         const configEl = document.getElementById('historicalPrConfig');
-        if (!configEl) return;
+        if (!configEl) {
+            // A server-tab swap away from PR mode leaves no chart behind the Show Chart dialog.
+            if (window.AdasiChartDialogProviders) delete window.AdasiChartDialogProviders.historicalPrChartDialog;
+            return;
+        }
         let config;
         try {
             config = JSON.parse(configEl.textContent);
@@ -295,6 +301,7 @@
         const excludedEl = document.getElementById('historicalPrChartExcluded');
         const poSummaryEl = document.getElementById('historicalPrPoSummary');
         const itemSelect = document.querySelector('[data-historical-chart-item]');
+        const itemDisplay = document.getElementById('historicalPrChartItemDisplay');
         const guard = window.createComparisonRequestGuard();
         const state = { mode: config.chart, item: config.chartItem, label: config.chartItemLabel, charts: config.charts, po: config.poHistory };
         const format = (value, currency) => (value === null || value === undefined ? '-' : window.formatAnalyticMoney(value, currency || 'IDR', 4));
@@ -318,13 +325,8 @@
             element.append(title, list);
         }
 
-        function render() {
-            window.destroyComparisonActiveInstances();
-            document.querySelectorAll('[data-historical-chart-mode]').forEach((button) => {
-                button.setAttribute('aria-pressed', button.dataset.historicalChartMode === state.mode ? 'true' : 'false');
-            });
-            if (!state.charts) return;
-
+        // One build for the page chart and the Show Chart dialog: config, declared basis and excluded series.
+        function buildState() {
             const colors = window.AdasiChart ? window.AdasiChart.getColors() : fallbackColors();
             const theme = window.AdasiChart
                 ? {
@@ -349,7 +351,27 @@
                 basis = state.charts.current_previous.axis_label;
                 excluded = state.charts.current_previous.excluded.map((entry) => entry.supplier + (entry.series === 'previous' ? ' (' + i18n.previous + ')' : '') + ': ' + entry.reason_label);
             }
+            const basisCurrency = state.mode === 'po_history'
+                ? (state.po && state.po.currency)
+                : (state.mode === 'quote_trend' ? state.charts.quote_trend.basis : state.charts.current_previous.basis);
+            if (!built.empty) {
+                // Keyboard readout in the declared basis; quotation points are read by their real date.
+                built.config.options.plugins.adasiA11y = {
+                    format: (value) => format(value, basisCurrency) + '/kg',
+                    ...(state.mode === 'quote_trend' ? { formatLabel: (x) => formatDate(x) } : {}),
+                };
+            }
+            return { built, excluded, basis, basisCurrency };
+        }
 
+        function render() {
+            window.destroyComparisonActiveInstances();
+            document.querySelectorAll('[data-historical-chart-mode]').forEach((button) => {
+                button.setAttribute('aria-pressed', button.dataset.historicalChartMode === state.mode ? 'true' : 'false');
+            });
+            if (!state.charts) return;
+
+            const { built, excluded, basis } = buildState();
             if (basisEl) basisEl.textContent = basis;
             setList(excludedEl, excluded);
             if (poSummaryEl) {
@@ -377,14 +399,6 @@
                 }
             }
             if (!built.empty && canvas && typeof Chart !== 'undefined') {
-                // Keyboard readout in the declared basis; quotation points are read by their real date.
-                const basisCurrency = state.mode === 'po_history'
-                    ? (state.po && state.po.currency)
-                    : (state.mode === 'quote_trend' ? state.charts.quote_trend.basis : state.charts.current_previous.basis);
-                built.config.options.plugins.adasiA11y = {
-                    format: (value) => format(value, basisCurrency) + '/kg',
-                    ...(state.mode === 'quote_trend' ? { formatLabel: (x) => formatDate(x) } : {}),
-                };
                 if (built.config?.type === 'bar') {
                     window.AdasiChart?.fitScrollWidth?.(canvas, {
                         categories: built.config.data?.labels?.length || 0,
@@ -402,6 +416,30 @@
             window.syncComparisonState(url.toString());
         }
 
+        // Infor "Show Chart" dialog (resources/js/chart-dialog.js): the charted PR item in the chart mode the
+        // page shows, built fresh from the same state. Current vs previous bars may turn horizontal; the
+        // quotation trend and the purchase history are dated lines. No Refresh: the page chart has no reload
+        // of its own beyond picking another item.
+        const modeLabel = () => document.querySelector('[data-historical-chart-mode="' + state.mode + '"]')?.textContent?.trim() || '';
+        window.AdasiChartDialogProviders = window.AdasiChartDialogProviders || {};
+        window.AdasiChartDialogProviders.historicalPrChartDialog = {
+            records: () => (state.charts ? [{ label: state.label || '' }] : []),
+            index: () => 0,
+            type: () => (state.mode === 'current_previous' ? 'bar' : 'line'),
+            types: () => (state.mode === 'current_previous' ? ['bar', 'barH'] : ['line']),
+            axes: () => [],
+            title: () => state.label || '',
+            subtitle: () => (state.charts ? [modeLabel(), buildState().basis].filter(Boolean).join(' · ') : ''),
+            formatValue: (value) => format(value, state.charts ? buildState().basisCurrency : config.currency) + '/kg',
+            // The page tooltip adds the original price, rate and PR per point; it reads the active value axis.
+            ownTooltip: true,
+            build: () => {
+                if (!state.charts) return null;
+                const { built } = buildState();
+                return built.empty ? null : built.config;
+            },
+        };
+
         document.querySelectorAll('[data-historical-chart-mode]').forEach((button) => {
             button.addEventListener('click', () => {
                 state.mode = button.dataset.historicalChartMode;
@@ -411,6 +449,7 @@
         });
 
         itemSelect?.addEventListener('change', async () => {
+            if (itemDisplay) itemDisplay.title = itemDisplay.value;
             const request = guard.start();
             const url = new URL(config.dataUrl, window.location.origin);
             url.search = new URL(window.location.href).search;
@@ -428,7 +467,11 @@
                 state.po = payload.poHistory;
                 window.AdasiRenderCompanyReferencePanel?.(
                     payload.companyReferenceBenchmark ? [payload.companyReferenceBenchmark] : [],
-                    { currency: payload.currency || config.currency || 'IDR', prMode: true }
+                    {
+                        currency: payload.currency || config.currency || 'IDR',
+                        prMode: true,
+                        html: typeof payload.companyReferenceHtml === 'string' ? payload.companyReferenceHtml : undefined,
+                    }
                 );
                 render();
                 syncUrl();
@@ -621,11 +664,15 @@
             }
         }
 
-        document.querySelectorAll('[data-historical-drawer]').forEach((button) => {
-            button.addEventListener('click', () => {
-                window.dispatchEvent(new CustomEvent('open-ui-dialog', { detail: 'historical-quotation-dialog' }));
-                loadDrawer(button);
-            });
+        // The history grid's `history` toolbar action is client-only: cancel the (never sent)
+        // POST and open the drawer with the row's meta.history_drawer descriptor.
+        document.getElementById('historicalPrHistoryGrid')?.addEventListener('adasi:ag-grid:action', (event) => {
+            if (event.detail?.action?.key !== 'history') return;
+            event.preventDefault();
+            const target = event.detail?.rowData?.meta?.history_drawer;
+            if (!target?.pr_item || !target?.supplier) return;
+            window.dispatchEvent(new CustomEvent('open-ui-dialog', { detail: 'historical-quotation-dialog' }));
+            loadDrawer({ dataset: { prItem: target.pr_item, supplier: target.supplier, title: target.title || '' } });
         });
 
         render();

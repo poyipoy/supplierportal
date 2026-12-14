@@ -3,6 +3,7 @@
 namespace Tests\Feature\Grid;
 
 use App\Models\Department;
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\Period;
 use App\Models\User;
@@ -124,6 +125,7 @@ class GridFirstCreatePagesTest extends TestCase
             ->get(route('finance.payment-vouchers.index', [
                 'status' => PaymentVoucher::STATUS_FINAL,
                 'department' => PaymentVoucher::DEPT_GA,
+                'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
                 'payee_type' => PaymentVoucher::PAYEE_MANUAL,
                 'payee_department' => $department->hash,
                 'date_from' => '2026-12-01',
@@ -138,6 +140,7 @@ class GridFirstCreatePagesTest extends TestCase
         $this->assertSame([
             'status' => ['op' => 'eq', 'val' => PaymentVoucher::STATUS_FINAL],
             'source_department' => ['op' => 'eq', 'val' => PaymentVoucher::DEPT_GA],
+            'claim_type' => ['op' => 'eq', 'val' => GaClaim::TYPE_BUSINESS_TRAVEL],
         ], $config['initialFilters']);
         $this->assertSame('VC/12', $config['initialSearch']);
         foreach (['payee_type' => PaymentVoucher::PAYEE_MANUAL, 'payee_department' => $department->hash, 'date_from' => '2026-12-01'] as $name => $value) {

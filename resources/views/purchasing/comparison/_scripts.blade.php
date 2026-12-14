@@ -16,7 +16,6 @@
         chart: @json($comparisonIcon('chart-no-axes-combined', 'md')),
         chartEmpty: @json($comparisonIcon('chart-no-axes-combined', 'lg', 'tw:size-8')),
         warning: @json($comparisonIcon('triangle-alert', 'sm', 'tw:mt-0.5 tw:shrink-0 tw:text-warning')),
-        sortDesc: @json($comparisonIcon('arrow-down', 'xs', 'tw:shrink-0 tw:text-current')),
     };
 
     // Mission 07: analytics amounts in the selected analysis currency (IDR keeps Rp).
@@ -849,6 +848,9 @@
                     yBeginAtZero: isBarChart,
                     yGrace: isBarChart ? null : '12%',
                     yFormat: (value) => formatMoney(value),
+                    // Infor-style axis titles: unit on the value axis, dimension on the category axis.
+                    yTitle: currency + ' / Kg',
+                    xTitle: (isMaterialAxis ? i18n.axisMaterial : i18n.axisPeriod) || null,
                     xGrid: false,
                     xOffset: padSparseLine,
                     xMaxRotation: 45,
@@ -917,194 +919,6 @@
         };
     })();
     // </historical-standalone-chart>
-
-    // <historical-supporting-filters> Pure state helpers (tests/js/historical-supporting-filters.test.mjs).
-    (function() {
-        const VALID_DIRECTIONS = new Set(['increased', 'decreased', 'unchanged']);
-        const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-        function emptyState() {
-            return {
-                categories: [],
-                doc_search: '',
-                source_currencies: [],
-                start_date: null,
-                end_date: null,
-                price_min: null,
-                price_max: null,
-                change_direction: null,
-            };
-        }
-
-        function cleanArray(values, { uppercase = false } = {}) {
-            const list = Array.isArray(values) ? values : (values ? [values] : []);
-            const seen = new Set();
-            const out = [];
-            list.forEach((entry) => {
-                const raw = String(entry ?? '').trim();
-                const val = uppercase ? raw.toUpperCase() : raw;
-                if (val !== '' && !seen.has(val)) {
-                    seen.add(val);
-                    out.push(val);
-                }
-            });
-            return out;
-        }
-
-        function cleanDate(value) {
-            const trimmed = String(value ?? '').trim();
-            return DATE_RE.test(trimmed) ? trimmed : null;
-        }
-
-        function cleanPrice(value) {
-            const trimmed = String(value ?? '').trim();
-            if (trimmed === '') return null;
-            const parsed = Number(trimmed);
-            if (!Number.isFinite(parsed) || parsed < 0) return null;
-            return trimmed;
-        }
-
-        function normalize(raw = {}) {
-            const categories = cleanArray(raw?.categories);
-            const docSearch = String(raw?.doc_search ?? '').trim().slice(0, 100);
-            const sourceCurrencies = cleanArray(raw?.source_currencies, { uppercase: true });
-            let startDate = cleanDate(raw?.start_date);
-            let endDate = cleanDate(raw?.end_date);
-            if (startDate && endDate && startDate > endDate) {
-                [startDate, endDate] = [endDate, startDate];
-            }
-            let priceMin = cleanPrice(raw?.price_min);
-            let priceMax = cleanPrice(raw?.price_max);
-            if (priceMin !== null && priceMax !== null && Number(priceMin) > Number(priceMax)) {
-                [priceMin, priceMax] = [priceMax, priceMin];
-            }
-            const rawDir = String(raw?.change_direction ?? '').trim().toLowerCase();
-            const changeDirection = VALID_DIRECTIONS.has(rawDir) ? rawDir : null;
-
-            return {
-                categories,
-                doc_search: docSearch,
-                source_currencies: sourceCurrencies,
-                start_date: startDate,
-                end_date: endDate,
-                price_min: priceMin,
-                price_max: priceMax,
-                change_direction: changeDirection,
-            };
-        }
-
-        function countActive(state) {
-            const s = normalize(state);
-            let count = 0;
-            if (s.categories.length > 0) count++;
-            if (s.doc_search !== '') count++;
-            if (s.source_currencies.length > 0) count++;
-            if (s.start_date !== null || s.end_date !== null) count++;
-            if (s.price_min !== null || s.price_max !== null) count++;
-            if (s.change_direction !== null) count++;
-            return count;
-        }
-
-        function clearKey(state, key) {
-            const next = normalize(state);
-            if (key === 'categories') return { ...next, categories: [] };
-            if (key === 'doc_search') return { ...next, doc_search: '' };
-            if (key === 'source_currencies') return { ...next, source_currencies: [] };
-            if (key === 'date_range') return { ...next, start_date: null, end_date: null };
-            if (key === 'price_range') return { ...next, price_min: null, price_max: null };
-            if (key === 'change_direction') return { ...next, change_direction: null };
-            return next;
-        }
-
-        function buildChips(state, options = {}) {
-            const s = normalize(state);
-            const chips = [];
-            const chipLabels = options.chips || {};
-            const categoryLabels = options.categoryLabels || {};
-            const changeLabels = options.changeLabels || {};
-            const currency = options.currency || 'IDR';
-            const formatPrice = options.formatPrice || ((v) => String(v));
-
-            if (s.categories.length > 0) {
-                chips.push({
-                    key: 'categories',
-                    label: chipLabels.categories || 'Category',
-                    value: s.categories.map((key) => categoryLabels[key] || key).join(', '),
-                });
-            }
-            if (s.doc_search !== '') {
-                chips.push({
-                    key: 'doc_search',
-                    label: chipLabels.doc_search || 'PR / PO',
-                    value: s.doc_search,
-                });
-            }
-            if (s.source_currencies.length > 0) {
-                chips.push({
-                    key: 'source_currencies',
-                    label: chipLabels.source_currencies || 'Currency',
-                    value: s.source_currencies.join(', '),
-                });
-            }
-            if (s.start_date !== null || s.end_date !== null) {
-                chips.push({
-                    key: 'date_range',
-                    label: chipLabels.date_range || 'PO Date',
-                    value: `${s.start_date || '...'} - ${s.end_date || '...'}`,
-                });
-            }
-            if (s.price_min !== null || s.price_max !== null) {
-                const minText = s.price_min !== null ? formatPrice(s.price_min) : '...';
-                const maxText = s.price_max !== null ? formatPrice(s.price_max) : '...';
-                chips.push({
-                    key: 'price_range',
-                    label: chipLabels.price_range || 'Price/kg',
-                    value: `${currency} ${minText} - ${maxText}`,
-                });
-            }
-            if (s.change_direction !== null) {
-                chips.push({
-                    key: 'change_direction',
-                    label: chipLabels.change_direction || 'Change',
-                    value: changeLabels[s.change_direction] || s.change_direction,
-                });
-            }
-            return chips;
-        }
-
-        function appendToParams(params, state) {
-            const s = normalize(state);
-            s.categories.forEach((key) => params.append('categories[]', key));
-            if (s.doc_search !== '') params.set('doc_search', s.doc_search);
-            s.source_currencies.forEach((code) => params.append('source_currencies[]', code));
-            if (s.start_date !== null) params.set('start_date', s.start_date);
-            if (s.end_date !== null) params.set('end_date', s.end_date);
-            if (s.price_min !== null) params.set('price_min', s.price_min);
-            if (s.price_max !== null) params.set('price_max', s.price_max);
-            if (s.change_direction !== null) params.set('change_direction', s.change_direction);
-        }
-
-        function hasOpenInnerPopover(dialogEl) {
-            if (!dialogEl || typeof dialogEl.querySelectorAll !== 'function') return false;
-            return Array.from(dialogEl.querySelectorAll('[id$="-popover"]')).some((el) => {
-                if (el.hidden || el.hasAttribute?.('hidden')) return false;
-                if (el.style?.display === 'none') return false;
-                if ('offsetParent' in el) return el.offsetParent !== null;
-                return true;
-            });
-        }
-
-        window.AdasiHistoricalSupportingFilters = {
-            emptyState,
-            normalize,
-            countActive,
-            clearKey,
-            buildChips,
-            appendToParams,
-            hasOpenInnerPopover,
-        };
-    })();
-    // </historical-supporting-filters>
 
     // <historical-po-date-sort> Pure helpers for Monthly PO Date ASC/DESC sorting (tests/js/historical-supporting-filters.test.mjs).
     (function() {
@@ -1314,188 +1128,20 @@
     window.AdasiRenderCompanyReferencePanel = function(items, options = {}) {
         const panel = document.getElementById('historicalCompanyReferencePanel');
         const body = document.getElementById('historicalCompanyReferenceBody');
-        const i18nEl = document.getElementById('companyReferenceI18n');
-        if (!panel || !body || !i18nEl) return;
+        // The References dialog is always server-rendered (_company_reference_items): both the
+        // material and the PR payloads carry `companyReferenceHtml`; swap it in and boot its grid.
+        if (!panel || !body || typeof options.html !== 'string') return;
 
-        let i18n = {};
-        try {
-            i18n = JSON.parse(i18nEl.textContent || '{}');
-        } catch (e) {
-            return;
+        const hasItems = Array.isArray(items) && items.filter(Boolean).length > 0;
+        body.querySelectorAll('[data-adasi-ag-grid]').forEach((gridEl) => window.AdasiAgGrid?.destroy?.(gridEl));
+        const template = document.createElement('template');
+        template.innerHTML = hasItems ? options.html : '';
+        body.replaceChildren(template.content);
+        document.getElementById('historicalCompanyReferenceEmpty')?.toggleAttribute('hidden', hasItems);
+        panel.classList.toggle('tw:hidden', !hasItems);
+        if (hasItems) {
+            window.AdasiAgGrid?.boot?.(body);
         }
-
-        const list = Array.isArray(items) ? items.filter(Boolean) : [];
-        if (list.length === 0) {
-            body.replaceChildren();
-            panel.classList.add('tw:hidden');
-            return;
-        }
-
-        const currency = options.currency || 'IDR';
-        const decimals = String(currency).toUpperCase() === 'IDR' ? 2 : 4;
-        const formatMoney = (val) => val === null || val === undefined
-            ? '—'
-            : (window.formatAnalyticMoney ? window.formatAnalyticMoney(val, currency, decimals) : `${currency} ${val}`);
-        const formatNum = (val) => val === null || val === undefined
-            ? '—'
-            : (window.AdasiPreferences?.displayNumber ? window.AdasiPreferences.displayNumber(String(Number(val)), 'decimal') : String(val));
-        const tpl = (str, params) => Object.entries(params).reduce((acc, [k, v]) => acc.replaceAll(`:${k}`, String(v ?? '')), String(str || ''));
-
-        const el = (tag, className, text) => {
-            const node = document.createElement(tag);
-            if (className) node.className = className;
-            if (text !== undefined && text !== null) node.textContent = String(text);
-            return node;
-        };
-
-        const articles = list.map((item, idx) => {
-            const article = el('article', 'tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low/40 tw:p-3.5 tw:space-y-3');
-            article.dataset.companyRefItem = '';
-
-            const header = el('div', 'tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2');
-            const titleCol = el('div', 'tw:min-w-0');
-            titleCol.append(el('div', 'tw:text-ui-sm tw:font-semibold tw:text-on-surface', item.material_label || '-'));
-            const subtitleText = item.category_key
-                ? `${item.category_name || item.category_key}${item.dimension_range ? ` (${item.dimension_range})` : ''}`
-                : (i18n.reasons?.[item.reason] || item.reason || '');
-            titleCol.append(el('div', 'tw:text-ui-xs tw:text-on-surface-variant', subtitleText));
-            header.append(titleCol);
-
-            if (!options.prMode && !i18n.prMode && Array.isArray(item.available_rules) && item.available_rules.length > 1) {
-                const ruleWrap = el('div', 'tw:flex tw:items-center tw:gap-2');
-                const selectId = `historicalCompanyRefRuleSelect_${idx}`;
-                const lbl = el('label', 'ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant', i18n.categoryLabel || '');
-                lbl.setAttribute('for', selectId);
-                const select = el('select', 'ui-input ui-input--sm tw:min-h-8 tw:w-auto ui-focus-ring');
-                select.id = selectId;
-                select.dataset.companyRefRuleSelect = '';
-                item.available_rules.forEach((ruleOpt) => {
-                    const opt = document.createElement('option');
-                    opt.value = ruleOpt.hash;
-                    opt.textContent = `${ruleOpt.category_name} (${ruleOpt.dimension_range})`;
-                    if (ruleOpt.hash === item.selected_rule_hash) opt.selected = true;
-                    select.append(opt);
-                });
-                select.addEventListener('change', () => {
-                    if (typeof options.onRuleChange === 'function') {
-                        options.onRuleChange(select.value);
-                    }
-                });
-                ruleWrap.append(lbl, select);
-                header.append(ruleWrap);
-            }
-            article.append(header);
-
-            const ytd = item.ytd_summary;
-            if (ytd && ytd.matched) {
-                const kpiGrid = el('div', 'tw:grid tw:grid-cols-2 sm:tw:grid-cols-4 tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-3');
-                const kpi1 = el('div');
-                kpi1.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', tpl(i18n.ytdAvgTemplate, { year: item.ytd_year ?? '' })));
-                kpi1.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-lg tw:font-bold tw:text-primary', formatMoney(ytd.weighted_average)));
-                kpi1.append(el('div', 'tw:text-ui-2xs tw:text-on-surface-variant ui-tabular-nums', tpl(i18n.basisTemplate, { pos: ytd.po_count ?? 0, kg: formatNum(ytd.total_kg ?? '0') })));
-
-                const kpi2 = el('div');
-                kpi2.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', i18n.bestPrice));
-                kpi2.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-success', formatMoney(ytd.lowest)));
-
-                const kpi3 = el('div');
-                kpi3.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', i18n.highestPrice));
-                kpi3.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-on-surface', formatMoney(ytd.highest)));
-
-                const kpi4 = el('div');
-                kpi4.append(el('div', 'tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant', i18n.lastPurchase));
-                kpi4.append(el('div', 'ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-on-surface', formatMoney(ytd.last_purchase)));
-
-                kpiGrid.append(kpi1, kpi2, kpi3, kpi4);
-                article.append(kpiGrid);
-            } else {
-                article.append(el('div', 'tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant', tpl(i18n.noYtdTemplate, { year: item.ytd_year ?? '' })));
-            }
-
-            if (Array.isArray(item.yearly_summaries) && item.yearly_summaries.length > 0) {
-                const tableWrap = el('div', 'tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface');
-                const table = el('table', 'ui-table ui-table--sm ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs');
-                table.append(el('caption', 'tw:sr-only', tpl(i18n.captionTemplate, { material: item.material_label || '-' })));
-                const thead = document.createElement('thead');
-                const headTr = document.createElement('tr');
-                [
-                    [i18n.year, 'tw:text-start'],
-                    [i18n.weightedAverage, 'tw:text-end'],
-                    [i18n.bestPrice, 'tw:text-end'],
-                    [i18n.highestPrice, 'tw:text-end'],
-                    [i18n.lastPurchase, 'tw:text-end'],
-                    [i18n.volume, 'tw:text-end'],
-                ].forEach(([label, cls]) => {
-                    const th = el('th', cls, label);
-                    th.scope = 'col';
-                    headTr.append(th);
-                });
-                thead.append(headTr);
-                const tbody = document.createElement('tbody');
-                item.yearly_summaries.forEach((yrRow) => {
-                    const tr = document.createElement('tr');
-                    const th = el('th', 'tw:text-start tw:font-semibold tw:whitespace-nowrap');
-                    th.scope = 'row';
-                    th.append(document.createTextNode(String(yrRow.year)));
-                    if (yrRow.is_ytd) {
-                        const badge = el('span', 'ui-status-chip ui-status-chip--info tw:ms-1', 'YTD');
-                        th.append(badge);
-                    }
-                    tr.append(
-                        th,
-                        el('td', 'tw:text-end tw:font-semibold tw:text-primary ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.weighted_average)),
-                        el('td', 'tw:text-end tw:text-success ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.lowest)),
-                        el('td', 'tw:text-end ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.highest)),
-                        el('td', 'tw:text-end ui-tabular-nums tw:whitespace-nowrap', formatMoney(yrRow.last_purchase)),
-                        el('td', 'tw:text-end tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap', tpl(i18n.basisTemplate, { pos: yrRow.po_count ?? 0, kg: formatNum(yrRow.total_kg ?? '0') })),
-                    );
-                    tbody.append(tr);
-                });
-                table.append(thead, tbody);
-                tableWrap.append(table);
-                article.append(tableWrap);
-            }
-
-            const sources = Array.isArray(item.source_lines) ? item.source_lines : [];
-            if (sources.length > 0) {
-                const details = el('details', 'tw:mt-1 tw:text-start');
-                details.dataset.referenceSources = '';
-                details.append(el('summary', 'tw:cursor-pointer tw:text-ui-2xs tw:font-medium tw:text-primary ui-focus-ring tw:inline-flex tw:items-center tw:min-h-6 tw:py-0.5', tpl(i18n.viewSourcesTemplate, { count: sources.length })));
-                const ul = el('ul', 'tw:mt-1 tw:space-y-1 tw:list-none tw:p-0 tw:m-0 tw:text-ui-2xs tw:text-on-surface-variant');
-                ul.style.minWidth = '15rem';
-                sources.forEach((src) => {
-                    const li = el('li', 'tw:rounded tw:bg-surface-container-low tw:px-2 tw:py-1');
-                    const row1 = el('div', 'tw:flex tw:items-center tw:justify-between tw:gap-2');
-                    const left = el('span', 'tw:font-semibold tw:text-on-surface');
-                    if ((src.source_type || 'portal_po') === 'portal_po' && src.po_url) {
-                        const a = el('a', 'tw:text-primary hover:tw:underline ui-focus-ring', src.po_number || 'PO');
-                        a.href = src.po_url;
-                        left.append(a);
-                    } else {
-                        left.append(document.createTextNode(`${src.po_number || '-'} `));
-                        left.append(el('span', 'ui-status-chip ui-status-chip--neutral', i18n.importedShort || ''));
-                    }
-                    row1.append(left, el('span', '', src.po_date_display || '—'));
-
-                    const row2 = el('div', 'tw:flex tw:items-center tw:justify-between tw:gap-2 tw:mt-0.5');
-                    row2.append(el('span', 'tw:truncate', src.supplier_name || '-'));
-                    if (!src.is_excluded && src.converted_price_per_kg !== null && src.converted_price_per_kg !== undefined) {
-                        row2.append(el('span', 'ui-tabular-nums tw:whitespace-nowrap', `${formatMoney(src.converted_price_per_kg)} · ${formatNum(src.kg)} kg`));
-                    } else {
-                        row2.append(el('span', 'ui-tabular-nums tw:whitespace-nowrap tw:text-warning', i18n.rateUnavailable || ''));
-                    }
-                    li.append(row1, row2);
-                    ul.append(li);
-                });
-                details.append(ul);
-                article.append(details);
-            }
-
-            return article;
-        });
-
-        body.replaceChildren(...articles);
-        panel.classList.remove('tw:hidden');
     };
 
     window.initHistoricalComparison = function() {
@@ -1567,148 +1213,58 @@
         const sortLib = window.AdasiHistoricalPoDateSort;
         const sortDirInput = document.getElementById('historicalSortDirInput');
         const supportingTable = document.getElementById('historicalSupportingTable');
-        let currentSortDir = sortLib ? sortLib.normalizeDir(config.sortDir || sortDirInput?.value) : 'desc';
-        let latestPagination = config.tablePagination || null;
-        const supportingLib = window.AdasiHistoricalSupportingFilters;
-        const supportingLabels = config.supportingFilterLabels || {};
-        let appliedSupportingFilters = supportingLib
-            ? supportingLib.normalize(config.supportingFilters || {})
-            : { categories: [], doc_search: '', source_currencies: [], start_date: null, end_date: null, price_min: null, price_max: null, change_direction: null };
-        let committingSupportingModal = false;
-
-        const supportingModal = document.getElementById('historicalSupportingFilterModal');
-        const supportingForm = document.getElementById('historicalSupportingFilterForm');
-        const supportingCountEl = document.getElementById('historicalSupportingFilterCount');
-        const supportingChipsEl = document.getElementById('historicalSupportingFilterChips');
-        const supportingResetBtn = document.getElementById('historicalSupportingFilterResetBtn');
-        const supportingNoDataActions = document.getElementById('historicalNoDataFilterActions');
-        const supportingNoDataResetBtn = document.getElementById('historicalNoDataResetFiltersBtn');
-        const supportingPriceRangeLabel = document.getElementById('historicalFilterPriceRangeLabel');
-        const supportingCategoriesEl = document.getElementById('historicalFilterCategories');
-        const supportingDocSearchEl = document.getElementById('historicalFilterDocSearch');
-        const supportingCurrenciesEl = document.getElementById('historicalFilterSourceCurrencies');
-        const supportingDateRangeWrapper = document.getElementById('historicalFilterPoDateRange');
-        const supportingStartDateEl = document.getElementById('historicalFilterStartDate');
-        const supportingEndDateEl = document.getElementById('historicalFilterEndDate');
-        const supportingPriceMinEl = document.getElementById('historicalFilterPriceMin');
-        const supportingPriceMaxEl = document.getElementById('historicalFilterPriceMax');
-
-        function readSupportingFormValues() {
-            const categories = supportingCategoriesEl
-                ? Array.from(supportingCategoriesEl.selectedOptions || []).map((o) => o.value).filter(Boolean)
-                : [];
-            const sourceCurrencies = supportingCurrenciesEl
-                ? Array.from(supportingCurrenciesEl.selectedOptions || []).map((o) => o.value).filter(Boolean)
-                : [];
-            const checkedDir = supportingForm?.querySelector('input[name="change_direction"]:checked')?.value || '';
-            const raw = {
-                categories,
-                doc_search: supportingDocSearchEl?.value || '',
-                source_currencies: sourceCurrencies,
-                start_date: supportingStartDateEl?.value || null,
-                end_date: supportingEndDateEl?.value || null,
-                price_min: supportingPriceMinEl?.value || null,
-                price_max: supportingPriceMaxEl?.value || null,
-                change_direction: checkedDir || null,
-            };
-            return supportingLib ? supportingLib.normalize(raw) : raw;
+        const supportingPeriodFields = (() => {
+            try {
+                return JSON.parse(supportingTable?.dataset.periodFields || '{}');
+            } catch (e) {
+                return {};
+            }
+        })();
+        let historicalPeriodView = supportingTable?.dataset.periodView === 'yearly' ? 'yearly' : 'monthly';
+        let latestSupportingRows = null;
+        // Query the records-window Supporting Data grid reloads with (grid-data keeps the page's filter contract).
+        let latestSupportingParams = null;
+        function supportingParamsFromUrl(url) {
+            const params = {};
+            for (const [rawKey, value] of url.searchParams.entries()) {
+                if (['view', 'include_grid', 'include_reference', 'history_page'].includes(rawKey)) continue;
+                const key = rawKey.endsWith('[]') ? rawKey.slice(0, -2) : rawKey;
+                if (rawKey.endsWith('[]')) {
+                    (params[key] ||= []).push(value);
+                } else {
+                    params[key] = value;
+                }
+            }
+            return params;
         }
+        let companyRefVisible = false;
+        const pendingGridWork = new Map();
 
-        function writeSupportingFormValues(state) {
-            const s = supportingLib ? supportingLib.normalize(state) : state;
-            if (supportingCategoriesEl) {
-                Array.from(supportingCategoriesEl.options || []).forEach((opt) => {
-                    opt.selected = s.categories.includes(String(opt.value));
-                });
-                window.dispatchEvent(new CustomEvent('set-multi-value', {
-                    detail: { id: 'historicalFilterCategories', values: s.categories, silent: true },
-                }));
-            }
-            if (supportingDocSearchEl) supportingDocSearchEl.value = s.doc_search || '';
-            if (supportingCurrenciesEl) {
-                Array.from(supportingCurrenciesEl.options || []).forEach((opt) => {
-                    opt.selected = s.source_currencies.includes(String(opt.value));
-                });
-                window.dispatchEvent(new CustomEvent('set-multi-value', {
-                    detail: { id: 'historicalFilterSourceCurrencies', values: s.source_currencies, silent: true },
-                }));
-            }
-            if (supportingStartDateEl) {
-                supportingStartDateEl.value = s.start_date || '';
-                supportingStartDateEl.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            if (supportingEndDateEl) {
-                supportingEndDateEl.value = s.end_date || '';
-                supportingEndDateEl.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            supportingDateRangeWrapper?.dispatchEvent(new CustomEvent('adasi:calendar-reset'));
-            if (supportingPriceMinEl) supportingPriceMinEl.value = s.price_min ?? '';
-            if (supportingPriceMaxEl) supportingPriceMaxEl.value = s.price_max ?? '';
-            const targetDir = s.change_direction || '';
-            supportingForm?.querySelectorAll('input[name="change_direction"]').forEach((radio) => {
-                radio.checked = radio.value === targetDir;
-            });
-        }
-
-        function syncSupportingCurrencyLabel() {
-            if (!supportingPriceRangeLabel) return;
-            const tmpl = supportingLabels.priceRangeLabelTemplate || 'Price/kg Range (:currency)';
-            supportingPriceRangeLabel.textContent = tmpl.replace(':currency', historicalCurrency);
-        }
-
-        function renderSupportingFilterUI() {
-            const count = supportingLib ? supportingLib.countActive(appliedSupportingFilters) : 0;
-            if (supportingCountEl) {
-                supportingCountEl.textContent = String(count);
-                supportingCountEl.classList.toggle('tw:hidden', count === 0);
-            }
-            if (supportingNoDataActions) {
-                supportingNoDataActions.classList.toggle('tw:hidden', count === 0);
-            }
-            syncSupportingCurrencyLabel();
-            if (!supportingChipsEl || !supportingLib) return;
-            const chips = supportingLib.buildChips(appliedSupportingFilters, {
-                chips: supportingLabels.chips || {},
-                categoryLabels: supportingLabels.categoryLabels || {},
-                changeLabels: supportingLabels.changeLabels || {},
-                currency: historicalCurrency,
-                formatPrice: (val) => formatMaxDecimals(val, 4),
-            });
-            supportingChipsEl.classList.toggle('tw:hidden', chips.length === 0);
-            if (chips.length === 0) {
-                supportingChipsEl.replaceChildren();
+        // The AG Grid chunk loads lazily: queue work until the grid announces adasi:ag-grid:ready.
+        function withHistoricalGrid(id, callback) {
+            const grid = window.AdasiAgGrid?.get?.(id);
+            if (grid) {
+                callback(grid);
                 return;
             }
-            const removeTemplate = supportingLabels.removeTemplate || 'Remove filter :label';
-            const chipHtml = chips.map((chip) => {
-                const ariaRemove = escapeOptionText(removeTemplate.replace(':label', `${chip.label}: ${chip.value}`));
-                return `
-                    <span class="ui-filter-chip" data-filter-chip-key="${escapeOptionText(chip.key)}">
-                        <span class="ui-filter-chip__key">${escapeOptionText(chip.label)}:</span>
-                        <span class="ui-filter-chip__value">${escapeOptionText(chip.value)}</span>
-                        <button type="button" class="ui-filter-chip__remove ui-focus-ring" data-supporting-chip-remove="${escapeOptionText(chip.key)}" aria-label="${ariaRemove}">
-                            ${comparisonIcons.close}
-                        </button>
-                    </span>
-                `;
-            }).join('');
-            supportingChipsEl.innerHTML = `
-                <span class="ui-filter-chips__label">${escapeOptionText(supportingLabels.active || 'Active filters:')}</span>
-                ${chipHtml}
-                <button type="button" class="ui-filter-chips__clear ui-focus-ring" data-supporting-chips-clear>${escapeOptionText(supportingLabels.clearAll || 'Clear all')}</button>
-            `;
-        }
-
-        function applySupportingStateAndReload(nextState) {
-            appliedSupportingFilters = supportingLib ? supportingLib.normalize(nextState) : nextState;
-            writeSupportingFormValues(appliedSupportingFilters);
-            renderSupportingFilterUI();
-            if (hasSelectedMaterials()) {
-                window.loadHistorycalPayloadFromFilters(1);
-            } else {
-                syncUrlFromForm();
+            const el = document.getElementById(id);
+            if (!el) return;
+            const queued = pendingGridWork.get(id);
+            if (queued) {
+                queued.push(callback);
+                return;
             }
+            pendingGridWork.set(id, [callback]);
+            el.addEventListener('adasi:ag-grid:ready', (event) => {
+                const ready = event.detail?.controller || window.AdasiAgGrid?.get?.(id);
+                const work = pendingGridWork.get(id) || [];
+                pendingGridWork.delete(id);
+                if (ready) work.forEach((fn) => fn(ready));
+            }, { once: true });
         }
+        let currentSortDir = sortLib ? sortLib.normalizeDir(config.sortDir || sortDirInput?.value) : 'desc';
+        let latestPagination = config.tablePagination || null;
+        const supportingLabels = config.supportingFilterLabels || {};
 
         function formatRupiah(value) {
             return window.formatAnalyticMoney(value, historicalCurrency);
@@ -1740,27 +1296,6 @@
             });
             const formatted = window.AdasiPreferences?.displayNumber ? window.AdasiPreferences.displayNumber(text, 'indonesian') : text;
             return (Number(value) > 0 ? '+' : '') + formatted + '%';
-        }
-
-        function changeHtml(value) {
-            if (value === null || value === undefined) return '<span class="tw:text-on-surface-variant">-</span>';
-            const numberValue = Number(value);
-
-            if (numberValue > 0) {
-                return `<span class="tw:font-semibold tw:text-error">+${formatNumber(numberValue)}%</span>`;
-            }
-
-            if (numberValue < 0) {
-                return `<span class="tw:font-semibold tw:text-success">&minus;${formatNumber(Math.abs(numberValue))}%</span>`;
-            }
-
-            return '<span class="tw:font-semibold tw:text-on-surface-variant">0%</span>';
-        }
-
-        function seriesDotHtml(seriesIndex, sizeClass = 'tw:size-2.5') {
-            const slot = ((Number(seriesIndex) || 0) % 6) + 1;
-            const hiddenAttr = currentRenderedAxisMode === 'material' ? ' hidden' : '';
-            return `<span data-historical-material-dot${hiddenAttr} class="tw:inline-block ${sizeClass} tw:shrink-0 tw:rounded-full" style="background-color: var(--md-chart-series-${slot});" aria-hidden="true"></span>`;
         }
 
         function parseMaterialKey(raw) {
@@ -2059,12 +1594,57 @@
             } else {
                 url.searchParams.set('sort_dir', 'asc');
             }
-            supportingLib?.appendToParams(url.searchParams, appliedSupportingFilters);
             window.syncComparisonState(url.toString());
         }
 
         const materialsGuard = window.createComparisonRequestGuard();
         const payloadGuard = window.createComparisonRequestGuard();
+
+        const multiSummaryBaseLabel = @json(__('purchasing.comparison_analytics.per_material_summary'));
+        const multiSummaryCountTemplate = @json(__('purchasing.comparison_analytics.open_multi_summary_count', ['count' => ':count']));
+        const multiMaterialCountTemplate = @json(__('purchasing.comparison_analytics.multi_material_title', ['count' => ':count']));
+
+        function syncChartDialogTriggers(hasChartData) {
+            const enabled = Boolean(hasChartData);
+            document.querySelectorAll('[data-comparison-open-chart]').forEach((btn) => {
+                btn.disabled = !enabled;
+                btn.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+            });
+        }
+
+        function syncMultiSummaryTriggers(hasMultiSummary, count = 0) {
+            const enabled = Boolean(hasMultiSummary);
+            const buttonText = enabled
+                ? String(multiSummaryCountTemplate).replace(':count', String(count))
+                : multiSummaryBaseLabel;
+            document.querySelectorAll('[data-comparison-open-multi-summary]').forEach((btn) => {
+                btn.disabled = !enabled;
+                btn.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+                if (btn.classList.contains('ui-comparison-overview-bar__action')) {
+                    btn.hidden = !enabled;
+                    btn.classList.toggle('tw:hidden', !enabled);
+                }
+                const labelEl = btn.querySelector('[data-multi-summary-btn-label]');
+                if (labelEl) {
+                    labelEl.textContent = buttonText;
+                }
+            });
+            const countChip = document.getElementById('historicalMultiSummaryDialogCount');
+            if (countChip) {
+                countChip.textContent = String(multiMaterialCountTemplate).replace(':count', String(enabled ? count : 0));
+            }
+            const multiDialog = document.getElementById('historicalMultiSummaryDialog');
+            if (!enabled && multiDialog?.open) {
+                multiDialog.close();
+            }
+        }
+
+        const multiSummaryDialogEl = document.getElementById('historicalMultiSummaryDialog');
+        multiSummaryDialogEl?.addEventListener('adasi:modal-shown', () => {
+            window.requestAnimationFrame?.(() => {
+                window.dispatchEvent(new Event('resize'));
+            });
+        });
 
         function showHistoricalState(mode, message = '') {
             const dataWrapper = document.getElementById('historicalDataWrapper');
@@ -2075,6 +1655,11 @@
             const errorState = document.getElementById('historicalErrorState');
             const errorMsg = document.getElementById('historicalErrorMessage');
 
+            syncChartDialogTriggers(mode === 'data');
+            if (mode !== 'data') {
+                syncMultiSummaryTriggers(false, 0);
+            }
+
             if (mode !== 'data' && window._activeComparisonChart) {
                 try { window._activeComparisonChart.destroy(); } catch (e) {}
                 window._activeComparisonChart = null;
@@ -2082,6 +1667,10 @@
 
             if (dataWrapper) {
                 dataWrapper.classList.toggle('tw:hidden', mode !== 'data');
+                // Flush workbench: the supporting grid sits below the splitter, outside the wrapper.
+                document.querySelectorAll('[data-historical-data-part]').forEach((part) => {
+                    part.classList.toggle('tw:hidden', mode !== 'data');
+                });
                 noDataAlert?.classList.toggle('tw:hidden', mode !== 'no-data');
                 emptyState?.classList.toggle('tw:hidden', mode !== 'empty');
                 errorState?.classList.toggle('tw:hidden', mode !== 'error');
@@ -2327,15 +1916,53 @@
             footer.hidden = false;
         }
 
+        // One option set for the page chart and the enlarged chart dialog (same tooltips, axis titles, i18n).
+        function historicalBuildOptions(axisMode, animationDuration) {
+            return {
+                theme: window.AdasiChart,
+                currency: historicalCurrency,
+                formatMoney: formatRupiah,
+                formatNumber: (val) => formatNumber(val),
+                axisMode,
+                animationDuration,
+                i18n: {
+                    weightedAverage: window.AdasiI18n.t('purchasing.js.weighted_average_price_kg'),
+                    axisPeriod: @json(__('charts.columns.period')),
+                    axisMaterial: @json(__('charts.axis.material')),
+                    average: @json(__('charts.series.average')),
+                    highest: @json(__('charts.series.highest')),
+                    lowest: @json(__('charts.series.lowest')),
+                    historyBasis: @json(__('purchasing.comparison_analytics.history_basis')),
+                    vsPrev: @json(__('purchasing.comparison_analytics.tooltip_vs_prev')),
+                    groupLowestBadge: @json(__('purchasing.comparison_analytics.tooltip_group_lowest_badge')),
+                    groupHighestBadge: @json(__('purchasing.comparison_analytics.tooltip_group_highest_badge')),
+                },
+            };
+        }
+
         function renderHistorycalChart(payload, { isSwitch = false } = {}) {
             const builder = window.AdasiHistoricalChart;
             const materialCount = Array.isArray(payload?.chartData?.series) && payload.chartData.series.length > 0
                 ? payload.chartData.series.length
                 : 1;
-            const resolvedAxisMode = builder?.resolveAxisMode
+            const candidateAxis = builder?.resolveAxisMode
                 ? builder.resolveAxisMode(materialCount, preferredAxisMode)
                 : (materialCount >= 2 ? 'material' : 'period');
-            currentRenderedAxisMode = resolvedAxisMode;
+            const candidatePreferredType = preferredChartTypeByAxis[candidateAxis] ?? null;
+            let resolvedAxisMode = candidateAxis;
+            if (candidatePreferredType === 'line' && resolvedAxisMode === 'material') {
+                resolvedAxisMode = 'period';
+            }
+            const preferredForAxis = preferredChartTypeByAxis[resolvedAxisMode] ?? null;
+            const periodCount = Array.isArray(payload?.chartData?.labels) ? payload.chartData.labels.length : 0;
+            const resolvedChartType = resolvedAxisMode === 'material'
+                ? 'bar'
+                : (builder?.resolveChartType
+                    ? builder.resolveChartType(periodCount, preferredForAxis).type
+                    : (periodCount >= 3 ? 'bar' : 'line'));
+
+            currentRenderedAxisMode = payload?.chartData ? resolvedAxisMode : null;
+            currentRenderedChartType = payload?.chartData ? resolvedChartType : null;
             updateChartAxisSwitchUI(resolvedAxisMode);
             syncMaterialSeriesDots(resolvedAxisMode);
 
@@ -2353,26 +1980,12 @@
                 return;
             }
 
-            const preferredForAxis = preferredChartTypeByAxis[resolvedAxisMode] ?? null;
             const reduced = Boolean(window.AdasiChart?.reducedMotion?.());
-            const built = builder.buildConfig(payload.chartData, preferredForAxis, {
-                theme: window.AdasiChart,
-                currency: historicalCurrency,
-                formatMoney: formatRupiah,
-                formatNumber: (val) => formatNumber(val),
-                axisMode: resolvedAxisMode,
-                animationDuration: reduced ? 0 : (isSwitch ? 180 : null),
-                i18n: {
-                    weightedAverage: window.AdasiI18n.t('purchasing.js.weighted_average_price_kg'),
-                    average: @json(__('charts.series.average')),
-                    highest: @json(__('charts.series.highest')),
-                    lowest: @json(__('charts.series.lowest')),
-                    historyBasis: @json(__('purchasing.comparison_analytics.history_basis')),
-                    vsPrev: @json(__('purchasing.comparison_analytics.tooltip_vs_prev')),
-                    groupLowestBadge: @json(__('purchasing.comparison_analytics.tooltip_group_lowest_badge')),
-                    groupHighestBadge: @json(__('purchasing.comparison_analytics.tooltip_group_highest_badge')),
-                },
-            });
+            const built = builder.buildConfig(
+                payload.chartData,
+                preferredForAxis,
+                historicalBuildOptions(resolvedAxisMode, reduced ? 0 : (isSwitch ? 180 : null)),
+            );
 
             const summarySyncPlugin = {
                 id: 'adasiHistoricalSummarySync',
@@ -2428,6 +2041,72 @@
                 renderHistorycalChart(latestHistoricalPayload, { isSwitch: false });
             }
         };
+        // Infor "Show Chart" dialog (Flush workbench): records are the selected materials; the first record
+        // is every material together when more than one is selected (resources/js/chart-dialog.js).
+        window.AdasiChartDialogProviders = window.AdasiChartDialogProviders || {};
+        window.AdasiChartDialogProviders.historicalChartDialog = (() => {
+            const trendTemplate = @json(__('purchasing.copy.comparison_price_trend_title', ['material' => ':material', 'supplier' => ':supplier']));
+            const allSuppliersLabel = @json(__('purchasing.comparison_analytics.all_suppliers'));
+            const allMaterialsTemplate = @json(__('purchasing.comparison_analytics.multi_material_title', ['count' => ':count']));
+            const seriesOf = () => {
+                const series = latestHistoricalPayload?.chartData?.series;
+                return Array.isArray(series) ? series : [];
+            };
+            const isMulti = () => seriesOf().length > 1;
+            const singleLabel = () => {
+                const payload = latestHistoricalPayload || {};
+                return String(payload.materialName || seriesOf()[0]?.label || payload.selectedMaterials?.[0]?.label || '');
+            };
+            const axisLabels = {
+                period: @json(__('purchasing.comparison_analytics.chart_axis_period')),
+                material: @json(__('purchasing.comparison_analytics.chart_axis_material')),
+            };
+            const axisLabel = (mode) => axisLabels[mode] || mode;
+            const records = () => {
+                if (!latestHistoricalPayload?.chartData) return [];
+                if (!isMulti()) return [{ label: singleLabel() }];
+                return [
+                    { label: allMaterialsTemplate.replace(':count', String(seriesOf().length)) },
+                    ...seriesOf().map((series, idx) => ({ label: String(series?.label || ('#' + (idx + 1))) })),
+                ];
+            };
+            return {
+                records,
+                index: () => 0,
+                type: () => (currentRenderedChartType === 'line' ? 'line' : 'bar'),
+                axis: () => currentRenderedAxisMode || 'period',
+                axes: (index) => (isMulti() && index === 0
+                    ? [{ value: 'period', label: axisLabel('period') }, { value: 'material', label: axisLabel('material') }]
+                    : []),
+                title: (index) => trendTemplate
+                    .replace(':material', records()[index]?.label || '')
+                    .replace(':supplier', latestHistoricalPayload?.supplierName || allSuppliersLabel),
+                subtitle: () => {
+                    const view = document.querySelector('input[name="period_view"]:checked');
+                    const viewLabel = view ? document.querySelector(`label[for="${view.id}"]`)?.textContent?.trim() : '';
+                    const rangeLabel = rangeSelect.selectedOptions?.[0]?.textContent?.trim() || '';
+                    return [historicalCurrency + ' / Kg', viewLabel, rangeLabel].filter(Boolean).join(' · ');
+                },
+                formatValue: (value) => formatRupiah(value),
+                build: ({ index, type, axis }) => {
+                    const builder = window.AdasiHistoricalChart;
+                    const chartData = latestHistoricalPayload?.chartData;
+                    if (!builder || !chartData) return null;
+                    const series = seriesOf();
+                    const showAll = !isMulti() || index === 0;
+                    const data = showAll ? chartData : { ...chartData, series: [series[index - 1]] };
+                    const axisMode = isMulti() && index === 0 && axis === 'material' ? 'material' : 'period';
+                    const reduced = Boolean(window.AdasiChart?.reducedMotion?.());
+                    return builder.buildConfig(data, type === 'line' ? 'line' : 'bar', historicalBuildOptions(axisMode, reduced ? 0 : null)).config;
+                },
+                refresh: async () => {
+                    if (typeof window.loadHistorycalPayloadFromFilters === 'function') {
+                        await window.loadHistorycalPayloadFromFilters();
+                    }
+                },
+            };
+        })();
+
         if (!window._historicalChartThemeListener && typeof window.addEventListener === 'function') {
             window._historicalChartThemeListener = true;
             ['adasi:theme-change', 'adasi:accent-change'].forEach((name) => {
@@ -2496,33 +2175,88 @@
             element.classList.add(value > 0 ? 'tw:text-error' : (value < 0 ? 'tw:text-success' : 'tw:text-on-surface-variant'));
         }
 
-        function renderSummary(summary) {
+        function renderMultiOverviewKpis(summary) {
+            const items = Array.isArray(summary?.per_material) ? summary.per_material : [];
+            const countEl = document.getElementById('historicalMultiCountValue');
+            if (countEl) {
+                countEl.textContent = String(items.length);
+            }
+            const totalKgEl = document.getElementById('historicalMultiTotalKgValue');
+            if (totalKgEl) {
+                totalKgEl.textContent = formatNumber(summary?.total_kg || 0) + ' kg';
+            }
+            const volumeBasisEl = document.getElementById('historicalMultiVolumeBasis');
+            if (volumeBasisEl) {
+                volumeBasisEl.textContent = window.AdasiI18n.t('purchasing.js.history_basis', {
+                    pos: summary?.po_count || 0,
+                    kg: formatNumber(summary?.total_kg || 0),
+                });
+            }
+
+            let bestItem = null;
+            let highItem = null;
+            items.forEach((item) => {
+                if (item?.best != null) {
+                    const val = Number(item.best);
+                    if (Number.isFinite(val) && (!bestItem || val < Number(bestItem.best))) {
+                        bestItem = item;
+                    }
+                }
+                if (item?.highest != null) {
+                    const val = Number(item.highest);
+                    if (Number.isFinite(val) && (!highItem || val > Number(highItem.highest))) {
+                        highItem = item;
+                    }
+                }
+            });
+
+            const bestPriceEl = document.getElementById('historicalMultiBestPriceValue');
+            if (bestPriceEl) {
+                bestPriceEl.textContent = bestItem?.best != null ? formatRupiah(bestItem.best) : '-';
+            }
+            const bestLabelEl = document.getElementById('historicalMultiBestMaterial');
+            if (bestLabelEl) {
+                bestLabelEl.textContent = bestItem?.label || '-';
+            }
+            const highPriceEl = document.getElementById('historicalMultiHighestPriceValue');
+            if (highPriceEl) {
+                highPriceEl.textContent = highItem?.highest != null ? formatRupiah(highItem.highest) : '-';
+            }
+            const highLabelEl = document.getElementById('historicalMultiHighestMaterial');
+            if (highLabelEl) {
+                highLabelEl.textContent = highItem?.label || '-';
+            }
+
+            const overviewExcluded = document.getElementById('historicalMultiOverviewExcludedNote');
+            if (overviewExcluded) {
+                const lines = summary?.excluded?.lines || 0;
+                overviewExcluded.classList.toggle('tw:hidden', lines === 0);
+                overviewExcluded.textContent = lines === 0
+                    ? ''
+                    : window.AdasiI18n.t('purchasing.js.history_excluded', {
+                        lines,
+                        kg: formatNumber(summary.excluded.kg),
+                        currencies: (summary.excluded.currencies || []).join(', '),
+                    });
+            }
+        }
+
+        function renderSummary(summary, summaryGrid = null) {
             const singleSection = document.getElementById('historicalSingleSummary');
+            const multiOverview = document.getElementById('historicalMultiOverview');
             const multiSection = document.getElementById('historicalMultiSummary');
-            const multiBody = document.getElementById('historicalMultiSummaryBody');
             const multiExcluded = document.getElementById('historicalMultiExcludedNote');
             const isMulti = Boolean(summary?.is_multi && Array.isArray(summary?.per_material) && summary.per_material.length > 1);
 
             singleSection?.classList.toggle('tw:hidden', isMulti);
+            multiOverview?.classList.toggle('tw:hidden', !isMulti);
             multiSection?.classList.toggle('tw:hidden', !isMulti);
+            syncMultiSummaryTriggers(isMulti, isMulti ? summary.per_material.length : 0);
 
             if (isMulti) {
-                if (multiBody) {
-                    multiBody.innerHTML = summary.per_material.map((mat) => `
-                        <tr>
-                            <td class="tw:text-start tw:font-semibold tw:text-on-surface">
-                                <span class="tw:inline-flex tw:items-center tw:gap-2">
-                                    ${seriesDotHtml(mat.index)}
-                                    <span>${escapeOptionText(mat.label || mat.material_name)}</span>
-                                </span>
-                            </td>
-                            <td class="tw:text-end tw:font-semibold tw:text-success ui-tabular-nums tw:whitespace-nowrap">${mat.best != null ? formatRupiah(mat.best) : '-'}</td>
-                            <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums tw:whitespace-nowrap">${mat.weighted_average != null ? formatRupiah(mat.weighted_average) : '-'}</td>
-                            <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">${changeHtml(mat.average_change_pct)}</td>
-                            <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">${changeHtml(mat.total_change_pct)}</td>
-                            <td class="tw:text-end tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap">${escapeOptionText(window.AdasiI18n.t('purchasing.js.history_basis', { pos: mat.po_count || 0, kg: formatNumber(mat.total_kg || 0) }))}</td>
-                        </tr>
-                    `).join('');
+                renderMultiOverviewKpis(summary);
+                if (summaryGrid && Array.isArray(summaryGrid.rows)) {
+                    withHistoricalGrid('historicalMultiSummaryGrid', (grid) => grid.setLocalRows(summaryGrid.rows));
                 }
                 if (multiExcluded) {
                     const lines = summary.excluded?.lines || 0;
@@ -2566,94 +2300,55 @@
             }
         }
 
+        // Supporting data is one local AG Grid: rows arrive zero-HTML in payload.tableGrid (include_grid=1),
+        // and the monthly/yearly column sets swap visibility instead of rebuilding a <thead>.
+        function readInitialSupportingRows() {
+            const configEl = supportingTable?.querySelector('script[data-adasi-grid-config]');
+            if (!configEl) return [];
+            try {
+                const parsed = JSON.parse(configEl.textContent || '{}');
+                return Array.isArray(parsed.initialRows) ? parsed.initialRows : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function applySupportingColumns(grid) {
+            const showYearly = historicalPeriodView === 'yearly';
+            grid.setColumnsVisible(supportingPeriodFields.monthly || [], !showYearly);
+            grid.setColumnsVisible(supportingPeriodFields.yearly || [], showYearly);
+            grid.setColumnsVisible(supportingPeriodFields.reference || [], companyRefVisible);
+        }
+
+        function syncSortButtonVisibility() {
+            const sortBtn = document.getElementById('historicalSortPoDateBtn');
+            if (sortBtn) {
+                sortBtn.hidden = historicalPeriodView === 'yearly';
+            }
+        }
+
         function renderTable(payload) {
-            const head = document.getElementById('historicalTableHead');
-            const body = document.getElementById('historicalTableBody');
-            if (!head || !body) return;
-            const rows = payload.tableData || [];
-            const isMulti = Boolean(payload.chartData?.isMultiMaterial || payload.summary?.is_multi || (payload.chartData?.series && payload.chartData.series.length > 1));
-
-            if (payload.periodView === 'yearly') {
-                head.innerHTML = `
-                    <tr>
-                        <th scope="col" class="tw:text-start ui-sticky-col tw:whitespace-nowrap">${window.AdasiI18n.t('purchasing.js.year')}</th>
-                        <th scope="col" class="tw:text-start">${escapeOptionText(@json(__('purchasing.copy.material')))}</th>
-                        <th scope="col" class="tw:text-end tw:whitespace-nowrap">${escapeOptionText(@json(__('purchasing.comparison_analytics.volume')))}</th>
-                        <th scope="col" class="tw:text-end tw:whitespace-nowrap">${window.AdasiI18n.t('purchasing.js.lowest_price')}</th>
-                        <th scope="col" class="tw:text-end tw:whitespace-nowrap">${window.AdasiI18n.t('purchasing.js.weighted_average_price_kg')} (${escapeOptionText(historicalCurrency)})</th>
-                        <th scope="col" class="tw:text-end tw:whitespace-nowrap">${window.AdasiI18n.t('purchasing.js.highest_price')}</th>
-                        <th scope="col" class="tw:text-end tw:whitespace-nowrap">${escapeOptionText(@json(__('purchasing.comparison_analytics.yoy_change')))}</th>
-                    </tr>
-                `;
-                body.innerHTML = rows.length === 0
-                    ? `<tr><td colspan="7" class="tw:py-6 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">${escapeOptionText(supportingLabels.noMatchingRows || 'No matching rows.')}</td></tr>`
-                    : rows.map((row) => `
-                    <tr>
-                        <td class="tw:text-start tw:font-semibold ui-sticky-col ui-tabular-nums tw:whitespace-nowrap">${escapeOptionText(row.period)}</td>
-                        <td class="tw:text-start tw:font-semibold ui-col-data-name">
-                            <span class="tw:inline-flex tw:items-center tw:gap-2">
-                                ${seriesDotHtml(row.series_index)}
-                                <span>${escapeOptionText(row.material_label || row.material_name || payload.materialName || '-')}</span>
-                            </span>
-                        </td>
-                        <td class="tw:text-end tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap">${escapeOptionText(window.AdasiI18n.t('purchasing.js.history_basis', { pos: row.po_count || 0, kg: formatNumber(row.total_kg || 0) }))}</td>
-                        <td class="tw:text-end tw:font-semibold tw:text-success ui-tabular-nums tw:whitespace-nowrap">${row.min_idr != null ? formatRupiah(row.min_idr) : '-'}</td>
-                        <td class="tw:text-end tw:text-primary tw:font-bold ui-tabular-nums tw:whitespace-nowrap">${row.price_idr != null ? formatRupiah(row.price_idr) : '-'}</td>
-                        <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">${row.max_idr != null ? formatRupiah(row.max_idr) : '-'}</td>
-                        <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">${changeHtml(row.change_pct)}</td>
-                    </tr>
-                `).join('');
-                return;
-            }
-
-            const ariaSortValue = sortLib ? sortLib.ariaSortFor(currentSortDir) : (currentSortDir === 'asc' ? 'ascending' : 'descending');
-            const convertedTotalHeaderText = `${window.AdasiI18n.t('purchasing.js.converted_total')} (${historicalCurrency})`;
-            const existingSortBtn = head.querySelector('#historicalSortPoDateBtn');
-            if (existingSortBtn) {
-                existingSortBtn.closest('th')?.setAttribute('aria-sort', ariaSortValue);
-                const convertedHeader = head.querySelector('[data-converted-total-header]');
-                if (convertedHeader) {
-                    convertedHeader.textContent = convertedTotalHeaderText;
+            const tableGrid = payload.tableGrid;
+            if (!supportingTable || !tableGrid || !Array.isArray(tableGrid.rows)) return;
+            const prevPeriodView = historicalPeriodView;
+            historicalPeriodView = tableGrid.periodView === 'yearly' ? 'yearly' : 'monthly';
+            supportingTable.dataset.periodView = historicalPeriodView;
+            latestSupportingRows = tableGrid.rows;
+            syncSortButtonVisibility();
+            withHistoricalGrid('historicalSupportingTable', (grid) => {
+                applySupportingColumns(grid);
+                const periodChanged = prevPeriodView !== historicalPeriodView;
+                if (periodChanged && Object.keys(grid.getQueryState?.().filters || {}).length > 0) {
+                    if (latestSupportingParams) {
+                        grid.setExtraParams(latestSupportingParams, { reload: false });
+                    }
+                    grid.clearFilters?.();
+                    return;
                 }
-            } else {
-                head.innerHTML = `
-                    <tr>
-                        <th scope="col" class="tw:text-start ui-sticky-col tw:whitespace-nowrap">${window.AdasiI18n.t('purchasing.js.pr_number')}</th>
-                        <th scope="col" class="tw:text-start">${escapeOptionText(@json(__('purchasing.copy.material')))}</th>
-                        <th scope="col" class="tw:text-start">${escapeOptionText(@json(__('purchasing.copy.dimensions')))}</th>
-                        <th scope="col" class="tw:text-start">${escapeOptionText(@json(__('materials.reference_prices.rules.category_name')))}</th>
-                        <th scope="col" class="tw:text-start">${window.AdasiI18n.t('purchasing.js.supplier')}</th>
-                        <th scope="col" class="tw:text-end tw:whitespace-nowrap">${window.AdasiI18n.t('purchasing.js.price_kg')}</th>
-                        <th scope="col" data-converted-total-header class="tw:text-end tw:whitespace-nowrap">${escapeOptionText(convertedTotalHeaderText)}</th>
-                        <th scope="col" aria-sort="${ariaSortValue}" class="tw:text-start tw:whitespace-nowrap"><button type="button" id="historicalSortPoDateBtn" class="ui-table-sort-btn" commandfor="historicalSupportingTable" command="--sort-po-date"><span>${window.AdasiI18n.t('purchasing.js.po_date')}</span><span class="ui-table-sort-icon" aria-hidden="true">${comparisonIcons.sortDesc}</span></button></th>
-                        <th scope="col" class="tw:text-end tw:whitespace-nowrap">${window.AdasiI18n.t('purchasing.js.change')}</th>
-                    </tr>
-                `;
-            }
-            body.innerHTML = rows.length === 0
-                ? `<tr><td colspan="9" class="tw:py-6 tw:text-center tw:text-ui-sm tw:text-on-surface-variant">${escapeOptionText(supportingLabels.noMatchingRows || 'No matching rows.')}</td></tr>`
-                : rows.map((row) => `
-                <tr>
-                    <td class="tw:text-start tw:font-semibold ui-sticky-col tw:whitespace-nowrap">
-                        ${row.pr_url
-                            ? `<a href="${escapeOptionText(row.pr_url)}" class="ui-focus-ring tw:rounded-ui-xs tw:text-primary tw:no-underline tw:hover:underline">${escapeOptionText(row.pr_number || '-')} &rarr;</a>`
-                            : escapeOptionText(row.pr_number || '-')}
-                    </td>
-                    <td class="tw:text-start tw:font-semibold ui-col-data-name">
-                        <span class="tw:inline-flex tw:items-center tw:gap-1.5">
-                            ${isMulti ? seriesDotHtml(row.series_index, 'tw:size-2') : ''}
-                            <span>${escapeOptionText(row.material_name || payload.materialName || '-')}</span>
-                        </span>
-                    </td>
-                    <td class="tw:text-start ui-tabular-nums tw:whitespace-nowrap">${escapeOptionText(row.dimension_display || '-')}</td>
-                    <td class="tw:text-start"><span class="ui-status-chip ui-status-chip--neutral">${escapeOptionText(row.range_classification || '-')}</span></td>
-                    <td class="tw:text-start ui-col-data-name">${escapeOptionText(row.supplier || '-')}</td>
-                    <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">${formatMaxDecimals(row.price_per_kg, 4)} <span class="ui-status-chip ui-status-chip--neutral tw:ms-1">${escapeOptionText(row.currency)}</span><div class="tw:text-ui-xs tw:text-on-surface-variant">${escapeOptionText(row.annual_price_display || '')}</div></td>
-                    <td class="tw:text-end tw:text-primary tw:font-bold ui-tabular-nums tw:whitespace-nowrap">${row.total_idr !== null ? formatRupiah(row.total_idr) : escapeOptionText(@json(__('purchasing.comparison_analytics.rate_unavailable')))}</td>
-                    <td class="tw:text-start tw:whitespace-nowrap">${row.purchase_order_at_display ? escapeOptionText(row.purchase_order_at_display) : '<span class="ui-status-chip ui-status-chip--neutral">' + escapeOptionText(@json(__('purchasing.copy.draft'))) + '</span>'}</td>
-                    <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">${changeHtml(row.change_pct)}</td>
-                </tr>
-            `).join('');
+                if (latestSupportingParams) {
+                    grid.setExtraParams(latestSupportingParams);
+                }
+            });
         }
 
         function renderPagination(pagination) {
@@ -2683,63 +2378,51 @@
             container.classList.remove('tw:hidden');
         }
 
+        function poDateDirectionLabel() {
+            return currentSortDir === 'asc'
+                ? (supportingLabels.sortPoDateAsc || 'Oldest first')
+                : (supportingLabels.sortPoDateDesc || 'Newest first');
+        }
+
         function syncSortDirState() {
             if (sortDirInput) {
                 sortDirInput.value = currentSortDir;
             }
             const sortBtn = document.getElementById('historicalSortPoDateBtn');
-            const sortTh = sortBtn?.closest('th');
-            if (sortTh) {
-                sortTh.setAttribute('aria-sort', sortLib ? sortLib.ariaSortFor(currentSortDir) : (currentSortDir === 'asc' ? 'ascending' : 'descending'));
+            if (sortBtn) {
+                sortBtn.dataset.sortDir = currentSortDir;
+                const label = sortBtn.querySelector('[data-sort-po-date-label]');
+                if (label) {
+                    label.textContent = String(supportingLabels.sortPoDateCommand || ':direction').replace(':direction', poDateDirectionLabel());
+                }
             }
         }
 
         function announcePoDateSort(rowCount) {
             const column = window.AdasiI18n.t('purchasing.js.po_date');
-            const directionLabel = currentSortDir === 'asc'
-                ? (supportingLabels.sortPoDateAsc || 'Oldest first')
-                : (supportingLabels.sortPoDateDesc || 'Newest first');
+            const directionLabel = poDateDirectionLabel();
             const message = sortLib
                 ? sortLib.formatAnnouncement(supportingLabels.sortAnnouncementTemplate, { column, directionLabel, count: rowCount })
                 : `Sorted by ${column}, ${directionLabel}, ${rowCount} rows.`;
             announceHistoricalStatus(message);
         }
 
-        function reorderSupportingRows(tbody, orderedRows) {
-            if (sortLib) {
-                sortLib.reorderRows(tbody, orderedRows);
-            } else {
-                for (const row of orderedRows) tbody.append(row);
-            }
-        }
-
         function handlePoDateSortToggle(button) {
             currentSortDir = sortLib ? sortLib.toggleDir(currentSortDir) : (currentSortDir === 'asc' ? 'desc' : 'asc');
             syncSortDirState();
 
-            const tbody = document.getElementById('historicalTableBody');
-            const dataRows = tbody
-                ? Array.from(tbody.rows).filter((row) => !row.querySelector('td[colspan]'))
-                : [];
-
-            if (sortLib?.canReorderClientSide(latestPagination, dataRows.length)) {
-                // Scrolled .ui-table-sticky containers must reorder in place without ViewTransition snapshots,
-                // which lift tbody rows into a top-layer overlay above sticky headers.
-                reorderSupportingRows(tbody, dataRows.toReversed());
+            const rows = latestSupportingRows ?? readInitialSupportingRows();
+            const keepFocus = () => {
                 if (button && document.activeElement !== button) {
                     button.focus({ preventScroll: true });
                 }
-                syncUrlFromForm();
-                announcePoDateSort(dataRows.length);
-                return;
-            }
+            };
 
-            if (dataRows.length <= 1 && (!latestPagination || Number(latestPagination.last_page || 1) === 1)) {
-                if (button && document.activeElement !== button) {
-                    button.focus({ preventScroll: true });
-                }
+            // Records windows reload from the server, which owns the PO date order (no client-side reversal).
+            if (rows.length <= 1 && (!latestPagination || Number(latestPagination.last_page || 1) === 1)) {
+                keepFocus();
                 syncUrlFromForm();
-                announcePoDateSort(dataRows.length);
+                announcePoDateSort(rows.length);
                 return;
             }
 
@@ -2751,55 +2434,52 @@
             }
         }
 
-        let selectedRefRule = new URLSearchParams(window.location.search).get('ref_rule') || '';
-        const bindCompanyRefRuleSelects = () => {
-            document.querySelectorAll('[data-company-ref-rule-select]').forEach((select) => {
-                if (select.dataset.bound === '1') return;
-                select.dataset.bound = '1';
-                select.addEventListener('change', () => {
-                    selectedRefRule = select.value;
-                    if (hasSelectedMaterials()) {
-                        window.loadHistorycalPayloadFromFilters(1);
-                    }
-                });
-            });
-        };
-        bindCompanyRefRuleSelects();
+        // Deep links may still carry ?ref_rule=; every line is now compared with its own rule category,
+        // so the dialog no longer offers a category switch.
+        const selectedRefRule = new URLSearchParams(window.location.search).get('ref_rule') || '';
 
         function renderPayload(payload, options = {}) {
             historicalCurrency = payload.currency || historicalCurrency;
             latestPagination = payload.pagination || null;
-            renderSupportingFilterUI();
             if (payload.companyReferenceBenchmarks) {
                 window.AdasiRenderCompanyReferencePanel?.(payload.companyReferenceBenchmarks.items || [], {
                     currency: historicalCurrency,
-                    onRuleChange: (ruleHash) => {
-                        selectedRefRule = ruleHash || '';
-                        if (hasSelectedMaterials()) {
-                            window.loadHistorycalPayloadFromFilters(1);
-                        }
-                    },
+                    html: typeof payload.companyReferenceHtml === 'string' ? payload.companyReferenceHtml : undefined,
                 });
             }
             const annualRateList = document.querySelector('[data-annual-rate-list]');
             if (annualRateList && payload.evaluation?.annual_labels) {
                 annualRateList.replaceChildren(...payload.evaluation.annual_labels.map((rate) => {
                     const item = document.createElement('li');
-                    item.className = 'tw:list-none';
                     item.textContent = rate.label;
-                    if (!rate.available) item.dataset.rateUnavailable = rate.currency;
+                    if (!rate.available) {
+                        item.className = 'is-unavailable';
+                        item.dataset.rateUnavailable = rate.currency;
+                    }
                     return item;
                 }));
+                const rateCount = payload.evaluation.annual_labels.length;
+                const unavailableCount = payload.evaluation.annual_labels.filter((rate) => !rate.available).length;
+                const annualRateTrigger = document.querySelector('[data-annual-rate-trigger]');
+                if (annualRateTrigger) {
+                    annualRateTrigger.hidden = rateCount === 0;
+                }
+                const annualRateToggle = document.querySelector('[data-annual-rate-toggle]');
+                if (annualRateToggle) {
+                    annualRateToggle.textContent = String(annualRateToggle.dataset.template || '').replace(':count', String(rateCount));
+                }
+                const unavailableBadge = document.querySelector('[data-evaluation-unavailable-badge]');
+                if (unavailableBadge) {
+                    unavailableBadge.hidden = unavailableCount === 0;
+                    unavailableBadge.textContent = String(unavailableBadge.dataset.template || '').replace(':count', String(unavailableCount));
+                }
             }
             if (!payload.chartData) {
                 latestHistoricalPayload = null;
                 latestPagination = null;
                 const hasSelection = Boolean(payload.materialName || (payload.summary?.per_material && payload.summary.per_material.length > 0));
-                const activeSupportingCount = supportingLib ? supportingLib.countActive(appliedSupportingFilters) : 0;
                 const emptyMessage = hasSelection
-                    ? (activeSupportingCount > 0 && supportingLabels.noDataWithFilters
-                        ? supportingLabels.noDataWithFilters
-                        : @json(__('purchasing.copy.comparison_no_quotation_data')))
+                    ? @json(__('purchasing.copy.comparison_no_quotation_data'))
                     : @json(__('purchasing.copy.comparison_select_supplier_and_material'));
                 showHistoricalState(hasSelection ? 'no-data' : 'empty', emptyMessage);
                 return;
@@ -2808,7 +2488,7 @@
             latestHistoricalPayload = payload;
             showHistoricalState('data');
             renderHistorycalChart(payload);
-            renderSummary(payload.summary || {});
+            renderSummary(payload.summary || {}, payload.summaryGrid || null);
             renderTable(payload);
             renderPagination(payload.pagination || null);
 
@@ -2823,6 +2503,11 @@
                 .replace(':supplier', payload.supplierName || @json(__('purchasing.comparison_analytics.all_suppliers')));
             if (titleTextEl) {
                 titleTextEl.textContent = titleText;
+            }
+
+            const chartDialog = document.getElementById('historicalChartDialog');
+            if (chartDialog?.open) {
+                window.AdasiChartDialog?.rerender?.(chartDialog);
             }
 
             if (options.announceSort) {
@@ -2856,12 +2541,13 @@
                     url.searchParams.append(key, trimmed);
                 }
             }
-            supportingLib?.appendToParams(url.searchParams, appliedSupportingFilters);
             if (selectedRefRule) {
                 url.searchParams.set('ref_rule', selectedRefRule);
             }
             url.searchParams.set('view', 'json');
             url.searchParams.set('include_reference', '1');
+            url.searchParams.set('include_grid', '1');
+            latestSupportingParams = supportingParamsFromUrl(url);
             if (Number(historyPage) > 1) {
                 url.searchParams.set('history_page', String(historyPage));
             }
@@ -2893,6 +2579,7 @@
 
                 url.searchParams.delete('view');
                 url.searchParams.delete('include_reference');
+                url.searchParams.delete('include_grid');
                 if (currentSortDir === 'desc') {
                     url.searchParams.delete('sort_dir');
                 } else {
@@ -3026,61 +2713,21 @@
             announceHistoricalStatus(@json(__('purchasing.comparison_analytics.select_material')));
         });
 
-        supportingModal?.addEventListener('adasi:modal-show', () => {
-            committingSupportingModal = false;
-            syncSupportingCurrencyLabel();
-            writeSupportingFormValues(appliedSupportingFilters);
-        });
-
-        supportingModal?.addEventListener('adasi:modal-hide', (event) => {
-            if (event.detail?.reason === 'escape' && supportingLib?.hasOpenInnerPopover(supportingModal)) {
-                event.preventDefault();
-                window.dispatchEvent(new CustomEvent('adasi:dismiss-overlays'));
-            }
-        });
-
-        supportingModal?.addEventListener('adasi:modal-hidden', () => {
-            if (!committingSupportingModal) {
-                writeSupportingFormValues(appliedSupportingFilters);
-            }
-            committingSupportingModal = false;
-        });
-
-        supportingForm?.addEventListener('submit', (e) => {
-            e.preventDefault();
-            committingSupportingModal = true;
-            const nextState = readSupportingFormValues();
-            if (supportingModal && window.AdasiModal) {
-                window.AdasiModal.getOrCreateInstance(supportingModal)?.hide('apply');
-            } else if (supportingModal?.open) {
-                supportingModal.close('apply');
-            }
-            applySupportingStateAndReload(nextState);
-        });
-
-        supportingResetBtn?.addEventListener('click', () => {
-            writeSupportingFormValues(supportingLib ? supportingLib.emptyState() : {});
-        });
-
-        supportingChipsEl?.addEventListener('click', (event) => {
-            const removeBtn = event.target.closest?.('[data-supporting-chip-remove]');
-            if (removeBtn && supportingLib) {
-                const key = removeBtn.getAttribute('data-supporting-chip-remove');
-                applySupportingStateAndReload(supportingLib.clearKey(appliedSupportingFilters, key));
-                return;
-            }
-            if (event.target.closest?.('[data-supporting-chips-clear]') && supportingLib) {
-                applySupportingStateAndReload(supportingLib.emptyState());
-            }
-        });
-
-        supportingNoDataResetBtn?.addEventListener('click', () => {
-            if (supportingLib) {
-                applySupportingStateAndReload(supportingLib.emptyState());
-            }
+        const companyRefToggle = document.getElementById('historicalCompanyRefToggle');
+        companyRefToggle?.addEventListener('click', () => {
+            companyRefVisible = !companyRefVisible;
+            companyRefToggle.setAttribute('aria-pressed', companyRefVisible ? 'true' : 'false');
+            withHistoricalGrid('historicalSupportingTable', (grid) => grid.setColumnsVisible(supportingPeriodFields.reference || [], companyRefVisible));
+            announceHistoricalStatus(companyRefVisible ? supportingLabels.companyRefShown : supportingLabels.companyRefHidden);
         });
 
         if (supportingTable) {
+            // Reset layout restores the SSR column state; re-apply the live period view and Company Ref. toggle.
+            supportingTable.addEventListener('click', (event) => {
+                if (event.target.closest?.('[data-adasi-grid-reset-cols]')) {
+                    requestAnimationFrame(() => withHistoricalGrid('historicalSupportingTable', applySupportingColumns));
+                }
+            });
             supportingTable.addEventListener('command', (event) => {
                 if (event.command === '--sort-po-date') {
                     handlePoDateSortToggle(event.source);
@@ -3098,7 +2745,6 @@
         }
 
         syncSortDirState();
-        renderSupportingFilterUI();
 
         materialCatalog = catalogFromDom();
         if (shapeFilter?.value) {
@@ -3110,7 +2756,12 @@
         const activeView = document.querySelector('input[name="period_view"]:checked')?.value || 'monthly';
         renderRangeOptions(activeView, rangeSelect.value);
 
-        if (config.chartData && typeof Chart !== 'undefined') {
+        syncChartDialogTriggers(Boolean(config.chartData));
+        syncMultiSummaryTriggers(
+            Boolean(config.chartData && config.summary?.is_multi && Array.isArray(config.summary?.per_material) && config.summary.per_material.length > 1),
+            Array.isArray(config.summary?.per_material) ? config.summary.per_material.length : 0
+        );
+        if (config.chartData) {
             latestHistoricalPayload = {
                 chartData: config.chartData,
                 summary: config.summary || {},

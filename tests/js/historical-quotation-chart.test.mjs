@@ -107,7 +107,7 @@ test('legend swatches match the plotted markers: series shape, always filled', (
 
     const bar = currentPrevious({ basis: 'IDR', axis_label: 'IDR/kg', labels: ['S-A'], series: { current: ['2'], previous: ['1'] }, tooltips: { current: [{}], previous: [{ indicative: true }] } }, i18n, colors, format).config;
     const barItems = bar.options.plugins.legend.labels.generateLabels({ data: bar.data });
-    assert.deepEqual(JSON.parse(JSON.stringify(barItems.map((item) => [item.pointStyle, item.fillStyle]))), [['rectRounded', 'S'], ['rectRounded', 'P']]);
+    assert.deepEqual(JSON.parse(JSON.stringify(barItems.map((item) => [item.pointStyle, item.fillStyle]))), [['rect', 'S'], ['rect', 'P']]);
 });
 
 test('historical purchase price keeps the PO benchmark values and nulls as given', () => {
@@ -224,4 +224,35 @@ test('all historical PR chart builders enable column/point hover without exact i
         }),
         'Weighted avg: 50000/kg',
     );
+});
+
+test('current vs previous tooltip reads the active value axis, so the chart dialog can lay the bars horizontally', () => {
+    const { currentPrevious } = builders();
+    const chart = {
+        basis: 'IDR',
+        axis_label: 'IDR/kg',
+        labels: ['S-A'],
+        series: { current: ['100.0000'], previous: [null] },
+        tooltips: { current: [null], previous: [null] },
+    };
+    const label = currentPrevious(chart, i18n, colors, format).config.options.plugins.tooltip.callbacks.label;
+    const dataset = { label: 'Current', tooltipMeta: [null] };
+    // The builders run in a vm realm: compare plain copies, not cross-realm arrays.
+    const read = (context) => JSON.parse(JSON.stringify(label(context)));
+
+    assert.deepEqual(read({ dataset, dataIndex: 0, parsed: { x: 0, y: 100 }, chart: { options: {} } }), ['Current: 100/kg']);
+    assert.deepEqual(read({ dataset, dataIndex: 0, parsed: { x: 100, y: 0 }, chart: { options: { indexAxis: 'y' } } }), ['Current: 100/kg']);
+    assert.deepEqual(read({ dataset, dataIndex: 0, parsed: { y: 100 } }), ['Current: 100/kg'], 'a context without the chart keeps the vertical read');
+});
+
+test('PR mode registers the Show Chart provider from the page state and removes it when PR mode is gone', () => {
+    const init = view.slice(view.indexOf('window.initHistoricalPrComparison = function() {'));
+    assert.match(init, /if \(!configEl\) \{\s*\/\/[^\n]*\n\s*if \(window\.AdasiChartDialogProviders\) delete window\.AdasiChartDialogProviders\.historicalPrChartDialog;/);
+    assert.match(init, /window\.AdasiChartDialogProviders\.historicalPrChartDialog = \{/);
+    assert.match(init, /types: \(\) => \(state\.mode === 'current_previous' \? \['bar', 'barH'\] : \['line'\]\)/, 'only the bar mode can turn horizontal; dated lines stay lines');
+    assert.match(init, /ownTooltip: true/);
+    // The page chart and the dialog share one build, so the dialog cannot drift from the page.
+    assert.match(init, /function buildState\(\)/);
+    assert.match(init, /const \{ built, excluded, basis \} = buildState\(\);/);
+    assert.match(init, /const \{ built \} = buildState\(\);\s*return built\.empty \? null : built\.config;/);
 });

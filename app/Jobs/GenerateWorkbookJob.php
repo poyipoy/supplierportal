@@ -3,33 +3,49 @@
 namespace App\Jobs;
 
 use App\Contracts\GeneratesWorkbook;
+use App\Contracts\Queue\IdentifiesQueueEntity;
 use App\Contracts\TracksExportProgress;
+use App\Exceptions\Queue\PermanentJobFailure;
+use App\Jobs\Concerns\RetriesWithBackoff;
+use App\Jobs\Middleware\ClassifyJobFailure;
 use App\Models\ExportJob;
 use App\Services\ExportProgressService;
+use App\Services\UserPreferenceService;
 use App\Support\ExportDispatcher;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use RuntimeException;
 use Throwable;
 
-class GenerateWorkbookJob implements ShouldQueue
+class GenerateWorkbookJob implements IdentifiesQueueEntity, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, RetriesWithBackoff, SerializesModels;
 
     public int $tries = 3;
 
-    public int $backoff = 30;
-
     public int $timeout = 600;
+
+    /** A job that hits its timeout fails at once instead of blocking the queue again. */
+    public bool $failOnTimeout = true;
 
     public string $locale = 'en';
 
     public function __construct(public readonly int $exportJobId, string $locale = 'en')
     {
-        $this->locale = \App\Services\UserPreferenceService::normalizeLocale($locale);
+        $this->locale = UserPreferenceService::normalizeLocale($locale);
+    }
+
+    public function queueEntity(): ?array
+    {
+        return ['type' => IdentifiesQueueEntity::EXPORT_JOB, 'id' => $this->exportJobId];
+    }
+
+    /** @return list<object> */
+    public function middleware(): array
+    {
+        return [new ClassifyJobFailure];
     }
 
     public function handle(ExportProgressService $progress): void
@@ -41,7 +57,7 @@ class GenerateWorkbookJob implements ShouldQueue
         }
 
         if (! ExportDispatcher::isSupported($record->export_class) || ! class_exists($record->export_class)) {
-            throw new RuntimeException('Unsupported export class.');
+            throw new PermanentJobFailure('Unsupported export class.');
         }
 
         $exportClass = $record->export_class;
@@ -49,7 +65,7 @@ class GenerateWorkbookJob implements ShouldQueue
         $export->setExportLocale($this->locale);
 
         if (! $export instanceof GeneratesWorkbook) {
-            throw new RuntimeException('The export does not support workbook generation.');
+            throw new PermanentJobFailure('The export does not support workbook generation.');
         }
 
         if ($export instanceof TracksExportProgress) {
@@ -61,7 +77,7 @@ class GenerateWorkbookJob implements ShouldQueue
 
         $previousLocale = app()->getLocale();
         try {
-            app()->setLocale(\App\Services\UserPreferenceService::normalizeLocale($this->locale));
+            app()->setLocale(UserPreferenceService::normalizeLocale($this->locale));
             $export->generateWorkbook($path, $disk);
         } finally {
             app()->setLocale($previousLocale);

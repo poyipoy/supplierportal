@@ -12,6 +12,9 @@ class PurchasingNavigation
 
     private const MAX_RECORD_WINDOW = 100;
 
+    /** Keeps the session small: only the most recently viewed lists keep a record window. */
+    private const MAX_RECORD_WINDOW_LISTS = 8;
+
     public const LIST_ROUTES = [
         'purchasing.dashboard',
         'purchasing.outstanding-materials.index',
@@ -358,24 +361,48 @@ class PurchasingNavigation
             ->all();
 
         session()->put("purchasing.record_windows.{$listRouteName}", $sanitized);
+
+        $recent = array_values(array_unique([$listRouteName, ...(array) session('purchasing.record_window_recent', [])]));
+        foreach (array_slice($recent, self::MAX_RECORD_WINDOW_LISTS) as $evicted) {
+            session()->forget("purchasing.record_windows.{$evicted}");
+        }
+        session()->put('purchasing.record_window_recent', array_slice($recent, 0, self::MAX_RECORD_WINDOW_LISTS));
     }
 
     /**
-     * Resolve Prev / Next URLs plus 1-based position and total count within the remembered window.
+     * Remember the rows of a grid page (built by GridResponse::row()) as a list's record window.
      *
-     * @return array{prev: ?string, next: ?string, position: ?int, total: int}
+     * @param  array<int, array<string, mixed>>  $rows
      */
-    public static function recordWindowNavigation(string $listRouteName, string $showRouteName, string $currentHashid): array
+    public static function rememberRowWindow(string $listRouteName, array $rows): void
     {
-        $urls = self::adjacentRecordUrls($listRouteName, $showRouteName, $currentHashid);
+        self::rememberRecordWindow($listRouteName, array_column($rows, 'id'));
+    }
+
+    /**
+     * Resolve First / Prev / Next / Last URLs plus 1-based position and total count within the
+     * remembered window. When a detail page can be reached from several lists, pass them all:
+     * the most recently viewed list that holds the record wins. A "#variant" suffix separates two
+     * windows of the same list route (two tabs with different record types).
+     *
+     * @param  string|list<string>  $listRouteName
+     * @return array{first: ?string, prev: ?string, next: ?string, last: ?string, position: ?int, total: int}
+     */
+    public static function recordWindowNavigation(string|array $listRouteName, string $showRouteName, string $currentHashid): array
+    {
+        $empty = ['first' => null, 'prev' => null, 'next' => null, 'last' => null, 'position' => null, 'total' => 0];
 
         if (! self::isValidRecordHashid($currentHashid)) {
-            return ['prev' => null, 'next' => null, 'position' => null, 'total' => 0];
+            return $empty;
+        }
+
+        if (is_array($listRouteName)) {
+            $listRouteName = self::pickRecordWindow($listRouteName, trim($currentHashid));
         }
 
         $window = session("purchasing.record_windows.{$listRouteName}", []);
         if (! is_array($window) || $window === []) {
-            return ['prev' => null, 'next' => null, 'position' => null, 'total' => 0];
+            return $empty;
         }
 
         $sanitizedWindow = array_values(array_filter(
@@ -383,13 +410,76 @@ class PurchasingNavigation
             static fn (mixed $value): bool => self::isValidRecordHashid($value)
         ));
         $index = array_search(trim($currentHashid), $sanitizedWindow, true);
+        $urls = self::adjacentRecordUrls($listRouteName, $showRouteName, $currentHashid);
+        $first = null;
+        $last = null;
+
+        if ($index !== false && Route::has($showRouteName)) {
+            $returnUrl = self::windowReturnUrl($listRouteName);
+            $lastIndex = count($sanitizedWindow) - 1;
+            $first = $index > 0 ? route($showRouteName, [$sanitizedWindow[0], self::RETURN_URL_KEY => $returnUrl]) : null;
+            $last = $index < $lastIndex ? route($showRouteName, [$sanitizedWindow[$lastIndex], self::RETURN_URL_KEY => $returnUrl]) : null;
+        }
 
         return [
+            'first' => $first,
             'prev' => $urls['prev'],
             'next' => $urls['next'],
+            'last' => $last,
             'position' => $index !== false ? $index + 1 : null,
             'total' => count($sanitizedWindow),
         ];
+    }
+
+    /**
+     * Stateless sibling First / Prev / Next / Last navigation for child line detail pages
+     * (orderedKeys can be integer IDs or hashids within the parent record).
+     *
+     * @param  array<int, string|int>  $orderedKeys
+     * @param  callable(string|int): string  $urlFor
+     * @return array{first: ?string, prev: ?string, next: ?string, last: ?string, position: ?int, total: int}
+     */
+    public static function siblingLineNavigation(array $orderedKeys, string|int $currentKey, callable $urlFor): array
+    {
+        $normalized = array_values(array_map(static fn (string|int $k): string => (string) $k, $orderedKeys));
+        $total = count($normalized);
+        $index = array_search((string) $currentKey, $normalized, true);
+
+        if ($total === 0 || $index === false) {
+            return ['first' => null, 'prev' => null, 'next' => null, 'last' => null, 'position' => null, 'total' => $total];
+        }
+
+        $lastIndex = $total - 1;
+
+        return [
+            'first' => $index > 0 ? $urlFor($orderedKeys[0]) : null,
+            'prev' => $index > 0 ? $urlFor($orderedKeys[$index - 1]) : null,
+            'next' => $index < $lastIndex ? $urlFor($orderedKeys[$index + 1]) : null,
+            'last' => $index < $lastIndex ? $urlFor($orderedKeys[$lastIndex]) : null,
+            'position' => $index + 1,
+            'total' => $total,
+        ];
+    }
+
+    /** @param  list<string>  $candidates */
+    private static function pickRecordWindow(array $candidates, string $currentHashid): string
+    {
+        $recent = array_intersect((array) session('purchasing.record_window_recent', []), $candidates);
+
+        foreach (array_unique([...array_values($recent), ...$candidates]) as $candidate) {
+            if (in_array($currentHashid, (array) session("purchasing.record_windows.{$candidate}", []), true)) {
+                return $candidate;
+            }
+        }
+
+        return $candidates[0] ?? '';
+    }
+
+    private static function windowReturnUrl(string $listRouteName): string
+    {
+        $listRoute = Str::before($listRouteName, '#');
+
+        return Route::has($listRoute) ? self::backUrl($listRoute) : self::backUrl();
     }
 
     private static function isPrefetchRequest(?Request $request): bool
@@ -429,7 +519,7 @@ class PurchasingNavigation
             return ['prev' => null, 'next' => null];
         }
 
-        $returnUrl = Route::has($listRouteName) ? self::backUrl($listRouteName) : self::backUrl();
+        $returnUrl = self::windowReturnUrl($listRouteName);
         $prevHash = $index > 0 ? $sanitizedWindow[$index - 1] : null;
         $nextHash = $index < (count($sanitizedWindow) - 1) ? $sanitizedWindow[$index + 1] : null;
 

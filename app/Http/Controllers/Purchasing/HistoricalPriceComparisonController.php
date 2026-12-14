@@ -8,11 +8,15 @@ use App\Models\ExchangeRate;
 use App\Models\MaterialReferencePrice;
 use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
-use App\Models\User;
 use App\Services\Pricing\HistoricalPriceQueryService;
 use App\Services\Pricing\QuotationHistoryService;
 use App\Services\RegionalDisplayFormatter;
 use App\Support\BusinessTime;
+use App\Support\Grid\GridPageResult;
+use App\Support\Grid\GridRequest;
+use App\Support\Grid\GridResponse;
+use App\Support\Grid\HistoricalSupportingQbe;
+use App\Support\Grid\PriceComparisonLocalGrids;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\Pricing\EvaluationContext;
@@ -24,8 +28,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class HistoricalPriceComparisonController extends Controller
@@ -63,24 +65,12 @@ class HistoricalPriceComparisonController extends Controller
 
         $suppliers = $isDataPayloadRequest
             ? collect()
-            : Cache::remember(
-                'purchasing:historical_suppliers:v2',
-                now()->addMinutes(10),
-                fn () => User::query()
-                    ->select(['id', 'name', 'role'])
-                    ->with('supplier:id,user_id,company_name')
-                    ->where(function ($query) {
-                        $query->importEligible()
-                            ->orWhereIn('id', DB::table('quotations')->distinct()->pluck('supplier_id'));
-                    })
-                    ->orderBy('name')
-                    ->get()
-            );
+            : $this->queryService->historicalSuppliers();
 
         $selectedSupplierValue = $request->query('supplier_id', $request->query('supplier'));
-        $selectedSupplier = $this->resolveSupplierQuery($selectedSupplierValue);
-        $selectedSupplierId = $selectedSupplier?->getRouteKey();
-        $selectedSupplierKey = $selectedSupplier?->getKey();
+        $selectedSupplierFilter = $this->resolveHistoricalSupplierQuery($selectedSupplierValue);
+        $selectedSupplierId = $selectedSupplierFilter?->token;
+        $selectedSupplierKey = $selectedSupplierFilter?->userId;
         $selectedMaterialName = $request->input('material_name');
         $periodView = $request->input('period_view', 'monthly') === 'yearly' ? 'yearly' : 'monthly';
         $sortDir = HistoricalPriceQueryService::normalizeSortDirection($request->input('sort_dir'));
@@ -98,7 +88,7 @@ class HistoricalPriceComparisonController extends Controller
             ? BusinessTime::parseDate($supportingFilters['end_date'])->endOfDay()
             : null;
 
-        $materials = $this->queryService->historicalMaterialsForSupplier($selectedSupplierKey);
+        $materials = $this->queryService->historicalMaterialsForSupplier($selectedSupplierFilter);
         $selectedMaterials = $this->queryService->selectHistoricalMaterials($materials, $request);
         $selectedMaterial = $selectedMaterials[0] ?? null;
         $selectedMaterialName = $selectedMaterial['name'] ?? null;
@@ -133,12 +123,15 @@ class HistoricalPriceComparisonController extends Controller
                 [
                     'key_min' => $keyDimension['min'],
                     'key_max' => $keyDimension['max'],
+                    'supplier_filter' => $selectedSupplierFilter,
                     'supplier_id' => $selectedSupplierKey,
                     'date_from' => $dateFrom,
                     'date_to' => $dateTo,
                     'category_ranges' => $supportingFilters['category_ranges'],
                     'source_currencies' => $supportingFilters['source_currencies'],
                     'document_search' => $supportingFilters['doc_search'],
+                    'pr_search' => $supportingFilters['pr_search'],
+                    'po_search' => $supportingFilters['po_search'],
                     'price_min' => $supportingFilters['price_min'],
                     'price_max' => $supportingFilters['price_max'],
                     'change_direction' => $supportingFilters['change_direction'],
@@ -159,6 +152,22 @@ class HistoricalPriceComparisonController extends Controller
             $keyDimension,
             $selectedRefRuleId,
         );
+        // Built only for the page and for include_grid=1, so the bare JSON contract (tableData rows included) stays as it was.
+        $buildHistoricalGrids = function () use ($tableData, $companyReferenceBenchmarks, $periodView, $currency, $summary, $categoryOptions): array {
+            // Company Ref. / Δ vs Ref. grid columns read the same benchmark the References dialog shows.
+            $referencedRows = HistoricalPriceQueryService::attachCompanyReference($tableData, $companyReferenceBenchmarks);
+            $supportingGrid = $periodView === 'yearly'
+                ? PriceComparisonLocalGrids::historicalYearly($referencedRows, $currency, $this->regionalFormatter)
+                : PriceComparisonLocalGrids::historicalMonthly($referencedRows, $currency, $this->regionalFormatter);
+
+            return [
+                'supporting' => [
+                    ...$supportingGrid,
+                    'columns' => PriceComparisonLocalGrids::historicalSupportingColumns($currency, $periodView, $this->regionalFormatter, $categoryOptions->all()),
+                ],
+                'summary' => PriceComparisonLocalGrids::historicalPerMaterialSummary($summary['per_material'] ?? [], $currency, $this->regionalFormatter),
+            ];
+        };
 
         $payload = [
             'chartData' => $chartData,
@@ -171,7 +180,7 @@ class HistoricalPriceComparisonController extends Controller
             'materialName' => $selectedMaterialName,
             'shape' => $selectedShape,
             'keyOptions' => $selectedMaterial['key_options'] ?? [],
-            'supplierName' => self::supplierDisplayName($selectedSupplier?->loadMissing('supplier:id,user_id,company_name')) ?? '',
+            'supplierName' => $selectedSupplierFilter?->displayName ?? '',
             'currency' => $currency,
             'evaluation' => $evaluation,
             'keyDimension' => $keyDimension,
@@ -180,11 +189,32 @@ class HistoricalPriceComparisonController extends Controller
         if ($isDataPayloadRequest) {
             if ($request->boolean('include_reference')) {
                 $payload['companyReferenceBenchmarks'] = $companyReferenceBenchmarks;
+                $payload['companyReferenceHtml'] = self::companyReferenceItemsHtml(
+                    is_array($companyReferenceBenchmarks['items'] ?? null) ? $companyReferenceBenchmarks['items'] : [],
+                    $currency,
+                    false,
+                );
+            }
+            // Opt-in like include_reference: the bare JSON contract keeps its 14 keys.
+            if ($request->boolean('include_grid')) {
+                $historicalGrids = $buildHistoricalGrids();
+                $payload['tableGrid'] = [
+                    'periodView' => $periodView === 'yearly' ? 'yearly' : 'monthly',
+                    'rows' => $historicalGrids['supporting']['rows'],
+                    'total' => $historicalGrids['supporting']['total'],
+                    'truncated' => $historicalGrids['supporting']['truncated'],
+                ];
+                $payload['summaryGrid'] = [
+                    'rows' => $historicalGrids['summary']['rows'],
+                    'total' => $historicalGrids['summary']['total'],
+                    'truncated' => $historicalGrids['summary']['truncated'],
+                ];
             }
 
             return response()->json($payload);
         }
 
+        $historicalGrids = $buildHistoricalGrids();
         $materials = $materials->map(fn (array $material) => HistoricalPriceQueryService::historicalMaterialOption($material))->values();
         $sourceCurrencyOptions = array_map(
             static fn (string $code): array => ['value' => $code, 'label' => $code],
@@ -218,6 +248,7 @@ class HistoricalPriceComparisonController extends Controller
             'supportingFilters',
             'activeSupportingFilterCount',
             'companyReferenceBenchmarks',
+            'historicalGrids',
         );
 
         if (ServerTabsResponse::wants($request) || $request->ajax()) {
@@ -231,13 +262,100 @@ class HistoricalPriceComparisonController extends Controller
         return view('purchasing.comparison.historical', $viewData);
     }
 
+    /**
+     * Records-window feed (`mode=records`) for the Supporting Data grid. It reuses the page's own JSON pipeline,
+     * so filters, supplier scope, annual rates, change % order and Company Ref. stay identical; the window's
+     * offset is mapped onto the service's fixed server pages. Filter Row criteria are translated to the
+     * pipeline's supporting filter parameters ({@see HistoricalSupportingQbe}) and narrow these rows only:
+     * the page's chart and KPIs are loaded by their own request.
+     */
+    public function historicalSupportingGridData(Request $request): GridResponse
+    {
+        $gridRequest = GridRequest::fromHttpRequest($request, HistoricalPriceQueryService::HISTORICAL_TABLE_PER_PAGE);
+        $perServerPage = HistoricalPriceQueryService::HISTORICAL_TABLE_PER_PAGE;
+        $startRow = $gridRequest->offset();
+        $endRow = $startRow + $gridRequest->limit();
+        $filterRowParams = HistoricalSupportingQbe::toRequestParams(
+            $gridRequest->filters,
+            $request->input('period_view', 'monthly') === 'yearly' ? 'yearly' : 'monthly',
+        );
+
+        $fetchPage = function (int $page) use ($request, $filterRowParams): array {
+            $inner = Request::create($request->url(), 'GET', array_merge(
+                $request->except([
+                    'mode', 'page', 'per_page', 'start_row', 'end_row', 'sort', 'filters', 'search', 'pr_id', 'clear_pr',
+                    'categories', 'doc_search', 'pr_search', 'po_search', 'source_currencies',
+                    'start_date', 'end_date', 'price_min', 'price_max', 'change_direction',
+                ]),
+                $filterRowParams,
+                ['view' => 'json', 'include_grid' => '1', 'history_page' => $page],
+            ));
+            $inner->setUserResolver($request->getUserResolver());
+            $response = $this->historical($inner);
+
+            return $response instanceof JsonResponse ? (array) $response->getData(true) : [];
+        };
+
+        $firstPage = intdiv($startRow, $perServerPage) + 1;
+        $payload = $fetchPage($firstPage);
+        $rows = $payload['tableGrid']['rows'] ?? [];
+        $isYearly = ($payload['tableGrid']['periodView'] ?? 'monthly') === 'yearly';
+        $total = $isYearly ? count($rows) : (int) ($payload['pagination']['total'] ?? count($rows));
+
+        if ($isYearly) {
+            $windowRows = array_slice($rows, $startRow, $endRow - $startRow);
+        } elseif ($startRow >= $total) {
+            // The service clamps an out-of-range page to the last one; a window past the end is empty.
+            $windowRows = [];
+        } else {
+            $page = $firstPage;
+            while (($page * $perServerPage) < min($endRow, $total)) {
+                $page++;
+                array_push($rows, ...($fetchPage($page)['tableGrid']['rows'] ?? []));
+            }
+            $windowRows = array_slice($rows, $startRow - (($firstPage - 1) * $perServerPage), $endRow - $startRow);
+        }
+
+        // Row ids must be unique across windows; the local builders number rows per server page.
+        $windowRows = array_map(
+            static fn (array $row, int $index): array => ['id' => 'hist-r-'.($startRow + $index)] + $row,
+            $windowRows,
+            array_keys($windowRows),
+        );
+
+        return new GridResponse(
+            page: new GridPageResult(collect($windowRows), $total, $gridRequest),
+            rows: $windowRows,
+        );
+    }
+
+    /**
+     * Server-rendered Company-Wide Reference items (KPIs plus yearly and PO-source
+     * AG Grids) so client refreshes render the same grids as the initial page.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private static function companyReferenceItemsHtml(array $items, string $currency, bool $prMode): string
+    {
+        if ($items === []) {
+            return '';
+        }
+
+        return view('purchasing.comparison._company_reference_items', [
+            'itemsList' => array_values($items),
+            'currency' => $currency,
+            'prMode' => $prMode,
+            'regionalFormatter' => app(RegionalDisplayFormatter::class),
+        ])->render();
+    }
+
     public function historicalMaterials(Request $request)
     {
         $supplierValue = $request->query('supplier_id', $request->query('supplier'));
-        $supplier = $this->resolveSupplierQuery($supplierValue);
+        $supplierFilter = $this->resolveHistoricalSupplierQuery($supplierValue);
 
         return response()->json([
-            'materials' => $this->queryService->historicalMaterialsForSupplier($supplier?->getKey())
+            'materials' => $this->queryService->historicalMaterialsForSupplier($supplierFilter)
                 ->map(fn (array $material) => HistoricalPriceQueryService::historicalMaterialOption($material))
                 ->values(),
         ]);
@@ -306,6 +424,11 @@ class HistoricalPriceComparisonController extends Controller
                 'quotationHistory' => $quotationHistory,
                 'poHistory' => $poHistory,
                 'companyReferenceBenchmark' => $companyReferenceBenchmark,
+                'companyReferenceHtml' => self::companyReferenceItemsHtml(
+                    $companyReferenceBenchmark === null ? [] : [$companyReferenceBenchmark],
+                    $currency,
+                    true,
+                ),
                 'currency' => $currency,
                 'evaluation' => $evaluation,
             ]);

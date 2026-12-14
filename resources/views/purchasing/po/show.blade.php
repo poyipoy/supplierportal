@@ -3,385 +3,258 @@
 @section('title', __('purchasing.titles.po_detail', ['number' => $po->po_number]))
 @section('page-title', __('purchasing.copy.purchase_order_details'))
 
-@push('styles')
-<style>
-    .po-tracking-strip {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 0.75rem;
-    }
-
-    .po-tracking-step {
-        padding: 0.75rem 1rem;
-        background: var(--md-surface);
-        border: 1px solid var(--md-outline);
-        border-radius: var(--md-shape-md);
-        box-shadow: var(--ui-shadow-surface);
-        position: relative;
-    }
-
-    .po-tracking-step.is-active {
-        border-color: var(--md-primary);
-        background: var(--md-surface);
-    }
-
-    .po-sticky-nav-bar {
-        position: sticky;
-        top: var(--topbar-height, 56px);
-        z-index: calc(var(--ui-z-sticky) - 5);
-        min-width: 0;
-        max-width: 100%;
-        background-color: var(--md-surface);
-        border: 1px solid var(--md-outline);
-        border-radius: var(--md-shape-md);
-        padding: 0.35rem 0.5rem;
-        box-shadow: var(--ui-shadow-surface);
-        transition: box-shadow var(--ui-motion-fast) var(--ui-easing-standard);
-    }
-
-    .po-nav-pills {
-        display: flex;
-        flex-wrap: nowrap;
-        list-style: none;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        gap: 0.35rem;
-        margin: 0;
-        padding: 0.1rem 0;
-    }
-
-    .po-nav-pills::-webkit-scrollbar {
-        display: none;
-    }
-
-    .po-nav-pills .po-nav-item {
-        flex-shrink: 0;
-    }
-
-    .po-nav-pills .po-nav-link {
-        display: inline-flex;
-        align-items: center;
-        min-height: 2.25rem;
-        font-size: var(--ui-font-size-sm);
-        font-weight: 600;
-        padding: 0.4rem 0.95rem;
-        color: var(--md-on-surface-variant);
-        border-radius: var(--md-shape-sm);
-        transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
-            color var(--ui-motion-fast) var(--ui-easing-standard);
-        white-space: nowrap;
-        text-decoration: none;
-    }
-
-    .po-nav-pills .po-nav-link:focus-visible {
-        outline: 2px solid var(--md-primary);
-        outline-offset: 2px;
-    }
-
-    .po-nav-pills .po-nav-link:hover:not(.active) {
-        background-color: var(--md-surface-container-high);
-        color: var(--md-on-surface);
-    }
-
-    .po-nav-pills .po-nav-link.active {
-        background-color: var(--md-primary) !important;
-        color: var(--md-on-primary) !important;
-    }
-
-    .po-nav-pills .po-nav-link.po-nav-link--danger.active {
-        background-color: var(--md-error) !important;
-        color: var(--md-on-error) !important;
-    }
-
-    .po-doc-card {
-        transition: border-color 0.15s ease;
-    }
-
-    .po-doc-card:hover {
-        border-color: var(--md-primary);
-    }
-
-    @keyframes sectionPulsePrimary {
-        0% {
-            box-shadow: 0 0 0 0 rgba(var(--md-primary-rgb), 0);
-            outline: 2px solid transparent;
-            outline-offset: 2px;
-        }
-        20% {
-            box-shadow: 0 0 0 5px rgba(var(--md-primary-rgb), 0.35), 0 8px 24px -4px rgba(var(--md-primary-rgb), 0.2);
-            outline: 2px solid var(--md-primary);
-            outline-offset: 2px;
-        }
-        50% {
-            box-shadow: 0 0 0 6px rgba(var(--md-primary-rgb), 0.2), 0 6px 18px -4px rgba(var(--md-primary-rgb), 0.15);
-            outline: 2px solid var(--md-primary);
-            outline-offset: 2px;
-        }
-        100% {
-            box-shadow: 0 0 0 0 rgba(var(--md-primary-rgb), 0);
-            outline: 2px solid transparent;
-            outline-offset: 2px;
-        }
-    }
-
-    @keyframes sectionPulseDanger {
-        0% {
-            box-shadow: 0 0 0 0 rgba(var(--md-error-rgb), 0);
-            outline: 2px solid transparent;
-            outline-offset: 2px;
-        }
-        20% {
-            box-shadow: 0 0 0 5px rgba(var(--md-error-rgb), 0.4), 0 8px 24px -4px rgba(var(--md-error-rgb), 0.25);
-            outline: 2px solid var(--md-error);
-            outline-offset: 2px;
-        }
-        50% {
-            box-shadow: 0 0 0 6px rgba(var(--md-error-rgb), 0.2), 0 6px 18px -4px rgba(var(--md-error-rgb), 0.15);
-            outline: 2px solid var(--md-error);
-            outline-offset: 2px;
-        }
-        100% {
-            box-shadow: 0 0 0 0 rgba(var(--md-error-rgb), 0);
-            outline: 2px solid transparent;
-            outline-offset: 2px;
-        }
-    }
-
-    .section-target-highlight {
-        animation: sectionPulsePrimary 1.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-        border-radius: var(--md-shape-md, 12px);
-    }
-
-    .section-target-highlight--danger {
-        animation: sectionPulseDanger 1.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-        border-radius: var(--md-shape-md, 12px);
-    }
-</style>
-@endpush
-
 @section('content')
-<div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:min-w-0 tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
-        __('purchasing.breadcrumbs.purchase_orders') => route('purchasing.purchase-orders.index'),
-        $po->po_number => null,
-    ]" />
+@php
+    $prs = $po->purchaseRequisitions();
+    $primaryPr = $po->quotations->first()?->purchaseRequisition;
+    $prDate = $primaryPr?->created_at;
+    $periods = $prs->map(fn ($pr) => $pr->period?->display_label ?? '-')->unique();
 
-    <x-ui.page-header
-        :title="$po->po_number"
-        :eyebrow="__('purchasing.copy.purchase_order_details')"
-        :description="__('purchasing.page.po_help', ['supplier' => $po->supplier->name])"
-        :record-nav="$recordNav ?? null"
-    >
-        <x-slot:status>
-            <x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue" :has-active-shipments="$po->hasActiveShipments()" size="lg" />
-        </x-slot:status>
-        <x-slot:actions>
-            <x-ui.button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-smart-panel-trigger
-                data-entity-type="import-po"
-                :data-entity-hash="$po->hashid"
-                :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'import-po', 'hash' => $po->hashid])"
-            >
-                <x-ui.icon name="git-branch" size="sm" />
-                <span>{{ __('smart_panel.trigger') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('purchasing.export.purchase-orders.detail', $po)" variant="outline" size="sm" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('purchasing.copy.ordered_material_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}">
-                <x-ui.icon name="file-spreadsheet" />
-                <span>{{ __('purchasing.copy.export_excel') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" target="_blank" :title="__('purchasing.copy.print_purchase_order')" data-pdf-confirm>
-                <x-ui.icon name="file-text" />
-                <span>{{ __('purchasing.copy.print_pdf') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+    $latestInspection = $po->qcInspections->sortByDesc('inspected_at')->first();
+    // PUR-08: only an NG inspection without any claim (trashed included) can open one.
+    $latestNgInspection = $po->qcInspections->where('status', 'ng')->filter(fn ($inspection) => $inspection->materialClaims->isEmpty())->sortByDesc('inspected_at')->first();
+    $activeClaim = $po->materialClaims->whereIn('status', ['pending', 'responded', 'escalated'])->sortByDesc('created_at')->first();
+    $isClaimNeeded = $po->status === 'claim_needed';
 
-    {{-- PO logistics snapshot (Q1/Q7); "Not set" for POs created before it existed. --}}
-    @include('partials.procurement-logistics', ['port' => $po->port_of_discharge, 'incoterm' => $po->incoterm])
+    $customsSummary = $customsSummary ?? $po->customsDocumentationSummary();
+    $customsProgress = $customsProgress ?? $po->customsDocumentationProgress();
+    $usesShipmentWorkflow = (bool) ($customsProgress['uses_shipment_workflow'] ?? false);
+    $poDocsReadOnly = \App\Support\Procurement\ProcurementFeatures::poDocumentStatusReadOnly();
 
-    {{-- 4-Key Tracking Dates Strip --}}
-    @php
-        $primaryPr = $po->quotations->first()?->purchaseRequisition;
-        $prDate = $primaryPr?->created_at;
-    @endphp
-    <div class="po-tracking-strip">
-        <div class="po-tracking-step {{ $prDate ? 'is-active' : '' }}">
-            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.1_pr_created') }}</div>
-            <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $prDate ? $regionalFormatter->timestamp($prDate, 'date') : '-' }}</div>
-            <div class="tw:text-on-surface-variant tw:text-ui-xs">{{ $primaryPr?->pr_number ?? __('terms.purchase_requisition') }}</div>
-        </div>
-        <div class="po-tracking-step is-active">
-            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.2_po_created') }}</div>
-            <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $regionalFormatter->timestamp($po->created_at, 'date') }}</div>
-            <div class="tw:text-on-surface-variant tw:text-ui-xs">{{ $regionalFormatter->time($po->created_at) }}</div>
-        </div>
-        <div class="po-tracking-step {{ $po->estimated_arrival ? 'is-active' : '' }}">
-            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.3_po_target_arrival_date') }}</div>
-            <div class="tw:font-bold {{ $po->is_overdue ? 'tw:text-error' : 'tw:text-on-surface' }} tw:text-ui-sm tw:mt-0.5">
-                {{ $po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-' }}
-            </div>
-            <div class="tw:text-on-surface-variant tw:text-ui-xs">
-                {{ $po->is_overdue ? __('purchasing.copy.overdue') : __('purchasing.copy.purchasing_target_at_adasi') }}
-            </div>
-        </div>
-        <div class="po-tracking-step {{ $po->actual_arrival ? 'is-active' : '' }}">
-            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.4_actual_arrival') }}</div>
-            <div class="tw:font-bold {{ $po->actual_arrival ? 'tw:text-success' : 'tw:text-on-surface-variant' }} tw:text-ui-sm tw:mt-0.5">
-                @if($po->actual_arrival)
-                    <x-ui.icon name="circle-check" size="sm" class="tw:me-1 tw:text-success" />
-                    {{ $regionalFormatter->date($po->actual_arrival) }}
-                @else
-                    {{ __('purchasing.audit_ui.pending_delivery') }}
+    $hasMaterialProgress = isset($itemProjections) && $itemProjections->isNotEmpty();
+    $poProgressLocal = $hasMaterialProgress
+        ? \App\Support\Grid\ProcurementDetailLocalGrids::poMaterialProgress($po, $itemProjections, $regionalFormatter, request())
+        : null;
+    $canConfirmArrival = in_array($po->status, ['active', 'overdue']) && ! $po->actual_arrival && $po->isLegacyArrivalEligible();
+    $ackChangeRequested = $po->acknowledgementStatusEnum() === \App\Enums\PoAcknowledgementStatus::CHANGE_REQUESTED;
+    $contractHasErrors = $errors->hasAny(['sales_contract_file', 'signed_sales_contract_file', 'sales_contract_notes', 'response_notes']);
+
+    // Top pane: the PO's own record. Contract opens first while the supplier waits on Purchasing.
+    $topTabs = [
+        ['id' => 'po-order', 'label' => __('purchasing.po_record.tab_order')],
+        ['id' => 'po-contract', 'label' => __('purchasing.po_record.tab_contract')],
+    ];
+    $topActive = ($ackChangeRequested || $contractHasErrors) ? 'po-contract' : 'po-order';
+
+    // Bottom pane: satellites (1:N collections and history).
+    $bottomTabs = [['id' => 'po-materials', 'label' => __('purchasing.copy.materials_commercials')]];
+    if ($hasMaterialProgress) {
+        $bottomTabs[] = ['id' => 'po-progress', 'label' => __('purchasing.copy.material_progress'), 'count' => $poProgressLocal['total']];
+    }
+    $bottomTabs[] = ['id' => 'po-documents', 'label' => __('purchasing.copy.import_documents')];
+    if ($latestInspection || $isClaimNeeded) {
+        $bottomTabs[] = ['id' => 'po-qc', 'label' => __('purchasing.po_record.tab_qc_claims')];
+    }
+    $bottomTabs[] = ['id' => 'po-reference', 'label' => __('purchasing.po_record.tab_reference')];
+    $bottomTabs[] = ['id' => 'po-timeline', 'label' => __('common.record_workspace.tab_timeline')];
+    $bottomActive = $isClaimNeeded ? 'po-qc' : 'po-materials';
+@endphp
+
+<x-ui.record-workspace
+    id="po-ws"
+    storage-key="purchasing.po"
+    :top-tabs="$topTabs"
+    :top-active="$topActive"
+    :bottom-tabs="$bottomTabs"
+    :bottom-active="$bottomActive"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="$po->po_number"
+            :eyebrow="__('purchasing.copy.purchase_order_details')"
+            :description="__('purchasing.page.po_help', ['supplier' => $po->supplier->name])"
+            :breadcrumbs="[
+                __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
+                __('purchasing.breadcrumbs.purchase_orders') => route('purchasing.purchase-orders.index'),
+                $po->po_number => null,
+            ]"
+            :record-nav="$recordNav ?? null"
+            menu-id="po-actions-menu"
+        >
+            <x-slot:status>
+                <x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue" :has-active-shipments="$po->hasActiveShipments()" size="lg" />
+            </x-slot:status>
+            <x-slot:actions>
+                @if($canConfirmArrival)
+                    <form action="{{ route('purchasing.purchase-orders.confirm-arrival', $po) }}" method="POST" id="arrivalForm">
+                        @csrf
+                        <x-ui.button type="button" size="sm" id="btnConfirmArrival">
+                            <x-ui.icon name="package-check" size="sm" />
+                            <span>{{ __('purchasing.copy.confirm_material_arrival') }}</span>
+                        </x-ui.button>
+                    </form>
                 @endif
-            </div>
-            <div class="tw:text-on-surface-variant tw:text-ui-xs">
+                <form action="{{ route('purchasing.conversations.start.po', $po) }}" method="POST" data-chat-start-form data-managed-submit>
+                    @csrf
+                    <input type="hidden" name="return_url" value="{{ \App\Support\PurchasingNavigation::currentUrlForReturn() }}">
+                    <x-ui.button type="submit" variant="outline" size="sm">
+                        <x-ui.icon name="message-square" size="sm" />
+                        <span>{{ __('purchasing.copy.chat_with_supplier') }}</span>
+                    </x-ui.button>
+                </form>
+                <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" target="_blank" :title="__('purchasing.copy.print_purchase_order')" data-pdf-confirm>
+                    <x-ui.icon name="file-text" />
+                    <span>{{ __('purchasing.copy.print_pdf') }}</span>
+                </x-ui.button>
+            </x-slot:actions>
+            <x-slot:references>
+                <x-ui.grid-command-item
+                    icon="git-branch"
+                    data-smart-panel-trigger
+                    data-entity-type="import-po"
+                    :data-entity-hash="$po->hashid"
+                    :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'import-po', 'hash' => $po->hashid])"
+                >{{ __('smart_panel.trigger') }}</x-ui.grid-command-item>
+            </x-slot:references>
+            <x-slot:menu>
+                <x-ui.grid-command-item
+                    icon="file-spreadsheet"
+                    :href="route('purchasing.export.purchase-orders.detail', $po)"
+                    data-async-export
+                    data-export-source-singular="{{ __('exports.sources.purchase_order') }}"
+                    data-export-source-plural="{{ __('exports.sources.purchase_orders') }}"
+                    data-export-source-count="1"
+                    data-export-filtered="false"
+                    data-export-row-label="{{ __('purchasing.copy.ordered_material_rows') }}"
+                    data-export-row-explanation="{{ __('purchasing.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}"
+                >{{ __('purchasing.copy.export_excel') }}</x-ui.grid-command-item>
+            </x-slot:menu>
+        </x-ui.page-header>
+    </x-slot:header>
+
+    {{-- Header tab: order record (General | Control | Logistics & Acknowledgement) --}}
+    <x-ui.record-pane id="po-order" :active="$topActive === 'po-order'">
+        <x-ui.record-columns :count="3" id="sec-info">
+            <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+                <x-ui.record-field :label="__('purchasing.copy.supplier')">
+                    <span class="tw:font-semibold">{{ $po->supplier->name }}</span>
+                    @include('quotations._supplier_pic', ['profile' => $po->supplier->supplier])
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.copy.reference_no_pr')">
+                    @if($prs->isNotEmpty())
+                        @foreach($prs as $pr)
+                            <a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.show', $pr) }}" class="tw:text-primary tw:underline tw:underline-offset-2 tw:me-1.5">{{ $pr->pr_number ?? '-' }}</a>
+                        @endforeach
+                        @if($prs->count() > 1)
+                            <span class="ui-status-chip ui-status-chip--info">{{ trans_choice('purchasing.copy.pr_count', $prs->count(), ['count' => $prs->count()]) }}</span>
+                        @endif
+                    @endif
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.copy.procurement_period')" :value="$periods->implode(', ')" />
+                <x-ui.record-field :label="__('purchasing.copy.locked_currency')">
+                    <span class="ui-status-chip ui-status-chip--neutral">{{ $po->currency }}</span>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.copy.po_notes_remark')" :value="$po->notes" :wide="true" />
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                <x-ui.record-field :label="__('common.fields.status')">
+                    <x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue" :has-active-shipments="$po->hasActiveShipments()" />
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.po_record.pr_created')" :numeric="true">
+                    @if($prDate)
+                        {{ $regionalFormatter->timestamp($prDate, 'date') }}
+                        <span class="tw:text-on-surface-variant">· {{ $primaryPr?->pr_number ?? __('terms.purchase_requisition') }}</span>
+                    @endif
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.copy.po_created')" :value="$regionalFormatter->timestamp($po->created_at, 'datetime_comma')" :numeric="true" />
+                <x-ui.record-field :label="__('purchasing.po_record.target_arrival')" :numeric="true">
+                    @if($po->estimated_arrival)
+                        <span @class(['tw:text-error tw:font-semibold' => $po->is_overdue])>{{ $regionalFormatter->date($po->estimated_arrival) }}</span>
+                        @if($po->is_overdue)
+                            <span class="ui-status-chip ui-status-chip--error">{{ __('purchasing.copy.overdue') }}</span>
+                        @endif
+                    @endif
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.po_record.actual_arrival')" :numeric="true">
+                    @if($po->actual_arrival)
+                        {{ $regionalFormatter->date($po->actual_arrival) }}
+                    @else
+                        <span class="tw:text-on-surface-variant">{{ __('purchasing.audit_ui.pending_delivery') }}</span>
+                    @endif
+                </x-ui.record-field>
                 {{-- PUR-08: actual_arrival is the latest arrival; it means "received" only once completed. --}}
-                {{ ! $po->actual_arrival ? __('purchasing.copy.waiting_arrival') : ($po->status === 'completed' ? __('purchasing.copy.received_at_plant') : __('purchasing.copy.latest_partial_arrival')) }}
-            </div>
+                <x-ui.record-field :label="__('purchasing.po_record.arrival_state')" :value="! $po->actual_arrival ? __('purchasing.copy.waiting_arrival') : ($po->status === 'completed' ? __('purchasing.copy.received_at_plant') : __('purchasing.copy.latest_partial_arrival'))" />
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('purchasing.po_record.group_logistics')">
+                {{-- PO logistics snapshot (Q1/Q7); "Not set" for POs created before it existed. --}}
+                <x-ui.record-field :label="__('procurement.logistics.port_of_discharge')" :value="\App\Support\Procurement\LogisticsTerms::portLabel($po->port_of_discharge)" />
+                <x-ui.record-field :label="__('procurement.logistics.incoterm')" :value="\App\Support\Procurement\LogisticsTerms::incotermLabel($po->incoterm)" />
+                <x-ui.record-field :label="__('purchasing.po_ack.card_title')">
+                    <x-ui.status-chip :tone="\App\Support\StatusHelper::poAcknowledgementTone($po->acknowledgement_status)">
+                        {{ \App\Support\StatusHelper::poAcknowledgementLabel($po->acknowledgement_status) }}
+                    </x-ui.status-chip>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.po_ack.fields.promised_date')" :value="$po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : null" :numeric="true" />
+            </x-ui.record-fields>
+        </x-ui.record-columns>
+    </x-ui.record-pane>
+
+    {{-- Header tab: Sales Contract handshake (D4/E1) + supplier acknowledgement (A1) --}}
+    <x-ui.record-pane id="po-contract" :active="$topActive === 'po-contract'">
+        <div class="tw:grid tw:gap-4">
+            @include('partials.po-sales-contract-panel', ['po' => $po, 'viewer' => 'purchasing'])
+
+            <section id="sec-po-acknowledgement" aria-labelledby="po-ack-heading" class="tw:min-w-0">
+                <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
+                    <div class="tw:min-w-0">
+                        <h2 id="po-ack-heading" class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('purchasing.po_ack.card_title') }}</h2>
+                        <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.po_ack.purchasing_subtitle') }}</p>
+                    </div>
+                    <x-ui.status-chip :tone="\App\Support\StatusHelper::poAcknowledgementTone($po->acknowledgement_status)">
+                        {{ \App\Support\StatusHelper::poAcknowledgementLabel($po->acknowledgement_status) }}
+                    </x-ui.status-chip>
+                </div>
+
+                <x-ui.record-columns :count="2" class="tw:mt-3">
+                    <x-ui.record-fields>
+                        <x-ui.record-field :label="__('purchasing.po_ack.fields.target_date')" :value="$po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : null" :numeric="true" />
+                        <x-ui.record-field :label="__('purchasing.po_ack.fields.promised_date')" :value="$po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : null" :numeric="true" />
+                    </x-ui.record-fields>
+                    <x-ui.record-fields>
+                        <x-ui.record-field :label="__('purchasing.po_ack.fields.acknowledged_at')" :value="$po->acknowledged_at ? $regionalFormatter->timestamp($po->acknowledged_at, 'datetime') : null" :numeric="true" />
+                        @if($po->acknowledgement_notes)
+                            <x-ui.record-field :label="__('purchasing.po_ack.fields.notes')" :value="$po->acknowledgement_notes" :wide="true" />
+                        @endif
+                    </x-ui.record-fields>
+                </x-ui.record-columns>
+
+                @if($ackChangeRequested)
+                    <form method="POST" action="{{ route('purchasing.purchase-orders.respond-promise-change', $po) }}" class="tw:mt-4 tw:border-t tw:border-outline-variant tw:pt-4 tw:grid tw:gap-3 tw:md:grid-cols-12 tw:items-end">
+                        @csrf
+                        <div class="tw:min-w-0 tw:md:col-span-6">
+                            <label for="purchasing-ack-response-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.po_ack.fields.response_notes') }}</label>
+                            <input type="text" name="response_notes" id="purchasing-ack-response-notes" class="ui-input ui-input--sm" placeholder="{{ __('purchasing.po_ack.placeholders.response_notes') }}">
+                        </div>
+                        <div class="tw:min-w-0 tw:md:col-span-3">
+                            <x-ui.button type="submit" name="decision" value="accept" variant="primary" size="sm" class="tw:w-full tw:justify-center">
+                                <x-ui.icon name="check" size="sm" />
+                                <span>{{ __('purchasing.po_ack.actions.accept_change') }}</span>
+                            </x-ui.button>
+                        </div>
+                        <div class="tw:min-w-0 tw:md:col-span-3">
+                            <x-ui.button type="submit" name="decision" value="reject" variant="danger" size="sm" class="tw:w-full tw:justify-center">
+                                <x-ui.icon name="x" size="sm" />
+                                <span>{{ __('purchasing.po_ack.actions.reject_change') }}</span>
+                            </x-ui.button>
+                        </div>
+                    </form>
+                @endif
+            </section>
         </div>
-    </div>
+    </x-ui.record-pane>
 
-    {{-- D4/E1: Sales Contract handshake (Purchasing signed copy gates supplier acknowledgement and shipments) --}}
-    @include('partials.po-sales-contract-panel', ['po' => $po, 'viewer' => 'purchasing'])
-
-    {{-- Supplier PO Acknowledgement & Promise Date Handshake Status (A1) --}}
-    <x-ui.card
-        :title="__('purchasing.po_ack.card_title')"
-        :description="__('purchasing.po_ack.purchasing_subtitle')"
-        id="sec-po-acknowledgement"
-    >
-        <x-slot:actions>
-            <x-ui.status-chip :tone="\App\Support\StatusHelper::poAcknowledgementTone($po->acknowledgement_status)">
-                {{ \App\Support\StatusHelper::poAcknowledgementLabel($po->acknowledgement_status) }}
-            </x-ui.status-chip>
-        </x-slot:actions>
-
-        <div class="tw:grid tw:gap-4 tw:md:grid-cols-3 tw:text-ui-xs">
-            <div>
-                <span class="tw:text-on-surface-variant tw:block">{{ __('purchasing.po_ack.fields.target_date') }}</span>
-                <strong class="ui-tabular-nums tw:text-on-surface">{{ $po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-' }}</strong>
-            </div>
-            <div>
-                <span class="tw:text-on-surface-variant tw:block">{{ __('purchasing.po_ack.fields.promised_date') }}</span>
-                <strong class="ui-tabular-nums tw:text-on-surface">{{ $po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : '-' }}</strong>
-            </div>
-            <div>
-                <span class="tw:text-on-surface-variant tw:block">{{ __('purchasing.po_ack.fields.acknowledged_at') }}</span>
-                <strong class="ui-tabular-nums tw:text-on-surface">{{ $po->acknowledged_at ? $regionalFormatter->timestamp($po->acknowledged_at, 'datetime') : '-' }}</strong>
-            </div>
-            @if($po->acknowledgement_notes)
-                <div class="tw:min-w-0 tw:md:col-span-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3">
-                    <span class="tw:text-on-surface-variant tw:font-semibold tw:block">{{ __('purchasing.po_ack.fields.notes') }}</span>
-                    <p class="tw:mb-0 tw:mt-1 tw:text-on-surface">{{ $po->acknowledgement_notes }}</p>
-                </div>
-            @endif
-        </div>
-
-        @if($po->acknowledgementStatusEnum() === \App\Enums\PoAcknowledgementStatus::CHANGE_REQUESTED)
-            <form method="POST" action="{{ route('purchasing.purchase-orders.respond-promise-change', $po) }}" class="tw:mt-4 tw:border-t tw:border-outline-variant tw:pt-4 tw:grid tw:gap-3 tw:md:grid-cols-12 tw:items-end">
-                @csrf
-                <div class="tw:min-w-0 tw:md:col-span-6">
-                    <label for="purchasing-ack-response-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('purchasing.po_ack.fields.response_notes') }}</label>
-                    <input type="text" name="response_notes" id="purchasing-ack-response-notes" class="ui-input ui-input--sm" placeholder="{{ __('purchasing.po_ack.placeholders.response_notes') }}">
-                </div>
-                <div class="tw:min-w-0 tw:md:col-span-3">
-                    <x-ui.button type="submit" name="decision" value="accept" variant="primary" size="sm" class="tw:w-full tw:justify-center">
-                        <x-ui.icon name="check" size="sm" />
-                        <span>{{ __('purchasing.po_ack.actions.accept_change') }}</span>
-                    </x-ui.button>
-                </div>
-                <div class="tw:min-w-0 tw:md:col-span-3">
-                    <x-ui.button type="submit" name="decision" value="reject" variant="danger" size="sm" class="tw:w-full tw:justify-center">
-                        <x-ui.icon name="x" size="sm" />
-                        <span>{{ __('purchasing.po_ack.actions.reject_change') }}</span>
-                    </x-ui.button>
-                </div>
-            </form>
-        @endif
-    </x-ui.card>
-
-    {{-- Sticky In-Page Navigation Bar --}}
-    <nav class="po-sticky-nav-bar" aria-label="{{ __('purchasing.copy.purchase_order_sections') }}">
-        <ul class="po-nav-pills tw:list-none" id="po-section-nav">
-            <li class="po-nav-item"><a class="po-nav-link active" href="#sec-info">{{ __('purchasing.copy.order_info') }}</a></li>
-            <li class="po-nav-item"><a class="po-nav-link" href="#sec-material">{{ __('purchasing.copy.materials_commercials') }}</a></li>
-            @if(isset($itemProjections) && $itemProjections->isNotEmpty())
-                <li class="po-nav-item"><a class="po-nav-link" href="#sec-material-progress">{{ __('purchasing.copy.material_progress') }}</a></li>
-            @endif
-            @if($po->qcInspections->isNotEmpty())
-                <li class="po-nav-item"><a class="po-nav-link" href="#sec-inspection">{{ __('purchasing.copy.qc_inspection') }}</a></li>
-            @endif
-            <li class="po-nav-item"><a class="po-nav-link" href="#sec-document">{{ __('purchasing.copy.import_documents') }}</a></li>
-            @if($po->status === 'claim_needed')
-                <li class="po-nav-item"><a class="po-nav-link po-nav-link--danger tw:text-error" href="#sec-claim">{{ __('purchasing.copy.material_claim') }}</a></li>
-            @endif
-            <li class="po-nav-item"><a class="po-nav-link" href="#sec-timeline">{{ __('purchasing.copy.timeline') }}</a></li>
-        </ul>
-    </nav>
-
-    <div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:items-start tw:gap-4 tw:xl:grid-cols-[minmax(0,1fr)_16rem]">
-        {{-- Main Column --}}
-        <div class="tw:grid tw:min-w-0 tw:gap-4">
-            {{-- Order Info Card --}}
-            <x-ui.card :title="__('purchasing.copy.order_information')" id="sec-info" class="tw:scroll-mt-24">
-                <div class="tw:grid tw:gap-px tw:overflow-hidden tw:border tw:border-outline-variant tw:bg-outline-variant tw:sm:grid-cols-2 tw:lg:grid-cols-3">
-                    <div class="tw:bg-surface-low tw:p-2.5">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.supplier') }}</div>
-                        <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $po->supplier->name }}</div>
-                        @include('quotations._supplier_pic', ['profile' => $po->supplier->supplier])
-                    </div>
-                    <div class="tw:bg-surface-low tw:p-2.5">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.reference_no_pr') }}</div>
-                        <div class="tw:font-bold tw:text-primary tw:text-ui-sm tw:mt-0.5">
-                            @php $prs = $po->purchaseRequisitions(); @endphp
-                            @if($prs->isEmpty())
-                                -
-                            @else
-                                @foreach($prs as $pr)
-                                    <a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.requisitions.show', $pr) }}" class="tw:text-primary tw:no-underline tw:me-1.5">
-                                        {{ $pr->pr_number ?? '-' }}
-                                    </a>
-                                @endforeach
-                                @if($prs->count() > 1)
-                                    <span class="ui-status-chip ui-status-chip--info">{{ trans_choice('purchasing.copy.pr_count', $prs->count(), ['count' => $prs->count()]) }}</span>
-                                @endif
-                            @endif
-                        </div>
-                    </div>
-                    <div class="tw:bg-surface-low tw:p-2.5">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.procurement_period') }}</div>
-                        <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">
-                            @php $periods = $prs->map(fn($pr) => $pr->period?->display_label ?? '-')->unique(); @endphp
-                            {{ $periods->implode(', ') }}
-                        </div>
-                    </div>
-                    <div class="tw:bg-surface-low tw:p-2.5">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.locked_currency') }}</div>
-                        <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">
-                            <span class="ui-status-chip ui-status-chip--neutral">{{ $po->currency }}</span>
-                        </div>
-                    </div>
-                    <div class="tw:min-w-0 tw:bg-surface-low tw:p-2.5 tw:sm:col-span-2">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.po_notes_remark') }}</div>
-                        <div class="tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $po->notes ?: '-' }}</div>
-                    </div>
-                </div>
-            </x-ui.card>
-
-            {{-- Material Details Table --}}
+    <x-slot:bottom>
+        {{-- Satellite: materials & commercial breakdown (grouped per quotation; semantic table keeps the group banners) --}}
+        <x-ui.record-pane id="po-materials" :active="$bottomActive === 'po-materials'">
             <x-ui.data-table
                 sticky
                 :scroll-label="__('procurement.tables.po_items')"
-            :title="__('purchasing.copy.materials_and_commercial_breakdown')"
+                :title="__('purchasing.copy.materials_and_commercial_breakdown')"
                 :description="__('purchasing.copy.line_items_grouped_by_quotation_and_reference_pr')"
                 id="sec-material"
-                class="tw:scroll-mt-24"
             >
                 <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs tw:w-full">
                     <thead class="tw:text-center">
@@ -507,406 +380,150 @@
                     </tfoot>
                 </table>
             </x-ui.data-table>
+        </x-ui.record-pane>
 
-            {{-- Supplier Material Progress Section --}}
-            @if(isset($itemProjections) && $itemProjections->isNotEmpty())
-                @php
-                    $poProgressLocal = \App\Support\Grid\ProcurementDetailLocalGrids::poMaterialProgress($po, $itemProjections, $regionalFormatter, request());
-                @endphp
-                <x-ui.card
-                    :title="__('purchasing.copy.supplier_material_progress')"
-                    :description="__('purchasing.copy.live_tracking_of_supplier_manufacturing_and_dispatch_preparation_per_awarded_item')"
-                    padding="none"
-                    id="sec-material-progress"
-                    class="tw:scroll-mt-24"
-                >
+        @if($hasMaterialProgress)
+            {{-- Satellite: supplier material progress --}}
+            <x-ui.record-pane id="po-progress" :fill="true">
+                <div id="sec-material-progress" class="tw:min-w-0">
                     @if(isset($poProgressSummary))
-                        <x-slot:actions>
-                            <span class="ui-status-chip ui-status-chip--info">
-                                {{ $poProgressSummary['text'] }}
-                            </span>
-                        </x-slot:actions>
+                        <p class="tw:m-0 tw:mb-2 tw:text-ui-xs tw:text-on-surface-variant">
+                            <span class="ui-status-chip ui-status-chip--info">{{ $poProgressSummary['text'] }}</span>
+                            {{ __('purchasing.copy.live_tracking_of_supplier_manufacturing_and_dispatch_preparation_per_awarded_item') }}
+                        </p>
                     @endif
-
                     <x-ui.ag-grid
                         id="poMaterialProgressGrid"
                         variant="detail"
                         mode="local"
+                        drill-action="detail"
+                        height="var(--ui-record-grid-height, 24rem)"
                         :columns="$poProgressLocal['columns']"
                         :initial-rows="$poProgressLocal['rows']"
                         :local-total="$poProgressLocal['total']"
                         :local-truncated="$poProgressLocal['truncated']"
                         :aria-label="__('purchasing.copy.supplier_material_progress')"
                     />
-                </x-ui.card>
-            @endif
+                </div>
+            </x-ui.record-pane>
+        @endif
 
-            {{-- QC Inspection Results --}}
-            @php
-                $latestInspection = $po->qcInspections->sortByDesc('inspected_at')->first();
-                // PUR-08: only an NG inspection without any claim (trashed included) can open one.
-                $latestNgInspection = $po->qcInspections->where('status', 'ng')->filter(fn ($inspection) => $inspection->materialClaims->isEmpty())->sortByDesc('inspected_at')->first();
-                $activeClaim = $po->materialClaims->whereIn('status', ['pending', 'responded', 'escalated'])->sortByDesc('created_at')->first();
-            @endphp
-            @if($latestInspection)
-                <x-ui.card
-                    :title="__('purchasing.copy.qc_inspection_report')"
-                    :description="__('purchasing.copy.incoming_quality_verification_by_adasi_qc_team')"
-                    id="sec-inspection"
-                    class="tw:scroll-mt-24"
-                >
-                    <x-slot:actions>
-                        <span class="ui-status-chip {{ $latestInspection->status === 'ng' ? 'ui-status-chip--error' : 'ui-status-chip--success' }}">
-                            {{ __('common.final_copy.status') }} {{ \App\Support\StatusHelper::qcLabel($latestInspection->status) }}
-                        </span>
-                    </x-slot:actions>
+        {{-- Satellite: import documents & shipment MTC tracking (Infor LN Flush bands) --}}
+        <x-ui.record-pane id="po-documents">
+            @include('partials.po-import-documents-and-mtc', [
+                'portal' => 'purchasing',
+                'po' => $po,
+                'customsSummary' => $customsSummary,
+                'customsProgress' => $customsProgress,
+                'docProgress' => $docProgress,
+                'regionalFormatter' => $regionalFormatter,
+            ])
+        </x-ui.record-pane>
 
-                    <div class="tw:grid tw:gap-3 tw:md:grid-cols-3 tw:mb-3">
-                        <div>
-                            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspection_date') }}</div>
-                            <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspected_at ? $regionalFormatter->timestamp($latestInspection->inspected_at, 'datetime_comma') : '-' }}</div>
-                        </div>
-                        <div>
-                            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspected_by') }}</div>
-                            <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspector->name ?? '-' }}</div>
-                        </div>
-                        <div>
-                            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.defective_ng_items') }}</div>
-                            <div class="tw:font-bold {{ $latestInspection->items->where('status', 'ng')->count() > 0 ? 'tw:text-error' : 'tw:text-success' }} tw:text-ui-sm tw:mt-0.5">
-                                {{ trans_choice('purchasing.copy.item_count', $latestInspection->items->where('status', 'ng')->count(), ['count' => $latestInspection->items->where('status', 'ng')->count()]) }}
+        @if($latestInspection || $isClaimNeeded)
+            {{-- Satellite: latest QC inspection + material claim follow-up --}}
+            <x-ui.record-pane id="po-qc" :active="$bottomActive === 'po-qc'">
+                <div class="tw:grid tw:gap-4">
+                    @if($isClaimNeeded)
+                        <section id="sec-claim" aria-labelledby="po-claim-heading" class="tw:min-w-0 tw:border tw:border-error/40 tw:p-3">
+                            <div class="tw:flex tw:items-center tw:justify-between tw:gap-3 tw:mb-2">
+                                <h2 id="po-claim-heading" class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('purchasing.copy.defect_claim_follow_up') }}</h2>
+                                <span class="ui-status-chip ui-status-chip--error">NG</span>
                             </div>
-                        </div>
-                    </div>
-
-                    @if($latestInspection->items->where('status', 'ng')->count() > 0)
-                        <div class="tw:mb-3">
-                            <div class="tw:font-bold tw:text-error tw:text-ui-xs tw:uppercase tw:mb-1.5">{{ __('purchasing.copy.problematic_materials_ng') }}</div>
-                            <ul class="tw:list-none tw:m-0 tw:p-0 tw:divide-y tw:divide-outline-variant tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden">
-                                @foreach($latestInspection->items->where('status', 'ng') as $item)
-                                    <li class="tw:py-2 tw:px-3 tw:bg-surface tw:text-ui-xs">
-                                        <span class="tw:font-bold tw:text-on-surface tw:block">{{ $item->prItem->material_name }}</span>
-                                        @if($item->notes)
-                                            <span class="tw:text-on-surface-variant tw:italic">{{ __('common.final_copy.qc_remarks') }} {{ $item->notes }}</span>
-                                        @endif
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </div>
+                            <p class="tw:text-error tw:text-ui-xs tw:font-semibold tw:mb-3">
+                                {{ __('purchasing.copy.quality_inspection_failed_status_ng_immediate_claim_action_is_required') }}
+                            </p>
+                            @if($activeClaim)
+                                <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.claims.show', $activeClaim)" variant="danger" size="sm">
+                                    <x-ui.icon name="octagon-alert" size="sm" />
+                                    <span>{{ __('purchasing.copy.view_active_claim') }}</span>
+                                </x-ui.button>
+                            @elseif($latestNgInspection)
+                                <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.claims.create', $latestNgInspection)" variant="danger" size="sm">
+                                    <x-ui.icon name="plus-circle" size="sm" />
+                                    <span>{{ __('purchasing.copy.submit_material_claim') }}</span>
+                                </x-ui.button>
+                            @else
+                                <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.claims.index')" variant="outline" size="sm">
+                                    <x-ui.icon name="folder-open" size="sm" />
+                                    <span>{{ __('purchasing.copy.open_claim_list') }}</span>
+                                </x-ui.button>
+                            @endif
+                        </section>
                     @endif
 
-                    @if($latestInspection->attachments->count() > 0)
-                        <div>
-                            <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:uppercase tw:mb-1.5">{{ __('purchasing.copy.qc_photo_evidence') }}</div>
-                            <div class="tw:grid tw:grid-cols-3 tw:md:grid-cols-4 tw:gap-2">
-                                @foreach($latestInspection->attachments as $att)
-                                    <div>
-                                        <a href="{{ route('attachments.show', $att) }}" target="_blank" class="tw:block tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden tw:bg-surface-low tw:h-24">
-                                            <img src="{{ route('attachments.show', $att) }}" alt="{{ __('claims.copy.qc_evidence_thumbnail_alt', ['file' => $att->file_name]) }}" width="128" height="96" loading="lazy" decoding="async" class="tw:w-full tw:h-full tw:object-cover">
-                                        </a>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endif
-                </x-ui.card>
-            @endif
-
-            {{-- Import Document Tracking --}}
-            <x-ui.card
-                :title="__('purchasing.copy.import_document_tracking')"
-                :description="__('purchasing.copy.status_tracking_for_4_mandatory_import_customs_documents_invoice_bill_of_lading_packing_list_and_for')"
-                id="sec-document"
-                class="tw:scroll-mt-24"
-            >
-                <x-slot:actions>
-                    @php
-                        $customsSummary = $customsSummary ?? $po->customsDocumentationSummary();
-                        $customsProgress = $customsProgress ?? $po->customsDocumentationProgress();
-                        $usesShipmentWorkflow = (bool) ($customsProgress['uses_shipment_workflow'] ?? false);
-                        $poDocsReadOnly = \App\Support\Procurement\ProcurementFeatures::poDocumentStatusReadOnly();
-                        $docProgressTone = str_contains($docProgress['class'], 'success') ? 'success' : (str_contains($docProgress['class'], 'danger') ? 'error' : 'warning');
-                    @endphp
-                    <div class="tw:flex tw:items-center tw:gap-2">
-                        @if($usesShipmentWorkflow && ! $poDocsReadOnly)
-                            <x-ui.button type="button" variant="outline" size="sm" id="btnOpenBatchPoDocDialog">
-                                <x-ui.icon name="layers" size="sm" class="tw:me-1" />
-                                <span>{{ __('purchasing.copy.batch_update_po_docs') }}</span>
-                            </x-ui.button>
-                        @endif
-                        <span class="ui-status-chip ui-status-chip--{{ $docProgressTone }}" id="docProgressBadge" data-ui-tooltip="{{ $docProgress['description'] }}">
-                            {{ $docProgress['label'] }}
-                        </span>
-                    </div>
-                </x-slot:actions>
-
-                @if($poDocsReadOnly)
-                    <x-ui.alert tone="info" class="tw:mb-3" id="poDocsReadOnlyBanner">
-                        {{ __('documents.sync.po_read_only_use_shipment') }}
-                    </x-ui.alert>
-                @endif
-
-                {{-- Progress Bar --}}
-                <progress
-                    class="ui-progress ui-progress--success tw:mb-3 tw:h-1.5 tw:w-full"
-                    id="docProgressBar"
-                    value="{{ $totalDocs > 0 ? round($completedDocs / $totalDocs * 100) : 0 }}"
-                    max="100"
-                    aria-label="{{ __('purchasing.copy.import_document_completion') }}"
-                ></progress>
-
-                @if($allDocsComplete)
-                    <x-ui.alert id="allDocsAlert" tone="success" :title="__('purchasing.copy.import_documents_complete')" class="tw:mb-3">
-                        {{ __('purchasing.copy.all_mandatory_import_customs_documents_have_been_fully_verified') }}
-                    </x-ui.alert>
-                @endif
-                <template id="allDocsAlertTemplate">
-                    <x-ui.alert id="allDocsAlert" tone="success" :title="__('purchasing.copy.import_documents_complete')" class="tw:mb-3">
-                        {{ __('purchasing.copy.all_mandatory_import_customs_documents_have_been_fully_verified') }}
-                    </x-ui.alert>
-                </template>
-
-                <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:2xl:grid-cols-4">
-                    @php
-                        $docConfig = [
-                            'invoice' => ['label' => __('purchasing.copy.invoice_document'), 'icon' => 'receipt', 'statuses' => ['pending' => __('purchasing.copy.not_available'), 'received' => __('purchasing.copy.accepted'), 'verified' => __('purchasing.copy.verified')]],
-                            'bl' => ['label' => __('purchasing.copy.bill_of_lading'), 'icon' => 'truck', 'statuses' => ['pending' => __('purchasing.copy.not_available'), 'received' => __('purchasing.copy.accepted'), 'verified' => __('purchasing.copy.verified')]],
-                            'packing_list' => ['label' => __('purchasing.copy.packing_list'), 'icon' => 'list-checks', 'statuses' => ['pending' => __('purchasing.copy.not_available'), 'received' => __('purchasing.copy.accepted'), 'verified' => __('purchasing.copy.verified')]],
-                            'form_e' => ['label' => 'Form-E', 'icon' => 'file-badge', 'statuses' => ['pending' => __('purchasing.copy.not_available'), 'received' => __('purchasing.copy.accepted'), 'verified' => __('purchasing.copy.verified')]],
-                        ];
-                    @endphp
-
-                    @php
-                        $customsSummary = $customsSummary ?? $po->customsDocumentationSummary();
-                        $customsProgress = $customsProgress ?? $po->customsDocumentationProgress();
-                        $usesShipmentWorkflow = (bool) ($customsProgress['uses_shipment_workflow'] ?? false);
-                    @endphp
-
-                    {{-- Always the four import documents: a PO may lack a po_documents row (historical data),
-                         while its shipments already carry the document. --}}
-                    @foreach($customsSummary as $summaryDocType => $summaryItem)
-                        @php
-                            $doc = $summaryItem['po_doc'] ?? new \App\Models\PoDocument(['doc_type' => $summaryDocType, 'status' => \App\Models\PoDocument::STATUSES[0]]);
-                            $docKey = $doc->exists ? $doc->id : 'type-'.$summaryDocType;
-                            $config = $docConfig[$doc->doc_type] ?? ['label' => $doc->doc_type, 'icon' => 'file', 'statuses' => []];
-                            $progressItem = $customsProgress['documents'][$doc->doc_type] ?? null;
-                            $effectiveStatus = $summaryItem['status'] ?? $doc->status;
-                            $statusLabel = $config['statuses'][$effectiveStatus] ?? \App\Support\StatusHelper::shipmentDocLabel($effectiveStatus);
-                            $chipClasses = match($effectiveStatus) {
-                                'pending' => 'ui-status-chip--neutral',
-                                'received', 'issued', 'processing' => 'ui-status-chip--info',
-                                'verified', 'done' => 'ui-status-chip--success',
-                                default => 'ui-status-chip--neutral'
-                            };
-                            $iconClasses = match($effectiveStatus) {
-                                'pending' => 'tw:bg-surface-container-high tw:text-on-surface-variant',
-                                'verified', 'done' => 'tw:bg-success-container/40 tw:text-success',
-                                default => 'tw:bg-primary/10 tw:text-primary'
-                            };
-                            $shipmentDocs = collect($summaryItem['shipment_documents'] ?? []);
-                            $uploadedDocs = $shipmentDocs->filter(fn($sd) => !empty($sd['attachment']));
-                            $activeShipmentCount = (int) ($progressItem['active_shipment_count'] ?? 0);
-                            $receivedShipmentCount = (int) ($progressItem['received_count'] ?? 0);
-                            $verifiedShipmentCount = (int) ($progressItem['verified_count'] ?? 0);
-                            $evidenceGapCount = (int) ($progressItem['evidence_gap_count'] ?? 0);
-                            $isWaitingForShipment = $usesShipmentWorkflow && $activeShipmentCount === 0;
-                        @endphp
-                        <div class="po-doc-card tw:h-full tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5 tw:flex tw:flex-col tw:justify-between tw:transition-colors tw:hover:border-primary/40 tw:min-w-0" id="doc-card-{{ $docKey }}">
-                            {{-- Zone 1: Document Header (Centered & Uniform) --}}
-                            <div class="tw:flex tw:flex-col tw:items-center tw:text-center">
-                                <div class="tw:w-10 tw:h-10 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:mb-2 {{ $iconClasses }}">
-                                    <x-ui.icon :name="$config['icon']" size="md" />
+                    @if($latestInspection)
+                        <section id="sec-inspection" aria-labelledby="po-qc-heading" class="tw:min-w-0">
+                            <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3 tw:mb-3">
+                                <div class="tw:min-w-0">
+                                    <h2 id="po-qc-heading" class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('purchasing.copy.qc_inspection_report') }}</h2>
+                                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.copy.incoming_quality_verification_by_adasi_qc_team') }}</p>
                                 </div>
-                                <h6 class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mb-1.5">{{ $config['label'] }}</h6>
-                                <span class="ui-status-chip {{ $chipClasses }} tw:mb-1 doc-status-badge" id="doc-badge-{{ $docKey }}" data-status="{{ $effectiveStatus }}">
-                                    {{ $statusLabel }}
+                                <span class="ui-status-chip {{ $latestInspection->status === 'ng' ? 'ui-status-chip--error' : 'ui-status-chip--success' }}">
+                                    {{ __('common.final_copy.status') }} {{ \App\Support\StatusHelper::qcLabel($latestInspection->status) }}
                                 </span>
-                                @if($usesShipmentWorkflow)
-                                    @if($activeShipmentCount > 0)
-                                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-center tw:gap-1 tw:mt-1 ui-tabular-nums" data-doc-shipment-counters="{{ $doc->doc_type }}">
-                                            <span class="ui-status-chip {{ $receivedShipmentCount === $activeShipmentCount ? 'ui-status-chip--info' : 'ui-status-chip--neutral' }}">
-                                                {{ __('documents.sync.received_counter', ['received' => $receivedShipmentCount, 'total' => $activeShipmentCount]) }}
-                                            </span>
-                                            <span class="ui-status-chip {{ $verifiedShipmentCount === $activeShipmentCount ? 'ui-status-chip--success' : 'ui-status-chip--neutral' }}">
-                                                {{ __('documents.sync.verified_counter', ['verified' => $verifiedShipmentCount, 'total' => $activeShipmentCount]) }}
-                                            </span>
-                                        </div>
-                                        @if($evidenceGapCount > 0)
-                                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-warning" data-doc-evidence-gap="{{ $doc->doc_type }}">
-                                                {{ __('documents.sync.evidence_gap_warning', ['count' => $evidenceGapCount]) }}
-                                            </p>
-                                        @endif
-                                    @else
-                                        <span class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-1" data-doc-waiting-shipment="{{ $doc->doc_type }}">
-                                            {{ __('documents.sync.waiting_for_shipment') }}
-                                        </span>
-                                    @endif
-                                @else
-                                    <span class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5">
-                                        {{ __('documents.sync.legacy_manual_status') }}
-                                    </span>
-                                @endif
-                                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:min-h-5 tw:flex tw:items-center tw:justify-center" id="doc-date-{{ $docKey }}">
-                                    @if($effectiveStatus !== 'pending' && $doc->updated_at)
-                                        <span>{{ $regionalFormatter->timestamp($doc->updated_at, 'datetime_comma') }}</span>
-                                    @else
-                                        <span class="tw:text-on-surface-variant">&mdash;</span>
-                                    @endif
+                            </div>
+                            <div class="tw:grid tw:gap-3 tw:md:grid-cols-3 tw:mb-3">
+                                <div>
+                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspection_date') }}</div>
+                                    <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspected_at ? $regionalFormatter->timestamp($latestInspection->inspected_at, 'datetime_comma') : '-' }}</div>
+                                </div>
+                                <div>
+                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.inspected_by') }}</div>
+                                    <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $latestInspection->inspector->name ?? '-' }}</div>
+                                </div>
+                                <div>
+                                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.defective_ng_items') }}</div>
+                                    <div class="tw:font-bold {{ $latestInspection->items->where('status', 'ng')->count() > 0 ? 'tw:text-error' : 'tw:text-success' }} tw:text-ui-sm tw:mt-0.5">
+                                        {{ trans_choice('purchasing.copy.item_count', $latestInspection->items->where('status', 'ng')->count(), ['count' => $latestInspection->items->where('status', 'ng')->count()]) }}
+                                    </div>
                                 </div>
                             </div>
 
-                            {{-- Zone 2: Shipment Files (Equal height container with clean stacked action) --}}
-                            <div class="tw:my-2.5 tw:pt-2.5 tw:border-t tw:border-outline-variant/60 tw:flex-1 tw:flex tw:flex-col tw:justify-center" style="min-height: 72px;">
-                                @if($uploadedDocs->isNotEmpty())
-                                    <div class="tw:space-y-2 tw:w-full">
-                                        @foreach($uploadedDocs as $sDoc)
-                                            <div class="tw:rounded-lg tw:bg-surface-container-low tw:border tw:border-outline-variant/70 tw:p-2 tw:transition-colors">
-                                                <div class="tw:flex tw:items-center tw:justify-center tw:gap-1.5 tw:mb-1.5 tw:min-w-0">
-                                                    <x-ui.icon name="truck" size="sm" class="tw:text-primary tw:shrink-0" />
-                                                    <a href="{{ route('purchasing.shipments.show', $sDoc['shipment']) }}"
-                                                       class="tw:text-ui-xs tw:font-semibold tw:text-primary tw:no-underline tw:hover:underline tw:truncate"
-                                                       title="{{ __('common.final_review.open_shipment', ['number' => $sDoc['shipment_number']]) }}">
-                                                        {{ $sDoc['shipment_number'] }}
-                                                    </a>
-                                                </div>
-                                                <x-ui.button :href="route('attachments.show', $sDoc['attachment'])"
-                                                   target="_blank"
-                                                   variant="outline-primary"
-                                                   size="sm"
-                                                   class="tw:w-full"
-                                                   :title="__('common.actions.view').' '.$sDoc['attachment']->file_name">
-                                                    <x-ui.icon name="file-text" size="sm" />
-                                                    <span class="tw:truncate">{{ __('purchasing.copy.view_file') }}</span>
-                                                </x-ui.button>
+                            @if($latestInspection->items->where('status', 'ng')->count() > 0)
+                                <div class="tw:mb-3">
+                                    <div class="tw:font-bold tw:text-error tw:text-ui-xs tw:uppercase tw:mb-1.5">{{ __('purchasing.copy.problematic_materials_ng') }}</div>
+                                    <ul class="tw:list-none tw:m-0 tw:p-0 tw:divide-y tw:divide-outline-variant tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden">
+                                        @foreach($latestInspection->items->where('status', 'ng') as $item)
+                                            <li class="tw:py-2 tw:px-3 tw:bg-surface tw:text-ui-xs">
+                                                <span class="tw:font-bold tw:text-on-surface tw:block">{{ $item->prItem->material_name }}</span>
+                                                @if($item->notes)
+                                                    <span class="tw:text-on-surface-variant tw:italic">{{ __('common.final_copy.qc_remarks') }} {{ $item->notes }}</span>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+
+                            @if($latestInspection->attachments->count() > 0)
+                                <div>
+                                    <div class="tw:font-bold tw:text-on-surface-variant tw:text-ui-xs tw:uppercase tw:mb-1.5">{{ __('purchasing.copy.qc_photo_evidence') }}</div>
+                                    <div class="tw:grid tw:grid-cols-3 tw:md:grid-cols-4 tw:gap-2">
+                                        @foreach($latestInspection->attachments as $att)
+                                            <div>
+                                                <a href="{{ route('attachments.show', $att) }}" target="_blank" class="tw:block tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden tw:bg-surface-low tw:h-24">
+                                                    <img src="{{ route('attachments.show', $att) }}" alt="{{ __('claims.copy.qc_evidence_thumbnail_alt', ['file' => $att->file_name]) }}" width="128" height="96" loading="lazy" decoding="async" class="tw:w-full tw:h-full tw:object-cover">
+                                                </a>
                                             </div>
                                         @endforeach
                                     </div>
-                                @else
-                                    <div class="tw:rounded-lg tw:bg-surface-container-low/50 tw:border tw:border-dashed tw:border-outline-variant/60 tw:p-2 tw:text-center tw:flex tw:flex-col tw:items-center tw:justify-center" style="min-height: 72px;">
-                                        <x-ui.icon name="file" size="sm" class="tw:text-on-surface-variant tw:mb-1" />
-                                        <span class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold">{{ __('purchasing.copy.no_file_uploaded') }}</span>
-                                    </div>
-                                @endif
-                            </div>
-
-                            {{-- Zone 3: Footer Action --}}
-                            <div class="tw:pt-1 tw:mt-auto tw:w-full tw:min-w-0">
-                                @if($poDocsReadOnly)
-                                    @php
-                                        $firstLinkedShipment = $shipmentDocs->first()['shipment'] ?? null;
-                                    @endphp
-                                    @if($firstLinkedShipment)
-                                        <x-ui.button :href="route('purchasing.shipments.show', $firstLinkedShipment)" variant="outline" size="sm" class="tw:w-full">
-                                            <x-ui.icon name="external-link" size="sm" class="tw:me-1 tw:shrink-0" />
-                                            <span class="tw:truncate">{{ __('documents.sync.open_shipment_to_update') }}</span>
-                                        </x-ui.button>
-                                    @else
-                                        <x-ui.button :href="route('purchasing.shipments.index')" variant="outline" size="sm" class="tw:w-full">
-                                            <x-ui.icon name="truck" size="sm" class="tw:me-1 tw:shrink-0" />
-                                            <span class="tw:truncate">{{ __('documents.sync.open_shipment_to_update') }}</span>
-                                        </x-ui.button>
-                                    @endif
-                                @elseif($usesShipmentWorkflow)
-                                    @if($isWaitingForShipment)
-                                        <x-ui.button type="button" variant="outline" size="sm" class="tw:w-full" disabled aria-disabled="true" data-doc-type="{{ $doc->doc_type }}" title="{{ __('documents.sync.waiting_for_shipment') }}">
-                                            <x-ui.icon name="square-pen" size="sm" class="tw:me-1 tw:shrink-0" />
-                                            <span class="tw:truncate">{{ __('purchasing.copy.update_status') }}</span>
-                                        </x-ui.button>
-                                    @else
-                                        <x-ui.button type="button" variant="outline" size="sm" class="btn-open-shipment-doc-dialog tw:w-full"
-                                                data-doc-id="{{ $docKey }}"
-                                                data-doc-type="{{ $doc->doc_type }}"
-                                                data-doc-label="{{ $config['label'] }}"
-                                                data-update-url="{{ route('purchasing.purchase-orders.documents.shipments.update', ['id' => $po, 'doc_type' => $doc->doc_type]) }}"
-                                                :data-doc-statuses="json_encode($config['statuses'])"
-                                                title="{{ __('purchasing.copy.update_status') }}">
-                                            <x-ui.icon name="square-pen" size="sm" class="tw:me-1 tw:shrink-0" />
-                                            <span class="tw:truncate">{{ __('purchasing.copy.update_status') }}</span>
-                                        </x-ui.button>
-                                    @endif
-                                @elseif($doc->exists)
-                                    {{-- Legacy endpoint updates an existing po_documents row by id. --}}
-                                    <x-ui.button type="button" variant="outline" size="sm" class="btn-update-doc tw:w-full"
-                                            data-doc-id="{{ $docKey }}"
-                                            data-doc-type="{{ $doc->doc_type }}"
-                                            data-doc-label="{{ $config['label'] }}"
-                                            data-doc-status="{{ $effectiveStatus }}"
-                                            data-doc-status-label="{{ $statusLabel }}"
-                                            :data-doc-statuses="json_encode($config['statuses'])"
-                                            title="{{ __('purchasing.copy.update_status') }}">
-                                        <x-ui.icon name="square-pen" size="sm" class="tw:me-1 tw:shrink-0" />
-                                        <span class="tw:truncate">{{ __('purchasing.copy.update_status') }}</span>
-                                    </x-ui.button>
-                                @endif
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            </x-ui.card>
-
-            @include('procurement._reference_snapshot_panel', ['po' => $po])
-        </div>
-
-        {{-- Sidebar Column --}}
-        <aside class="tw:grid tw:min-w-0 tw:gap-4" aria-label="{{ __('purchasing.copy.po_operations_and_timeline') }}">
-            {{-- Supplier Chat Channel --}}
-            <x-ui.card :title="__('purchasing.copy.supplier_negotiation')">
-                <form action="{{ route('purchasing.conversations.start.po', $po) }}" method="POST" data-chat-start-form data-managed-submit>
-                    @csrf
-                    <input type="hidden" name="return_url" value="{{ \App\Support\PurchasingNavigation::currentUrlForReturn() }}">
-                    <x-ui.button type="submit" variant="outline" size="sm" class="tw:w-full tw:justify-between">
-                        <span class="tw:inline-flex tw:items-center tw:gap-2">
-                            <x-ui.icon name="message-square" size="sm" />
-                            <span class="tw:font-semibold">{{ __('purchasing.copy.chat_with_supplier') }}</span>
-                        </span>
-                        <x-ui.icon name="chevron-right" size="sm" />
-                    </x-ui.button>
-                </form>
-            </x-ui.card>
-
-            @include('shipments._po_mtc_list', ['po' => $po])
-
-            {{-- Material Claim Alert (if status claim_needed) --}}
-            @if($po->status === 'claim_needed')
-                <x-ui.card :title="__('purchasing.copy.defect_claim_follow_up')" id="sec-claim" class="tw:scroll-mt-24 tw:border-error/40">
-                    <x-slot:actions><span class="ui-status-chip ui-status-chip--error">NG</span></x-slot:actions>
-                    <p class="tw:text-error tw:text-ui-xs tw:font-semibold tw:mb-3">
-                        {{ __('purchasing.copy.quality_inspection_failed_status_ng_immediate_claim_action_is_required') }}
-                    </p>
-
-                    @if($activeClaim)
-                        <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.claims.show', $activeClaim)" variant="danger" size="sm" class="tw:w-full tw:justify-between">
-                            <span><x-ui.icon name="octagon-alert" size="sm" class="tw:me-1" /> {{ __('purchasing.copy.view_active_claim') }}</span>
-                            <x-ui.icon name="chevron-right" size="sm" />
-                        </x-ui.button>
-                    @elseif($latestNgInspection)
-                        <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.claims.create', $latestNgInspection)" variant="danger" size="sm" class="tw:w-full tw:justify-between">
-                            <span><x-ui.icon name="plus-circle" size="sm" class="tw:me-1" /> {{ __('purchasing.copy.submit_material_claim') }}</span>
-                            <x-ui.icon name="chevron-right" size="sm" />
-                        </x-ui.button>
-                    @else
-                        <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.claims.index')" variant="outline" size="sm" class="tw:w-full tw:justify-between">
-                            <span><x-ui.icon name="folder-open" size="sm" class="tw:me-1" /> {{ __('purchasing.copy.open_claim_list') }}</span>
-                            <x-ui.icon name="chevron-right" size="sm" />
-                        </x-ui.button>
+                                </div>
+                            @endif
+                        </section>
                     @endif
-                </x-ui.card>
-            @endif
+                </div>
+            </x-ui.record-pane>
+        @endif
 
-            {{-- Confirm Arrival Action Button --}}
-            @if(in_array($po->status, ['active', 'overdue']) && !$po->actual_arrival && $po->isLegacyArrivalEligible())
-                <x-ui.card :title="__('purchasing.copy.delivery_status_action')">
-                    <form action="{{ route('purchasing.purchase-orders.confirm-arrival', $po) }}" method="POST" id="arrivalForm">
-                        @csrf
-                        <x-ui.button type="button" size="sm" class="tw:w-full" id="btnConfirmArrival">
-                            <x-ui.icon name="package-check" size="sm" />
-                            <span>{{ __('purchasing.copy.confirm_material_arrival') }}</span>
-                        </x-ui.button>
-                    </form>
-                </x-ui.card>
-            @endif
 
-            {{-- Timeline History --}}
-            <x-ui.card :title="__('purchasing.copy.order_timeline')" id="sec-timeline" class="tw:scroll-mt-24">
+        <x-ui.record-pane id="po-reference">
+            @include('procurement._reference_snapshot_panel', ['po' => $po])
+        </x-ui.record-pane>
+
+        {{-- Satellite: order timeline --}}
+        <x-ui.record-pane id="po-timeline">
+            <section id="sec-timeline" aria-label="{{ __('purchasing.copy.order_timeline') }}">
                 <ol class="pr-timeline">
                     <li class="pr-timeline-item is-complete">
                         <span class="pr-timeline-marker" aria-hidden="true"></span>
@@ -946,10 +563,10 @@
                         @endif
                     </li>
                 </ol>
-            </x-ui.card>
-        </aside>
-    </div>
-</div>
+            </section>
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 
 {{-- Update Document Modal --}}
 <dialog class="ui-native-dialog" id="updateDocModal" aria-labelledby="modalDocTitle" closedby="any">
@@ -1201,14 +818,6 @@
     (function() {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
 
-        function isVisibleElement(el) {
-            return Boolean(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
-        }
-
-        function getOffsetTop(el) {
-            return el.getBoundingClientRect().top + (window.scrollY || window.pageYOffset || 0);
-        }
-
         function parseJsonAttr(el, attrName, fallback = {}) {
             const raw = el?.getAttribute(attrName);
             if (!raw) return fallback;
@@ -1269,156 +878,6 @@
     }
 
         function bootPoShow() {
-            // Sticky Section Navigation
-            const navLinks = Array.from(document.querySelectorAll('#po-section-nav .po-nav-link'));
-            let isProgrammaticScroll = false;
-            let manualClickLockId = null;
-            let unlockTimer = null;
-            let scrollResetTimer = null;
-            let highlightTimer = null;
-
-            function getStickyOffset() {
-                const navBar = document.querySelector('.po-sticky-nav-bar');
-                const navHeight = navBar ? navBar.getBoundingClientRect().height : 46;
-                return 56 + (navHeight || 46) + 16;
-            }
-
-            function setActiveTab(targetId) {
-                navLinks.forEach((link) => link.classList.remove('active'));
-                const activeLink = navLinks.find((link) => link.getAttribute('href') === targetId);
-                if (activeLink) {
-                    activeLink.classList.add('active');
-                }
-            }
-
-            function updateActiveSection() {
-                if (isProgrammaticScroll) return;
-                if (manualClickLockId) {
-                    setActiveTab(manualClickLockId);
-                    return;
-                }
-
-                const stickyOffset = getStickyOffset();
-                const scrollPos = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
-                const viewportFocusLine = scrollPos + stickyOffset + 40;
-
-                let bestMatchId = null;
-                let bestDistance = Infinity;
-
-                navLinks.forEach((link) => {
-                    const href = link.getAttribute('href');
-                    if (!href || !href.startsWith('#')) return;
-                    const target = document.querySelector(href);
-                    if (!isVisibleElement(target)) return;
-
-                    const top = getOffsetTop(target);
-                    const height = target.getBoundingClientRect().height;
-                    const bottom = top + height;
-
-                    if (top <= viewportFocusLine && bottom > viewportFocusLine - 60) {
-                        const distance = Math.abs(viewportFocusLine - top);
-                        if (distance < bestDistance) {
-                            bestDistance = distance;
-                            bestMatchId = href;
-                        }
-                    }
-                });
-
-                if (!bestMatchId) {
-                    if (scrollPos < 150) {
-                        bestMatchId = navLinks[0]?.getAttribute('href') || null;
-                    } else {
-                        let minDiff = Infinity;
-                        navLinks.forEach((link) => {
-                            const href = link.getAttribute('href');
-                            if (!href || !href.startsWith('#')) return;
-                            const target = document.querySelector(href);
-                            if (!isVisibleElement(target)) return;
-                            const diff = Math.abs(getOffsetTop(target) - (scrollPos + stickyOffset));
-                            if (diff < minDiff) {
-                                minDiff = diff;
-                                bestMatchId = href;
-                            }
-                        });
-                    }
-                }
-
-                if (bestMatchId) {
-                    setActiveTab(bestMatchId);
-                }
-            }
-
-            function highlightTargetSection(target, isDanger) {
-                document.querySelectorAll('.section-target-highlight, .section-target-highlight--danger').forEach((el) => {
-                    el.classList.remove('section-target-highlight', 'section-target-highlight--danger');
-                });
-                if (highlightTimer) {
-                    clearTimeout(highlightTimer);
-                }
-
-                const highlightClass = isDanger ? 'section-target-highlight--danger' : 'section-target-highlight';
-                target.classList.remove(highlightClass);
-                void target.offsetWidth;
-                target.classList.add(highlightClass);
-
-                highlightTimer = setTimeout(() => {
-                    target.classList.remove(highlightClass);
-                }, 1850);
-            }
-
-            function clearManualLock() {
-                manualClickLockId = null;
-                if (unlockTimer) {
-                    clearTimeout(unlockTimer);
-                    unlockTimer = null;
-                }
-            }
-
-            window.addEventListener('wheel', clearManualLock, { passive: true });
-            window.addEventListener('touchmove', clearManualLock, { passive: true });
-            window.addEventListener('keydown', clearManualLock);
-            window.addEventListener('scroll', updateActiveSection, { passive: true });
-
-            navLinks.forEach((link) => {
-                link.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    const targetId = link.getAttribute('href');
-                    if (!targetId || !targetId.startsWith('#')) return;
-                    const target = document.querySelector(targetId);
-                    if (!target) return;
-
-                    manualClickLockId = targetId;
-                    setActiveTab(targetId);
-
-                    if (unlockTimer) {
-                        clearTimeout(unlockTimer);
-                    }
-                    unlockTimer = setTimeout(() => {
-                        manualClickLockId = null;
-                    }, 1500);
-
-                    const isDanger = targetId === '#sec-claim' || link.classList.contains('po-nav-link--danger');
-                    highlightTargetSection(target, isDanger);
-
-                    const targetPosition = Math.max(0, getOffsetTop(target) - getStickyOffset());
-                    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-
-                    isProgrammaticScroll = true;
-                    if (scrollResetTimer) {
-                        clearTimeout(scrollResetTimer);
-                    }
-                    window.scrollTo({
-                        top: targetPosition,
-                        behavior: prefersReducedMotion ? 'auto' : 'smooth'
-                    });
-                    scrollResetTimer = setTimeout(() => {
-                        isProgrammaticScroll = false;
-                    }, prefersReducedMotion ? 50 : 360);
-                });
-            });
-
-            updateActiveSection();
-
             // Gate 2 (Decision B): Shipment-scoped document selection dialog
             const customsProgressData = @js($customsProgress ?? ['documents' => []]);
             const statusRanks = @js(\App\Models\PoDocument::STATUS_RANKS);
@@ -2344,7 +1803,7 @@
                     const badge = document.getElementById('doc-badge-' + docId);
                     if (badge) {
                         badge.textContent = statusLabels[res.doc.status] || res.doc.status;
-                        badge.className = 'ui-status-chip tw:mb-1.5 doc-status-badge ' + (statusClasses[res.doc.status] || 'ui-status-chip--neutral');
+                        badge.className = 'ui-status-chip doc-status-badge ' + (statusClasses[res.doc.status] || 'ui-status-chip--neutral');
                         badge.setAttribute('data-status', res.doc.status);
                     }
                     const dateEl = document.getElementById('doc-date-' + docId);
@@ -2363,34 +1822,19 @@
                         .filter((el) => completedStatuses.includes(el.getAttribute('data-status')))
                         .length;
 
-                    const pct = total > 0 ? (completed / total * 100) : 0;
-                    const roundedPct = Math.round(pct);
-                    const progressBar = document.getElementById('docProgressBar');
-                    if (progressBar) {
-                        progressBar.value = roundedPct;
-                        progressBar.setAttribute('value', String(roundedPct));
-                    }
                     const docsComplete = completed >= total;
                     const docProgressBadge = document.getElementById('docProgressBadge');
                     if (docProgressBadge) {
-                        docProgressBadge.textContent = completed + '/' + total + ' complete';
+                        const progressTemplate = @js(__('status.meta.document_progress', ['completed' => '__COMPLETED__', 'total' => '__TOTAL__']));
+                        docProgressBadge.textContent = progressTemplate
+                            .replace('__COMPLETED__', String(completed))
+                            .replace('__TOTAL__', String(total));
                         docProgressBadge.className = 'ui-status-chip ' + (docsComplete ? 'ui-status-chip--success' : 'ui-status-chip--warning');
                         docProgressBadge.setAttribute('data-ui-tooltip', docsComplete
                             ? @json(__('purchasing.copy.all_import_documents_are_complete'))
                             : @json(__('purchasing.copy.some_import_documents_still_need_to_be_completed_or_verified')));
                     }
                     window.initAdasiTooltips?.(document);
-
-                    if (docsComplete) {
-                        if (!document.getElementById('allDocsAlert') && progressBar) {
-                            const alertTemplate = document.getElementById('allDocsAlertTemplate');
-                            if (alertTemplate?.content) {
-                                progressBar.after(alertTemplate.content.cloneNode(true));
-                            }
-                        }
-                    } else {
-                        document.getElementById('allDocsAlert')?.remove();
-                    }
 
                     const updateModalEl = document.getElementById('updateDocModal');
                     if (updateModalEl) {

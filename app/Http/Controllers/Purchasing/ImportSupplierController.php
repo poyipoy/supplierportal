@@ -21,6 +21,7 @@ use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
@@ -98,7 +99,7 @@ class ImportSupplierController extends Controller
             },
         );
 
-        return GridResponse::fromPage($page, function (User $vendorUser) use ($request): array {
+        $response = GridResponse::fromPage($page, function (User $vendorUser) use ($request): array {
             $profile = $vendorUser->supplier;
             $companyName = $profile?->company_name ?: $vendorUser->name;
             $showUrl = PortalPath::routePath('purchasing.import-suppliers.show', $vendorUser, $request);
@@ -142,6 +143,10 @@ class ImportSupplierController extends Controller
                 mmtRef: $companyName,
             );
         });
+
+        PurchasingNavigation::rememberRowWindow('purchasing.import-suppliers.index', $response->rows);
+
+        return $response;
     }
 
     public function create()
@@ -177,6 +182,7 @@ class ImportSupplierController extends Controller
             'profile' => $vendor->supplier,
             'contactRequests' => $contactRequests,
             'pendingRequest' => $contactRequests->first(fn (SupplierChangeRequest $item) => $item->isPending()),
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('purchasing.import-suppliers.index', 'purchasing.import-suppliers.show', $vendor->getRouteKey()),
         ]);
     }
 

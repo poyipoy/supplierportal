@@ -53,6 +53,7 @@ return [
         'hs_code_matched_automatically' => 'HS Code matched automatically.',
         'hs_code_must_contain_exactly_eight_digits' => 'HS Code must contain exactly eight digits.',
         'inner_diameter_must_be_smaller_than_outer_diameter' => 'Inner diameter must be smaller than outer diameter.',
+        'invalid_unit' => 'Selected unit is not supported.',
         'kept_inactive_for_reference' => 'Kept inactive for reference.',
         'inactive_alternative_retained_for_audit' => 'Inactive alternative retained for audit; :selected was selected.',
         'kg_per_unit_was_calculated_by_the_server' => 'KG per unit was calculated by the server.',

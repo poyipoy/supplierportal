@@ -88,7 +88,7 @@ class GridFirstPR4ListPagesTest extends TestCase
         );
         $this->assertSame(
             0,
-            $periodsXpath->query('//section[@id="periodsTable"]//dialog[not(@data-adasi-grid-shortcuts-dialog)]')->length
+            $periodsXpath->query('//section[@id="periodsTable"]//dialog[not(@data-adasi-grid-shortcuts-dialog or @data-adasi-grid-print-dialog or @data-adasi-search-dialog)]')->length
         );
         $this->assertSame(1, $periodsXpath->query('//dialog[@id="createModal"]')->length);
 
@@ -96,7 +96,7 @@ class GridFirstPR4ListPagesTest extends TestCase
         $pClaimsHtml = $this->actingAs($purchasing)->get(route('purchasing.claims.index'))->assertOk()->getContent();
         $pClaimsXpath = $this->assertGridFirstShell($pClaimsHtml, 2);
         $this->assertSame(0, $pClaimsXpath->query('//*[@data-adasi-grid-create]')->length);
-        $this->assertSame(1, $pClaimsXpath->query('//div[@role="tablist"]')->length);
+        $this->assertSame(1, $pClaimsXpath->query('//div[@role="tablist"][not(ancestor::dialog[@data-adasi-grid-print-dialog])]')->length);
 
         // 3. Supplier Material Claims (no actions)
         $sClaimsHtml = $this->actingAs($supplier)->get(route('supplier.claims.index'))->assertOk()->getContent();
@@ -255,7 +255,7 @@ class GridFirstPR4ListPagesTest extends TestCase
             $this->assertSame(1, $matXpath->query('//section[@id="materialsTable"]//*[@id="btnAddMaterial"][@data-adasi-grid-create]')->length);
             $this->assertSame(1, $matXpath->query('//section[@id="rulesTable"]//*[@id="btnAddRule"][@data-adasi-grid-create]')->length);
             $this->assertSame(1, $matXpath->query('//div[@id="data-quality"]//h2')->length);
-            $this->assertSame(0, $matXpath->query('//section[@data-adasi-ag-grid]//dialog[not(@data-adasi-grid-shortcuts-dialog)]')->length);
+            $this->assertSame(0, $matXpath->query('//section[@data-adasi-ag-grid]//dialog[not(@data-adasi-grid-shortcuts-dialog or @data-adasi-grid-print-dialog or @data-adasi-search-dialog)]')->length);
         }
     }
 
@@ -374,7 +374,7 @@ class GridFirstPR4ListPagesTest extends TestCase
         $this->assertSame(1, $opXpath->query('//section[@id="financeOverpaymentsGrid"]//*[@data-adasi-grid-scope-chip="date_from"]')->length);
         $this->assertSame(1, $opXpath->query('//section[@id="financeOverpaymentsGrid"]//*[@data-adasi-grid-scope-chip="date_to"]')->length);
         $this->assertStringNotContainsString('<script>op()</script>', $opHtml);
-        $this->assertSame(0, $opXpath->query('//section[@id="financeOverpaymentsGrid"]//dialog[not(@data-adasi-grid-shortcuts-dialog)]')->length);
+        $this->assertSame(0, $opXpath->query('//section[@id="financeOverpaymentsGrid"]//dialog[not(@data-adasi-grid-shortcuts-dialog or @data-adasi-grid-print-dialog or @data-adasi-search-dialog)]')->length);
         $this->assertSame(1, $opXpath->query('//dialog[@id="settleOverpaymentModal"]')->length);
 
         $this->actingAs($finance)

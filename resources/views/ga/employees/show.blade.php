@@ -2,90 +2,96 @@
 @section('title', __('ga.bank_accounts.page_title', ['name' => $employee->name]))
 @section('page-title', __('navigation.employee_bank_accounts'))
 
-@section('content')
 @php
     $resolvedPrefix = $routePrefix ?? 'ga.employees';
     $bankAccounts = $employee->bankAccounts;
     $isAddBankOld = old('_bank_modal') === 'add';
+    $departmentLabel = $employee->departmentRef?->name ?? $employee->department;
+    $topTabs = [['id' => 'emp-record', 'label' => __('ga.labels.employee')]];
+    $bottomTabs = [['id' => 'emp-bank-accounts', 'label' => __('ga.bank_accounts.list_title'), 'count' => $bankAccounts->count()]];
 @endphp
 
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header
-        :title="$employee->name"
-        :description="__('ga.bank_accounts.page_description', ['department' => $employee->departmentRef?->name ?? $employee->department])"
-        :eyebrow="__('navigation.employee_master')"
-    >
-        <x-slot:status>
-            <x-ui.status-chip :tone="$employee->is_active ? 'success' : 'neutral'">
-                {{ __($employee->is_active ? 'ga.employee_status.active' : 'ga.employee_status.inactive') }}
-            </x-ui.status-chip>
-        </x-slot:status>
+@section('content')
+<x-ui.record-workspace
+    id="employee-ws"
+    storage-key="ga.employee"
+    :top-tabs="$topTabs"
+    top-active="emp-record"
+    :bottom-tabs="$bottomTabs"
+    bottom-active="emp-bank-accounts"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="$employee->name"
+            :description="__('ga.bank_accounts.page_description', ['department' => $departmentLabel])"
+            :eyebrow="__('navigation.employee_master')"
+            :record-nav="$recordNav ?? null"
+            menu-id="employee-detail-menu"
+        >
+            <x-slot:status>
+                <x-ui.status-chip :tone="$employee->is_active ? 'success' : 'neutral'" size="md">
+                    {{ __($employee->is_active ? 'ga.employee_status.active' : 'ga.employee_status.inactive') }}
+                </x-ui.status-chip>
+            </x-slot:status>
+            <x-slot:actions>
+                <x-ui.button :href="route($resolvedPrefix.'.index')" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('ga.bank_accounts.back_master') }}</span>
+                </x-ui.button>
+                <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#addBankAccountModal">
+                    <x-ui.icon name="plus" size="sm" />
+                    <span>{{ __('ga.bank_accounts.add_button') }}</span>
+                </x-ui.button>
+            </x-slot:actions>
+        </x-ui.page-header>
+    </x-slot:header>
 
-        <x-slot:actions>
-            <x-ui.button :href="route($resolvedPrefix.'.index')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('ga.bank_accounts.back_master') }}</span>
-            </x-ui.button>
-            <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#addBankAccountModal">
-                <x-ui.icon name="plus" size="sm" />
-                <span>{{ __('ga.bank_accounts.add_button') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+    <x-ui.record-pane id="emp-record" :active="true">
+        @if(session('success'))
+            <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
+        @endif
 
-    @if(session('success'))
-        <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
-    @endif
+        @if(session('error'))
+            <x-ui.alert tone="error">{{ session('error') }}</x-ui.alert>
+        @endif
 
-    @if(session('error'))
-        <x-ui.alert tone="error">{{ session('error') }}</x-ui.alert>
-    @endif
+        @if($errors->any())
+            <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
+                <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
+            </x-ui.alert>
+        @endif
 
-    @if($errors->any())
-        <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
-            <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
-                @foreach($errors->all() as $err)
-                    <li>{{ $err }}</li>
-                @endforeach
-            </ul>
-        </x-ui.alert>
-    @endif
+        <x-ui.record-columns :count="2">
+            <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+                <x-ui.record-field :label="__('ga.labels.employee_name')" :value="$employee->name" />
+                <x-ui.record-field :label="__('ga.upd.npk')" :value="$employee->npk" :numeric="true" />
+                <x-ui.record-field :label="__('local_invoice.labels.department')" :value="$departmentLabel" />
+            </x-ui.record-fields>
 
-    {{-- Employee Summary Card --}}
-    <x-ui.card :title="__('ga.bank_accounts.employee_summary')">
-        <dl class="tw:m-0 tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:lg:grid-cols-4 tw:gap-4 tw:text-ui-xs">
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('ga.labels.employee_name') }}</dt>
-                <dd class="tw:m-0 tw:mt-0.5 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $employee->name }}</dd>
-                @if(filled($employee->npk))
-                    <dd class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ __('ga.upd.npk') }}: {{ $employee->npk }}</dd>
-                @endif
-            </div>
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('local_invoice.labels.department') }}</dt>
-                <dd class="tw:m-0 tw:mt-0.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $employee->departmentRef?->name ?? $employee->department }}</dd>
-            </div>
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('ga.account.column_header') }}</dt>
-                <dd class="tw:m-0 tw:mt-0.5 tw:text-on-surface">
+            <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                <x-ui.record-field :label="__('local_invoice.labels.status')">
+                    <x-ui.status-chip :tone="$employee->is_active ? 'success' : 'neutral'">{{ __($employee->is_active ? 'ga.employee_status.active' : 'ga.employee_status.inactive') }}</x-ui.status-chip>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('ga.account.column_header')">
                     @if($employee->user)
                         <span class="tw:font-semibold tw:block">{{ $employee->user->email }}</span>
                         <span class="tw:text-on-surface-variant">{{ strtoupper($employee->user->role) }}</span>
                     @else
                         <span class="tw:text-on-surface-variant">{{ __('ga.account.not_linked') }}</span>
                     @endif
-                </dd>
-            </div>
-            <div>
-                <dt class="tw:text-on-surface-variant">{{ __('ga.bank_accounts.active_count_label') }}</dt>
-                <dd class="tw:m-0 tw:mt-0.5 tw:text-ui-sm tw:font-bold tw:text-primary ui-tabular-nums">
-                    {{ __('ga.bank_accounts.active_count_value', ['active' => $activeBankCount, 'total' => $bankAccounts->count()]) }}
-                </dd>
-            </div>
-        </dl>
-    </x-ui.card>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('ga.bank_accounts.active_count_label')" :value="__('ga.bank_accounts.active_count_value', ['active' => $activeBankCount, 'total' => $bankAccounts->count()])" :numeric="true" />
+            </x-ui.record-fields>
+        </x-ui.record-columns>
+    </x-ui.record-pane>
 
-    {{-- Bank Accounts Table --}}
+    <x-slot:bottom>
+        <x-ui.record-pane id="emp-bank-accounts" :active="true">
     <x-ui.data-table
         :title="__('ga.bank_accounts.list_title')"
         :description="__('ga.bank_accounts.list_description')"
@@ -269,7 +275,9 @@
             </tbody>
         </table>
     </x-ui.data-table>
-</div>
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 
 {{-- Edit Bank Account Modals (non-frozen accounts only) --}}
 @foreach($bankAccounts as $account)
@@ -281,52 +289,63 @@
         $editHolderVal = $isEditOld ? old('account_holder_name', $account->account_holder_name) : $account->account_holder_name;
         $editLabelVal = $isEditOld ? old('label', $account->label) : $account->label;
     @endphp
-    <dialog class="ui-native-dialog ui-density-modal" id="editBankAccountModal-{{ $account->id }}" aria-labelledby="editBankAccountModalTitle-{{ $account->id }}" closedby="any">
+    <dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editBankAccountModal-{{ $account->id }}" aria-labelledby="editBankAccountModalTitle-{{ $account->id }}" closedby="any">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form method="POST" action="{{ route($resolvedPrefix.'.bank-accounts.update', [$employee, $account]) }}">
+            <form method="POST" action="{{ route($resolvedPrefix.'.bank-accounts.update', [$employee, $account]) }}" class="modal-content">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="_bank_modal" value="edit_{{ $account->id }}">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h2 id="editBankAccountModalTitle-{{ $account->id }}" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.bank_accounts.edit_modal_title') }}</h2>
-                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+                <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                    <h2 id="editBankAccountModalTitle-{{ $account->id }}" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.bank_accounts.edit_modal_title') }}</h2>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+                </div>
+
+                <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                    <div class="ui-infor-dialog__commands-group">
+                        <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                            <span class="ui-ag-command__label tw:font-bold">{{ __('ga.bank_accounts.save_changes') }}</span>
+                        </button>
+                        <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                            <span class="ui-ag-command__label">{{ __('local_invoice.actions.cancel') }}</span>
+                        </button>
                     </div>
-                    <div class="modal-body tw:space-y-3 tw:text-ui-xs">
-                        <div>
-                            <x-ui.searchable-select
+                </div>
+
+                <div class="modal-body tw:space-y-4">
+                    <div class="ui-infor-dialog__fields">
+                        <label for="bank_name_edit_acc_{{ $account->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.review.bank') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                        <div class="ui-infor-dialog__control">
+                            <x-ui.browse-field
+                                entity="banks"
                                 name="bank_name"
                                 id="bank_name_edit_acc_{{ $account->id }}"
-                                :label="__('ga.review.bank')"
-                                :placeholder="__('ga.review.choose_bank')"
-                                :search-placeholder="__('ga.review.bank_search')"
-                                :options="\App\Support\BankList::options($editBankVal)"
+                                mode="text"
                                 :value="$editBankVal"
-                                required
+                                :placeholder="__('ga.review.choose_bank')"
+                                :required="true"
                             />
                         </div>
-                        <div>
-                            <label for="edit-bank-acc-{{ $account->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.detail.bank_number') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+
+                        <label for="edit-bank-acc-{{ $account->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.detail.bank_number') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                        <div class="ui-infor-dialog__control">
                             <input id="edit-bank-acc-{{ $account->id }}" type="text" inputmode="numeric" autocomplete="off" maxlength="50" name="account_number" class="ui-input ui-input--sm ui-tabular-nums" value="{{ $editAccVal }}" required>
                         </div>
-                        <div>
-                            <label for="edit-bank-holder-{{ $account->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.review.account_holder') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+
+                        <label for="edit-bank-holder-{{ $account->id }}" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.review.account_holder') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                        <div class="ui-infor-dialog__control">
                             <input id="edit-bank-holder-{{ $account->id }}" type="text" maxlength="150" name="account_holder_name" class="ui-input ui-input--sm" value="{{ $editHolderVal }}" required>
                         </div>
-                        <div>
-                            <label for="edit-bank-label-{{ $account->id }}" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.bank_accounts.label_field') }}</label>
+
+                        <label for="edit-bank-label-{{ $account->id }}" class="ui-infor-dialog__label">{{ __('ga.bank_accounts.label_field') }}:</label>
+                        <div class="ui-infor-dialog__control">
                             <input id="edit-bank-label-{{ $account->id }}" type="text" maxlength="60" name="label" class="ui-input ui-input--sm" value="{{ $editLabelVal }}" placeholder="{{ __('ga.bank_accounts.label_placeholder') }}">
                         </div>
                     </div>
-                    <div class="modal-footer tw:gap-2">
-                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                            <span>{{ __('local_invoice.actions.cancel') }}</span>
-                        </x-ui.button>
-                        <x-ui.button type="submit" variant="primary" size="sm">
-                            <x-ui.icon name="check" size="sm" />
-                            <span>{{ __('ga.bank_accounts.save_changes') }}</span>
-                        </x-ui.button>
-                    </div>
+                </div>
+
+                <div class="ui-infor-dialog__statusbar">
+                    <span>{{ __('ga.bank_accounts.edit_modal_title') }}</span>
+                    <span>{{ $employee->name }}</span>
                 </div>
             </form>
         </div>
@@ -334,57 +353,71 @@
 @endforeach
 
 {{-- Add Bank Account Modal --}}
-<dialog class="ui-native-dialog ui-density-modal" id="addBankAccountModal" aria-labelledby="addBankAccountModalTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="addBankAccountModal" aria-labelledby="addBankAccountModalTitle" closedby="any">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" action="{{ route($resolvedPrefix.'.bank-accounts.store', $employee) }}">
+        <form method="POST" action="{{ route($resolvedPrefix.'.bank-accounts.store', $employee) }}" class="modal-content">
             @csrf
             <input type="hidden" name="_bank_modal" value="add">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="addBankAccountModalTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('ga.bank_accounts.add_modal_title') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 id="addBankAccountModalTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.bank_accounts.add_modal_title') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+            </div>
+
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="plus" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('ga.bank_accounts.save_button') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('local_invoice.actions.cancel') }}</span>
+                    </button>
                 </div>
-                <div class="modal-body tw:space-y-3 tw:text-ui-xs">
-                    <div>
-                        <x-ui.searchable-select
+            </div>
+
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="bank_name_add_acc" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.review.bank') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="banks"
                             name="bank_name"
                             id="bank_name_add_acc"
-                            :label="__('ga.review.bank')"
+                            mode="text"
+                            :value="$isAddBankOld ? old('bank_name', '') : ''"
                             :placeholder="__('ga.review.choose_bank')"
-                            :search-placeholder="__('ga.review.bank_search')"
-                            :options="\App\Support\BankList::options($isAddBankOld ? old('bank_name') : null)"
-                            :value="$isAddBankOld ? old('bank_name') : null"
-                            required
+                            :required="true"
                         />
                     </div>
-                    <div>
-                        <label for="add-bank-acc" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.detail.bank_number') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+
+                    <label for="add-bank-acc" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.detail.bank_number') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-bank-acc" type="text" inputmode="numeric" autocomplete="off" maxlength="50" name="account_number" value="{{ $isAddBankOld ? old('account_number') : '' }}" class="ui-input ui-input--sm ui-tabular-nums" required placeholder="{{ __('ga.detail.bank_number') }}">
                     </div>
-                    <div>
-                        <label for="add-bank-holder" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.review.account_holder') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span></label>
+
+                    <label for="add-bank-holder" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __('ga.review.account_holder') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-bank-holder" type="text" maxlength="150" name="account_holder_name" value="{{ $isAddBankOld ? old('account_holder_name', $employee->name) : $employee->name }}" class="ui-input ui-input--sm" required placeholder="{{ __('local_invoice.labels.account_book') }}">
                     </div>
-                    <div>
-                        <label for="add-bank-label" class="ui-label tw:mb-1 tw:font-semibold">{{ __('ga.bank_accounts.label_field') }}</label>
+
+                    <label for="add-bank-label" class="ui-infor-dialog__label">{{ __('ga.bank_accounts.label_field') }}:</label>
+                    <div class="ui-infor-dialog__control">
                         <input id="add-bank-label" type="text" maxlength="60" name="label" value="{{ $isAddBankOld ? old('label') : '' }}" class="ui-input ui-input--sm" placeholder="{{ __('ga.bank_accounts.label_placeholder') }}">
                     </div>
-                    <div class="tw:pt-1">
-                        <label class="tw:inline-flex tw:items-center tw:gap-2 tw:cursor-pointer">
+
+                    <span class="ui-infor-dialog__label"></span>
+                    <div class="ui-infor-dialog__control">
+                        <label class="tw:inline-flex tw:items-center tw:gap-2 tw:cursor-pointer tw:text-ui-xs">
                             <input type="checkbox" name="is_primary" value="1" class="ui-check" @checked($isAddBankOld ? old('is_primary') : $bankAccounts->isEmpty())>
                             <span class="tw:font-semibold tw:text-on-surface">{{ __('ga.bank_accounts.make_primary_option') }}</span>
                         </label>
                     </div>
                 </div>
-                <div class="modal-footer tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                        <span>{{ __('local_invoice.actions.cancel') }}</span>
-                    </x-ui.button>
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <x-ui.icon name="plus" size="sm" />
-                        <span>{{ __('ga.bank_accounts.save_button') }}</span>
-                    </x-ui.button>
-                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('ga.bank_accounts.add_modal_title') }}</span>
+                <span>{{ $employee->name }}</span>
             </div>
         </form>
     </div>

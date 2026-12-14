@@ -112,11 +112,10 @@ test('auto mode becomes records only for the sole index grid of its section', ()
     assert.equal(resolveGridMode({ container: dialogGrid, config: base, doc: pageDoc }), 'paginated');
 });
 
-test('auto keeps paginated where a record window cannot work', () => {
+test('auto keeps paginated where a record window cannot work, while selectable works in records mode', () => {
     const doc = node();
     const grid = node({ grid: true, parent: doc });
     const cases = [
-        { mode: 'auto', dataUrl: '/grid', selectable: true },
         { mode: 'auto', dataUrl: '/grid', height: 'auto' },
         { mode: 'auto', dataUrl: '' },
         { mode: 'auto', dataUrl: '/grid', variant: 'detail' },
@@ -124,8 +123,10 @@ test('auto keeps paginated where a record window cannot work', () => {
     for (const config of cases) {
         assert.equal(resolveGridMode({ container: grid, config, doc }), 'paginated', JSON.stringify(config));
     }
-    assert.equal(resolveGridMode({ container: grid, config: { mode: 'records', dataUrl: '/grid', selectable: true }, doc }), 'paginated',
-        'an explicit records request still falls back when selection must survive paging');
+    assert.equal(resolveGridMode({ container: grid, config: { mode: 'auto', dataUrl: '/grid', selectable: true }, doc }), 'records',
+        'selectable grids keep records mode via persistent ID-keyed selection');
+    assert.equal(resolveGridMode({ container: grid, config: { mode: 'records', dataUrl: '/grid', selectable: true }, doc }), 'records',
+        'explicit records mode stays active when selectable is enabled');
 });
 
 test('explicit modes win, and a JS caller that names no mode keeps paginated', () => {
@@ -316,6 +317,154 @@ test('the filter-row toggle resizes the record window locally: no refetch, summa
     assert.equal(rows.length, 9);
     assert.match(summary, /1.9 of 4521/);
     assert.equal(fetches, 0, 'toggling the filter row never waits for the server');
+    ctl.destroy();
+});
+
+test('records scrollbar stays at rendered offset until rows apply, preserves drag preview, and has no smooth thumb transition', async () => {
+    const css = fs.readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const thumbRule = css.match(/\.ui-ag-records-scroll__thumb\s*\{[^}]*\}/);
+    assert.ok(thumbRule, '.ui-ag-records-scroll__thumb rule must exist');
+    assert.doesNotMatch(thumbRule[0], /transition\s*:/, 'thumb movement must be instant without CSS transition');
+
+    function makeInteractiveEl(tag = 'div') {
+        const attrs = new Map();
+        const styles = new Map();
+        const classes = new Set();
+        const listeners = new Map();
+        const children = [];
+        return {
+            tagName: tag.toUpperCase(),
+            attrs,
+            styles,
+            classes,
+            children,
+            hidden: false,
+            clientHeight: 200,
+            offsetHeight: 0,
+            dataset: {},
+            style: {
+                setProperty: (k, v) => styles.set(k, String(v)),
+                removeProperty: (k) => styles.delete(k),
+                getPropertyValue: (k) => styles.get(k) || '',
+            },
+            classList: {
+                add: (...n) => n.forEach((c) => classes.add(c)),
+                remove: (...n) => n.forEach((c) => classes.delete(c)),
+                toggle: (c, f) => { if (f === undefined) { classes.has(c) ? classes.delete(c) : classes.add(c); } else if (f) classes.add(c); else classes.delete(c); },
+                contains: (c) => classes.has(c),
+            },
+            setAttribute: (k, v) => attrs.set(k, String(v)),
+            getAttribute: (k) => attrs.get(k) ?? null,
+            toggleAttribute() {},
+            setPointerCapture() {},
+            releasePointerCapture() {},
+            append(...nodes) { children.push(...nodes); },
+            appendChild(n) { children.push(n); return n; },
+            replaceChildren() {},
+            remove() {},
+            closest: () => null,
+            contains: () => false,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            getClientRects: () => [],
+            getBoundingClientRect: () => ({ top: 0, bottom: 200, height: 200 }),
+            addEventListener: (t, fn) => { const a = listeners.get(t) ?? []; a.push(fn); listeners.set(t, a); },
+            fire(t, ev = {}) { for (const fn of listeners.get(t) ?? []) fn({ preventDefault() {}, stopPropagation() {}, ...ev }); },
+            dispatchEvent(ev) { this.fire(ev.type, ev); },
+        };
+    }
+
+    const header = { ...makeInteractiveEl('div'), offsetHeight: 40 };
+    const scroller = { ...makeInteractiveEl('div'), clientHeight: 400, querySelector: (s) => (s === '.ag-header' ? header : null) };
+    const viewportEl = {
+        ...makeInteractiveEl('div'),
+        id: 'rec-viewport',
+        querySelector: (s) => (s === '.ag-grid-viewport' ? scroller : (s === '.ag-header' ? header : null)),
+    };
+    const container = { ...makeInteractiveEl('section'), id: 'rec-grid' };
+    const doc = { createElement: (t) => makeInteractiveEl(t), createTextNode: (text) => ({ text }), querySelector: () => null };
+    const win = { requestAnimationFrame: (cb) => cb(), CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } } };
+    const api = {
+        getGridOption: (k) => (k === 'rowHeight' ? 36 : undefined),
+        setGridOption() {},
+        getDisplayedRowCount: () => 10,
+        forEachNode() {},
+        addEventListener() {},
+        removeEventListener() {},
+    };
+
+    const state = { total: 100, offset: 0, isEmpty: false };
+    let resolveFetch;
+    const fetchCalls = [];
+    const transport = {
+        fetchRecordWindow: ({ offset }) => {
+            fetchCalls.push(offset);
+            return new Promise((res) => { resolveFetch = res; });
+        },
+    };
+    const ctl = createRecordsController({
+        container, viewportEl, config: {}, state, i18n: {}, doc, win,
+        getGridApi: () => api,
+        transport,
+        listen: (el, type, fn) => el?.addEventListener?.(type, fn),
+    });
+
+    const bar = viewportEl.children.find((c) => c.getAttribute('data-adasi-grid-records-scroll') !== null);
+    const track = bar.children[3];
+    const thumb = track.children[0];
+    const upBtn = bar.children[2];
+    const downBtn = bar.children[4];
+    track.getBoundingClientRect = () => ({ top: 0, bottom: 200, height: 200 });
+    thumb.getBoundingClientRect = () => ({ top: 0, bottom: 20, height: 20 });
+
+    ctl.sync();
+    const initialThumbOffset = thumb.styles.get('--ui-ag-records-thumb-offset');
+    assert.equal(initialThumbOffset, '0px');
+    assert.equal(track.getAttribute('aria-valuenow'), '0');
+    assert.equal(upBtn.getAttribute('aria-disabled'), 'true');
+
+    // 1. Wheel / step scroll: thumb stays at rendered offset 0 while fetch is pending; steps coalesce.
+    ctl.step(3);
+    ctl.step(3);
+    assert.equal(track.getAttribute('aria-valuenow'), '0', 'thumb does not jump before rows arrive');
+    assert.equal(thumb.styles.get('--ui-ag-records-thumb-offset'), '0px');
+    assert.equal(thumb.classes.has('is-pending'), true);
+    assert.equal(upBtn.getAttribute('aria-disabled'), 'true', 'boundary arrows follow rendered offset');
+    assert.equal(ctl.getWindow().offset, 6, 'coalescing window still tracks requested target');
+
+    // Wait for STEP_COALESCE_MS (60ms) to fire fetchRecordWindow(6)
+    await new Promise((r) => setTimeout(r, 80));
+    assert.deepEqual(fetchCalls, [6]);
+    assert.equal(thumb.styles.get('--ui-ag-records-thumb-offset'), '0px', 'still at 0 while awaiting server response');
+
+    // Server applies rows and dispatches adasi:ag-grid:loaded
+    state.offset = 6;
+    container.dispatchEvent({ type: 'adasi:ag-grid:loaded' });
+    resolveFetch({ ok: true });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    assert.equal(track.getAttribute('aria-valuenow'), '6');
+    assert.notEqual(thumb.styles.get('--ui-ag-records-thumb-offset'), '0px', 'thumb moves once rows render');
+    assert.equal(thumb.classes.has('is-pending'), false);
+    assert.equal(upBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(downBtn.getAttribute('aria-disabled'), 'false');
+
+    // 2. Thumb drag: pointermove previews under cursor, pointerup holds preview until fetch resolves (or reverts on error).
+    track.fire('pointerdown', { button: 0, target: thumb, clientY: 10, pointerId: 1 });
+    track.fire('pointermove', { clientY: 100, pointerId: 1 });
+    const draggedOffset = thumb.styles.get('--ui-ag-records-thumb-offset');
+    assert.notEqual(draggedOffset, '0px');
+    track.fire('pointerup', { clientY: 100, pointerId: 1 });
+    assert.equal(thumb.styles.get('--ui-ag-records-thumb-offset'), draggedOffset, 'released drag holds preview instead of snapping back first');
+
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(fetchCalls.length, 2);
+    // Simulate failed fetch: thumb reverts to rendered state.offset (6)
+    resolveFetch({ ok: false });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(track.getAttribute('aria-valuenow'), '6');
     ctl.destroy();
 });
 

@@ -1092,4 +1092,15 @@ return [
         'npk' => 'NPK',
         'npk_placeholder' => 'e.g. 5391 (optional)',
     ],
+    'record' => [
+        'tab_claim' => 'Claim',
+        'tab_lines' => 'Detail Lines',
+        'tab_resubmit' => 'Resubmit',
+        'tab_settlement' => 'Settlement',
+        'group_bank' => 'Bank Account',
+        'col_type' => 'Type',
+        'col_size' => 'Size',
+        'type_receipt' => 'Receipts and invoices',
+        'type_refund_proof' => 'Transfer proof',
+    ],
 ];

@@ -389,6 +389,7 @@ function loadHistoricalController({ materialValue = '', materialDisabled = false
         window: windowRef,
         document: documentRef,
         URL,
+        URLSearchParams,
         AbortController,
         Event: FakeEvent,
         FormData: FakeFormData,

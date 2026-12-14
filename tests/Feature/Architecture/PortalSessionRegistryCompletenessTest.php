@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\PortalContextCodec;
 use App\Support\WorkspaceShell;
 use App\Traits\HasHashids;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\ReloadsPortalRoutes;
@@ -66,6 +67,41 @@ class PortalSessionRegistryCompletenessTest extends TestCase
 
             $this->assertRegistryCompleteness('compiled route:cache prefix='.($prefixEnabled ? 'on' : 'off'));
         }
+    }
+
+    /**
+     * A page URL must never carry a raw database id. A model without HasHashids
+     * would both emit the integer from route() and accept it back from the address bar.
+     */
+    public function test_page_routes_never_bind_a_model_that_exposes_its_raw_id(): void
+    {
+        $offenders = [];
+
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            if (WorkspaceShell::classifyRoute($route) !== WorkspaceShell::CLASS_SHELL_PAGE) {
+                continue;
+            }
+
+            [$controller, $method] = array_pad(explode('@', $route->getActionName(), 2), 2, null);
+            if ($method === null || ! method_exists($controller, $method)) {
+                continue;
+            }
+
+            foreach ((new \ReflectionMethod($controller, $method))->getParameters() as $parameter) {
+                $type = $parameter->getType();
+                if (! $type instanceof \ReflectionNamedType || $type->isBuiltin()
+                    || ! is_subclass_of($type->getName(), Model::class)
+                    || ! in_array($parameter->getName(), $route->parameterNames(), true)
+                    || in_array($parameter->getName(), PortalContextCodec::PLAIN_INT_KEYS, true)
+                    || in_array(HasHashids::class, class_uses_recursive($type->getName()), true)) {
+                    continue;
+                }
+
+                $offenders[] = $route->getName().' {'.$parameter->getName().'}';
+            }
+        }
+
+        $this->assertSame([], $offenders, 'Page routes exposing raw ids: add HasHashids to the model.');
     }
 
     private function assertRegistryCompleteness(string $context): void
@@ -163,7 +199,8 @@ class PortalSessionRegistryCompletenessTest extends TestCase
 
         foreach ($sessions as $action => $spec) {
             foreach ($spec['params'] ?? [] as $param) {
-                if (in_array($param, PortalContextCodec::PLAIN_INT_KEYS, true)) {
+                if (in_array($param, PortalContextCodec::PLAIN_INT_KEYS, true)
+                    || in_array($param, PortalContextCodec::TOKEN_KEYS, true)) {
                     continue;
                 }
                 if (isset($implicitHashedModels[$param])) {

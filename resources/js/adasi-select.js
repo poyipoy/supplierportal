@@ -18,6 +18,7 @@ const LAYOUT_CLASS_PATTERN = /^tw:(?:[a-z0-9-]+:)*(?:w-|min-w-|max-w-|flex(?:$|-
 const instances = new WeakMap();
 const activeInstances = new Set();
 const bootedDocuments = new WeakSet();
+const labelGuardedDocs = new WeakSet();
 const docObservers = new WeakMap();
 let uidCounter = 0;
 
@@ -246,6 +247,131 @@ function findAssociatedLabel(select, doc, win) {
         return doc.querySelector(`label[for="${escapeCss(select.id, win)}"]`);
     }
     return select.closest?.('label') || null;
+}
+
+function resolveAssociatedControl(label, doc, win) {
+    if (!label) return null;
+    if (label.control) return label.control;
+
+    const forId = label.getAttribute?.('for');
+    if (forId) {
+        if (typeof doc?.getElementById === 'function') {
+            return doc.getElementById(forId);
+        }
+        if (typeof doc?.querySelector === 'function') {
+            return doc.querySelector(`#${escapeCss(forId, win)}`);
+        }
+    }
+
+    const candidateSelect = label.querySelector?.('select');
+    if (
+        candidateSelect
+        && (
+            instances.has(candidateSelect)
+            || candidateSelect.getAttribute?.('data-adasi-select-native') === 'true'
+            || candidateSelect.getAttribute?.('x-ref') === 'nativeSelect'
+            || candidateSelect.getAttribute?.('x-ref') === 'nativeMultiSelect'
+        )
+    ) {
+        return candidateSelect;
+    }
+
+    return null;
+}
+
+function hasInteractiveChildBeforeLabel(target, label) {
+    let cur = target;
+    while (cur && cur !== label && cur.nodeType === 1) {
+        const tag = String(cur.tagName || '').toUpperCase();
+        if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SUMMARY') {
+            return true;
+        }
+        if (tag === 'A' && cur.hasAttribute?.('href')) {
+            return true;
+        }
+        cur = cur.parentNode;
+    }
+    return false;
+}
+
+function resolveCustomSelectTrigger(selectEl) {
+    const host = selectEl?.closest?.('[x-data^="searchableSelect"], [data-unit-label]') || selectEl?.parentElement;
+    if (!host || typeof host.querySelector !== 'function') return null;
+    return host.querySelector('.ui-searchable-select__trigger') || host.querySelector('button[role="combobox"]');
+}
+
+function resolveLabelActivationTarget(event, doc, win) {
+    const target = event?.target;
+    if (!target || typeof target.closest !== 'function') return null;
+
+    const label = target.closest('label');
+    if (!label) return null;
+
+    if (target.closest('[data-adasi-select], [data-adasi-select-popover], [data-adasi-searchable-select-popover]')) {
+        return null;
+    }
+
+    if (hasInteractiveChildBeforeLabel(target, label)) {
+        return null;
+    }
+
+    const control = resolveAssociatedControl(label, doc, win);
+    if (!control || control.tagName !== 'SELECT') return null;
+
+    const inst = instances.get(control);
+    if (inst) {
+        return { kind: 'adasi-select', label, control, inst };
+    }
+
+    const xRef = control.getAttribute?.('x-ref');
+    if (xRef === 'nativeSelect' || xRef === 'nativeMultiSelect') {
+        const ownHost = control.closest?.('[x-data^="searchableSelect"], [data-unit-label]');
+        // Internal labels inside the component markup already handle focus delegation cleanly.
+        if (ownHost?.contains?.(label)) {
+            return null;
+        }
+        const triggerBtn = resolveCustomSelectTrigger(control);
+        if (triggerBtn) {
+            return { kind: 'custom-select', label, control, triggerBtn };
+        }
+    }
+
+    return null;
+}
+
+function ensureLabelActivationGuard(doc, win) {
+    if (!doc || labelGuardedDocs.has(doc)) return;
+    labelGuardedDocs.add(doc);
+
+    doc.addEventListener('mousedown', (event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        const match = resolveLabelActivationTarget(event, doc, win);
+        if (!match) return;
+        if (event.cancelable) {
+            event.preventDefault();
+        }
+    }, true);
+
+    doc.addEventListener('click', (event) => {
+        const match = resolveLabelActivationTarget(event, doc, win);
+        if (!match) return;
+        if (event.cancelable) {
+            event.preventDefault();
+        }
+        if (match.kind === 'custom-select') {
+            if (!match.control.disabled && !match.triggerBtn.disabled) {
+                safeFocus(match.triggerBtn);
+            }
+            return;
+        }
+
+        const { inst } = match;
+        if (inst.isOpen()) {
+            inst.close(true);
+        } else if (!inst.trigger.disabled && !inst.select.disabled && !inst.wrapper.hidden) {
+            safeFocus(inst.trigger);
+        }
+    }, true);
 }
 
 function syncTriggerAria(select, trigger, valueSpan, baseId, doc, win) {
@@ -482,6 +608,7 @@ function createSelectInstance(select) {
     const doc = getDoc(select);
     const win = getWindow(select, doc);
     if (!doc || !select.parentNode) return null;
+    ensureLabelActivationGuard(doc, win);
 
     const seq = ++uidCounter;
     const baseId = select.id ? `${select.id}` : `adasi-select-${seq}`;
@@ -1226,6 +1353,22 @@ function createSelectInstance(select) {
         }
     };
 
+    const onNativeMouseDown = (event) => {
+        if (!destroyed && event.cancelable) {
+            event.preventDefault();
+        }
+    };
+
+    const onNativeClick = (event) => {
+        if (destroyed) return;
+        if (event.cancelable) {
+            event.preventDefault();
+        }
+        if (!isOpen && !trigger.disabled && !select.disabled && !wrapper.hidden) {
+            safeFocus(trigger);
+        }
+    };
+
     const onNativeInvalid = () => {
         if (destroyed) return;
         syncTriggerAria(select, trigger, valueSpan, baseId, doc, win);
@@ -1257,6 +1400,8 @@ function createSelectInstance(select) {
     popover.addEventListener('wheel', onPopoverWheel, { passive: false });
     popover.addEventListener('toggle', onPopoverToggle);
     select.addEventListener('focus', onNativeFocus);
+    select.addEventListener('mousedown', onNativeMouseDown);
+    select.addEventListener('click', onNativeClick);
     select.addEventListener('invalid', onNativeInvalid);
     select.addEventListener('change', onNativeChange);
     select.addEventListener('input', onNativeChange);
@@ -1365,6 +1510,8 @@ function createSelectInstance(select) {
         popover.removeEventListener('wheel', onPopoverWheel);
         popover.removeEventListener('toggle', onPopoverToggle);
         select.removeEventListener('focus', onNativeFocus);
+        select.removeEventListener('mousedown', onNativeMouseDown);
+        select.removeEventListener('click', onNativeClick);
         select.removeEventListener('invalid', onNativeInvalid);
         select.removeEventListener('change', onNativeChange);
         select.removeEventListener('input', onNativeChange);
@@ -1476,13 +1623,14 @@ export function bootAdasiSelects(root = typeof document !== 'undefined' ? docume
     const doc = getDoc(root);
     if (!doc) return 0;
 
+    const win = getWindow(doc.body || doc.documentElement, doc);
+    ensureLabelActivationGuard(doc, win);
+
     const initialCount = enhanceWithin(root || doc);
     if (bootedDocuments.has(doc)) {
         return initialCount;
     }
     bootedDocuments.add(doc);
-
-    const win = getWindow(doc.body || doc.documentElement, doc);
 
     // Light-dismiss fallback when Popover API is unavailable or when clicking outside in non-popover mode.
     doc.addEventListener('pointerdown', (event) => {

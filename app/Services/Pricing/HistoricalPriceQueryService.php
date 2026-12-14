@@ -4,16 +4,22 @@ namespace App\Services\Pricing;
 
 use App\Http\Controllers\Purchasing\Concerns\PriceComparisonSharedTrait;
 use App\Models\ExchangeRate;
+use App\Models\HistoricalBenchmarkLine;
 use App\Models\MaterialReferencePrice;
 use App\Models\PrItem;
+use App\Models\PurchaseOrder;
 use App\Models\ReferencePriceRule;
+use App\Models\User;
 use App\Support\BusinessTime;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\Pricing\EvaluationContext;
+use App\Support\Pricing\HistoricalSupplierFilter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class HistoricalPriceQueryService
 {
@@ -50,25 +56,195 @@ class HistoricalPriceQueryService
         ];
     }
 
-    public function historicalMaterialsForSupplier($supplierId): Collection
+    /**
+     * Unified supplier options for Historical Price Comparison: portal suppliers
+     * (import-eligible, quoted, or benchmark-linked) plus unlinked external
+     * vendors present only in historical_benchmark_lines.
+     *
+     * @return Collection<int, array{value: string, label: string, name: string, sublabel: string, source: string, user_id: ?int, code: string}>
+     */
+    public function historicalSuppliers(): Collection
     {
-        $cases = collect(MaterialReferencePrice::DIMENSION_FIELD_BY_SHAPE)
-            ->map(fn (string $field, string $shape) => "WHEN '{$shape}' THEN COALESCE(qi.available_{$field}, pi.{$field})")
-            ->implode(' ');
-        $keyValue = "CASE pi.shape {$cases} ELSE NULL END";
+        $locale = app()->getLocale();
+        $version = HistoricalBenchmarkLine::cacheVersion();
+        $poNumberExpr = HistoricalBenchmarkLine::sqlNormalizedPoNumberExpression('active_po.po_number');
 
-        $materials = app(PurchaseHistoryPriceService::class)
-            ->eligibleLines(array_filter(['supplier_id' => $supplierId]))
-            ->whereNotNull('pi.material_name')
-            ->where('pi.material_name', '<>', '')
-            ->select('pi.material_name', 'pi.shape')
-            ->selectRaw("{$keyValue} as key_value")
-            ->selectRaw('MAX(pi.material_master_id) as master_id')
-            ->groupBy('pi.material_name', 'pi.shape')
-            ->groupByRaw($keyValue)
-            ->orderBy('pi.material_name')
-            ->orderBy('pi.shape')
-            ->get()
+        return Cache::remember(
+            "purchasing:historical_suppliers:v3:{$locale}:{$version}",
+            now()->addMinutes(10),
+            function () use ($poNumberExpr): Collection {
+                $portalUsers = User::query()
+                    ->select(['id', 'name', 'email', 'role'])
+                    ->with('supplier:id,user_id,company_name')
+                    ->where('role', 'supplier')
+                    ->where(function ($query) use ($poNumberExpr): void {
+                        $query->importEligible()
+                            ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('quotations')->whereColumn('quotations.supplier_id', 'users.id'))
+                            ->orWhereExists(function ($q) use ($poNumberExpr): void {
+                                $q->selectRaw('1')
+                                    ->from('historical_benchmark_lines as hbl')
+                                    ->whereColumn('hbl.supplier_id', 'users.id')
+                                    ->where('hbl.price_per_kg', '>', 0)
+                                    ->where('hbl.ordered_weight_kg', '>', 0)
+                                    ->whereNotExists(function ($poExists) use ($poNumberExpr): void {
+                                        $poExists->selectRaw('1')
+                                            ->from('purchase_orders as active_po')
+                                            ->whereNull('active_po.deleted_at')
+                                            ->where('active_po.status', '<>', 'cancelled')
+                                            ->whereRaw("{$poNumberExpr} = hbl.po_number_normalized");
+                                    });
+                            });
+                    })
+                    ->orderBy('name')
+                    ->get();
+
+                $portalNormalizedNames = [];
+                $options = collect();
+
+                foreach ($portalUsers as $user) {
+                    $filter = HistoricalSupplierFilter::portal($user);
+                    foreach ($filter->normalizedPortalNames as $normName) {
+                        $portalNormalizedNames[$normName] = true;
+                    }
+                    $options->push([
+                        'value' => $filter->token,
+                        'label' => $filter->displayName,
+                        'name' => $filter->displayName,
+                        'sublabel' => __('purchasing.comparison_analytics.source_portal_po'),
+                        'source' => HistoricalSupplierFilter::TYPE_PORTAL,
+                        'user_id' => $filter->userId,
+                        'code' => (string) ($user->email ?? ''),
+                    ]);
+                }
+
+                $normExpr = HistoricalBenchmarkLine::sqlNormalizedSupplierNameExpression('hbl.supplier_name');
+                $externalRows = DB::table('historical_benchmark_lines as hbl')
+                    ->whereNull('hbl.supplier_id')
+                    ->where('hbl.price_per_kg', '>', 0)
+                    ->where('hbl.ordered_weight_kg', '>', 0)
+                    ->whereNotExists(function ($poExists) use ($poNumberExpr): void {
+                        $poExists->selectRaw('1')
+                            ->from('purchase_orders as active_po')
+                            ->whereNull('active_po.deleted_at')
+                            ->where('active_po.status', '<>', 'cancelled')
+                            ->whereRaw("{$poNumberExpr} = hbl.po_number_normalized");
+                    })
+                    ->selectRaw("{$normExpr} as norm_name")
+                    ->selectRaw('MIN(TRIM(hbl.supplier_name)) as display_name')
+                    ->groupByRaw($normExpr)
+                    ->orderByRaw('MIN(TRIM(hbl.supplier_name))')
+                    ->get();
+
+                foreach ($externalRows as $row) {
+                    $norm = (string) ($row->norm_name ?? '');
+                    $display = trim((string) ($row->display_name ?? ''));
+                    if ($norm === '' || $display === '' || isset($portalNormalizedNames[$norm])) {
+                        continue;
+                    }
+                    $options->push([
+                        'value' => HistoricalSupplierFilter::externalTokenFor($display),
+                        'label' => $display,
+                        'name' => $display,
+                        'sublabel' => __('purchasing.comparison_analytics.supplier_source_benchmark'),
+                        'source' => HistoricalSupplierFilter::TYPE_EXTERNAL,
+                        'user_id' => null,
+                        'code' => '-',
+                    ]);
+                }
+
+                return $options->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values();
+            }
+        );
+    }
+
+    public function resolveExternalBenchmarkSupplierByToken(string $token): ?string
+    {
+        if (! HistoricalSupplierFilter::isExternalToken($token)) {
+            return null;
+        }
+
+        $match = $this->historicalSuppliers()->first(
+            static fn (array $item): bool => ($item['source'] ?? null) === HistoricalSupplierFilter::TYPE_EXTERNAL
+                && (string) ($item['value'] ?? '') === $token
+        );
+
+        return is_array($match) ? (string) $match['name'] : null;
+    }
+
+    public function historicalMaterialsForSupplier(HistoricalSupplierFilter|int|null $supplier = null): Collection
+    {
+        $supplierFilter = $supplier instanceof HistoricalSupplierFilter
+            ? $supplier
+            : ($supplier !== null
+                ? (($user = User::query()->select(['id', 'name', 'role'])->with('supplier:id,user_id,company_name')->find((int) $supplier))
+                    ? HistoricalSupplierFilter::portal($user)
+                    : null)
+                : null);
+
+        // Every Historical tab load, material lookup and Supporting Data window needs this list; it reads the whole
+        // purchase history, so it is cached per procurement data version (PO/award changes bump
+        // PurchaseOrder::totalsCacheVersion(), imports and reference rules bump HistoricalBenchmarkLine::cacheVersion()).
+        $supplierKey = $supplierFilter === null
+            ? ['raw', $supplier === null ? null : (int) $supplier]
+            : [$supplierFilter->type, $supplierFilter->userId, $supplierFilter->token, $supplierFilter->normalizedName, $supplierFilter->normalizedPortalNames];
+
+        return Cache::remember(
+            'purchasing:historical_materials:v1:'.sha1(json_encode($supplierKey, JSON_THROW_ON_ERROR))
+                .':'.HistoricalBenchmarkLine::cacheVersion().':'.PurchaseOrder::totalsCacheVersion(),
+            now()->addMinutes(10),
+            fn (): Collection => $this->loadHistoricalMaterials($supplierFilter, $supplier),
+        );
+    }
+
+    private function loadHistoricalMaterials(?HistoricalSupplierFilter $supplierFilter, HistoricalSupplierFilter|int|null $supplier): Collection
+    {
+        $historyService = app(PurchaseHistoryPriceService::class);
+        $portalRows = collect();
+
+        if (! $supplierFilter?->isExternal()) {
+            $cases = collect(MaterialReferencePrice::DIMENSION_FIELD_BY_SHAPE)
+                ->map(fn (string $field, string $shape) => "WHEN '{$shape}' THEN COALESCE(qi.available_{$field}, pi.{$field})")
+                ->implode(' ');
+            $keyValue = "CASE pi.shape {$cases} ELSE NULL END";
+
+            $portalFilter = $supplierFilter !== null
+                ? ['supplier_filter' => $supplierFilter]
+                : ($supplier !== null ? ['supplier_id' => (int) $supplier] : []);
+
+            $portalRows = $historyService
+                ->eligibleLines($portalFilter)
+                ->whereNotNull('pi.material_name')
+                ->where('pi.material_name', '<>', '')
+                ->select('pi.material_name', 'pi.shape')
+                ->selectRaw("{$keyValue} as key_value")
+                ->selectRaw('MAX(pi.material_master_id) as master_id')
+                ->groupBy('pi.material_name', 'pi.shape')
+                ->groupByRaw($keyValue)
+                ->orderBy('pi.material_name')
+                ->orderBy('pi.shape')
+                ->get();
+        }
+
+        $benchmarkFilter = $supplierFilter !== null
+            ? ['supplier_filter' => $supplierFilter]
+            : ($supplier !== null ? ['supplier_id' => (int) $supplier] : []);
+
+        $benchmarkRows = $historyService
+            ->eligibleBenchmarkLines($benchmarkFilter)
+            ->whereNotNull('mm.material_code')
+            ->where('mm.material_code', '<>', '')
+            ->select([
+                'mm.material_code as material_name',
+                'hbl.shape',
+                'hbl.key_dimension as key_value',
+            ])
+            ->selectRaw('MAX(hbl.material_master_id) as master_id')
+            ->groupBy('mm.material_code', 'hbl.shape', 'hbl.key_dimension')
+            ->orderBy('mm.material_code')
+            ->orderBy('hbl.shape')
+            ->get();
+
+        $materials = $portalRows->concat($benchmarkRows)
             ->groupBy(fn ($row) => $row->material_name."\u{0}".$row->shape)
             ->map(function (Collection $rows) {
                 $first = $rows->first();
@@ -88,6 +264,11 @@ class HistoricalPriceQueryService
                     'master_id' => $master === null ? null : (int) $master,
                     'key_options' => $options,
                 ];
+            })
+            ->sort(static function (array $a, array $b): int {
+                $cmp = strnatcasecmp((string) $a['name'], (string) $b['name']);
+
+                return $cmp !== 0 ? $cmp : strnatcasecmp((string) ($a['shape'] ?? ''), (string) ($b['shape'] ?? ''));
             })
             ->values();
 
@@ -255,6 +436,8 @@ class HistoricalPriceQueryService
      *     categories: list<string>,
      *     category_ranges: list<array{min: int, max: int}>,
      *     doc_search: string,
+     *     pr_search: string,
+     *     po_search: string,
      *     source_currencies: list<string>,
      *     start_date: ?string,
      *     end_date: ?string,
@@ -292,6 +475,10 @@ class HistoricalPriceQueryService
 
         $rawDoc = $request->input('doc_search');
         $docSearch = is_scalar($rawDoc) ? mb_substr(trim((string) $rawDoc), 0, 100) : '';
+        $rawPrSearch = $request->input('pr_search');
+        $prSearch = is_scalar($rawPrSearch) ? mb_substr(trim((string) $rawPrSearch), 0, 100) : '';
+        $rawPoSearch = $request->input('po_search');
+        $poSearch = is_scalar($rawPoSearch) ? mb_substr(trim((string) $rawPoSearch), 0, 100) : '';
 
         $rawCurrencies = $request->input('source_currencies', []);
         if (is_string($rawCurrencies)) {
@@ -351,6 +538,8 @@ class HistoricalPriceQueryService
             'categories' => $categories,
             'category_ranges' => $categoryRanges,
             'doc_search' => $docSearch,
+            'pr_search' => $prSearch,
+            'po_search' => $poSearch,
             'source_currencies' => $sourceCurrencies,
             'start_date' => $startDate,
             'end_date' => $endDate,
@@ -457,8 +646,11 @@ class HistoricalPriceQueryService
             return [
                 'period' => $purchaseAt ? $this->regionalFormatter->monthYear($purchaseAt) : __('purchasing.copy.unknown_period'),
                 'period_sort' => $purchaseAt?->format('Y-m-d H:i:s'),
+                'source_type' => $line['source_type'] ?? 'portal_po',
+                'row_key' => $line['row_key'] ?? null,
                 'purchase_order_id' => $line['po_id'],
                 'purchase_order_number' => $line['po_number'],
+                'po_number' => $line['po_number'],
                 'purchase_order_at' => $purchaseAt?->toIso8601String(),
                 'purchase_order_at_display' => $purchaseAt ? $this->regionalFormatter->timestamp($purchaseAt, 'date') : '-',
                 'pr_id' => $line['pr_id'],
@@ -468,6 +660,7 @@ class HistoricalPriceQueryService
                 'shape' => $line['shape'] ?? null,
                 'dimension_display' => $line['dimension_display'] ?? '-',
                 'range_classification' => $line['range_classification'] ?? '-',
+                'category_key' => $line['category_key'] ?? null,
                 'supplier' => $line['supplier'] ?? '-',
                 'price_per_kg' => (float) $line['price_per_kg'],
                 'currency' => $line['currency'],
@@ -750,8 +943,11 @@ class HistoricalPriceQueryService
                 'period' => $purchaseAt ? $this->regionalFormatter->monthYear($purchaseAt) : __('purchasing.copy.unknown_period'),
                 'period_sort' => $purchaseAt?->format('Y-m-d H:i:s'),
                 'series_index' => $seriesIndexByKey[$matKey] ?? 0,
+                'source_type' => $line['source_type'] ?? 'portal_po',
+                'row_key' => $line['row_key'] ?? null,
                 'purchase_order_id' => $line['po_id'],
                 'purchase_order_number' => $line['po_number'],
+                'po_number' => $line['po_number'],
                 'purchase_order_at' => $purchaseAt?->toIso8601String(),
                 'purchase_order_at_display' => $purchaseAt ? $this->regionalFormatter->timestamp($purchaseAt, 'date') : '-',
                 'pr_id' => $line['pr_id'],
@@ -761,6 +957,7 @@ class HistoricalPriceQueryService
                 'shape' => $line['shape'] ?? null,
                 'dimension_display' => $line['dimension_display'] ?? '-',
                 'range_classification' => $line['range_classification'] ?? '-',
+                'category_key' => $line['category_key'] ?? null,
                 'supplier' => $line['supplier'] ?? '-',
                 'price_per_kg' => (float) $line['price_per_kg'],
                 'currency' => $line['currency'],
@@ -895,6 +1092,117 @@ class HistoricalPriceQueryService
     }
 
     /**
+     * Attach the Company-Wide reference price to every supporting row's price.
+     *
+     * The reference is the Historical Benchmark weighted average/kg of all suppliers (portal POs and imported
+     * history) for the row's own rule category and business year, the same numbers the References dialog lists,
+     * so it stays independent of the supplier filter. Each line is compared with its own category: prices differ
+     * too much between dimension ranges for a cross-category delta to mean anything. `company_ref_status` says
+     * why a row has no value: `no_category` (key dimension outside every rule), `unavailable` (no benchmark
+     * line for that category and year) or `mixed_categories` (yearly rows aggregate every category).
+     * Nothing is compared against an implied rate.
+     *
+     * @param  Collection<int, array<string, mixed>>  $rows  monthly lines or yearly aggregates from buildMultiHistoricalData()
+     * @param  array<string, mixed>  $benchmarks  buildCompanyWideReferenceBenchmarks() result
+     * @return Collection<int, array<string, mixed>>
+     */
+    public static function attachCompanyReference(Collection $rows, array $benchmarks): Collection
+    {
+        $referenceByMaterial = [];
+        foreach ($benchmarks['items'] ?? [] as $item) {
+            $materialKey = (string) ($item['material_key'] ?? '');
+            if ($materialKey === '') {
+                continue;
+            }
+
+            $categories = [];
+            foreach ($item['categories'] ?? [] as $category) {
+                $years = [];
+                foreach ($category['years'] ?? [] as $yearRow) {
+                    $average = $yearRow['weighted_average'] ?? null;
+                    if (is_numeric($average) && Money::compare($average, '0', 4) > 0) {
+                        $years[(int) $yearRow['year']] = Money::normalize($average, 4);
+                    }
+                }
+                $categories[(string) $category['category_key']] = [
+                    'name' => (string) ($category['category_name'] ?? $category['category_key']),
+                    'years' => $years,
+                ];
+            }
+
+            $referenceByMaterial[$materialKey] = $categories;
+        }
+
+        return $rows->map(static function (array $row) use ($referenceByMaterial): array {
+            $materialKey = (string) ($row['material_key'] ?? self::encodeMaterialKey((string) ($row['material_name'] ?? ''), $row['shape'] ?? null));
+            $categories = $referenceByMaterial[$materialKey] ?? [];
+            $year = null;
+            if (! empty($row['purchase_order_at'])) {
+                $year = (int) BusinessTime::toBusiness(Carbon::parse((string) $row['purchase_order_at']))->year;
+            }
+
+            $status = 'unavailable';
+            $reference = null;
+            $categoryName = null;
+            if (! array_key_exists('range_classification', $row)) {
+                // Yearly rows aggregate every category of the material: one category's reference would mislead.
+                $status = $categories === [] ? 'unavailable' : 'mixed_categories';
+            } elseif (($categoryKey = self::rowCategoryKey($row, $categories)) === null) {
+                $status = 'no_category';
+            } else {
+                $label = $row['range_classification'] ?? null;
+                $categoryName = $categories[$categoryKey]['name'] ?? (is_string($label) && $label !== '-' ? $label : $categoryKey);
+                if ($year !== null && ($reference = $categories[$categoryKey]['years'][$year] ?? null) !== null) {
+                    $status = 'matched';
+                }
+            }
+
+            $price = $row['price_idr'] ?? null;
+            $delta = null;
+            if ($reference !== null && is_numeric($price)) {
+                $difference = Money::subtract(Money::normalize($price, 8), $reference, 8);
+                $delta = (float) bcdiv(bcmul($difference, '100', 8), $reference, 4);
+            }
+
+            return array_merge($row, [
+                'company_ref_status' => $status,
+                'company_ref_year' => $categoryName !== null ? $year : null,
+                'company_ref_price' => $reference,
+                'company_ref_delta_pct' => $delta,
+                'company_ref_category' => $categoryName,
+            ]);
+        })->values();
+    }
+
+    /**
+     * Lines carry the rule's category_key from ReferencePriceRule::resolveDimensionClassification(). Rows built
+     * without it fall back to the label, which is the category name or "name (min-max mm)".
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<string, array{name: string, years: array<int, string>}>  $categories
+     */
+    private static function rowCategoryKey(array $row, array $categories): ?string
+    {
+        $rowKey = $row['category_key'] ?? null;
+        if (is_string($rowKey) && $rowKey !== '') {
+            return $rowKey;
+        }
+
+        $label = $row['range_classification'] ?? null;
+        if (! is_string($label) || $label === '' || $label === '-') {
+            return null;
+        }
+
+        foreach ($categories as $key => $category) {
+            if ($label === $category['name'] || str_starts_with($label, $category['name'].' (')) {
+                return (string) $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Compute company-wide reference benchmarks from Historical Rules (independent of supplier filter).
      *
      * @param  array<int, array<string, mixed>>  $selectedMaterials
@@ -923,6 +1231,18 @@ class HistoricalPriceQueryService
         $service->clearMemo();
         app(ReferencePriceRuleResolver::class)->preload();
 
+        // Every active rule category of every material feeds the grid rows (each line is compared with its own
+        // category), so their benchmark lines load in one batch instead of two queries per material and rule.
+        $pairs = [];
+        foreach ($selectedMaterials as $mat) {
+            if (($mat['master_id'] ?? null) !== null && ! empty($mat['shape'])) {
+                foreach ($rules as $rule) {
+                    $pairs[] = ['material_master_id' => (int) $mat['master_id'], 'shape' => (string) $mat['shape'], 'rule' => $rule];
+                }
+            }
+        }
+        $service->preloadForMaterialRules($pairs);
+
         $targetDim = null;
         if (($keyDimension['min'] ?? null) !== null && is_numeric($keyDimension['min'])) {
             $targetDim = (int) ceil((float) $keyDimension['min']);
@@ -940,6 +1260,7 @@ class HistoricalPriceQueryService
             if ($masterId === null || empty($shape)) {
                 $items[] = [
                     'material_key' => $materialKey,
+                    'material_name' => (string) ($mat['name'] ?? ''),
                     'material_label' => $materialLabel,
                     'shape' => $shape,
                     'matched' => false,
@@ -953,7 +1274,8 @@ class HistoricalPriceQueryService
                     'dimension_range' => null,
                     'ytd_summary' => null,
                     'yearly_summaries' => [],
-                    'source_lines' => [],
+                    'source_summary' => ['portal_po_count' => 0, 'imported_line_count' => 0],
+                    'categories' => [],
                 ];
 
                 continue;
@@ -962,6 +1284,7 @@ class HistoricalPriceQueryService
             if ($rules->isEmpty()) {
                 $items[] = [
                     'material_key' => $materialKey,
+                    'material_name' => (string) ($mat['name'] ?? ''),
                     'material_label' => $materialLabel,
                     'shape' => $shape,
                     'matched' => false,
@@ -975,7 +1298,8 @@ class HistoricalPriceQueryService
                     'dimension_range' => null,
                     'ytd_summary' => null,
                     'yearly_summaries' => [],
-                    'source_lines' => [],
+                    'source_summary' => ['portal_po_count' => 0, 'imported_line_count' => 0],
+                    'categories' => [],
                 ];
 
                 continue;
@@ -1008,11 +1332,31 @@ class HistoricalPriceQueryService
                 allYears: true,
             );
 
+            $categories = [];
+            foreach ($rules as $rule) {
+                $ruleCalc = (int) $rule->id === (int) $chosenRule->id
+                    ? $calc
+                    : $service->calculate(
+                        materialMasterId: (int) $masterId,
+                        shape: (string) $shape,
+                        rule: $rule,
+                        targetCurrency: $currency,
+                        allYears: true,
+                    );
+                $category = self::presentReferenceCategory($ruleCalc, $rule, $ytdYear);
+                if ($category !== null) {
+                    $categories[] = $category;
+                }
+            }
+
             $items[] = array_merge([
                 'material_key' => $materialKey,
+                'material_name' => (string) ($mat['name'] ?? ''),
                 'material_label' => $materialLabel,
                 'shape' => $shape,
-            ], $this->presentHistoricalCalculation($calc, $currency, $ytdYear, $availableRules, $chosenRule));
+            ], $this->presentHistoricalCalculation($calc, $currency, $ytdYear, $availableRules, $chosenRule), [
+                'categories' => $categories,
+            ]);
         }
 
         return [
@@ -1045,11 +1389,16 @@ class HistoricalPriceQueryService
             allYears: true,
         );
 
+        $category = $calc->rule !== null ? self::presentReferenceCategory($calc, $calc->rule, $ytdYear) : null;
+
         return array_merge([
             'material_key' => self::encodeMaterialKey((string) $prItem->material_name, $prItem->shape),
+            'material_name' => (string) $prItem->material_name,
             'material_label' => (string) $prItem->material_name.($prItem->dimension_label ? ' · '.$prItem->dimension_label : ''),
             'shape' => $prItem->shape,
-        ], $this->presentHistoricalCalculation($calc, $currency, $ytdYear, [], $calc->rule));
+        ], $this->presentHistoricalCalculation($calc, $currency, $ytdYear, [], $calc->rule), [
+            'categories' => $category === null ? [] : [$category],
+        ]);
     }
 
     /**
@@ -1082,19 +1431,20 @@ class HistoricalPriceQueryService
             ];
         }
 
-        $sourceLines = array_map(static function (array $src): array {
-            $sourceType = (string) ($src['source_type'] ?? 'portal_po');
-            $poId = $src['po_id'] ?? null;
-
-            return array_merge($src, [
-                'po_url' => ($sourceType === 'portal_po' && $poId !== null)
-                    ? route('purchasing.purchase-orders.show', HashidCodec::encode((int) $poId))
-                    : null,
-                'po_date_display' => ! empty($src['po_created_at'])
-                    ? BusinessTime::format($src['po_created_at'], 'd M Y')
-                    : '—',
-            ]);
-        }, $calc->sourceLines);
+        // The References dialog is a summary: it names how many portal POs and imported lines feed the
+        // benchmark and links to the Historical Benchmark page for the individual lines.
+        $portalPos = [];
+        $importedLines = 0;
+        foreach ($calc->sourceLines as $src) {
+            if (! empty($src['is_excluded'])) {
+                continue;
+            }
+            if ((string) ($src['source_type'] ?? 'portal_po') === 'imported') {
+                $importedLines++;
+            } elseif (($src['po_id'] ?? null) !== null) {
+                $portalPos[(int) $src['po_id']] = true;
+            }
+        }
 
         return [
             'matched' => $calc->isMatched(),
@@ -1124,7 +1474,48 @@ class HistoricalPriceQueryService
             'all_years_po_count' => $calc->poCount,
             'all_years_total_kg' => $calc->totalKg,
             'yearly_summaries' => $yearlyRows,
-            'source_lines' => $sourceLines,
+            'source_summary' => ['portal_po_count' => count($portalPos), 'imported_line_count' => $importedLines],
+        ];
+    }
+
+    /**
+     * One rule category of a material in the References dialog and the grid's reference index: the matched
+     * business years only, newest first. Null when the category has no priced benchmark line at all.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function presentReferenceCategory(HistoricalCalculationResult $calc, ReferencePriceRule $rule, int $ytdYear): ?array
+    {
+        $summaries = $calc->yearlySummaries;
+        krsort($summaries);
+
+        $years = [];
+        foreach ($summaries as $year => $row) {
+            if (($row['status'] ?? null) !== 'matched' || ($row['weighted_average_price_per_kg'] ?? null) === null) {
+                continue;
+            }
+            $years[] = [
+                'year' => (int) $year,
+                'is_ytd' => (int) $year === $ytdYear,
+                'weighted_average' => $row['weighted_average_price_per_kg'],
+                'lowest' => $row['lowest_price_per_kg'] ?? null,
+                'last_purchase' => $row['last_purchase_price_per_kg'] ?? null,
+                'po_count' => (int) ($row['po_count'] ?? 0),
+                'imported_line_count' => (int) ($row['imported_line_count'] ?? 0),
+                'total_kg' => (string) ($row['total_kg'] ?? '0.0000'),
+                'excluded_line_count' => (int) ($row['excluded_line_count'] ?? 0),
+            ];
+        }
+
+        if ($years === []) {
+            return null;
+        }
+
+        return [
+            'category_key' => (string) $rule->category_key,
+            'category_name' => (string) $rule->category_name,
+            'dimension_range' => $rule->dimension_min.'–'.$rule->dimension_max.' mm',
+            'years' => $years,
         ];
     }
 }

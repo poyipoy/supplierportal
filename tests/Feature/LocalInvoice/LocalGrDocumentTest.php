@@ -267,6 +267,21 @@ class LocalGrDocumentTest extends TestCase
         $this->assertSame('PRE-PO-105', $options[0]['label']);
     }
 
+    public function test_upload_gr_modal_renders_po_field_as_infor_zoom_lookup(): void
+    {
+        $response = $this->actingAs($this->finance)
+            ->get(route('finance.local-procurement.index'))
+            ->assertOk();
+
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/<dialog[^>]*id="uploadGrBulkModal"/', $html);
+        $this->assertStringContainsString('id="grUploadPurchaseOrder"', $html);
+        $this->assertStringContainsString('data-lookup-entity="local_pos"', $html);
+        $this->assertStringContainsString('data-lookup-context="local"', $html);
+        $this->assertStringContainsString('data-lookup-value-key="hash"', $html);
+        $this->assertStringContainsString('id="adasiLookupModal"', $html);
+    }
+
     public function test_accounting_can_view_gr_document_attachment(): void
     {
         $accounting = User::factory()->create(['role' => 'accounting', 'is_active' => true]);

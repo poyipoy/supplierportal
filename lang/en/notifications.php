@@ -10,7 +10,7 @@ return [
         'scopes' => ['import' => 'Material Procurement', 'local' => 'Local Supplier', 'both' => 'Material Procurement, Local Supplier'],
     ],
 
-    'feedback' => ['all_read' => 'All notifications have been marked as read.', 'category_read' => ':category notifications have been marked as read.', 'saved' => 'Notification preferences saved.', 'reset' => 'Notification preferences reset to defaults.'],
+    'feedback' => ['all_read' => 'All notifications have been marked as read.', 'category_read' => ':category notifications have been marked as read.', 'saved' => 'Notification preferences saved.', 'reset' => 'Notification preferences reset to defaults.', 'silenced' => 'Popups for this notification type are turned off. It will still appear in Notifications; change this in Notification settings.'],
     'conversation' => [
         'muted' => 'Conversation notifications muted.',
         'unmuted' => 'Conversation notifications unmuted.',

@@ -36,10 +36,23 @@
     $overpaymentFilter = request('overpayment_status');
     $hasOverpaymentFilter = filled($overpaymentFilter) && $overpaymentFilter !== 'all';
 
+    $rawFilterSuppliers = request('supplier', []);
+    $selectedFilterSupplierHashes = array_values(array_filter(
+        array_map('strval', is_array($rawFilterSuppliers) ? $rawFilterSuppliers : [$rawFilterSuppliers]),
+        static fn (string $v): bool => trim($v) !== ''
+    ));
+    $selectedFilterSupplierLabels = [];
+    foreach ($selectedFilterSupplierHashes as $supHash) {
+        $supObj = $suppliers->firstWhere('hash', $supHash);
+        $selectedFilterSupplierLabels[$supHash] = $supObj
+            ? (string) ($supObj->supplier?->company_name ?: $supObj->name)
+            : $supHash;
+    }
+
     $advancedFilterCount = collect([
         request()->filled('from') || request()->filled('to'),
         request()->filled('due_from') || request()->filled('due_to'),
-        ! $isSupplierUser && request()->filled('supplier'),
+        ! $isSupplierUser && count($selectedFilterSupplierHashes) > 0,
         $hasOverpaymentFilter,
         ! $isSupplierUser && request()->boolean('overdue'),
         ! $isSupplierUser && ($payments ?? false) && request()->boolean('history'),
@@ -99,11 +112,11 @@
             'removeUrl' => $buildRemoveUrl(['overpayment_status']),
         ];
     }
-    if (! $isSupplierUser && request()->filled('supplier')) {
-        $selectedSupplier = $suppliers->firstWhere('hash', request('supplier'));
-        $supplierLabel = $selectedSupplier
-            ? ($selectedSupplier->supplier?->company_name ?: $selectedSupplier->name)
-            : (string) request('supplier');
+    if (! $isSupplierUser && count($selectedFilterSupplierHashes) > 0) {
+        $supplierLabelList = array_values($selectedFilterSupplierLabels);
+        $supplierLabel = count($supplierLabelList) === 1
+            ? $supplierLabelList[0]
+            : __('table.lookup.selected_summary_more', ['first' => $supplierLabelList[0], 'count' => count($supplierLabelList) - 1]);
         $activeChips[] = [
             'key' => 'supplier',
             'label' => __('local_invoice.filters.supplier_organization'),
@@ -234,14 +247,18 @@
         @if(! $isSupplierUser)
             <div>
                 <label for="invoice-supplier" class="tw:block tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:mb-1.5">{{ __('local_invoice.filters.supplier_organization') }}</label>
-                <select name="supplier" id="invoice-supplier" class="ui-select ui-select--sm tw:w-full">
-                    <option value="">{{ __('local_invoice.labels.all_suppliers') }}</option>
-                    @foreach($suppliers ?? [] as $supplier)
-                        <option value="{{ $supplier->hash }}" @selected(request('supplier') === $supplier->hash)>
-                            {{ $supplier->supplier?->company_name ?: $supplier->name }}
-                        </option>
-                    @endforeach
-                </select>
+                <x-ui.browse-field
+                    entity="suppliers"
+                    name="supplier"
+                    id="invoice-supplier"
+                    mode="multi"
+                    context="local"
+                    value-key="hash"
+                    :multi-values="$selectedFilterSupplierHashes"
+                    :multi-labels="$selectedFilterSupplierLabels"
+                    :placeholder="__('local_invoice.labels.all_suppliers')"
+                    class="tw:w-full"
+                />
             </div>
         @endif
     </x-slot:advanced>

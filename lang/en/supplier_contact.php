@@ -76,6 +76,9 @@ return [
         'submit' => 'Register supplier',
         'created' => 'Import supplier registered. Complete the company details below.',
     ],
+    'record' => [
+        'tab_overview' => 'Overview',
+    ],
     'directory' => [
         'title' => 'Import Suppliers',
         'description' => 'Contact persons for Import suppliers and the changes waiting for your review.',

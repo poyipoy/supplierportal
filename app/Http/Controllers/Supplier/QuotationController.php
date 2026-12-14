@@ -32,6 +32,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\PurchasingNavigation;
 use App\Support\SpreadsheetImportReader;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -93,7 +94,7 @@ class QuotationController extends Controller
         $page = GridQueryApplier::apply(
             query: $this->supplierPeriodsQuery($supplierId),
             request: $gridRequest,
-            columns: $this->indexGridColumnMap(),
+            columns: $this->indexGridColumnMap($supplierId),
             defaultOrder: static function (Builder $q): void {
                 $q->orderByDesc('periods.year')
                     ->orderByRaw('periods.month IS NULL DESC')
@@ -249,7 +250,7 @@ class QuotationController extends Controller
                 'headerName' => __('supplier.copy.awaiting_quotation'),
                 'type' => 'status',
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'number',
                 'width' => 165,
                 'minWidth' => 135,
             ],
@@ -258,7 +259,7 @@ class QuotationController extends Controller
                 'headerName' => __('supplier.copy.submitted_quotations'),
                 'type' => 'status',
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'number',
                 'width' => 165,
                 'minWidth' => 135,
             ],
@@ -267,7 +268,7 @@ class QuotationController extends Controller
                 'headerName' => __('supplier.copy.rejected_quotations'),
                 'type' => 'status',
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'number',
                 'width' => 165,
                 'minWidth' => 135,
             ],
@@ -286,9 +287,21 @@ class QuotationController extends Controller
         ];
     }
 
-    private function indexGridColumnMap(): GridColumnMap
+    private function indexGridColumnMap(int $supplierId): GridColumnMap
     {
         $displayExpr = "CASE WHEN periods.month IS NULL THEN CAST(periods.year AS CHAR) ELSE CONCAT(COALESCE(periods.name, ''), ' (', LPAD(periods.month, 2, '0'), '/', periods.year, ')') END";
+
+        $unrespondedSub = PurchaseRequisition::query()
+            ->selectRaw('COUNT(*)')
+            ->whereColumn('purchase_requisitions.period_id', 'periods.id')
+            ->whereIn('purchase_requisitions.status', ['submitted', 'bidding'])
+            ->visibleToSupplier($supplierId)
+            ->whereDoesntHave('quotations', static fn (Builder $q) => $q->where('supplier_id', $supplierId));
+        $unrespondedSql = $unrespondedSub->toSql();
+        $unrespondedBindings = $unrespondedSub->getBindings();
+
+        $respondedSql = 'SELECT COUNT(*) FROM quotations AS q INNER JOIN purchase_requisitions AS pr ON pr.id = q.pr_id AND pr.deleted_at IS NULL WHERE q.supplier_id = ? AND q.deleted_at IS NULL AND pr.period_id = periods.id';
+        $rejectedSql = "SELECT COUNT(*) FROM quotations AS q INNER JOIN purchase_requisitions AS pr ON pr.id = q.pr_id AND pr.deleted_at IS NULL WHERE q.supplier_id = ? AND q.status = 'rejected' AND q.deleted_at IS NULL AND pr.period_id = periods.id";
 
         return GridColumnMap::make([
             GridColumn::text(
@@ -316,6 +329,30 @@ class QuotationController extends Controller
                 },
             ),
             GridColumn::enum('status', 'periods.status', ['open', 'closed'], searchable: false, filterable: true, sortable: true),
+            GridColumn::number(
+                key: 'unresponded_prs',
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion) use ($unrespondedSql, $unrespondedBindings): void {
+                    GridEloquentFilters::applySubqueryNumeric($q, $unrespondedSql, $unrespondedBindings, $criterion);
+                },
+            ),
+            GridColumn::number(
+                key: 'responded_prs',
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion) use ($respondedSql, $supplierId): void {
+                    GridEloquentFilters::applySubqueryNumeric($q, $respondedSql, [$supplierId], $criterion);
+                },
+            ),
+            GridColumn::number(
+                key: 'rejected_prs',
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion) use ($rejectedSql, $supplierId): void {
+                    GridEloquentFilters::applySubqueryNumeric($q, $rejectedSql, [$supplierId], $criterion);
+                },
+            ),
         ]);
     }
 
@@ -394,7 +431,9 @@ class QuotationController extends Controller
         );
 
         $actor = $request->user();
-        $rows = $page->rows->map(static function (PurchaseRequisition $pr) use ($request, $supplierId, $actor): array {
+        // Rows are PRs; only the rows that open a quotation belong to the quotation record window.
+        $viewQuotationKeys = [];
+        $rows = $page->rows->map(static function (PurchaseRequisition $pr) use ($request, $supplierId, $actor, &$viewQuotationKeys): array {
             $isCancelled = $pr->isCancelledForSupplier($supplierId);
             $quotation = $pr->quotations->first();
             $effectiveStatus = $isCancelled ? 'cancelled' : ($quotation ? (string) $quotation->status : 'unresponded');
@@ -453,6 +492,7 @@ class QuotationController extends Controller
                         icon: 'pencil',
                     );
                 } elseif ($resolvedAction['type'] === 'view' && $showUrl !== null) {
+                    $viewQuotationKeys[] = $resolvedQuotation->getRouteKey();
                     $primaryLinkUrl = $showUrl;
                     $actions[] = GridAction::make(
                         key: 'detail',
@@ -507,6 +547,8 @@ class QuotationController extends Controller
                 smartPanelUrl: PortalPath::routePath('context-panel.show', ['entityType' => 'import-pr', 'hash' => $pr->getRouteKey()], $request),
             );
         })->values()->all();
+
+        PurchasingNavigation::rememberRecordWindow('supplier.quotations.index', $viewQuotationKeys);
 
         return new GridResponse(
             page: $page,
@@ -1024,7 +1066,9 @@ class QuotationController extends Controller
             ->where('supplier_user_id', auth()->id())
             ->first();
 
-        return view('supplier.quotations.show', compact('quotation', 'conversation'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.quotations.index', 'supplier.quotations.show', $quotation->getRouteKey());
+
+        return view('supplier.quotations.show', compact('quotation', 'conversation', 'recordNav'));
     }
 
     private function importableRequisition($prId): PurchaseRequisition

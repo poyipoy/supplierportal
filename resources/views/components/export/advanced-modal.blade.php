@@ -72,7 +72,20 @@
                                                 :placeholder="__('exports.advanced.all')"
                                                 :data-filter-name="$field['name']"
                                                 :show-sublabel-on-trigger="false"
-                                                :options="collect($suppliers)->map(fn ($supplier) => ['value' => (string) $supplier->getRouteKey(), 'label' => ($supplier->relationLoaded('supplier') && trim((string) $supplier->supplier?->company_name) !== '' ? trim((string) $supplier->supplier->company_name) : (string) $supplier->name)])->values()->all()"
+                                                :options="collect($suppliers)->map(function ($supplier) {
+                                                    if (is_array($supplier)) {
+                                                        return array_filter([
+                                                            'value' => (string) ($supplier['value'] ?? ''),
+                                                            'label' => (string) ($supplier['label'] ?? ''),
+                                                            'sublabel' => $supplier['sublabel'] ?? null,
+                                                        ], static fn ($v) => $v !== null);
+                                                    }
+
+                                                    return [
+                                                        'value' => (string) $supplier->getRouteKey(),
+                                                        'label' => ($supplier->relationLoaded('supplier') && trim((string) $supplier->supplier?->company_name) !== '' ? trim((string) $supplier->supplier->company_name) : (string) $supplier->name),
+                                                    ];
+                                                })->values()->all()"
                                             />
                                         @elseif($field['type'] === 'period')
                                             <x-ui.searchable-select

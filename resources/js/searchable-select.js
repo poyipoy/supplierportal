@@ -128,6 +128,7 @@ export function searchableSelect(config = {}) {
         _closedOnPointerDown: false,
         _fallbackCleanup: null,
         _dialogCleanup: null,
+        _nativeSelectCleanup: null,
 
         init() {
             this.$watch('selectedValue', (val) => {
@@ -141,6 +142,27 @@ export function searchableSelect(config = {}) {
                 }
             });
             const selectEl = this.$refs?.nativeSelect;
+            if (selectEl && typeof selectEl.addEventListener === 'function') {
+                const onNativeMouseDown = (event) => {
+                    if (event.cancelable) {
+                        event.preventDefault();
+                    }
+                };
+                const onNativeClick = (event) => {
+                    if (event.cancelable) {
+                        event.preventDefault();
+                    }
+                    if (!this.isDisabled && !selectEl.disabled) {
+                        safeFocus(this.$refs?.triggerButton);
+                    }
+                };
+                selectEl.addEventListener('mousedown', onNativeMouseDown);
+                selectEl.addEventListener('click', onNativeClick);
+                this._nativeSelectCleanup = () => {
+                    selectEl.removeEventListener?.('mousedown', onNativeMouseDown);
+                    selectEl.removeEventListener?.('click', onNativeClick);
+                };
+            }
             const form = selectEl?.form;
             if (form && typeof form.addEventListener === 'function') {
                 const validationKey = String(selectEl.name || '')
@@ -202,6 +224,8 @@ export function searchableSelect(config = {}) {
             this.close(false);
             this._dialogCleanup?.();
             this._dialogCleanup = null;
+            this._nativeSelectCleanup?.();
+            this._nativeSelectCleanup = null;
         },
 
         ensureCustomOptionPresent(val) {

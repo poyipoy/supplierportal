@@ -18,6 +18,7 @@
 
     <x-ui.ag-grid
         id="consolidateAwardsGrid"
+        drill-action="detail"
         :title="__('purchasing.copy.consolidate_selected_items')"
         variant="index"
         :selectable="true"

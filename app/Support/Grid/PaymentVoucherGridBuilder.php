@@ -12,6 +12,7 @@ use App\Support\BusinessTime;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -34,6 +35,8 @@ final class PaymentVoucherGridBuilder
     private const CLAIM_EMPLOYEE_NAME_SQL = "COALESCE((SELECT e.name FROM employees AS e WHERE e.id = ga_claims.employee_id LIMIT 1), '')";
 
     private const CLAIM_VOUCHER_NUMBER_SQL = "COALESCE((SELECT pv.voucher_number FROM payment_vouchers AS pv WHERE pv.ga_claim_id = ga_claims.id ORDER BY pv.id DESC LIMIT 1), '')";
+
+    private const VOUCHER_CLAIM_TYPE_SQL = "COALESCE((SELECT gc.claim_type FROM ga_claims AS gc WHERE gc.id = payment_vouchers.ga_claim_id LIMIT 1), '')";
 
     public function __construct(
         private readonly RegionalDisplayFormatter $formatter,
@@ -73,6 +76,10 @@ final class PaymentVoucherGridBuilder
             static fn (string $dept): array => ['value' => $dept, 'label' => PaymentVoucher::departmentLabel($dept)],
             PaymentVoucher::DEPARTMENTS,
         );
+        $claimTypeOptions = array_map(
+            static fn (string $type): array => ['value' => $type, 'label' => GaClaim::claimTypeLabel($type)],
+            GaClaim::CLAIM_TYPES,
+        );
         $methodOptions = [
             ['value' => PaymentVoucher::METHOD_BANK, 'label' => __('payment_voucher.methods.bank')],
             ['value' => PaymentVoucher::METHOD_KAS, 'label' => __('payment_voucher.methods.kas')],
@@ -86,6 +93,7 @@ final class PaymentVoucherGridBuilder
             ['field' => 'voucher_number', 'headerName' => __('payment_voucher.labels.voucher_number'), 'type' => 'link', 'filter' => 'text', 'sortable' => true, 'pinned' => 'left', 'lockPinned' => true, 'lockVisible' => true, 'width' => 205, 'minWidth' => 165],
             ['field' => 'payee_name', 'headerName' => __('payment_voucher.labels.payee'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'width' => 260, 'minWidth' => 200],
             ['field' => 'source_department', 'headerName' => __('payment_voucher.labels.department'), 'type' => 'text', 'filter' => 'select', 'filterOptions' => $deptOptions, 'sortable' => true, 'width' => 145, 'minWidth' => 120],
+            ['field' => 'claim_type', 'headerName' => __('ga.labels.claim_type'), 'type' => 'status', 'filter' => 'select', 'filterOptions' => $claimTypeOptions, 'sortable' => true, 'width' => 175, 'minWidth' => 145],
             ['field' => 'voucher_date', 'headerName' => __('payment_voucher.labels.voucher_date'), 'type' => 'date', 'filter' => 'date', 'sortable' => true, 'width' => 140, 'minWidth' => 120],
             ['field' => 'payment_method', 'headerName' => __('payment_voucher.labels.payment_method'), 'type' => 'text', 'filter' => 'select', 'filterOptions' => $methodOptions, 'sortable' => true, 'width' => 135, 'minWidth' => 115],
             ['field' => 'net_amount', 'headerName' => __('payment_voucher.labels.net_amount'), 'type' => 'money', 'filter' => 'number', 'sortable' => true, 'align' => 'right', 'width' => 180, 'minWidth' => 145],
@@ -172,6 +180,10 @@ final class PaymentVoucherGridBuilder
         if (filled($filters['payee_type'] ?? null)) {
             $query->where('payment_vouchers.payee_type', (string) $filters['payee_type']);
         }
+        if (filled($filters['claim_type'] ?? null)) {
+            $claimType = (string) $filters['claim_type'];
+            $query->whereHas('gaClaim', static fn (Builder $claim): Builder => $claim->where('claim_type', $claimType));
+        }
         if ($selectedPayeeDepartment !== null) {
             $query->where('payment_vouchers.payee_department_id', $selectedPayeeDepartment->id);
         }
@@ -188,6 +200,14 @@ final class PaymentVoucherGridBuilder
             GridColumn::text('reference_search', dbColumn: 'payment_vouchers.reference_number', searchable: true),
             GridColumn::text('description_search', dbColumn: 'payment_vouchers.description', searchable: true),
             GridColumn::enum('source_department', dbColumn: 'payment_vouchers.source_department', allowedValues: PaymentVoucher::DEPARTMENTS, sortable: true, filterable: true),
+            GridColumn::enum(
+                key: 'claim_type',
+                allowedValues: GaClaim::CLAIM_TYPES,
+                sortable: true,
+                sortUsing: static fn (Builder $q, string $dir) => $q->orderByRaw('('.self::VOUCHER_CLAIM_TYPE_SQL.') '.($dir === 'desc' ? 'DESC' : 'ASC')),
+                filterable: true,
+                filterUsing: static fn (Builder $q, GridFilterCriterion $c) => self::applyVoucherClaimTypeFilter($q, $c),
+            ),
             GridColumn::date('voucher_date', dbColumn: 'payment_vouchers.voucher_date', sortable: true, filterable: true),
             GridColumn::enum('payment_method', dbColumn: 'payment_vouchers.payment_method', allowedValues: PaymentVoucher::METHODS, sortable: true, filterable: true),
             GridColumn::number('net_amount', dbColumn: 'payment_vouchers.net_amount', sortable: true, filterable: true),
@@ -257,6 +277,9 @@ final class PaymentVoucherGridBuilder
                         raw: (string) $voucher->source_department,
                         formatted: PaymentVoucher::departmentLabel((string) $voucher->source_department),
                     ),
+                    'claim_type' => $voucher->gaClaim && filled($voucher->gaClaim->claim_type)
+                        ? GridCells::status((string) $voucher->gaClaim->claim_type, $voucher->gaClaim->typeDisplay(), tone: 'primary')
+                        : GridCells::text(null, '—'),
                     'voucher_date' => GridCells::date(
                         raw: $voucher->voucher_date,
                         formatted: $this->formatter->date($voucher->voucher_date, 'human') ?? '—',
@@ -297,6 +320,8 @@ final class PaymentVoucherGridBuilder
                 ],
             );
         }
+
+        PurchasingNavigation::rememberRowWindow($routePrefix.'.index', $rows);
 
         return ['page' => $page, 'rows' => $rows, 'totals' => $totals];
     }
@@ -570,6 +595,9 @@ final class PaymentVoucherGridBuilder
             );
         }
 
+        // "#claims": the claims tab shares the voucher index route but opens a different detail page.
+        PurchasingNavigation::rememberRowWindow($routePrefix.'.index#claims', $rows);
+
         return ['page' => $page, 'rows' => $rows, 'totals' => $totals];
     }
 
@@ -692,5 +720,40 @@ final class PaymentVoucherGridBuilder
         };
         $operator = $op === GridFilterCriterion::OP_NOT_CONTAINS ? 'NOT LIKE' : 'LIKE';
         $query->whereRaw("({$subSql}) {$operator} ? ESCAPE '!'", [$pattern]);
+    }
+
+    private static function applyVoucherClaimTypeFilter(Builder $query, GridFilterCriterion $criterion): void
+    {
+        $op = $criterion->op;
+        if ($op === GridFilterCriterion::OP_EMPTY) {
+            $query->whereDoesntHave('gaClaim', static function (Builder $claim): void {
+                $claim->whereNotNull('claim_type')->where('claim_type', '!=', '');
+            });
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_NOT_EMPTY) {
+            $query->whereHas('gaClaim', static function (Builder $claim): void {
+                $claim->whereNotNull('claim_type')->where('claim_type', '!=', '');
+            });
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_NEQ && $criterion->val !== null) {
+            $val = (string) $criterion->val;
+            $query->whereDoesntHave('gaClaim', static fn (Builder $claim): Builder => $claim->where('claim_type', $val));
+
+            return;
+        }
+        if ($op === GridFilterCriterion::OP_IN && $criterion->values !== []) {
+            $values = $criterion->values;
+            $query->whereHas('gaClaim', static fn (Builder $claim): Builder => $claim->whereIn('claim_type', $values));
+
+            return;
+        }
+        if ($criterion->val !== null) {
+            $val = (string) $criterion->val;
+            $query->whereHas('gaClaim', static fn (Builder $claim): Builder => $claim->where('claim_type', $val));
+        }
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Shipment;
 use App\Models\SupplierScope;
 use App\Models\User;
 use App\Support\BusinessTime;
+use App\Support\HashidCodec;
 use App\Support\PurchasingNavigation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -197,6 +198,84 @@ class RecordWindowNavigationTest extends TestCase
             ->assertSee('data-record-nav-bar', false)
             ->assertSee('data-record-nav-position="1/2"', false)
             ->assertSee('data-record-nav="next"', false);
+    }
+
+    public function test_window_exposes_first_and_last_and_disables_them_at_the_ends(): void
+    {
+        [$a, $b, $c] = [HashidCodec::encode(11), HashidCodec::encode(12), HashidCodec::encode(13)];
+        PurchasingNavigation::rememberRecordWindow('purchasing.purchase-orders.index', [$a, $b, $c]);
+
+        $nav = fn (string $hash): array => PurchasingNavigation::recordWindowNavigation('purchasing.purchase-orders.index', 'purchasing.purchase-orders.show', $hash);
+
+        $middle = $nav($b);
+        $this->assertStringContainsString($a, (string) $middle['first']);
+        $this->assertStringContainsString($c, (string) $middle['last']);
+        $this->assertSame(2, $middle['position']);
+
+        $this->assertNull($nav($a)['first']);
+        $this->assertStringContainsString($c, (string) $nav($a)['last']);
+        $this->assertNull($nav($c)['last']);
+        $this->assertNull($nav(HashidCodec::encode(99))['first']);
+    }
+
+    public function test_detail_fed_by_several_lists_follows_the_most_recently_viewed_one_holding_the_record(): void
+    {
+        [$a, $b, $c] = [HashidCodec::encode(21), HashidCodec::encode(22), HashidCodec::encode(23)];
+        PurchasingNavigation::rememberRecordWindow('finance.drp.supplier', [$a, $b]);
+        PurchasingNavigation::rememberRecordWindow('finance.drp.paid.index', [$c, $a]);
+        $lists = ['finance.drp.supplier', 'finance.drp.paid.index'];
+
+        $both = PurchasingNavigation::recordWindowNavigation($lists, 'finance.drp.show', $a);
+        $this->assertStringContainsString($c, (string) $both['prev']);
+        $this->assertNull($both['next']);
+
+        $onlySupplier = PurchasingNavigation::recordWindowNavigation($lists, 'finance.drp.show', $b);
+        $this->assertStringContainsString($a, (string) $onlySupplier['prev']);
+    }
+
+    public function test_variant_windows_return_to_their_list_and_old_lists_are_dropped(): void
+    {
+        [$a, $b] = [HashidCodec::encode(31), HashidCodec::encode(32)];
+        PurchasingNavigation::rememberRecordWindow('ga.payment-vouchers.index#claims', [$a, $b]);
+
+        $nav = PurchasingNavigation::recordWindowNavigation('ga.payment-vouchers.index#claims', 'ga.payment-vouchers.claims.show', $a);
+        $this->assertStringContainsString(rawurlencode(route('ga.payment-vouchers.index')), (string) $nav['next']);
+        $this->assertStringNotContainsString('purchasing', (string) $nav['next']);
+
+        foreach (range(1, 8) as $i) {
+            PurchasingNavigation::rememberRecordWindow("list.{$i}", [$a]);
+        }
+        $this->assertSame(0, PurchasingNavigation::recordWindowNavigation('ga.payment-vouchers.index#claims', 'ga.payment-vouchers.claims.show', $a)['total']);
+    }
+
+    public function test_local_supplier_po_list_render_feeds_the_detail_page_record_navigation(): void
+    {
+        $pos = collect([1, 2, 3])->map(fn (int $i) => LocalPurchaseOrder::create([
+            'po_number' => "LPO/NAV/00{$i}",
+            'supplier_id' => $this->localSupplier->id,
+            'total_amount' => '10000000.00',
+            'currency' => 'IDR',
+            'status' => LocalPurchaseOrder::STATUS_OPEN,
+            'po_date' => BusinessTime::today()->subDays($i)->toDateString(),
+            'source' => LocalPurchaseOrder::SOURCE_MANUAL,
+            'created_by' => $this->finance->id,
+        ]));
+
+        // The index page renders its first rows server-side; that alone must remember the window.
+        $this->actingAs($this->localSupplier)->get(route('local-supplier.purchase-orders.index'))->assertOk();
+
+        $window = session('purchasing.record_windows.local-supplier.purchase-orders.index');
+        $this->assertCount(3, $window);
+        $middle = $pos->first(fn (LocalPurchaseOrder $po) => $po->getRouteKey() === $window[1]);
+
+        $this->actingAs($this->localSupplier)
+            ->get(route('local-supplier.purchase-orders.show', $middle))
+            ->assertOk()
+            ->assertSee('data-record-nav="first"', false)
+            ->assertSee('data-record-nav="prev"', false)
+            ->assertSee('data-record-nav="next"', false)
+            ->assertSee('data-record-nav="last"', false)
+            ->assertSee('data-record-nav-position="2/3"', false);
     }
 
     public function test_layout_renders_prev_next_keyboard_shortcut_documentation(): void

@@ -258,7 +258,7 @@ test('classifyInternalNavigation separates in-place query updates, joined child 
         'in-place',
     );
 
-    // 7. Cross-module link spawns a new separate Workspace Group
+    // 7. Cross-module link joins inside the same Workspace Group (Infor LN unified group rule)
     assert.equal(
         classifyInternalNavigation({
             currentUrl: `${ORIGIN}${PREFIX}/purchasing/requisitions/LzpM8Arm`,
@@ -271,7 +271,7 @@ test('classifyInternalNavigation separates in-place query updates, joined child 
             origin: ORIGIN,
             pathPrefix: PREFIX,
         }),
-        'new-workspace',
+        'join-child',
     );
 
     // 8. Top-level security / print paths break out to top window; external & pseudo-protocol URLs never hijack top navigation

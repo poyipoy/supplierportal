@@ -18,6 +18,7 @@ use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,7 @@ use Illuminate\Support\Facades\Gate;
 
 class SupplierAuditController extends Controller
 {
-    public function index(Request $request, UserPreferenceService $preferences)
+    public function index(Request $request, UserPreferenceService $preferences, RegionalDisplayFormatter $regionalFormatter)
     {
         Gate::authorize('viewAny', SupplierAudit::class);
 
@@ -40,13 +41,17 @@ class SupplierAuditController extends Controller
             ->first();
 
         $userPrefs = $user ? $preferences->for($user) : [];
+        $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
+        $initialGrid = $this->buildGridResponse($request, $regionalFormatter, $pageSize)->toArray();
 
         return view('local-supplier.supplier-audits.index', [
             'activeAudit' => $activeAudit,
             'progress' => $activeAudit?->progress(),
-            'pageSize' => (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE),
+            'pageSize' => $pageSize,
             'tableViewPayload' => TableViewRegistry::ssrPayload($user, 'local_supplier.supplier_audits', $request),
             'gridColumns' => $this->gridColumns(),
+            'gridInitialRows' => $initialGrid['data'],
+            'gridInitialPagination' => $initialGrid['pagination'],
         ]);
     }
 
@@ -54,6 +59,11 @@ class SupplierAuditController extends Controller
     {
         Gate::authorize('viewAny', SupplierAudit::class);
 
+        return $this->buildGridResponse($request, $regionalFormatter);
+    }
+
+    private function buildGridResponse(Request $request, RegionalDisplayFormatter $regionalFormatter, ?int $defaultPerPage = null): GridResponse
+    {
         $user = $request->user();
         $activeAuditId = SupplierAudit::query()
             ->where('supplier_id', $user->id)
@@ -65,7 +75,7 @@ class SupplierAuditController extends Controller
             ->where('supplier_audits.supplier_id', (int) $user->id)
             ->when($activeAuditId !== null, fn (Builder $q) => $q->whereKeyNot($activeAuditId));
 
-        $gridRequest = GridRequest::fromHttpRequest($request);
+        $gridRequest = GridRequest::fromHttpRequest($request, defaultPerPage: $defaultPerPage ?? GridRequest::DEFAULT_PAGE_SIZE);
 
         $page = GridQueryApplier::apply(
             query: $query,
@@ -79,7 +89,7 @@ class SupplierAuditController extends Controller
             },
         );
 
-        return GridResponse::fromPage($page, static function (SupplierAudit $audit) use ($request, $regionalFormatter): array {
+        $response = GridResponse::fromPage($page, static function (SupplierAudit $audit) use ($request, $regionalFormatter): array {
             $showUrl = PortalPath::routePath('local-supplier.supplier-audits.show', $audit, $request);
 
             return GridResponse::row(
@@ -110,6 +120,10 @@ class SupplierAuditController extends Controller
                 mmtRef: $audit->period_label,
             );
         });
+
+        PurchasingNavigation::rememberRowWindow('local-supplier.supplier-audits.index', $response->rows);
+
+        return $response;
     }
 
     public function show(SupplierAudit $supplierAudit)
@@ -122,6 +136,7 @@ class SupplierAuditController extends Controller
             'audit' => $supplierAudit,
             'sections' => $supplierAudit->answerSections(),
             'progress' => $supplierAudit->progress(),
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('local-supplier.supplier-audits.index', 'local-supplier.supplier-audits.show', $supplierAudit->getRouteKey()),
         ]);
     }
 

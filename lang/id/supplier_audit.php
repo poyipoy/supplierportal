@@ -339,6 +339,10 @@ return [
         'published' => 'Hasil terbit',
     ],
 
+    'record' => [
+        'tab_audit' => 'Audit',
+    ],
+
     'next_step' => [
         'title' => 'Langkah berikutnya',
         'waiting' => 'Menunggu supplier melengkapi form.',
@@ -425,5 +429,18 @@ return [
         'preset_sem_1' => ':year Semester I',
         'preset_sem_2' => ':year Semester II',
         'active_badge' => 'Aktif',
+        'col_email' => 'Email',
+        'col_last_audit' => 'Audit terakhir',
+        'group_general' => 'Umum',
+        'group_control' => 'Kontrol',
+        'assign_date' => 'Tanggal penugasan',
+        'draft' => 'Draf',
+        'add_supplier' => 'Tambah supplier',
+        'add_all' => 'Tambah semua yang tersedia',
+        'remove_supplier' => 'Hapus :name',
+        'lines_caption' => 'Supplier yang akan diaudit',
+        'empty_lines' => 'Belum ada supplier. Buka zoom pada field Supplier, atau pakai "Tambah semua yang tersedia".',
+        'empty_none_available' => 'Semua supplier lokal aktif sudah memiliki audit aktif.',
+        'lines_summary' => ':selected ditambahkan · :available tersedia · :busy punya audit aktif',
     ],
 ];

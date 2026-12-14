@@ -29,6 +29,9 @@
         '' => __('supplier_audit.create_extra.preset_none'),
     ];
 @endphp
+@if(\App\Support\Ui\Surface::flush())
+    @include('purchasing.supplier-audits._assign_flush')
+@else
 <script>
     function supplierAuditAssign(rows, initial, labels) {
         return {
@@ -48,6 +51,17 @@
                         this.deadline = e.target.value;
                     });
                 }
+                const syncBrowseValues = (vals) => {
+                    const host = this.$el?.querySelector('[data-lookup-entity="suppliers"]');
+                    if (host) host.dataset.lookupMultiValues = JSON.stringify(vals);
+                };
+                syncBrowseValues(this.selected);
+                this.$watch('selected', (vals) => syncBrowseValues(vals));
+                this.$el?.addEventListener('adasi:lookup-picked', (e) => {
+                    if (e.detail?.entity !== 'suppliers' || e.detail?.mode !== 'multi') return;
+                    const eligible = new Set(this.rows.filter((r) => !r.disabled).map((r) => String(r.value)));
+                    this.selected = (e.detail.values || []).map((v) => String(v)).filter((v) => eligible.has(v));
+                });
             },
             get visibleRows() {
                 const term = this.search.trim().toLowerCase();
@@ -123,6 +137,15 @@
                     </label>
                     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                         <span class="tw:text-ui-sm tw:text-on-surface-variant" style="font-variant-numeric: tabular-nums;" role="status" aria-live="polite" x-text="selectedLabel"></span>
+                        <x-ui.browse-field
+                            entity="suppliers"
+                            id="supplierAuditBrowse"
+                            mode="multi"
+                            context="local"
+                            value-key="hash"
+                            :multi-values="$oldSelected"
+                            :placeholder="__('table.lookup.browse_action', ['entity' => __('supplier_audit.fields.suppliers')])"
+                        />
                         <x-ui.button type="button" variant="outline" size="sm" x-on:click="selectAllVisible()">{{ __('supplier_audit.actions.select_all') }}</x-ui.button>
                         <x-ui.button type="button" variant="ghost" size="sm" x-on:click="selected = []">{{ __('supplier_audit.actions.clear') }}</x-ui.button>
                     </div>
@@ -274,4 +297,5 @@
         </x-ui.action-bar>
     </form>
 </div>
+@endif
 @endsection

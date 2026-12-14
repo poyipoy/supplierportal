@@ -3,6 +3,8 @@
 namespace Tests\Feature\PaymentVoucher;
 
 use App\Http\Middleware\LimitOperationalRequests;
+use App\Models\Department;
+use App\Models\Employee;
 use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use App\Models\User;
@@ -77,6 +79,7 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $this->assertStringContainsString('Sepuluh Juta Delapan Ratus', $english);
         $this->assertStringNotContainsString('Date DRP', $english);
         $this->assertStringNotContainsString('VOID / CANCELLED', $english);
+        $this->assertStringNotContainsString('Claim Type', $english);
 
         // GA Claim Voucher renders GENERAL AFFAIRS DEPARTMENT cleanly
         $gaVoucher = new PaymentVoucher([
@@ -138,6 +141,7 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $this->assertStringContainsString('VOID / CANCELLED', $purchasingHtml);
         $this->assertStringContainsString('Nominal berubah', $purchasingHtml);
         $this->assertStringNotContainsString('PPh / Withholding', $purchasingHtml);
+        $this->assertStringNotContainsString('Claim Type', $purchasingHtml);
     }
 
     public function test_print_endpoints_serve_pdf_with_same_origin_framing_and_download_options(): void
@@ -300,6 +304,8 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $this->assertStringNotContainsString('not valid for disbursement', $pendingEn);
         $this->assertStringContainsString('VC/2612/0088', $pendingEn);
         $this->assertStringContainsString('Rina Wulandari', $pendingEn);
+        $this->assertStringContainsString('Claim Type', $pendingEn);
+        $this->assertStringContainsString('Advance Payment · Personal', $pendingEn);
 
         // After approval -> FINAL without pending stamp, includes Dept Head Approved metadata row, signature boxes untouched.
         $approvedClaim = new GaClaim([
@@ -327,5 +333,110 @@ class ManualPaymentVoucherPdfTest extends TestCase
         $this->assertStringContainsString('Dept Head Approved', $finalEn);
         $this->assertStringContainsString('Hendra Dept Head', $finalEn);
         $this->assertStringContainsString('<tr><td></td><td></td><td></td><td></td></tr>', $finalEn);
+    }
+
+    public function test_pdf_renders_claim_type_in_fixed_english_only_for_ga_claim_vouchers(): void
+    {
+        $finance = User::factory()->create([
+            'role' => 'finance',
+            'is_active' => true,
+            'account_status' => User::ACCOUNT_STATUS_ACTIVE,
+        ]);
+        $claim = new GaClaim([
+            'claim_number' => 'CLM-2026-00105',
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+        ]);
+
+        $claimVoucher = new PaymentVoucher([
+            'voucher_number' => 'VC/2612/0105',
+            'voucher_date' => '2026-12-05',
+            'source_department' => PaymentVoucher::DEPT_GA,
+            'status' => PaymentVoucher::STATUS_FINAL,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
+            'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+            'payee_name_snapshot' => 'Budi Santoso',
+            'payee_department_snapshot' => 'Sales',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '1122334455',
+            'bank_account_holder_snapshot' => 'Budi Santoso',
+            'reference_number' => 'CLM-2026-00105',
+            'description' => 'Business Travel: Kunjungan supplier Karawang',
+            'dpp_amount' => '750000.00',
+            'ppn_amount' => '0.00',
+            'pph_amount' => '0.00',
+            'bank_fee' => '0.00',
+            'net_amount' => '750000.00',
+            'terbilang_snapshot' => 'Tujuh Ratus Lima Puluh Ribu Rupiah',
+            'created_by' => $finance->id,
+            'issued_at' => now(),
+        ]);
+        $claimVoucher->setRelation('creator', $finance);
+        $claimVoucher->setRelation('gaClaim', $claim);
+
+        app()->setLocale('en');
+        $english = view('pdf.manual-payment-voucher', ['voucher' => $claimVoucher])->render();
+        app()->setLocale('id');
+        $indonesian = view('pdf.manual-payment-voucher', ['voucher' => $claimVoucher])->render();
+        app()->setLocale('en');
+
+        $this->assertSame($english, $indonesian);
+        $this->assertStringContainsString('Claim Type', $english);
+        $this->assertStringContainsString('Business Travel', $english);
+
+        $dept = Department::create(['name' => 'Sales', 'is_active' => true]);
+        $emp = Employee::create([
+            'employee_code' => 'EMP-PDF-01',
+            'name' => 'Budi Santoso',
+            'department_id' => $dept->id,
+            'department' => $dept->name,
+            'bank_name' => 'BANK BCA',
+            'account_number' => '1122334455',
+            'account_holder_name' => 'Budi Santoso',
+            'is_active' => true,
+        ]);
+
+        $persistedClaim = GaClaim::create([
+            'claim_number' => 'CLM-2026-00106',
+            'employee_id' => $emp->id,
+            'department_id' => $dept->id,
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+            'claim_date' => '2026-12-05',
+            'amount' => '750000.00',
+            'description' => 'Business Travel',
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+            'submitted_by' => $finance->id,
+            'submitted_at' => now(),
+        ]);
+        $persistedVoucher = PaymentVoucher::create([
+            'voucher_number' => 'VC/2612/0106',
+            'voucher_date' => '2026-12-05',
+            'source_department' => PaymentVoucher::DEPT_GA,
+            'status' => PaymentVoucher::STATUS_FINAL,
+            'payment_method' => PaymentVoucher::METHOD_BANK,
+            'payee_type' => PaymentVoucher::PAYEE_EMPLOYEE,
+            'payee_employee_id' => $emp->id,
+            'ga_claim_id' => $persistedClaim->id,
+            'payee_name_snapshot' => 'Budi Santoso',
+            'payee_department_snapshot' => 'Sales',
+            'bank_name_snapshot' => 'BANK BCA',
+            'bank_account_snapshot' => '1122334455',
+            'bank_account_holder_snapshot' => 'Budi Santoso',
+            'reference_number' => 'CLM-2026-00106',
+            'description' => 'Business Travel: Kunjungan supplier Karawang',
+            'dpp_amount' => '750000.00',
+            'ppn_amount' => '0.00',
+            'pph_amount' => '0.00',
+            'bank_fee' => '0.00',
+            'net_amount' => '750000.00',
+            'terbilang_snapshot' => 'Tujuh Ratus Lima Puluh Ribu Rupiah',
+            'created_by' => $finance->id,
+            'issued_at' => now(),
+        ]);
+
+        $this->actingAs($finance)
+            ->get(route('finance.payment-vouchers.print', $persistedVoucher))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
     }
 }

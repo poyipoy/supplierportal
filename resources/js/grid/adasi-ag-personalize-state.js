@@ -17,7 +17,7 @@ import {
     MMT_DEFAULT_SPLIT_RATIO,
     clampMmtSplitRatio,
 } from '../splitter.js';
-import { MAX_SORT_COLUMNS } from './adasi-ag-qbe.js';
+import { MAX_SORT_COLUMNS, gridFiltersToAgFilterModel } from './adasi-ag-qbe.js';
 
 export const GRID_VIEW_CACHE_PREFIX = 'adasi:grid-view:';
 export const MAX_PINNED_LEFT = 2;
@@ -71,6 +71,7 @@ export function readCachedGridView(cacheKey, storage = typeof localStorage !== '
             activeViewId: typeof parsed.activeViewId === 'string' && parsed.activeViewId.trim() !== '' ? parsed.activeViewId : null,
             dirty: Boolean(parsed.dirty),
             updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+            pinSchema: Number(parsed.pinSchema) || 1,
             state: parsed.state && typeof parsed.state === 'object' ? parsed.state : null,
         };
     } catch {
@@ -85,6 +86,7 @@ export function writeCachedGridView(cacheKey, payload, storage = typeof localSto
             activeViewId: typeof payload.activeViewId === 'string' && payload.activeViewId.trim() !== '' ? payload.activeViewId : null,
             dirty: Boolean(payload.dirty),
             updatedAt: typeof payload.updatedAt === 'string' ? payload.updatedAt : new Date().toISOString(),
+            pinSchema: 2,
             state: payload.state && typeof payload.state === 'object' ? payload.state : {},
         };
         storage.setItem(cacheKey, JSON.stringify(record));
@@ -506,7 +508,10 @@ export function captureGridViewState({
     };
 
     if (mmtState && typeof mmtState === 'object') {
-        snapshot.mmt_split_ratio = clampMmtSplitRatio(mmtState.ratio, MMT_DEFAULT_SPLIT_RATIO);
+        // A fit-to-page split has no fixed ratio: leave it out so the view keeps following the page height.
+        if (mmtState.fit !== true) {
+            snapshot.mmt_split_ratio = clampMmtSplitRatio(mmtState.ratio, MMT_DEFAULT_SPLIT_RATIO);
+        }
         snapshot.mmt_orientation = mmtState.orientation === 'horizontal' ? 'horizontal' : 'vertical';
     }
 
@@ -578,89 +583,7 @@ export function buildAgColumnStateFromViewState(viewState = {}, columns = []) {
     });
 }
 
-const GRID_TO_AG_OP = Object.freeze({
-    contains: 'contains',
-    not_contains: 'notContains',
-    eq: 'equals',
-    neq: 'notEqual',
-    starts: 'startsWith',
-    ends: 'endsWith',
-    gt: 'greaterThan',
-    gte: 'greaterThanOrEqual',
-    lt: 'lessThan',
-    lte: 'lessThanOrEqual',
-    between: 'inRange',
-    empty: 'blank',
-    not_empty: 'notBlank',
-});
-
-/**
- * Convert persisted `qbe_filters` (PR-03 protocol) into AG Grid `api.setFilterModel()` format.
- */
-export function gridFiltersToAgFilterModel(qbeFilters = {}, columnMetaMap = {}) {
-    if (!qbeFilters || typeof qbeFilters !== 'object' || Array.isArray(qbeFilters)) return {};
-
-    const model = {};
-    for (const [colKey, criterion] of Object.entries(qbeFilters)) {
-        if (!criterion || typeof criterion !== 'object') continue;
-        const meta = columnMetaMap[colKey] || {};
-        const op = String(criterion.op || '').trim();
-        const isNumber = meta.filter === 'number' || meta.type === 'number' || meta.type === 'money';
-        const isDate = meta.filter === 'date' || meta.type === 'date' || meta.type === 'datetime';
-
-        if (op === 'in') {
-            const vals = Array.isArray(criterion.values) ? criterion.values.filter((v) => v !== null && v !== undefined && String(v).trim() !== '') : [];
-            if (vals.length === 1) {
-                const single = vals[0];
-                if (isDate) {
-                    model[colKey] = { filterType: 'date', type: 'equals', dateFrom: `${single} 00:00:00` };
-                } else if (isNumber && Number.isFinite(Number(single))) {
-                    model[colKey] = { filterType: 'number', type: 'equals', filter: Number(single) };
-                } else {
-                    model[colKey] = { filterType: 'text', type: 'equals', filter: String(single) };
-                }
-            } else if (vals.length > 1) {
-                model[colKey] = { filterType: 'text', type: 'in', values: vals.map((v) => String(v)) };
-            }
-            continue;
-        }
-
-        const agType = GRID_TO_AG_OP[op];
-        if (!agType) continue;
-
-        if (isDate) {
-            const entry = { filterType: 'date', type: agType };
-            if (op === 'between') {
-                if (criterion.val) entry.dateFrom = `${criterion.val} 00:00:00`;
-                if (criterion.val_to) entry.dateTo = `${criterion.val_to} 00:00:00`;
-            } else if (op !== 'empty' && op !== 'not_empty' && criterion.val) {
-                entry.dateFrom = `${criterion.val} 00:00:00`;
-            }
-            model[colKey] = entry;
-            continue;
-        }
-
-        if (isNumber) {
-            const entry = { filterType: 'number', type: agType };
-            if (op === 'between') {
-                if (criterion.val !== null && criterion.val !== undefined) entry.filter = Number(criterion.val);
-                if (criterion.val_to !== null && criterion.val_to !== undefined) entry.filterTo = Number(criterion.val_to);
-            } else if (op !== 'empty' && op !== 'not_empty' && criterion.val !== null && criterion.val !== undefined) {
-                entry.filter = Number(criterion.val);
-            }
-            model[colKey] = entry;
-            continue;
-        }
-
-        const entry = { filterType: 'text', type: agType };
-        if (op !== 'empty' && op !== 'not_empty' && criterion.val !== null && criterion.val !== undefined) {
-            entry.filter = String(criterion.val);
-        }
-        model[colKey] = entry;
-    }
-
-    return model;
-}
+export { gridFiltersToAgFilterModel };
 
 /**
  * Resolve which view state should be applied on initial boot (SSR default view vs per-user local cache).

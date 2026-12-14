@@ -912,8 +912,8 @@ function getContainerSelector(state) {
 }
 
 function updateTabActiveStates(container, activeTab) {
-    // 1. Update Segmented Pill Tabs (exclude metric cards)
-    const pillTabs = container.querySelectorAll('[data-server-tab]:not([data-server-tab-card])');
+    // 1. Update Segmented Pill Tabs (exclude metric cards and command-bar actions)
+    const pillTabs = container.querySelectorAll('[data-server-tab]:not([data-server-tab-card]):not(.ui-ag-command)');
     const pillActiveClasses = ['tw:bg-primary', 'tw:text-primary-foreground', 'tw:shadow-xs'];
     const pillInactiveClasses = ['tw:text-on-surface-variant'];
     const pillHoverClasses = ['tw:hover:bg-surface', 'tw:hover:text-on-surface'];

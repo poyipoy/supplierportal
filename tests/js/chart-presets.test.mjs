@@ -130,7 +130,7 @@ test('lineDataset distinguishes multi vs single series resting points and flat 8
     }
 });
 
-test('getChartLegend aligns start and fills line swatches with solid stroke color', async () => {
+test('getChartLegend sits centred below the plot (Infor style) and fills line swatches with solid stroke color', async () => {
     const fakeChartClass = {
         defaults: {
             font: {},
@@ -155,11 +155,11 @@ test('getChartLegend aligns start and fills line swatches with solid stroke colo
     const { getChartLegend, restore } = await loadThemeModule('legend', { Chart: fakeChartClass });
     try {
         const legend = getChartLegend();
-        assert.equal(legend.position, 'top');
-        assert.equal(legend.align, 'start');
-        assert.equal(legend.labels.boxWidth, 8);
-        assert.equal(legend.labels.boxHeight, 8);
-        assert.equal(legend.labels.padding, 20);
+        assert.equal(legend.position, 'bottom');
+        assert.equal(legend.align, 'center');
+        assert.equal(legend.labels.boxWidth, 10);
+        assert.equal(legend.labels.boxHeight, 10);
+        assert.equal(legend.labels.padding, 16);
 
         const items = legend.labels.generateLabels({
             config: { type: 'line' },
@@ -173,6 +173,12 @@ test('getChartLegend aligns start and fills line swatches with solid stroke colo
         assert.equal(items[0].fillStyle, '#000001', 'line legend swatch uses solid stroke color, not area tint');
         assert.deepEqual(items[0].lineDash, []);
         assert.equal(items[1].lineWidth, 2, 'stroke-only point style gets visible lineWidth');
+        assert.equal(items[1].pointStyle, 'star', 'line legend keeps the series point shape');
+        const squareItems = legend.labels.generateLabels({
+            config: { type: 'bar' },
+            data: { datasets: [{ label: 'PO', backgroundColor: '#000003' }] },
+        });
+        assert.equal(squareItems[0].pointStyle, 'rect', 'bar legend uses an Infor square swatch');
 
         // Line datasets with scriptable borderColor (and white pointBorderColor halo) resolve true series color, never white-on-white
         const fnLineItems = legend.labels.generateLabels({
@@ -491,6 +497,21 @@ test('legendSpacingPlugin adds bottom breathing room only to visible top legends
         legendSpacingPlugin.beforeLayout({ legend: bottomLegend });
         bottomLegend.fit();
         assert.equal(bottomLegend.height, 32, 'bottom legend height is unchanged');
+    } finally {
+        restore();
+    }
+});
+
+test('Infor-style chart defaults: flat bars and dotted value gridlines', async () => {
+    const { BAR_STYLE, GRID_DASH, getChartScales, restore } = await loadThemeModule('infor-style');
+    try {
+        assert.equal(BAR_STYLE.borderRadius, 0, 'bars have square ends');
+        const scales = getChartScales({ yTitle: 'IDR / Kg', xTitle: 'Period' });
+        assert.deepEqual(scales.y.border.dash, [...GRID_DASH]);
+        assert.ok(GRID_DASH.length === 2 && GRID_DASH[0] > 0, 'gridlines are dotted, not solid');
+        assert.equal(scales.y.title.display, true);
+        assert.equal(scales.y.title.text, 'IDR / Kg');
+        assert.equal(scales.x.title.text, 'Period');
     } finally {
         restore();
     }

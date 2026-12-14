@@ -14,6 +14,7 @@ use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\ExportDispatcher;
 use App\Support\Grid\FinanceGaClaimGridBuilder;
 use App\Support\Grid\GridResponse;
+use App\Support\PurchasingNavigation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -61,7 +62,13 @@ class FinanceGaClaimController extends Controller
         $isReservedInActiveBatch = $claim->isReadyToPay()
             && app(GaClaimCancellationService::class)->isReservedInActiveBatch($claim);
 
-        return view('finance.ga-claims.show', compact('claim', 'claimTypes', 'isReservedInActiveBatch'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation(
+            ['finance.ga-claims.index', 'finance.payment-vouchers.index#claims', 'finance.ga-claims.advances.index'],
+            'finance.ga-claims.show',
+            $claim->getRouteKey(),
+        );
+
+        return view('finance.ga-claims.show', compact('claim', 'claimTypes', 'isReservedInActiveBatch', 'recordNav'));
     }
 
     public function resubmit(GaClaim $claim, ResubmitGaClaimRequest $request, GaClaimService $service)

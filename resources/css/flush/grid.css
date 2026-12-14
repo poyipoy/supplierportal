@@ -83,7 +83,11 @@
         block-size: 100%;
         min-inline-size: 24px;
         min-block-size: 24px;
+        padding: 0;
+        border: 0;
+        background: transparent;
         color: var(--md-primary);
+        cursor: pointer;
     }
 
     html[data-surface="flush"] .ui-ag-drill:hover {
@@ -125,5 +129,196 @@
        read like the grid: no trailing gap under the table. */
     html[data-surface="flush"] .ui-table {
         margin-block-end: 0;
+    }
+
+    /* Tables the table policy keeps semantic (comparison/diff, key-value,
+       matrices, chart data, previews) sit beside AG grids on the same page, so
+       they take the grid geometry of the active density: the density tokens
+       mirror DENSITY_METRICS in resources/js/grid/adasi-ag-theme.js (row
+       44/40/36/32/28px, header 38/34/32/30/28px). On table cells block-size is
+       a minimum, so wrapped and stacked cells still grow; the min-height on the
+       base header rule has no effect on table cells. */
+    html[data-surface="flush"] :is(.ui-table, .ui-data-table table) > thead > tr > th {
+        block-size: var(--ui-density-table-head-min, 2.125rem);
+    }
+
+    html[data-surface="flush"] :is(.ui-table, .ui-data-table table) > tbody > tr > :is(td, th) {
+        block-size: var(--ui-density-row-min, 2.5rem);
+    }
+
+    /* Unified Infor LN status bar layout: pager/window summary on start, selection readout on end. */
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__pager {
+        flex: 1 1 auto;
+        min-inline-size: 0;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__selection {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 0.5rem;
+        padding-inline-start: 0.75rem;
+        border-inline-start: 1px solid var(--md-outline-variant);
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__selection-count {
+        font-weight: 700;
+        color: var(--ui-primary-text);
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__selection-total {
+        padding: 0.125rem 0.375rem;
+        border: 1px solid var(--md-outline);
+        border-radius: var(--ui-radius-control);
+        background-color: var(--md-surface-container-low);
+        font-weight: 700;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__selection-clear {
+        padding: 0.125rem 0.375rem;
+        border: 1px solid transparent;
+        border-radius: var(--ui-radius-control);
+        background-color: transparent;
+        color: var(--md-on-surface-variant);
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__selection-clear:hover {
+        color: var(--md-on-surface);
+        background-color: var(--md-surface-container);
+    }
+
+    /* Inline toolbar bulk actions (right of Actions menu) and compact local sub-table title. */
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-commands__bulk-inline {
+        gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-local-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.25rem 0.75rem;
+        padding-block-end: 0.375rem;
+        border-block-end: 1px solid var(--md-outline-variant);
+        margin-block-end: 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-local-heading h2 {
+        font-size: var(--ui-font-size-lg, 1.0625rem);
+        font-weight: 700;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+    }
+
+    /* Leading Infor LN checkbox column: the checkbox sits against the right edge of its column, next to
+       the drill arrow, instead of the left corner of the grid. AG Grid lays both cells out as flex rows:
+         body   .ag-cell-wrapper       > [.ag-selection-checkbox][.ag-cell-value flex:1]
+         header .ag-header-cell        > [.ag-header-select-all][.ag-header-cell-comp-wrapper width:100%]
+       The empty value/label box must stop growing and the checkbox pushes itself to the end with an auto
+       start margin (justify-content alone has no free space to use). */
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-cell[col-id="ag-Grid-SelectionColumn"],
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-header-cell[col-id="ag-Grid-SelectionColumn"] {
+        --ag-cell-horizontal-padding: 0.25rem;
+        padding-inline: 0.125rem 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-header-cell[col-id="ag-Grid-SelectionColumn"] {
+        display: flex;
+        align-items: center;
+        gap: 0;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-cell[col-id="ag-Grid-SelectionColumn"] .ag-cell-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        width: 100%;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-cell[col-id="ag-Grid-SelectionColumn"] .ag-cell-value,
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-header-cell[col-id="ag-Grid-SelectionColumn"] .ag-header-cell-comp-wrapper {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-cell[col-id="ag-Grid-SelectionColumn"] .ag-selection-checkbox,
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-header-cell[col-id="ag-Grid-SelectionColumn"] .ag-header-select-all {
+        margin-inline: auto 0;
+    }
+
+    /* Infor LN lead cell (buildSelectionDrillOverrides): the checkbox and the drill arrow share one
+       column and sit together, checkbox then arrow 0.25rem apart. The header select-all uses the same
+       start offset so it lines up with the row checkboxes. The arrow keeps a 24px target (WCAG 2.5.8). */
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-cell.ui-ag-cell-select-drill .ag-cell-wrapper {
+        justify-content: flex-start;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-cell.ui-ag-cell-select-drill .ag-selection-checkbox {
+        margin-inline: 0.5rem 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-header-cell.ui-ag-header--select-drill .ag-header-select-all {
+        margin-inline: 0.5rem 0;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ag-cell.ui-ag-cell-select-drill .ag-cell-value {
+        display: flex;
+        flex: 0 0 1.5rem;
+        inline-size: 1.5rem;
+        block-size: 100%;
+        align-items: stretch;
+    }
+
+    /* Universal Infor LN 6-button vertical scrollbar on non-records Flush AG Grids (paginated/local). */
+    html[data-surface="flush"] .ui-ag-grid__viewport--custom-scroll {
+        --ui-ag-records-gutter: 1.125rem;
+        position: relative;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--custom-scroll {
+        padding-inline-end: var(--ui-ag-records-gutter);
+    }
+
+    html[data-surface="flush"] .ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--custom-scroll.ui-ag-grid__viewport--corner-filter .ag-header {
+        padding-inline-end: 0;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--custom-scroll .ag-body-vertical-scroll {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--custom-scroll :where(.ag-body-viewport, .ag-grid-viewport) {
+        scrollbar-width: none;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--custom-scroll :where(.ag-body-viewport, .ag-grid-viewport)::-webkit-scrollbar {
+        width: 0;
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-ag-grid__viewport--custom-scroll {
+            --ui-ag-records-gutter: 2.75rem;
+        }
+    }
+
+    @media (forced-colors: active) {
+        html[data-surface="flush"] .ui-ag-corner-filter[aria-pressed="true"] {
+            forced-color-adjust: none;
+            border-color: Highlight;
+            background-color: Highlight;
+            color: HighlightText;
+        }
     }
 }

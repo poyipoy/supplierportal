@@ -11,7 +11,183 @@
         'fx_unavailable' => __('purchasing.quotation_history.fx_unavailable_message'),
     ];
 @endphp
+@php
+    $isFlushPr = \App\Support\Ui\Surface::flush();
+    $pca = 'purchasing.comparison_analytics';
+    $prPlotClass = $isFlushPr ? 'tw:h-56' : 'tw:h-72';
+    $prModeButtonClass = $isFlushPr
+        ? 'ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:not-aria-pressed:hover:bg-surface-container tw:aria-pressed:bg-primary tw:aria-pressed:text-primary-foreground'
+        : 'ui-focus-ring tw:min-h-8 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:bg-primary tw:aria-pressed:text-primary-foreground';
+@endphp
 
+@php ob_start(); @endphp
+                @foreach(['current_previous', 'quote_trend', 'po_history'] as $mode)
+                    <button type="button"
+                            class="{{ $prModeButtonClass }}"
+                            aria-pressed="{{ $qh['chart'] === $mode ? 'true' : 'false' }}"
+                            data-historical-chart-mode="{{ $mode }}">{{ __('purchasing.quotation_history.mode_'.$mode) }}</button>
+                @endforeach
+@php $prModeButtons = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+        {{-- The script rewrites the aria-label with the plotted count and basis; the history table below lists every quote. --}}
+        <x-ui.chart id="historicalPrChart" :label="__('purchasing.quotation_history.chart_title')" :auto-summary="false" :plot-class="$prPlotClass" :scrollable="true">
+            {{-- Sits inside the plot box, centered, when nothing can be plotted; the script sets the message per chart mode. --}}
+            <x-slot:overlay>
+                <x-ui.empty-state id="historicalPrChartEmpty" role="status" icon="chart-line"
+                                  :title="__('purchasing.quotation_history.chart_empty')"
+                                  class="tw:absolute tw:inset-0 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface" hidden />
+            </x-slot:overlay>
+        </x-ui.chart>
+@php $prChartFrame = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@foreach($qh['notices'] as $notice)
+    <div class="tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface-container tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface" role="status">{{ $notice }}</div>
+@endforeach
+@php $prNotices = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@php
+    $historyGrid = \App\Support\Grid\PriceComparisonLocalGrids::quotationHistory(
+        $historyGroups,
+        $statusMessage,
+        \App\Support\PortalPath::routePath('purchasing.comparison.historical'),
+    );
+@endphp
+<x-ui.ag-grid
+    id="historicalPrHistoryGrid"
+    variant="detail"
+    mode="local"
+    record-dialog
+    :title="__('purchasing.quotation_history.table_title')"
+    :description="__('purchasing.quotation_history.table_description').' '.__('purchasing.quotation_history.table_caption')"
+    :columns="$historyGrid['columns']"
+    :initial-rows="$historyGrid['rows']"
+    :local-total="$historyGrid['total']"
+    :local-truncated="$historyGrid['truncated']"
+    :qbe-open="false"
+    :empty-title="__('purchasing.quotation_history.empty_no_quotations')"
+    :command-bar="$isFlushPr"
+    :height="$isFlushPr ? 'clamp(24rem, 62dvh, 50rem)' : 'clamp(18rem, 56dvh, 40rem)'"
+/>
+@php $prHistoryGrid = ob_get_clean(); @endphp
+
+@if($isFlushPr)
+@php
+    $shouldEmbedPrLinks = \App\Support\WorkspaceShell::enabled()
+        && auth()->check()
+        && \App\Support\WorkspaceShell::originatedFromEmbed(request());
+    $safeInterSupplierUrl = $shouldEmbedPrLinks ? \App\Support\WorkspaceShell::appendEmbedParam($interSupplierUrl) : $interSupplierUrl;
+    $safeClearPrUrl = $shouldEmbedPrLinks ? \App\Support\WorkspaceShell::appendEmbedParam($clearPrUrl) : $clearPrUrl;
+@endphp
+<x-purchasing.comparison-toolbar active="historical" :title="__('purchasing.copy.historical_price_analysis')">
+    <div class="ui-ag-commands__group" data-command-group="navigate">
+        <a href="{{ $safeInterSupplierUrl }}" class="ui-ag-command ui-motion ui-focus-ring" data-server-tab data-tab-name="inter-supplier">
+            <x-ui.icon name="arrow-left" size="sm" aria-hidden="true" />
+            <span class="ui-ag-command__label">{{ __('purchasing.quotation_history.back_to_award') }}</span>
+        </a>
+        <a href="{{ $safeClearPrUrl }}" class="ui-ag-command ui-motion ui-focus-ring" data-historical-clear-pr>
+            <x-ui.icon name="x" size="sm" aria-hidden="true" />
+            <span class="ui-ag-command__label">{{ __('purchasing.quotation_history.clear_pr') }}</span>
+        </a>
+    </div>
+    @if($qh['chart_item'] !== null)
+        <div class="ui-ag-commands__group" data-command-group="view">
+            <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-open="#historicalPrChartDialog" aria-haspopup="dialog" aria-controls="historicalPrChartDialog">
+                <x-ui.icon name="maximize-2" size="sm" aria-hidden="true" />
+                <span class="ui-ag-command__label">{{ __('charts.dialog.open') }}</span>
+            </button>
+        </div>
+    @endif
+    @if(($companyReferenceBenchmark ?? null) !== null)
+        {{-- The company-wide reference belongs to the charted item. --}}
+        <div class="ui-ag-commands__group" data-command-group="menus">
+            <x-ui.grid-command-menu id="historicalPrToolbarReferences" :label="__('table.toolbar.references')">
+                <x-ui.grid-command-item icon="landmark" modal="#historicalCompanyReferenceDialog" id="historicalPrCompanyRefBtn">{{ __('purchasing.comparison_analytics.company_ref_open_details') }}</x-ui.grid-command-item>
+            </x-ui.grid-command-menu>
+        </div>
+    @endif
+</x-purchasing.comparison-toolbar>
+{{-- Infor LN 360 workbench, like the other comparison views: PR context and chart item on the left, the chart on
+     the right, the quotation history grid below the splitter. --}}
+<x-ui.workbench-360
+    id="historicalPrWorkbench360"
+    :company-bar="false"
+    :default-ratio="52"
+    :min-ratio="20"
+    :max-ratio="70"
+    grid-id="historicalPrHistoryGrid"
+    :splitter-label="__($pca.'.resize_panes')"
+    class="ui-comparison-workbench ui-comparison-workbench--pr"
+>
+    <x-slot:context>
+        @include('purchasing.comparison._evaluation_header', [
+            'evaluation' => $evaluation,
+            'route' => 'purchasing.comparison.historical',
+            'prContext' => [
+                'number' => __('purchasing.quotation_history.pr_context', ['pr' => $qh['pr']['number'] ?? '-']),
+                'terms' => __('purchasing.quotation_history.pr_terms', ['incoterm' => $qh['pr']['incoterm'] ?? $notRecorded, 'port' => $portLabel($qh['pr']['port_of_discharge'] ?? null)]),
+            ],
+        ])
+    </x-slot:context>
+    <x-slot:overview>
+        <div class="ui-workbench360__left" data-historical-pr-context>
+            <h2 class="tw:sr-only">{{ __('purchasing.quotation_history.pr_context', ['pr' => $qh['pr']['number'] ?? '-']) }}</h2>
+            @if($qh['chart_item'] !== null)
+                <div class="ui-workbench360__field">
+                    <label for="historicalPrChartItemDisplay" class="ui-workbench360__field-label">{{ __('purchasing.quotation_history.chart_item') }}</label>
+                    <div class="ui-workbench360__field-control">
+                        <div class="ui-workbench360__control--md">
+                            @include('purchasing.comparison._pr_item_zoom', [
+                                'prHash' => $qh['pr']['hash'],
+                                'value' => $qh['chart_item']['hash'],
+                                'label' => $qh['chart_item']['label'],
+                            ])
+                        </div>
+                    </div>
+                </div>
+            @endif
+            {!! $prNotices !!}
+        </div>
+
+        <div class="ui-workbench360__left">
+            <h2 class="tw:sr-only">{{ __($pca.'.overview_heading') }}</h2>
+            @if($qh['chart_item'] !== null)
+                <section class="ui-comparison-chart" aria-labelledby="historicalPrChartTitle">
+                    <div class="ui-comparison-chart__head">
+                        <h3 class="ui-comparison-chart__title" id="historicalPrChartTitle">{{ __('purchasing.quotation_history.chart_title') }}</h3>
+                        <div class="ui-comparison-chart__tools">
+                            <div class="tw:inline-flex tw:shrink-0 tw:overflow-hidden tw:rounded-ui-sm tw:border tw:border-input tw:bg-surface" role="group" aria-label="{{ __('purchasing.quotation_history.chart_modes') }}">
+                                {!! $prModeButtons !!}
+                            </div>
+                        </div>
+                    </div>
+                    <p class="ui-comparison-field-hint" id="historicalPrChartBasis" aria-live="polite"></p>
+                    {!! $prChartFrame !!}
+                    <div class="tw:text-ui-xs tw:text-on-surface-variant" id="historicalPrChartExcluded"></div>
+                    <div class="tw:text-ui-xs tw:text-on-surface-variant" id="historicalPrPoSummary" hidden></div>
+                </section>
+            @else
+                <x-ui.empty-state icon="chart-line" :title="__('purchasing.quotation_history.chart_empty')" class="tw:py-6" />
+            @endif
+        </div>
+    </x-slot:overview>
+
+    {!! $prHistoryGrid !!}
+</x-ui.workbench-360>
+
+{{-- Company-Wide Reference Price for the charted item: a dialog opened beside the chart item picker. --}}
+@include('purchasing.comparison._company_reference_panel', [
+    'singleBenchmark' => $companyReferenceBenchmark ?? null,
+    'currency' => $currency,
+    'regionalFormatter' => $regionalFormatter ?? null,
+    'prMode' => true,
+    'dialog' => true,
+])
+
+@if($qh['chart_item'] !== null)
+    {{-- Enlarged Infor chart (Show Chart); the provider is registered in _historical_pr_scripts.blade.php. --}}
+    <x-ui.chart-dialog id="historicalPrChartDialog" />
+@endif
+@else
 @include('purchasing.comparison._evaluation_header', ['evaluation' => $evaluation, 'route' => 'purchasing.comparison.historical'])
 
 <section class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:px-4 tw:py-3" aria-label="{{ __('purchasing.quotation_history.pr_context', ['pr' => $qh['pr']['number'] ?? '-']) }}" data-historical-pr-context>
@@ -38,228 +214,49 @@
     </div>
 </section>
 
-@foreach($qh['notices'] as $notice)
-    <div class="tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface-container tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface" role="status">{{ $notice }}</div>
-@endforeach
-
+{!! $prNotices !!}
 @if($qh['chart_item'] !== null)
     <section class="tw:grid tw:gap-3 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:p-4" aria-labelledby="historicalPrChartTitle">
         <div class="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-3">
-            @php
-                $prChartItemOptions = collect($historyItems)->map(fn ($option) => [
-                    'value' => (string) $option['hash'],
-                    'label' => (string) $option['label'],
-                ])->values()->all();
-            @endphp
             <div class="tw:grid tw:gap-1 tw:min-w-64">
                 <h2 id="historicalPrChartTitle" class="tw:m-0 tw:text-ui-base tw:font-semibold tw:text-on-surface">{{ __('purchasing.quotation_history.chart_title') }}</h2>
-                <x-ui.searchable-select
-                    id="historicalPrChartItem"
-                    :label="__('purchasing.quotation_history.chart_item')"
-                    label-class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant"
-                    size="sm"
-                    :clearable="false"
-                    :show-sublabel-on-trigger="false"
-                    :value="$qh['chart_item']['hash']"
-                    :options="$prChartItemOptions"
-                    :select-attributes="['data-historical-chart-item' => true]"
-                    class="tw:gap-1"
-                />
+                <label for="historicalPrChartItemDisplay" class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.quotation_history.chart_item') }}</label>
+                @include('purchasing.comparison._pr_item_zoom', [
+                    'prHash' => $qh['pr']['hash'],
+                    'value' => $qh['chart_item']['hash'],
+                    'label' => $qh['chart_item']['label'],
+                ])
             </div>
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+            @if(($companyReferenceBenchmark ?? null) !== null)
+                <x-ui.button type="button" variant="outline" size="sm" id="historicalPrCompanyRefBtn" data-ui-modal-open="#historicalCompanyReferenceDialog" aria-haspopup="dialog">
+                    <x-ui.icon name="landmark" size="sm" />
+                    <span>{{ __('purchasing.comparison_analytics.company_ref_open_details') }}</span>
+                </x-ui.button>
+            @endif
             <div class="tw:flex tw:flex-wrap tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline tw:p-1" role="group" aria-label="{{ __('purchasing.quotation_history.chart_modes') }}">
-                @foreach(['current_previous', 'quote_trend', 'po_history'] as $mode)
-                    <button type="button"
-                            class="ui-focus-ring tw:min-h-8 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:bg-primary tw:aria-pressed:text-primary-foreground"
-                            aria-pressed="{{ $qh['chart'] === $mode ? 'true' : 'false' }}"
-                            data-historical-chart-mode="{{ $mode }}">{{ __('purchasing.quotation_history.mode_'.$mode) }}</button>
-                @endforeach
+{!! $prModeButtons !!}
+            </div>
             </div>
         </div>
         <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" id="historicalPrChartBasis" aria-live="polite"></p>
-        {{-- The script rewrites the aria-label with the plotted count and basis; the history table below lists every quote. --}}
-        <x-ui.chart id="historicalPrChart" :label="__('purchasing.quotation_history.chart_title')" :auto-summary="false" plot-class="tw:h-72" :scrollable="true">
-            {{-- Sits inside the plot box, centered, when nothing can be plotted; the script sets the message per chart mode. --}}
-            <x-slot:overlay>
-                <x-ui.empty-state id="historicalPrChartEmpty" role="status" icon="chart-line"
-                                  :title="__('purchasing.quotation_history.chart_empty')"
-                                  class="tw:absolute tw:inset-0 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface" hidden />
-            </x-slot:overlay>
-        </x-ui.chart>
+{!! $prChartFrame !!}
         <div class="tw:text-ui-xs tw:text-on-surface-variant" id="historicalPrChartExcluded"></div>
         <div class="tw:text-ui-xs tw:text-on-surface-variant" id="historicalPrPoSummary" hidden></div>
     </section>
 @endif
 
+{{-- Company-Wide Reference Price for the charted item: a dialog opened beside the chart item picker. --}}
 @include('purchasing.comparison._company_reference_panel', [
     'singleBenchmark' => $companyReferenceBenchmark ?? null,
     'currency' => $currency,
     'regionalFormatter' => $regionalFormatter ?? null,
     'prMode' => true,
+    'dialog' => true,
 ])
 
-<x-ui.data-table sticky :title="__('purchasing.quotation_history.table_title')" :description="__('purchasing.quotation_history.table_description')">
-    @if($historyGroups === [])
-        <p class="tw:m-0 tw:p-4 tw:text-ui-sm tw:text-on-surface-variant" role="status">{{ __('purchasing.quotation_history.empty_no_quotations') }}</p>
-    @else
-        <table class="ui-table tw:align-middle tw:mb-0 tw:text-ui-sm" id="historicalPrTable">
-            <caption class="tw:caption-top tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.quotation_history.table_caption') }}</caption>
-            <thead>
-                <tr>
-                    <th scope="col" class="ui-sticky-col">{{ __('purchasing.quotation_history.col_supplier') }}</th>
-                    <th scope="col">{{ __('purchasing.quotation_history.col_current') }}</th>
-                    <th scope="col">{{ __('purchasing.quotation_history.col_previous') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('purchasing.quotation_history.col_difference') }}</th>
-                    <th scope="col">{{ __('purchasing.quotation_history.col_status') }}</th>
-                    <th scope="col" class="tw:text-center">{{ __('purchasing.quotation_history.col_history') }}</th>
-                    <th scope="col" class="tw:text-center tw:min-w-[170px]">{{ __('purchasing.quotation_history.col_actions') }}</th>
-                </tr>
-            </thead>
-            @foreach($historyGroups as $group)
-                <tbody data-history-group="{{ $group['item']['hash'] }}">
-                    <tr class="tw:bg-surface-container">
-                        <th scope="rowgroup" colspan="7" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $group['item']['label'] }}</th>
-                    </tr>
-                    @foreach($group['rows'] as $row)
-                        @php
-                            $current = $row['current'];
-                            $previous = $row['previous'];
-                        @endphp
-                        <tr data-history-row data-status="{{ $row['status'] }}">
-                            <th scope="row" class="ui-sticky-col ui-col-data-name tw:font-semibold tw:text-on-surface">{{ $row['supplier']['name'] }}</th>
-                            <td>
-                                @if($row['status'] === 'ambiguous')
-                                    <ul class="tw:m-0 tw:grid tw:list-none tw:gap-1 tw:p-0">
-                                        @foreach($row['sources'] as $index => $source)
-                                            <li>
-                                                <a href="{{ $source['detail_url'] }}" class="ui-focus-ring tw:font-semibold tw:text-primary" data-return-url>{{ __('purchasing.quotation_history.view_source', ['number' => $index + 1]) }}</a>
-                                                <span class="ui-tabular-nums">{{ $source['price_display'] }}</span>
-                                                <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $source['date_display'] }} · {{ \App\Support\StatusHelper::quotationLabel($source['status']) }}</span>
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                @elseif($current)
-                                    <div class="ui-tabular-nums tw:font-semibold">{{ $current['price_display'] }}<span class="tw:font-normal tw:text-on-surface-variant">/kg</span></div>
-                                    <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('annual_rates.original', ['price' => $current['original_display']]) }} · {{ $current['rate_display'] }}</div>
-                                    <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $current['date_display'] }}</div>
-                                    @if($current['status'] === 'rejected')
-                                        <x-ui.status-chip tone="neutral" class="tw:mt-1">{{ $current['status_label'] }}</x-ui.status-chip>
-                                    @endif
-                                @else
-                                    <span class="tw:text-on-surface-variant">-</span>
-                                @endif
-                            </td>
-                            <td>
-                                @if($previous)
-                                    <div class="ui-tabular-nums tw:font-semibold">{{ $previous['price_display'] }}<span class="tw:font-normal tw:text-on-surface-variant">/kg</span></div>
-                                    <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('annual_rates.original', ['price' => $previous['original_display']]) }} · {{ $previous['rate_display'] }}</div>
-                                    <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">{{ $previous['po_number'] ?? '-' }} · {{ $previous['date_display'] }}</div>
-                                    <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.quotation_history.from_pr', ['pr' => $previous['pr_number'] ?? '-']) }}</div>
-                                    @if($previous['status'] === 'rejected')
-                                        <x-ui.status-chip tone="neutral" class="tw:mt-1">{{ $previous['status_label'] }}</x-ui.status-chip>
-                                    @endif
-                                    @if($row['reference_only'])
-                                        <div class="tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('purchasing.quotation_history.reference_only') }}</div>
-                                    @endif
-                                    @foreach($row['spec_diff'] as $diff)
-                                        <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.quotation_history.spec_diff_line', ['label' => $diff['label'], 'current' => $diff['current'], 'previous' => $diff['previous']]) }}</div>
-                                    @endforeach
-                                    @if($previous['as_requested'])
-                                        <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $previous['spec_display'] }}</div>
-                                    @endif
-                                @elseif($row['status'] === 'different_spec')
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ trans_choice('purchasing.quotation_history.different_spec_message', $row['history_count'], ['count' => $row['history_count'], 'spec' => $row['key_dimension_display'] ?? '-']) }}</span>
-                                @elseif($statusMessage[$row['status']] ?? null)
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $statusMessage[$row['status']] }}</span>
-                                @else
-                                    <span class="tw:text-on-surface-variant">-</span>
-                                @endif
-                            </td>
-                            <td class="tw:text-end">
-                                @if($row['diff_display'] !== null)
-                                    <div @class(['ui-tabular-nums tw:font-semibold', 'tw:text-error' => $row['direction'] > 0, 'tw:text-success' => $row['direction'] < 0])>
-                                        <x-ui.icon :name="$row['direction'] > 0 ? 'arrow-up-right' : ($row['direction'] < 0 ? 'arrow-down-right' : 'minus')" size="sm" />
-                                        {{ $row['diff_pct_display'] }}
-                                        <span class="tw:font-normal">{{ __('purchasing.quotation_history.'.($row['direction'] > 0 ? 'higher' : ($row['direction'] < 0 ? 'lower' : 'unchanged'))) }}</span>
-                                    </div>
-                                    <div class="ui-tabular-nums tw:text-ui-xs tw:text-on-surface-variant">{{ $row['diff_display'] }}/kg</div>
-                                    @if($row['fx_note'])
-                                        <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.quotation_history.incl_fx') }}</div>
-                                    @endif
-                                    @if($row['indicative'])
-                                        <div class="tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('purchasing.quotation_history.indicative') }}</div>
-                                    @endif
-                                @else
-                                    <span class="tw:text-on-surface-variant">-</span>
-                                @endif
-                            </td>
-                            <td>
-                                <x-ui.status-chip :tone="$row['status_tone']">{{ $row['status_label'] }}</x-ui.status-chip>
-                                @if($row['status'] === 'ambiguous')
-                                    <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.quotation_history.ambiguous_message', ['count' => count($row['sources'])]) }}</div>
-                                @elseif($row['indicative'])
-                                    @if($row['spec_diff_display'] !== '')
-                                        <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.quotation_history.indicative_spec', ['fields' => $row['spec_diff_display']]) }}</div>
-                                    @endif
-                                    @if($row['unverified_display'] !== '')
-                                        <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.quotation_history.indicative_basis', ['fields' => $row['unverified_display']]) }}</div>
-                                    @endif
-                                @endif
-                            </td>
-                            <td class="tw:text-center ui-tabular-nums">
-                                {{ $row['history_count'] === null ? '-' : __('purchasing.quotation_history.history_counts', ['comparable' => $row['comparable_count'], 'total' => $row['history_count']]) }}
-                            </td>
-                            <td class="tw:text-center tw:min-w-[170px]">
-                                @php
-                                    $hasActions = $current || $previous || ($current && ($row['history_count'] ?? 0) > 0);
-                                @endphp
-                                @if($hasActions)
-                                    <div class="tw:inline-flex tw:flex-wrap tw:items-center tw:justify-center tw:gap-1.5">
-                                        @if($current)
-                                            <a href="{{ $current['detail_url'] }}"
-                                               class="ui-data-action ui-data-action--primary ui-motion ui-focus-ring tw:gap-1.5 tw:active:scale-[0.98]"
-                                               data-return-url
-                                               title="{{ __('purchasing.quotation_history.view_detail_label', ['pr' => $current['pr_number'] ?? '-', 'supplier' => $row['supplier']['name']]) }}"
-                                               aria-label="{{ __('purchasing.quotation_history.view_detail_label', ['pr' => $current['pr_number'] ?? '-', 'supplier' => $row['supplier']['name']]) }}">
-                                                <x-ui.icon name="external-link" size="xs" />
-                                                <span>{{ __('purchasing.quotation_history.view_detail') }}</span>
-                                            </a>
-                                        @endif
-                                        @if($previous)
-                                            <a href="{{ $previous['detail_url'] }}"
-                                               class="ui-data-action ui-motion ui-focus-ring tw:gap-1.5 tw:active:scale-[0.98]"
-                                               data-return-url
-                                               title="{{ __('purchasing.quotation_history.view_detail_label', ['pr' => $previous['pr_number'] ?? '-', 'supplier' => $row['supplier']['name']]) }}"
-                                               aria-label="{{ __('purchasing.quotation_history.view_detail_label', ['pr' => $previous['pr_number'] ?? '-', 'supplier' => $row['supplier']['name']]) }}">
-                                                <x-ui.icon name="file-text" size="xs" />
-                                                <span class="ui-tabular-nums">{{ $previous['pr_number'] ?? __('purchasing.quotation_history.view_detail') }}</span>
-                                            </a>
-                                        @endif
-                                        @if($current && ($row['history_count'] ?? 0) > 0)
-                                            <button type="button"
-                                                    class="ui-data-action ui-motion ui-focus-ring tw:gap-1.5 tw:border-primary-text tw:bg-primary-container tw:text-primary-container-foreground tw:hover:border-primary-text tw:hover:bg-primary tw:hover:text-primary-foreground tw:active:scale-[0.98]"
-                                                    data-historical-drawer
-                                                    aria-haspopup="dialog"
-                                                    data-pr-item="{{ $row['pr_item_hash'] }}"
-                                                    data-supplier="{{ $row['supplier']['hash'] }}"
-                                                    data-title="{{ __('purchasing.quotation_history.drawer_subtitle', ['supplier' => $row['supplier']['name'], 'material' => $group['item']['label']]) }}"
-                                                    title="{{ __('purchasing.quotation_history.history_action_label', ['supplier' => $row['supplier']['name'], 'material' => $group['item']['label']]) }}"
-                                                    aria-label="{{ __('purchasing.quotation_history.history_action_label', ['supplier' => $row['supplier']['name'], 'material' => $group['item']['label']]) }}">
-                                                <x-ui.icon name="history" size="xs" />
-                                                <span>{{ __('purchasing.quotation_history.history_action') }}</span>
-                                            </button>
-                                        @endif
-                                    </div>
-                                @else
-                                    <span class="tw:text-on-surface-variant">-</span>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            @endforeach
-        </table>
-    @endif
-</x-ui.data-table>
+{!! $prHistoryGrid !!}
+@endif
 
 <x-ui.dialog name="historical-quotation-dialog" :title="__('purchasing.quotation_history.drawer_title')" max-width="4xl">
     <p class="tw:m-0 tw:mb-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:text-balance" id="historicalDrawerSubtitle"></p>

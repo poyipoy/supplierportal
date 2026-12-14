@@ -158,10 +158,11 @@ export function createAdasiAgPager({
     const listHost = doc.createElement('div');
     listHost.className = 'ui-ag-pager__controls';
 
+    const footerContentHost = footerEl.querySelector?.('[data-adasi-grid-footer-content]') || footerEl;
     nav.appendChild(metaWrap);
     nav.appendChild(listHost);
-    clearNode(footerEl);
-    footerEl.appendChild(nav);
+    clearNode(footerContentHost);
+    footerContentHost.appendChild(nav);
 
     let selectEnhanced = false;
 
@@ -401,7 +402,7 @@ export function createAdasiAgPager({
         if (selectEnhanced && typeof win?.AdasiSelect?.destroy === 'function') {
             win.AdasiSelect.destroy(lengthSelect);
         }
-        clearNode(footerEl);
+        clearNode(footerContentHost);
     };
 
     return Object.freeze({

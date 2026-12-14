@@ -10,6 +10,7 @@ use App\Services\VendorMaster\VendorChangeRequestService;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\PurchasingLocalVendorGridBuilder;
 use App\Support\Grid\VendorChangeRequestGridBuilder;
+use App\Support\PurchasingNavigation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -19,13 +20,17 @@ class PurchasingLocalVendorController extends Controller
     {
         $ssr = $gridBuilder->ssrPayload($request);
         $crSsr = $changeRequests->ssrPayload($request, 'purchasing.local_vendor_change_requests');
+        PurchasingNavigation::rememberRowWindow('purchasing.local-vendors.index', $ssr['gridInitialRows'] ?? []);
 
         return view('purchasing.local-vendors.index', array_merge($ssr, $crSsr));
     }
 
     public function gridData(Request $request, PurchasingLocalVendorGridBuilder $gridBuilder): GridResponse
     {
-        return $gridBuilder->gridResponse($request);
+        $response = $gridBuilder->gridResponse($request);
+        PurchasingNavigation::rememberRowWindow('purchasing.local-vendors.index', $response->rows);
+
+        return $response;
     }
 
     public function changeRequestsGridData(Request $request, VendorChangeRequestGridBuilder $changeRequests): GridResponse
@@ -44,7 +49,10 @@ class PurchasingLocalVendorController extends Controller
 
         $vendor->load(['supplier.bankAccounts', 'supplier.masterDocuments', 'supplier.changeRequests']);
 
-        return view('purchasing.local-vendors.show', compact('vendor'));
+        return view('purchasing.local-vendors.show', [
+            'vendor' => $vendor,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('purchasing.local-vendors.index', 'purchasing.local-vendors.show', $vendor->getRouteKey()),
+        ]);
     }
 
     public function approveChange(SupplierChangeRequest $request, Request $req, VendorChangeRequestService $service)

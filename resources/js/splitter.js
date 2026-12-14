@@ -55,18 +55,34 @@ export const resolveSidebarResizeTarget = (rawWidth, viewportWidth = 1280) => {
     };
 };
 
+const syncSplitterGripAxis = (splitterEl, clientCoord, axis) => {
+    if (!splitterEl || !Number.isFinite(clientCoord)) return;
+    const rect = splitterEl.getBoundingClientRect?.();
+    const span = axis === 'x' ? rect?.width : rect?.height;
+    if (!rect || !span) return;
+    const origin = axis === 'x' ? rect.left : rect.top;
+    const gripHalf = 22;
+    const clamped = span > gripHalf * 2
+        ? Math.min(span - gripHalf, Math.max(gripHalf, clientCoord - origin))
+        : span / 2;
+    splitterEl.style.setProperty(
+        axis === 'x' ? '--splitter-grip-x' : '--splitter-grip-y',
+        `${Math.round(clamped)}px`,
+    );
+};
+
 /**
  * Keep the vertical splitter pill centered on the pointer along the separator track.
  */
 export const syncSplitterGripY = (splitterEl, clientY) => {
-    if (!splitterEl || !Number.isFinite(clientY)) return;
-    const rect = splitterEl.getBoundingClientRect?.();
-    if (!rect || !rect.height) return;
-    const gripHalf = 22;
-    const clampedY = rect.height > gripHalf * 2
-        ? Math.min(rect.height - gripHalf, Math.max(gripHalf, clientY - rect.top))
-        : rect.height / 2;
-    splitterEl.style.setProperty('--splitter-grip-y', `${Math.round(clampedY)}px`);
+    syncSplitterGripAxis(splitterEl, clientY, 'y');
+};
+
+/**
+ * Keep the horizontal splitter pill centered on the pointer along the separator track.
+ */
+export const syncSplitterGripX = (splitterEl, clientX) => {
+    syncSplitterGripAxis(splitterEl, clientX, 'x');
 };
 
 /**
@@ -463,6 +479,31 @@ const scrollerViewportBounds = (scroller, windowRef) => {
     const rect = scroller?.getBoundingClientRect?.();
     return rect ? { top: rect.top, bottom: rect.bottom } : { top: 0, bottom: 0 };
 };
+export const MMT_FIT_RATIO = 'fit';
+
+/** True when a ratio value asks for the fit-to-page default instead of a fixed percentage. */
+export const isMmtFitRatio = (value) => value === null || value === undefined || value === '' || value === MMT_FIT_RATIO;
+
+/**
+ * Vertical-stack ratio whose master grid fills the visible page: the grid viewport starts where it is laid
+ * out, and the footer under it plus the splitter handle still fit above the bottom of the scroll area.
+ * Returns null when the geometry is unavailable (no grid viewport yet, zero-height window).
+ */
+export const computeMmtFitRatio = ({ workspaceEl, splitterEl = null, windowRef }) => {
+    const innerH = Number(windowRef?.innerHeight) || 0;
+    const master = workspaceEl?.querySelector?.('[data-mmt-master-pane]');
+    const viewport = master?.querySelector?.('.ui-ag-grid__viewport');
+    if (innerH <= 0 || !viewport || typeof viewport.getBoundingClientRect !== 'function') return null;
+    const scroller = findMmtScrollContainer(workspaceEl, windowRef);
+    const bounds = scrollerViewportBounds(scroller, windowRef);
+    const vpRect = viewport.getBoundingClientRect();
+    const masterRect = master.getBoundingClientRect();
+    const topInScroller = vpRect.top - bounds.top + (Number(scroller?.scrollTop) || 0);
+    const below = Math.max(0, masterRect.bottom - vpRect.bottom) + (Number(splitterEl?.offsetHeight) || 0);
+    const availablePx = (bounds.bottom - bounds.top) - topInScroller - below;
+    if (!(availablePx > 0)) return MMT_MIN_SPLIT_RATIO;
+    return clampMmtSplitRatio(Math.floor(mmtRatioForVerticalHeightDvh((availablePx / innerH) * 100)));
+};
 export const MMT_KEYBOARD_STEP = 5;
 export const MMT_KEYBOARD_LARGE_STEP = 10;
 
@@ -526,7 +567,7 @@ export const bindMmtSplitter = ({
 
     if (!workspaceEl || !resolvedSplitter || !windowRef) {
         return {
-            getState: () => ({ ratio: clampMmtSplitRatio(initialRatio), orientation: 'vertical' }),
+            getState: () => ({ ratio: isMmtFitRatio(initialRatio) ? MMT_DEFAULT_SPLIT_RATIO : clampMmtSplitRatio(initialRatio), orientation: 'vertical' }),
             setState: () => {},
             toggleOrientation: () => {},
             sync: () => {},
@@ -534,7 +575,9 @@ export const bindMmtSplitter = ({
         };
     }
 
-    let ratio = clampMmtSplitRatio(initialRatio);
+    // Fit mode: the ratio follows the page height (recomputed on resize) until the user picks a size.
+    let fitMode = isMmtFitRatio(initialRatio);
+    let ratio = fitMode ? MMT_DEFAULT_SPLIT_RATIO : clampMmtSplitRatio(initialRatio);
     let preferredOrientation = String(initialOrientation || '').toLowerCase() === 'horizontal'
         ? 'horizontal'
         : 'vertical';
@@ -591,6 +634,24 @@ export const bindMmtSplitter = ({
         }
     };
 
+    const applyFitRatio = () => {
+        if (!fitMode || effectiveOrientation() !== 'vertical') return ratio;
+        const fitted = computeMmtFitRatio({ workspaceEl, splitterEl: resolvedSplitter, windowRef });
+        ratio = fitted ?? MMT_DEFAULT_SPLIT_RATIO;
+        workspaceEl.dataset.mmtFit = 'true';
+        syncDom();
+        return ratio;
+    };
+    const scheduleFit = () => {
+        if (!fitMode) return;
+        if (typeof windowRef.requestAnimationFrame === 'function') windowRef.requestAnimationFrame(() => applyFitRatio());
+        else applyFitRatio();
+    };
+    const leaveFitMode = () => {
+        fitMode = false;
+        delete workspaceEl.dataset.mmtFit;
+    };
+
     const commitRatio = (nextRatio, { notify = true } = {}) => {
         const clamped = clampMmtSplitRatio(nextRatio);
         ratio = clamped;
@@ -602,13 +663,17 @@ export const bindMmtSplitter = ({
     };
 
     const setState = ({ ratio: nextRatio, orientation: nextOrientation } = {}, { notify = false } = {}) => {
-        if (nextRatio !== undefined && nextRatio !== null) {
+        if (nextRatio === MMT_FIT_RATIO) {
+            fitMode = true;
+        } else if (nextRatio !== undefined && nextRatio !== null) {
+            leaveFitMode();
             ratio = clampMmtSplitRatio(nextRatio);
         }
         if (nextOrientation === 'vertical' || nextOrientation === 'horizontal') {
             preferredOrientation = nextOrientation;
         }
         syncDom();
+        applyFitRatio();
         if (notify) {
             onChange({ ratio, orientation: preferredOrientation });
         }
@@ -618,6 +683,7 @@ export const bindMmtSplitter = ({
         if (!canHorizontal()) return;
         preferredOrientation = effectiveOrientation() === 'horizontal' ? 'vertical' : 'horizontal';
         syncDom();
+        applyFitRatio();
         const eff = effectiveOrientation();
         announce(eff === 'horizontal' ? orientationAnnouncements.horizontal : orientationAnnouncements.vertical);
         onChange({ ratio, orientation: preferredOrientation });
@@ -649,6 +715,26 @@ export const bindMmtSplitter = ({
         }
     };
 
+    const syncMmtGrip = (event) => {
+        if (!event) return;
+        if (effectiveOrientation() === 'horizontal') {
+            syncSplitterGripY(resolvedSplitter, event.clientY);
+        } else {
+            syncSplitterGripX(resolvedSplitter, event.clientX);
+        }
+    };
+
+    const onPointerEnter = (event) => {
+        syncMmtGrip(event);
+    };
+
+    const onFocus = () => {
+        if (resolvedSplitter.matches?.(':focus-visible')) {
+            resolvedSplitter.style?.removeProperty?.('--splitter-grip-x');
+            resolvedSplitter.style?.removeProperty?.('--splitter-grip-y');
+        }
+    };
+
     const onWindowBlur = () => endDrag(null);
     const onPointerUp = (event) => endDrag(event);
     const onPointerCancel = (event) => endDrag(event);
@@ -657,6 +743,8 @@ export const bindMmtSplitter = ({
     const onPointerDown = (event) => {
         if (event.button !== 0) return;
         event.preventDefault();
+        leaveFitMode();
+        syncMmtGrip(event);
 
         const eff = effectiveOrientation();
         const rect = workspaceEl.getBoundingClientRect?.() || { width: 1000, height: 700 };
@@ -731,15 +819,29 @@ export const bindMmtSplitter = ({
     };
 
     const onPointerMove = (event) => {
-        if (!dragState) return;
+        if (!dragState) {
+            syncMmtGrip(event);
+            return;
+        }
+        syncMmtGrip(event);
         dragState.lastClient = dragState.orientation === 'horizontal' ? event.clientX : event.clientY;
         applyDrag();
         scheduleAutoScroll();
     };
 
+    const resetText = () => (typeof resetAnnouncement === 'function' ? resetAnnouncement(ratio) : resetAnnouncement);
+    // Reset returns to the fit-to-page default (a fixed 55% when the layout is side by side).
+    const resetToFit = () => {
+        fitMode = true;
+        if (effectiveOrientation() === 'vertical') applyFitRatio();
+        else ratio = MMT_DEFAULT_SPLIT_RATIO;
+        syncDom();
+        onChange({ ratio, orientation: preferredOrientation });
+    };
+
     const onDblClick = () => {
-        commitRatio(MMT_DEFAULT_SPLIT_RATIO, { notify: true });
-        announce(resetAnnouncement);
+        resetToFit();
+        announce(resetText());
     };
 
     const onKeyDown = (event) => {
@@ -761,55 +863,251 @@ export const bindMmtSplitter = ({
         } else if (event.key === 'End') {
             nextRatio = MMT_MAX_SPLIT_RATIO;
         } else if (event.key === 'Enter') {
-            nextRatio = MMT_DEFAULT_SPLIT_RATIO;
             isReset = true;
         }
 
+        if (isReset) {
+            event.preventDefault();
+            resetToFit();
+            announce(resetText());
+            return;
+        }
         if (nextRatio === null) return;
 
         event.preventDefault();
+        leaveFitMode();
         const applied = commitRatio(nextRatio, { notify: true });
-        announce(isReset ? resetAnnouncement : formatAnnouncement(applied));
+        announce(formatAnnouncement(applied));
     };
 
     const onResize = () => {
         if (!dragState) {
             syncDom();
+            scheduleFit();
         }
     };
 
+    resolvedSplitter.addEventListener('pointerenter', onPointerEnter);
     resolvedSplitter.addEventListener('pointerdown', onPointerDown);
     resolvedSplitter.addEventListener('pointermove', onPointerMove);
     resolvedSplitter.addEventListener('pointerup', onPointerUp);
     resolvedSplitter.addEventListener('pointercancel', onPointerCancel);
     resolvedSplitter.addEventListener('lostpointercapture', onLostPointerCapture);
+    resolvedSplitter.addEventListener('focus', onFocus);
     resolvedSplitter.addEventListener('dblclick', onDblClick);
     resolvedSplitter.addEventListener('keydown', onKeyDown);
     resolvedToggle?.addEventListener?.('click', toggleOrientation);
     windowRef.addEventListener?.('resize', onResize, { passive: true });
 
     syncDom();
+    scheduleFit();
 
     return {
         getState: () => ({
             ratio,
             orientation: preferredOrientation,
             effectiveOrientation: effectiveOrientation(),
+            fit: fitMode,
         }),
         setState,
         toggleOrientation,
         sync: syncDom,
         destroy: () => {
             endDrag(null);
+            resolvedSplitter.removeEventListener('pointerenter', onPointerEnter);
             resolvedSplitter.removeEventListener('pointerdown', onPointerDown);
             resolvedSplitter.removeEventListener('pointermove', onPointerMove);
             resolvedSplitter.removeEventListener('pointerup', onPointerUp);
             resolvedSplitter.removeEventListener('pointercancel', onPointerCancel);
             resolvedSplitter.removeEventListener('lostpointercapture', onLostPointerCapture);
+            resolvedSplitter.removeEventListener('focus', onFocus);
             resolvedSplitter.removeEventListener('dblclick', onDblClick);
             resolvedSplitter.removeEventListener('keydown', onKeyDown);
             resolvedToggle?.removeEventListener?.('click', toggleOrientation);
             windowRef.removeEventListener?.('resize', onResize);
+        },
+    };
+};
+
+/*
+ * Generic top/bottom pane splitter (Infor LN record workspace, workbench, form header).
+ * The ratio is the first pane's share (percent) of the space both panes split, so the
+ * caller's CSS divides the height with flex-grow: first = ratio, second = 100 - ratio.
+ */
+export const PANE_KEYBOARD_STEP = 5;
+export const PANE_KEYBOARD_LARGE_STEP = 10;
+export const PANE_STORAGE_PREFIX = 'adasi.pane.';
+
+export const clampPaneRatio = (raw, min = 20, max = 70, fallback = 40) => {
+    const num = Number(raw);
+    const base = Number.isFinite(num) ? Math.round(num) : fallback;
+    return Math.min(max, Math.max(min, base));
+};
+
+/** Ratio for a pointer at clientY, measured from the first pane's top edge over both panes' heights. */
+export const paneRatioFromPointer = ({ clientY, firstTop, span }) => {
+    if (!Number.isFinite(clientY) || !Number.isFinite(firstTop) || !(span > 0)) return null;
+    return ((clientY - firstTop) / span) * 100;
+};
+
+/** Ratio a key press asks for, or null when the key does not resize. */
+export const paneRatioForKey = (key, { ratio, min, max, fallback, shiftKey = false }) => {
+    const step = shiftKey ? PANE_KEYBOARD_LARGE_STEP : PANE_KEYBOARD_STEP;
+    if (key === 'ArrowUp') return ratio - step;
+    if (key === 'ArrowDown') return ratio + step;
+    if (key === 'Home') return min;
+    if (key === 'End') return max;
+    if (key === 'Enter') return fallback;
+    return null;
+};
+
+export const bindPaneSplitter = ({
+    rootEl,
+    splitterEl,
+    firstEl,
+    secondEl,
+    storageKey = null,
+    defaultRatio = 40,
+    minRatio = 20,
+    maxRatio = 70,
+    cssVar = '--ui-pane-ratio',
+    isEnabled = () => true,
+    onChange = null,
+    announce = null,
+    windowRef = typeof window !== 'undefined' ? window : null,
+} = {}) => {
+    const noop = { getRatio: () => defaultRatio, setRatio: () => defaultRatio, reset: () => defaultRatio, sync: () => {}, destroy: () => {} };
+    if (!rootEl || !splitterEl || !firstEl || !secondEl || !windowRef) return noop;
+
+    const min = clampPaneRatio(minRatio, 5, 95, 20);
+    const max = clampPaneRatio(maxRatio, min, 95, 70);
+    const fallback = clampPaneRatio(defaultRatio, min, max, 40);
+    const storageId = storageKey ? `${PANE_STORAGE_PREFIX}${storageKey}.ratio` : null;
+
+    const readStored = () => {
+        if (!storageId) return fallback;
+        try {
+            const raw = windowRef.localStorage?.getItem(storageId);
+            return raw === null || raw === undefined || raw === '' ? fallback : clampPaneRatio(raw, min, max, fallback);
+        } catch {
+            return fallback;
+        }
+    };
+    const writeStored = (value) => {
+        if (!storageId) return;
+        try {
+            windowRef.localStorage?.setItem(storageId, String(value));
+        } catch {
+            // Private mode or quota: the ratio still applies for this page view.
+        }
+    };
+
+    let ratio = readStored();
+    let dragState = null;
+    let rafId = null;
+
+    const syncDom = () => {
+        rootEl.style.setProperty(cssVar, String(ratio));
+        splitterEl.setAttribute('aria-valuemin', String(min));
+        splitterEl.setAttribute('aria-valuemax', String(max));
+        splitterEl.setAttribute('aria-valuenow', String(ratio));
+        splitterEl.setAttribute('aria-valuetext', `${ratio}%`);
+    };
+
+    const commit = (next, { persist = true, speak = false } = {}) => {
+        ratio = clampPaneRatio(next, min, max, fallback);
+        syncDom();
+        if (persist) writeStored(ratio);
+        if (speak && typeof announce === 'function') announce(ratio);
+        if (typeof onChange === 'function') onChange(ratio);
+        return ratio;
+    };
+
+    const measure = () => {
+        const firstRect = firstEl.getBoundingClientRect();
+        const secondRect = secondEl.getBoundingClientRect();
+        return { firstTop: firstRect.top, span: firstRect.height + secondRect.height };
+    };
+
+    const endDrag = (event = null) => {
+        if (!dragState) return;
+        if (rafId !== null) {
+            windowRef.cancelAnimationFrame?.(rafId);
+            rafId = null;
+        }
+        const pointerId = event?.pointerId ?? dragState.pointerId;
+        const finalRatio = dragState.latest;
+        dragState = null;
+        splitterEl.classList.remove('is-dragging');
+        delete rootEl.dataset.paneResizing;
+        try {
+            if (pointerId !== null && splitterEl.hasPointerCapture?.(pointerId)) splitterEl.releasePointerCapture(pointerId);
+        } catch {}
+        commit(finalRatio, { persist: true });
+    };
+
+    const onPointerDown = (event) => {
+        if (event.button !== 0 || !isEnabled()) return;
+        event.preventDefault();
+        dragState = { pointerId: event.pointerId, ...measure(), latest: ratio };
+        splitterEl.classList.add('is-dragging');
+        rootEl.dataset.paneResizing = 'true';
+        try {
+            splitterEl.setPointerCapture?.(event.pointerId);
+        } catch {}
+    };
+
+    const onPointerMove = (event) => {
+        if (!dragState) return;
+        const next = paneRatioFromPointer({ clientY: event.clientY, firstTop: dragState.firstTop, span: dragState.span });
+        if (next === null) return;
+        dragState.latest = clampPaneRatio(next, min, max, fallback);
+        if (rafId !== null) return;
+        const apply = () => {
+            rafId = null;
+            if (dragState) commit(dragState.latest, { persist: false });
+        };
+        if (typeof windowRef.requestAnimationFrame === 'function') rafId = windowRef.requestAnimationFrame(apply);
+        else apply();
+    };
+
+    const onKeyDown = (event) => {
+        if (!isEnabled()) return;
+        const target = paneRatioForKey(event.key, { ratio, min, max, fallback, shiftKey: event.shiftKey });
+        if (target === null) return;
+        event.preventDefault();
+        commit(target, { persist: true, speak: true });
+    };
+
+    const onDblClick = () => {
+        if (isEnabled()) commit(fallback, { persist: true, speak: true });
+    };
+    const onPointerUp = (event) => endDrag(event);
+    const onLostCapture = () => endDrag(null);
+
+    splitterEl.addEventListener('pointerdown', onPointerDown);
+    splitterEl.addEventListener('pointermove', onPointerMove);
+    splitterEl.addEventListener('pointerup', onPointerUp);
+    splitterEl.addEventListener('pointercancel', onPointerUp);
+    splitterEl.addEventListener('lostpointercapture', onLostCapture);
+    splitterEl.addEventListener('keydown', onKeyDown);
+    splitterEl.addEventListener('dblclick', onDblClick);
+    syncDom();
+
+    return {
+        getRatio: () => ratio,
+        setRatio: (value, options = {}) => commit(value, options),
+        reset: () => commit(fallback, { persist: true }),
+        sync: syncDom,
+        destroy: () => {
+            endDrag(null);
+            splitterEl.removeEventListener('pointerdown', onPointerDown);
+            splitterEl.removeEventListener('pointermove', onPointerMove);
+            splitterEl.removeEventListener('pointerup', onPointerUp);
+            splitterEl.removeEventListener('pointercancel', onPointerUp);
+            splitterEl.removeEventListener('lostpointercapture', onLostCapture);
+            splitterEl.removeEventListener('keydown', onKeyDown);
+            splitterEl.removeEventListener('dblclick', onDblClick);
         },
     };
 };

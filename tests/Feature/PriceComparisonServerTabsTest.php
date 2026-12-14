@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\HistoricalBenchmarkLine;
+use App\Models\MaterialMaster;
+use App\Models\PrItem;
+use App\Models\PurchaseOrder;
 use App\Models\User;
+use App\Services\Pricing\HistoricalPriceQueryService;
 use App\Support\BusinessTime;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -58,8 +64,20 @@ class PriceComparisonServerTabsTest extends TestCase
         $this->assertStringContainsString('id="comparisonPrSearch"', $response->json('html'));
         $this->assertStringContainsString('aria-describedby="comparisonPrHelp"', $response->json('html'));
         $this->assertStringContainsString('tw:pointer-events-none tw:absolute tw:start-3', $response->json('html'));
-        $this->assertStringContainsString('tw:md:grid-cols-[minmax(0,1fr)_auto] tw:md:items-center', $response->json('html'));
         $this->assertStringContainsString('id="interSupplierConfig"', $response->json('html'));
+        // Flush (default): the PR picker sits in the 360 workbench filter column with its zoom button.
+        $this->assertStringContainsString('ui-workbench360__filter-grid', $response->json('html'));
+        $this->assertStringContainsString('ui-comparison-pr-picker', $response->json('html'));
+
+        // Card surface keeps its previous two-column filter row.
+        config(['ui.flush_layout.enabled' => false]);
+        $card = $this->actingAs($this->purchasing)
+            ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->get(route('purchasing.comparison.inter-supplier'));
+        $card->assertOk();
+        $this->assertStringContainsString('aria-describedby="comparisonPrHelp"', $card->json('html'));
+        $this->assertStringContainsString('tw:md:grid-cols-[minmax(0,1fr)_auto] tw:md:items-center', $card->json('html'));
+        $this->assertStringNotContainsString('ui-workbench360__filter-grid', $card->json('html'));
     }
 
     public function test_historical_full_page_renders_server_tabs_container(): void
@@ -131,7 +149,11 @@ class PriceComparisonServerTabsTest extends TestCase
         $this->assertStringContainsString('id="vsBestTable"', $response->json('html'));
         $this->assertStringContainsString('id="vsBestConfig"', $response->json('html'));
         $this->assertStringContainsString('id="vsBestMonthRange"', $response->json('html'));
-        $this->assertStringContainsString('data-adasi-date-range', $response->json('html'));
+        // Flush: the period range is picked through the Quotation Periods zoom, not a date-range picker.
+        $this->assertStringContainsString('data-vs-best-period', $response->json('html'));
+        $this->assertStringContainsString('name="date_from" id="vsBestDateFrom"', $response->json('html'));
+        $this->assertStringContainsString('name="date_to" id="vsBestDateTo"', $response->json('html'));
+        $this->assertStringNotContainsString('data-adasi-date-range', $response->json('html'));
     }
 
     public function test_vs_best_grid_data_endpoint_supports_unfiltered_date_range(): void
@@ -180,9 +202,11 @@ class PriceComparisonServerTabsTest extends TestCase
             ]));
         $dataResponse->assertOk();
 
-        // Mission 07: the cached summary is keyed by evaluation date and currency (Q9).
-        // Gate 2 §3-C bumped v2 → v3 so summaries cached under the old "best" eligibility are never served.
-        $cacheKey = 'purchasing:vs_best_summary_unfiltered:v3:'.BusinessTime::today()->toDateString().':IDR';
+        // Mission 07: the cached summary is keyed by evaluation date, currency (Q9), and benchmark version.
+        // Gate 2 §3-C bumped v2 → v3, Historical Benchmark integration bumped v3 → v4, and the procurement
+        // data version (PurchaseOrder::totalsCacheVersion()) joined the key in v5.
+        $cacheKey = 'purchasing:vs_best_summary_unfiltered:v5:'.BusinessTime::today()->toDateString().':IDR:'.HistoricalBenchmarkLine::cacheVersion()
+            .':'.PurchaseOrder::totalsCacheVersion();
         $this->assertTrue(Cache::has($cacheKey));
         $cachedSummary = Cache::get($cacheKey);
         $this->assertIsArray($cachedSummary);
@@ -199,17 +223,30 @@ class PriceComparisonServerTabsTest extends TestCase
 
     public function test_historical_view_exposes_accessible_live_status_region_and_prevents_synthetic_submit(): void
     {
+        config(['ui.flush_layout.enabled' => true]);
+
         $response = $this->actingAs($this->purchasing)
             ->get(route('purchasing.comparison.historical'));
 
         $response->assertOk();
         $response->assertSee('id="historicalResultsStatus" class="tw:sr-only" aria-live="polite"', false);
         $response->assertSee('id="historicalResults" class="tw:grid tw:gap-4" aria-busy="false"', false);
-        $response->assertSee('id="historicalChartAxisSwitch"', false);
-        $response->assertSee('data-historical-axis-mode="period"', false);
-        $response->assertSee('data-historical-axis-mode="material"', false);
-        $response->assertSee('id="historicalChartAxisCapNote"', false);
+        $response->assertSee('id="historicalChartDialog"', false);
+        $response->assertSee('data-comparison-open-chart', false);
+        $response->assertDontSee('id="historicalChart"', false);
+        $response->assertDontSee('id="historicalChartAxisSwitch"', false);
         $response->assertDontSee('id="historicalResults" class="tw:grid tw:gap-4" aria-live="polite"', false);
+
+        config(['ui.flush_layout.enabled' => false]);
+        $cardResponse = $this->actingAs($this->purchasing)
+            ->get(route('purchasing.comparison.historical'));
+        $cardResponse->assertOk();
+        $cardResponse->assertSee('id="historicalChartAxisSwitch"', false);
+        $cardResponse->assertSee('data-historical-axis-mode="period"', false);
+        $cardResponse->assertSee('data-historical-axis-mode="material"', false);
+        $cardResponse->assertSee('id="historicalChartAxisCapNote"', false);
+
+        config(['ui.flush_layout.enabled' => true]);
 
         $fragment = $this->actingAs($this->purchasing)
             ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
@@ -281,11 +318,14 @@ class PriceComparisonServerTabsTest extends TestCase
             ->get(route('purchasing.comparison.vs-best'));
 
         $response->assertOk();
-        $response->assertSee('<search class="tw:block tw:w-full"', false);
-        $response->assertSee('class="ui-vs-best-filter-grid"', false);
+        // Flush (default): the filter form is the 360 workbench filter column.
+        $response->assertSee('class="ui-workbench360__filter-grid" id="vsBestFilterForm"', false);
         $response->assertSee('id="vsBestTableSearch"', false);
         $response->assertSee('id="vsBestTableSearchClear"', false);
-        $response->assertSee('ui-date-range-picker--single-line', false);
+        $response->assertSee('id="vsBestPeriodDisplay"', false);
+        $response->assertSee('data-ui-browse-trigger', false);
+        // Material zoom inside the field (current-offer materials, `name|shape` values).
+        $this->assertMatchesRegularExpression('/id="vsBestMaterialSelect"[\s\S]*?data-lookup-entity="vs_best_materials"[\s\S]*?data-lookup-proxy-for="#vsBestMaterialSelect"/', $response->getContent());
         $response->assertSee('enterkeyhint="search"', false);
         $response->assertDontSee('id="vsBestPageLength"', false);
 
@@ -298,7 +338,7 @@ class PriceComparisonServerTabsTest extends TestCase
 
         $fragment->assertOk();
         $html = (string) $fragment->json('html');
-        $this->assertStringContainsString('class="ui-vs-best-filter-grid"', $html);
+        $this->assertStringContainsString('class="ui-workbench360__filter-grid" id="vsBestFilterForm"', $html);
         $this->assertStringContainsString('id="vsBestTableSearch"', $html);
         $this->assertStringContainsString('value="SKD11"', $html);
         $this->assertStringNotContainsString('id="vsBestPageLength"', $html);
@@ -318,5 +358,112 @@ class PriceComparisonServerTabsTest extends TestCase
         $this->assertStringNotContainsString("topEnd: 'search'", $scripts);
         $this->assertStringContainsString('adasi:ag-grid:loaded', $scripts);
         $this->assertStringContainsString('setSearch', $scripts);
+
+        // Card surface keeps its previous full-width search region and filter grid (a full page: the
+        // server-tab headers of the fragment request above must not carry over).
+        config(['ui.flush_layout.enabled' => false]);
+        $card = $this->flushHeaders()->actingAs($this->purchasing)->get(route('purchasing.comparison.vs-best'));
+        $card->assertOk();
+        $card->assertSee('<search class="tw:block tw:w-full"', false);
+        $card->assertSee('class="ui-vs-best-filter-grid"', false);
+        $card->assertSee('id="vsBestTableSearch"', false);
+        $card->assertDontSee('ui-workbench360__filter-grid', false);
+    }
+
+    public function test_historical_flush_renders_multi_material_summary_in_modal_while_card_keeps_inline_grid(): void
+    {
+        $flatMat = MaterialMaster::create([
+            'material_code' => '1.2316',
+            'normalized_code' => '1.2316',
+            'raw_category' => 'Tool Steel',
+            'hs_category' => MaterialMaster::HS_CATEGORY_ALLOY_FLAT_BAR_ROLLED,
+            'density_profile' => MaterialMaster::DENSITY_STEEL,
+            'manufacturer_scope' => MaterialMaster::MANUFACTURER_DAIDO,
+            'is_active' => true,
+            'created_by' => $this->purchasing->id,
+        ]);
+        $roundMat = MaterialMaster::create([
+            'material_code' => '1.2738',
+            'normalized_code' => '1.2738',
+            'raw_category' => 'Mold Steel',
+            'hs_category' => MaterialMaster::HS_CATEGORY_ALLOY_FLAT_BAR_ROLLED,
+            'density_profile' => MaterialMaster::DENSITY_STEEL,
+            'manufacturer_scope' => MaterialMaster::MANUFACTURER_DAIDO,
+            'is_active' => true,
+            'created_by' => $this->purchasing->id,
+        ]);
+
+        HistoricalBenchmarkLine::create([
+            'po_number' => 'PO-MODAL-1',
+            'po_number_normalized' => HistoricalBenchmarkLine::normalizePoNumber('PO-MODAL-1'),
+            'line_no' => 1,
+            'po_date' => '2026-02-01',
+            'po_datetime_utc' => Carbon::parse('2026-02-01 09:00:00', 'UTC'),
+            'po_year' => 2026,
+            'supplier_name' => 'PT Multi Test',
+            'supplier_id' => null,
+            'material_master_id' => $flatMat->id,
+            'material_code_snapshot' => '1.2316',
+            'shape' => PrItem::SHAPE_FLAT,
+            'key_dimension' => '25.0000',
+            'rounded_dimension' => 25,
+            'ordered_weight_kg' => '100.0000',
+            'currency' => 'IDR',
+            'price_per_kg' => '80000.0000',
+            'created_by' => $this->purchasing->id,
+        ]);
+        HistoricalBenchmarkLine::create([
+            'po_number' => 'PO-MODAL-2',
+            'po_number_normalized' => HistoricalBenchmarkLine::normalizePoNumber('PO-MODAL-2'),
+            'line_no' => 2,
+            'po_date' => '2026-02-02',
+            'po_datetime_utc' => Carbon::parse('2026-02-02 09:00:00', 'UTC'),
+            'po_year' => 2026,
+            'supplier_name' => 'PT Multi Test',
+            'supplier_id' => null,
+            'material_master_id' => $roundMat->id,
+            'material_code_snapshot' => '1.2738',
+            'shape' => PrItem::SHAPE_ROUND,
+            'key_dimension' => '50.0000',
+            'rounded_dimension' => 50,
+            'ordered_weight_kg' => '150.0000',
+            'currency' => 'IDR',
+            'price_per_kg' => '60000.0000',
+            'created_by' => $this->purchasing->id,
+        ]);
+
+        $materialParams = [
+            HistoricalPriceQueryService::encodeMaterialKey('1.2316', PrItem::SHAPE_FLAT, $flatMat->id),
+            HistoricalPriceQueryService::encodeMaterialKey('1.2738', PrItem::SHAPE_ROUND, $roundMat->id),
+        ];
+
+        config(['ui.flush_layout.enabled' => true]);
+        $flush = $this->actingAs($this->purchasing)
+            ->get(route('purchasing.comparison.historical', [
+                'materials' => $materialParams,
+            ]));
+
+        $flush->assertOk();
+        $html = (string) $flush->getContent();
+        $summaryPos = strpos($html, 'id="historicalMultiSummaryDialog"');
+        $gridPos = strpos($html, 'id="historicalMultiSummaryGrid"');
+        $overviewPos = strpos($html, 'id="historicalMultiOverview"');
+
+        $this->assertNotFalse($overviewPos);
+        $this->assertNotFalse($summaryPos);
+        $this->assertNotFalse($gridPos);
+        $this->assertLessThan($summaryPos, $overviewPos, 'Multi-material overview KPI block stays in top overview before modal dialogs');
+        $this->assertGreaterThan($summaryPos, $gridPos, 'Summary by Material grid sits inside #historicalMultiSummaryDialog');
+        $flush->assertSee('data-comparison-open-multi-summary', false);
+
+        config(['ui.flush_layout.enabled' => false]);
+        $card = $this->flushHeaders()->actingAs($this->purchasing)
+            ->get(route('purchasing.comparison.historical', [
+                'materials' => $materialParams,
+            ]));
+
+        $card->assertOk();
+        $card->assertSee('id="historicalMultiSummaryGrid"', false);
+        $card->assertDontSee('id="historicalMultiSummaryDialog"', false);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Export\Filters;
 
+use App\Models\GaClaim;
 use App\Models\PaymentVoucher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ final class PaymentVoucherExportFilters
             'department' => ['nullable', Rule::in(PaymentVoucher::DEPARTMENTS)],
             'status' => ['nullable', Rule::in(PaymentVoucher::STATUSES)],
             'payee_type' => ['nullable', Rule::in(PaymentVoucher::PAYEE_TYPES)],
+            'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ];
@@ -45,15 +47,20 @@ final class PaymentVoucherExportFilters
 
         foreach (['department' => 'source_department', 'status' => 'status', 'payee_type' => 'payee_type'] as $input => $column) {
             if (filled($filters[$input] ?? null)) {
-                $query->where($column, $filters[$input]);
+                $query->where($query->qualifyColumn($column), $filters[$input]);
             }
         }
 
+        if (filled($filters['claim_type'] ?? null)) {
+            $claimType = (string) $filters['claim_type'];
+            $query->whereHas('gaClaim', static fn (Builder $claim): Builder => $claim->where('claim_type', $claimType));
+        }
+
         if (filled($filters['date_from'] ?? null)) {
-            $query->where('voucher_date', '>=', $filters['date_from']);
+            $query->where($query->qualifyColumn('voucher_date'), '>=', $filters['date_from']);
         }
         if (filled($filters['date_to'] ?? null)) {
-            $query->where('voucher_date', '<=', $filters['date_to']);
+            $query->where($query->qualifyColumn('voucher_date'), '<=', $filters['date_to']);
         }
     }
 
@@ -82,6 +89,14 @@ final class PaymentVoucherExportFilters
                 PaymentVoucher::PAYEE_EMPLOYEE => 'payment_voucher.payee_types.employee',
                 PaymentVoucher::PAYEE_MANUAL => 'payment_voucher.payee_types.manual',
             ], 'options' => PaymentVoucher::PAYEE_TYPES],
+            ['name' => 'claim_type', 'type' => 'select', 'labels' => [
+                GaClaim::TYPE_ENTERTAINMENT_SALES => 'ga.types.entertainment_sales',
+                GaClaim::TYPE_BUSINESS_TRAVEL => 'ga.types.business_travel',
+                GaClaim::TYPE_REIMBURSE_CLAIM => 'ga.types.reimbursement',
+                GaClaim::TYPE_UPD_EMPLOYEE => 'ga.types.upd_employee',
+                GaClaim::TYPE_UPD_SALES => 'ga.types.upd_sales',
+                GaClaim::TYPE_ADVANCE_PAYMENT => 'ga.types.advance_payment',
+            ], 'options' => GaClaim::CLAIM_TYPES],
             ['name' => 'date_from', 'type' => 'date', 'label' => 'exports.advanced.filters.voucher_date_from'],
             ['name' => 'date_to', 'type' => 'date', 'label' => 'exports.advanced.filters.voucher_date_to'],
         ];

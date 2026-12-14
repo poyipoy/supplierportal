@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Materials\UnitCatalog;
+use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PrItem extends Model
 {
+    use HasHashids;
+
+    public const DEFAULT_UNIT = UnitCatalog::DEFAULT_UNIT;
+
     public const HS_SOURCE_AUTO = 'auto';
 
     public const HS_SOURCE_MANUAL = 'manual';
@@ -108,6 +114,7 @@ class PrItem extends Model
         'hs_code_manual_selected_at',
         'material_name',
         'quantity',
+        'unit',
         'shape',
         'thickness',
         'd_inner',

@@ -53,7 +53,7 @@
             </header>
 
             {{-- Tabs --}}
-            <nav class="tw:shrink-0 tw:flex tw:flex-wrap tw:gap-1 tw:border-b tw:border-outline-variant tw:px-4 tw:sm:px-5" role="tablist" aria-label="{{ __('smart_panel.title') }}">
+            <nav class="tw:shrink-0 tw:flex tw:gap-1 tw:overflow-x-auto tw:border-b tw:border-outline-variant tw:px-4 tw:sm:px-5" role="tablist" aria-label="{{ __('smart_panel.title') }}">
                 <button
                     type="button"
                     id="smart-panel-tab-chain"
@@ -62,7 +62,7 @@
                     aria-controls="smart-panel-pane-chain"
                     tabindex="0"
                     data-smart-panel-tab="chain"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:min-h-[42px] tw:py-2 tw:px-3 tw:text-ui-xs tw:font-semibold tw:border-0 tw:border-b-2 tw:border-primary tw:bg-transparent tw:text-primary-text"
+                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:py-[0.4375rem] tw:px-[0.9375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-primary tw:bg-transparent tw:text-primary-text"
                 >
                     <span>{{ __('smart_panel.tabs.chain') }}</span>
                     <span data-smart-panel-tab-count="chain" class="ui-smart-panel-tab-count ui-tabular-nums tw:hidden" hidden></span>
@@ -75,7 +75,7 @@
                     aria-controls="smart-panel-pane-preview"
                     tabindex="-1"
                     data-smart-panel-tab="preview"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:min-h-[42px] tw:py-2 tw:px-3 tw:text-ui-xs tw:font-semibold tw:border-0 tw:border-b-2 tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
+                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:py-[0.4375rem] tw:px-[0.9375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
                 >
                     <span>{{ __('smart_panel.tabs.preview') }}</span>
                     <span data-smart-panel-tab-count="preview" class="ui-smart-panel-tab-count ui-tabular-nums tw:hidden" hidden></span>
@@ -88,7 +88,7 @@
                     aria-controls="smart-panel-pane-sla"
                     tabindex="-1"
                     data-smart-panel-tab="sla"
-                    class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1.5 tw:min-h-[42px] tw:py-2 tw:px-3 tw:text-ui-xs tw:font-semibold tw:border-0 tw:border-b-2 tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
+                    class="ui-focus-ring tw:inline-flex tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:py-[0.4375rem] tw:px-[0.9375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
                 >
                     <span>{{ __('smart_panel.tabs.sla') }}</span>
                     <span data-smart-panel-tab-count="sla" class="ui-smart-panel-tab-count ui-tabular-nums tw:hidden" hidden></span>

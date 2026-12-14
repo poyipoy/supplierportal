@@ -1090,4 +1090,15 @@ return [
         'npk' => 'NPK',
         'npk_placeholder' => 'Contoh: 5391 (opsional)',
     ],
+    'record' => [
+        'tab_claim' => 'Klaim',
+        'tab_lines' => 'Rincian Baris',
+        'tab_resubmit' => 'Ajukan Ulang',
+        'tab_settlement' => 'Settlement',
+        'group_bank' => 'Rekening Bank',
+        'col_type' => 'Jenis',
+        'col_size' => 'Ukuran',
+        'type_receipt' => 'Nota dan invoice',
+        'type_refund_proof' => 'Bukti transfer',
+    ],
 ];

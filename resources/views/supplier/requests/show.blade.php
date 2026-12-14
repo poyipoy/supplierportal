@@ -15,138 +15,143 @@
         'all_unavailable' => 'neutral',
     ];
     $dimensionOrder = \App\Models\PrItem::FIXED_DIMENSION_ORDER;
+    $quotationTone = $quotation ? ($statusChipTones[$quotation->status] ?? 'neutral') : 'error';
+    $quotationLabel = $quotation ? \App\Support\StatusHelper::quotationLabel($quotation->status) : __('supplier_requests.not_responded');
+    $bottomTabs = $isCancelledForSupplier ? null : [
+        ['id' => 'request-items', 'label' => __('supplier_requests.detail.items'), 'count' => $pr->items->count()],
+    ];
 @endphp
 
 @section('content')
-<div class="tw:grid tw:gap-4">
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('supplier_requests.title') => route('supplier.requests.index'),
-        ($pr->pr_number ?? '-') => null,
-    ]" />
-
-    <x-ui.page-header
-        :title="__('supplier_requests.detail.title', ['number' => $pr->pr_number ?? '-'])"
-        :eyebrow="__('supplier_requests.eyebrow')"
-    >
-        @if($isCancelledForSupplier)
-            <x-slot:meta>
-                <x-ui.status-chip tone="error" icon="x-circle" size="md">{{ __('status.pr.cancelled') }}</x-ui.status-chip>
-            </x-slot:meta>
-        @endif
-        <x-slot:actions>
-            <x-ui.button :href="route('supplier.requests.index')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('supplier_requests.detail.back') }}</span>
-            </x-ui.button>
-            @if(! $isCancelledForSupplier && $action['url'])
-                <x-ui.button :href="$action['url']" size="sm" data-supplier-request-action="{{ $action['type'] }}">
-                    <span>{{ __('supplier_requests.actions.'.$action['type']) }}</span>
-                </x-ui.button>
+<x-ui.record-workspace
+    id="request-ws"
+    storage-key="supplier.request"
+    :variant="$isCancelledForSupplier ? 'single' : 'split'"
+    :bottom-tabs="$bottomTabs"
+    bottom-active="request-items"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="__('supplier_requests.detail.title', ['number' => $pr->pr_number ?? '-'])"
+            :eyebrow="__('supplier_requests.eyebrow')"
+            :breadcrumbs="[
+                __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
+                __('supplier_requests.title') => route('supplier.requests.index'),
+                ($pr->pr_number ?? '-') => null,
+            ]"
+            :record-nav="$recordNav ?? null"
+            menu-id="supplier-request-menu"
+        >
+            @if($isCancelledForSupplier)
+                <x-slot:status>
+                    <x-ui.status-chip tone="error" icon="x-circle" size="md">{{ __('status.pr.cancelled') }}</x-ui.status-chip>
+                </x-slot:status>
             @endif
-        </x-slot:actions>
-    </x-ui.page-header>
+            <x-slot:actions>
+                <x-ui.button :href="route('supplier.requests.index')" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('supplier_requests.detail.back') }}</span>
+                </x-ui.button>
+                @if(! $isCancelledForSupplier && $action['url'])
+                    <x-ui.button :href="$action['url']" size="sm" data-supplier-request-action="{{ $action['type'] }}">
+                        <span>{{ __('supplier_requests.actions.'.$action['type']) }}</span>
+                    </x-ui.button>
+                @endif
+            </x-slot:actions>
+        </x-ui.page-header>
+    </x-slot:header>
 
+    {{-- Top pane: the purchase requisition record as the supplier may see it (General | Control | Text). --}}
     @if($isCancelledForSupplier)
         <x-ui.alert tone="error" :title="__('supplier_requests.detail.cancelled_summary_title')">
             {{ __('supplier_requests.detail.cancelled_summary_body') }}
         </x-ui.alert>
 
-        <x-ui.form-section :title="__('supplier.copy.procurement_context')">
-            <dl class="tw:m-0 tw:grid tw:gap-3 tw:sm:grid-cols-2">
-                <div class="tw:rounded tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3">
-                    <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('supplier.copy.procurement_period') }}</dt>
-                    <dd class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $pr->period?->display_label ?? '-' }}</dd>
-                </div>
-                <div class="tw:rounded tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3">
-                    <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('supplier_requests.detail.cancelled_at') }}</dt>
-                    <dd class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:font-bold tw:text-on-surface ui-tabular-nums">
-                        {{ $cancelledAt ? $regionalFormatter->timestamp($cancelledAt, 'datetime_comma') : '-' }}
-                    </dd>
-                </div>
-            </dl>
-        </x-ui.form-section>
+        <x-ui.record-columns :count="2" id="request-info">
+            <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+                <x-ui.record-field :label="__('supplier.copy.requisition_reference')" :value="$pr->pr_number ?? '-'" />
+                <x-ui.record-field :label="__('supplier.copy.procurement_period')" :value="$pr->period?->display_label ?? '-'" />
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                <x-ui.record-field :label="__('supplier_requests.detail.cancelled_at')" :value="$cancelledAt ? $regionalFormatter->timestamp($cancelledAt, 'datetime_comma') : '-'" :numeric="true" />
+            </x-ui.record-fields>
+        </x-ui.record-columns>
     @else
-    <x-ui.form-section :title="__('supplier.copy.procurement_context')">
-        <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
-            <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.procurement_period') }}</div>
-                <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $pr->period?->display_label ?? '-' }}</div>
-            </div>
-            <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.requisition_reference') }}</div>
-                <div class="tw:font-bold tw:text-primary tw:text-ui-sm tw:mt-0.5">{{ $pr->pr_number ?? '-' }}</div>
-            </div>
-            <div class="tw:sm:col-span-2 tw:lg:col-span-1 tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.purchasing_instructions') }}</div>
-                <div class="tw:text-on-surface tw:text-ui-xs tw:mt-0.5">{{ $pr->notes ?: __('supplier.copy.no_additional_notes_provided') }}</div>
-            </div>
-        </div>
-        <div class="tw:mt-3">
-            @include('partials.procurement-logistics', ['port' => $pr->port_of_discharge, 'incoterm' => $pr->incoterm])
-        </div>
-    </x-ui.form-section>
-
-    <x-ui.form-section :title="__('supplier_requests.detail.my_quotation')" :description="__('supplier_requests.detail.my_quotation_description')">
-        <dl class="tw:m-0 tw:grid tw:gap-3 tw:sm:grid-cols-2">
-            <div>
-                <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('supplier.copy.my_quotation_status') }}</dt>
-                <dd class="tw:m-0 tw:mt-1">
-                    @if($quotation)
-                        <span class="ui-status-chip ui-status-chip--{{ $statusChipTones[$quotation->status] ?? 'neutral' }}">{{ \App\Support\StatusHelper::quotationLabel($quotation->status) }}</span>
-                    @else
-                        <span class="ui-status-chip ui-status-chip--error">{{ __('supplier_requests.not_responded') }}</span>
-                    @endif
-                </dd>
-            </div>
-            <div>
-                <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('supplier_requests.columns.estimated_delivery') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface ui-tabular-nums">{{ $quotation?->estimated_delivery ? $regionalFormatter->date($quotation->estimated_delivery) : '-' }}</dd>
-            </div>
-        </dl>
         @unless($action['url'])
-            <p class="tw:m-0 tw:mt-3 tw:text-ui-xs tw:text-on-surface-variant">{{ __('supplier_requests.no_action') }}</p>
+            <x-ui.alert tone="info">{{ __('supplier_requests.no_action') }}</x-ui.alert>
         @endunless
-    </x-ui.form-section>
 
-    <x-ui.data-table :title="__('supplier_requests.detail.items')" :description="__('supplier_requests.detail.items_description')">
-        <table class="ui-table tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full" id="supplierRequestItemsTable">
-            <thead>
-                <tr>
-                    <th scope="col" class="tw:text-center">{{ __('supplier.copy.no') }}</th>
-                    <th scope="col">{{ __('supplier.copy.material') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('supplier.copy.qty') }}</th>
-                    @foreach($dimensionOrder as $dimension)
-                        <th scope="col" class="tw:text-end">{{ \App\Models\PrItem::dimensionLabel($dimension) }}</th>
-                    @endforeach
-                    <th scope="col" class="tw:text-end">{{ __('supplier.copy.kg_per_unit') }}</th>
-                    <th scope="col" class="tw:text-end">{{ __('supplier.copy.total_kg') }}</th>
-                    <th scope="col">{{ __('supplier.copy.notes') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($pr->items as $index => $item)
-                    @php
-                        $relevant = \App\Models\PrItem::relevantDimensionFields($item->shape);
-                    @endphp
-                    <tr>
-                        <td class="tw:text-center ui-tabular-nums tw:text-on-surface-variant">{{ $index + 1 }}</td>
-                        <td class="ui-col-data-name">
-                            <div class="tw:font-bold tw:text-on-surface">{{ $item->material_name }}</div>
-                            <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5">{{ $item->hs_code ? 'HS '.$item->hs_code.' · ' : '' }}{{ $item->shape ?: '-' }}</div>
-                        </td>
-                        <td class="tw:text-end ui-tabular-nums tw:font-semibold">{{ $item->quantity_value }}</td>
-                        @foreach($dimensionOrder as $dimension)
-                            <td class="tw:text-end ui-tabular-nums">{{ in_array($dimension, $relevant, true) ? \App\Support\NumberFormat::maxDecimals($item->{$dimension}) : '—' }}</td>
-                        @endforeach
-                        <td class="tw:text-end ui-tabular-nums">{{ \App\Support\NumberFormat::maxDecimals($item->weight_needed) }}</td>
-                        <td class="tw:text-end ui-tabular-nums tw:font-semibold">{{ \App\Support\NumberFormat::maxDecimals($item->total_weight) }}</td>
-                        <td class="tw:text-on-surface-variant ui-col-data-name">{{ $item->remark ?: '—' }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </x-ui.data-table>
+        <x-ui.record-columns :count="3" id="request-info">
+            <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+                <x-ui.record-field :label="__('supplier.copy.requisition_reference')" :value="$pr->pr_number ?? '-'" />
+                <x-ui.record-field :label="__('supplier.copy.procurement_period')" :value="$pr->period?->display_label ?? '-'" />
+                <x-ui.record-field :label="__('procurement.logistics.port_of_discharge')" :value="\App\Support\Procurement\LogisticsTerms::portLabel($pr->port_of_discharge)" />
+                <x-ui.record-field :label="__('procurement.logistics.incoterm')" :value="\App\Support\Procurement\LogisticsTerms::incotermLabel($pr->incoterm)" />
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                <x-ui.record-field :label="__('supplier.copy.my_quotation_status')">
+                    <x-ui.status-chip :tone="$quotationTone" size="sm">{{ $quotationLabel }}</x-ui.status-chip>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('supplier_requests.columns.estimated_delivery')" :value="$quotation?->estimated_delivery ? $regionalFormatter->date($quotation->estimated_delivery) : '-'" :numeric="true" />
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('common.record_workspace.group_text')">
+                <x-ui.record-field :label="__('supplier.copy.purchasing_instructions')" :value="$pr->notes ?: __('supplier.copy.no_additional_notes_provided')" :wide="true" />
+            </x-ui.record-fields>
+        </x-ui.record-columns>
     @endif
-</div>
+
+    @unless($isCancelledForSupplier)
+        <x-slot:bottom>
+            {{-- Requested items: wide per-shape dimension matrix, kept as a semantic table. --}}
+            <x-ui.record-pane id="request-items" :active="true">
+                <div>
+                    <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('supplier_requests.detail.items') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('supplier_requests.detail.items_description') }}</p>
+                </div>
+                <div class="ui-table-responsive">
+                    <table class="ui-table tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full" id="supplierRequestItemsTable">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="tw:text-center">{{ __('supplier.copy.no') }}</th>
+                                <th scope="col">{{ __('supplier.copy.material') }}</th>
+                                <th scope="col" class="tw:text-end">{{ __('supplier.copy.qty') }}</th>
+                                @foreach($dimensionOrder as $dimension)
+                                    <th scope="col" class="tw:text-end">{{ \App\Models\PrItem::dimensionLabel($dimension) }}</th>
+                                @endforeach
+                                <th scope="col" class="tw:text-end">{{ __('supplier.copy.kg_per_unit') }}</th>
+                                <th scope="col" class="tw:text-end">{{ __('supplier.copy.total_kg') }}</th>
+                                <th scope="col">{{ __('supplier.copy.notes') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($pr->items as $index => $item)
+                                @php
+                                    $relevant = \App\Models\PrItem::relevantDimensionFields($item->shape);
+                                @endphp
+                                <tr>
+                                    <td class="tw:text-center ui-tabular-nums tw:text-on-surface-variant">{{ $index + 1 }}</td>
+                                    <td class="ui-col-data-name">
+                                        <div class="tw:font-bold tw:text-on-surface">{{ $item->material_name }}</div>
+                                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5">{{ $item->hs_code ? 'HS '.$item->hs_code.' · ' : '' }}{{ $item->shape ?: '-' }}</div>
+                                    </td>
+                                    <td class="tw:text-end ui-tabular-nums tw:font-semibold">{{ $item->quantity_value }}</td>
+                                    @foreach($dimensionOrder as $dimension)
+                                        <td class="tw:text-end ui-tabular-nums">{{ in_array($dimension, $relevant, true) ? \App\Support\NumberFormat::maxDecimals($item->{$dimension}) : '-' }}</td>
+                                    @endforeach
+                                    <td class="tw:text-end ui-tabular-nums">{{ \App\Support\NumberFormat::maxDecimals($item->weight_needed) }}</td>
+                                    <td class="tw:text-end ui-tabular-nums tw:font-semibold">{{ \App\Support\NumberFormat::maxDecimals($item->total_weight) }}</td>
+                                    <td class="tw:text-on-surface-variant ui-col-data-name">{{ $item->remark ?: '-' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-ui.record-pane>
+        </x-slot:bottom>
+    @endunless
+</x-ui.record-workspace>
 @endsection

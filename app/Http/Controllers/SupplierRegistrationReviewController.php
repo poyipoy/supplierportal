@@ -14,6 +14,7 @@ use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\SupplierRegistrationService;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\SupplierRegistrationGridBuilder;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -44,6 +45,7 @@ class SupplierRegistrationReviewController extends Controller
         $statusFilter = strtoupper((string) ($validated['status'] ?? 'ALL'));
         $initialSearch = trim((string) ($validated['search'] ?? $validated['q'] ?? ''));
         $ssr = $grid->ssrPayload($request, $statusFilter);
+        PurchasingNavigation::rememberRowWindow('supplier-registrations.index', $ssr['gridInitialRows'] ?? []);
 
         $counts = [
             'ALL' => SupplierRegistrationAttempt::count(),
@@ -86,7 +88,10 @@ class SupplierRegistrationReviewController extends Controller
             'q' => ['nullable', 'string', 'max:120'],
         ]);
 
-        return $grid->gridResponse($request);
+        $response = $grid->gridResponse($request);
+        PurchasingNavigation::rememberRowWindow('supplier-registrations.index', $response->rows);
+
+        return $response;
     }
 
     /**
@@ -123,6 +128,7 @@ class SupplierRegistrationReviewController extends Controller
             'history' => $history,
             'audits' => $attempt->audits,
             'activeAccess' => $activeAccess,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('supplier-registrations.index', 'supplier-registrations.show', $attempt->getRouteKey()),
         ]);
     }
 

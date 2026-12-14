@@ -4,6 +4,8 @@
     $grGridColumns = $grGridColumns ?? \App\Http\Controllers\LocalGoodsReceiptTableController::gridColumnDefinitions($readOnly);
     $grTableViewPayload = $grTableViewPayload ?? \App\Support\Grid\TableViewRegistry::ssrPayload(auth()->user(), $grTableKey, request());
     $grPageSize = $grPageSize ?? \App\Support\Grid\GridRequest::DEFAULT_PAGE_SIZE;
+    // Record workspace pages pass a fill height so the grid takes the satellite pane instead of the default page height.
+    $grHeight = $grHeight ?? null;
 @endphp
 <div class="tw:grid tw:gap-3">
     {{-- Detail variant enforces Hybrid Striping (.ui-col-data-name on Goods Description) --}}
@@ -12,6 +14,8 @@
         data-gr-table
         :data-read-only="$readOnly ? '1' : '0'"
         variant="detail"
+        mode="records"
+        drill-action="detail"
         :table-key="$grTableKey"
         :title="__('local_procurement.labels.gr_list')"
         :data-url="route($routePrefix.'.goods-receipts.grid-data', $purchaseOrder)"
@@ -23,6 +27,7 @@
         :initial-rows="$grInitialRows ?? null"
         :initial-pagination="$grInitialPagination ?? null"
         :page-size="$grPageSize"
+        :height="$grHeight"
         command-bar
         searchable
         search-name="search"

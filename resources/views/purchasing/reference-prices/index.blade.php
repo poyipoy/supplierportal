@@ -21,40 +21,101 @@
     </div>
 </div>
 
-{{-- DIALOG: Import Excel (Shared Component) --}}
-<x-ui.dialog name="referencePriceImportDialog" maxWidth="lg" :title="__($rp.'.rules.dialog_title')" :description="__($rp.'.rules.dialog_description')">
-    <form method="POST" action="{{ route($prefix.'.rules.import-preview') }}" enctype="multipart/form-data" class="tw:grid tw:gap-4">
-        @csrf
-        <x-ui.select name="import_mode" :label="__($rp.'.rules.import_mode')" required>
-            <option value="{{ \App\Models\ReferencePriceImport::MODE_REPLACE }}">{{ __($rp.'.rules.mode_replace') }}</option>
-            <option value="{{ \App\Models\ReferencePriceImport::MODE_MERGE }}">{{ __($rp.'.rules.mode_merge') }}</option>
-        </x-ui.select>
-        <x-ui.input name="sheet_name" :label="__($rp.'.rules.sheet_name')" value="Kategori" required />
-        <x-ui.file-upload
-            name="file"
-            id="referencePriceUploadFile"
-            :label="__($rp.'.rules.upload_file')"
-            :max-size-mb="10"
-            accept=".xlsx"
-            required
-        />
-        <div class="tw:flex tw:items-center tw:justify-end tw:gap-2 tw:pt-2">
-            <x-ui.button type="button" variant="outline" size="sm" @click="closeDialog()">{{ __($rp.'.cancel') }}</x-ui.button>
-            <x-ui.button type="submit" variant="primary" size="sm">
-                <x-ui.icon name="file-search" size="sm" />
-                <span>{{ __($rp.'.rules.preview_button') }}</span>
-            </x-ui.button>
-        </div>
-    </form>
-</x-ui.dialog>
+{{-- DIALOG: Import Rule Excel (Infor LN dialog) --}}
+@php
+    $ruleHelpId = 'referencePriceImportDialogHelp';
+    $benchmarkHelpId = 'benchmarkImportModalHelp';
+    $supersedeHelpId = 'referencePriceSupersedeHelp';
+@endphp
+<dialog class="ui-native-dialog ui-infor-dialog" id="referencePriceImportDialog" aria-labelledby="referencePriceImportDialogLabel" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form method="POST" action="{{ route($prefix.'.rules.import-preview') }}" enctype="multipart/form-data" class="modal-content" id="referencePriceImportForm">
+            @csrf
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="referencePriceImportDialogLabel">
+                    {{ __($rp.'.rules.dialog_title') }}
+                </h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('common.actions.close')" data-ui-modal-close />
+            </div>
 
-{{-- MODAL: Import Historical Benchmark Prices --}}
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="file-search" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.rules.preview_button') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
+                </div>
+                <div class="ui-infor-dialog__commands-group">
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.help') }}"
+                        aria-expanded="false"
+                        aria-controls="{{ $ruleHelpId }}"
+                        data-ui-tooltip="{{ __('table.toolbar.help') }}"
+                        data-infor-help-toggle
+                    >
+                        <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                    </button>
+                </div>
+            </div>
+
+            <p id="{{ $ruleHelpId }}" class="ui-infor-dialog__help" hidden>{{ __($rp.'.rules.dialog_description') }}</p>
+
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="ruleImportMode" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.rules.import_mode') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <select name="import_mode" id="ruleImportMode" class="ui-select ui-select--sm" required>
+                            <option value="{{ \App\Models\ReferencePriceImport::MODE_REPLACE }}">{{ __($rp.'.rules.mode_replace') }}</option>
+                            <option value="{{ \App\Models\ReferencePriceImport::MODE_MERGE }}">{{ __($rp.'.rules.mode_merge') }}</option>
+                        </select>
+                    </div>
+
+                    <label for="ruleSheetName" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.rules.sheet_name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <input type="text" name="sheet_name" id="ruleSheetName" value="Kategori" class="ui-input ui-input--sm" required>
+                    </div>
+
+                    <label for="referencePriceUploadFile" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.rules.upload_file') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.file-upload
+                            variant="infor"
+                            name="file"
+                            id="referencePriceUploadFile"
+                            :label="__($rp.'.rules.upload_file')"
+                            :max-size-mb="10"
+                            accept=".xlsx"
+                            required
+                        />
+                    </div>
+                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.rules.upload_file') }}</span>
+                <span>XLSX (10 MB)</span>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+{{-- MODAL: Import Historical Benchmark Prices (Infor LN dialog) --}}
 <dialog
-    class="ui-native-dialog"
+    class="ui-native-dialog ui-infor-dialog"
     id="benchmarkImportModal"
     aria-labelledby="benchmarkImportModalLabel"
     closedby="any"
-    style="--ui-dialog-max-width: 38rem;"
+    style="--ui-dialog-max-width: 42rem;"
 >
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form
@@ -68,123 +129,190 @@
             data-async-summary-skip-file-errors="true"
         >
             @csrf
-            <div class="modal-header tw:items-start">
-                <div class="tw:min-w-0">
-                    <h2 class="modal-title tw:m-0 tw:text-ui-base tw:font-bold tw:leading-snug" id="benchmarkImportModalLabel">{{ __($rp.'.historical_import.dialog_title') }}</h2>
-                    <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">{{ __($rp.'.historical_import.dialog_description') }}</p>
-                </div>
-                <button type="button" class="btn-close tw:mt-0.5 tw:shrink-0" data-ui-modal-close aria-label="{{ __($rp.'.cancel') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="benchmarkImportModalLabel">{{ __($rp.'.historical_import.dialog_title') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__($rp.'.cancel')" data-ui-modal-close />
             </div>
-            <div class="modal-body tw:grid tw:gap-3">
+
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="file-search" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.historical_import.preview_button') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
+                </div>
+                <div class="ui-infor-dialog__commands-group">
+                    <a href="{{ route($prefix.'.benchmark.template') }}" download data-no-loader class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="download" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label">{{ __($rp.'.historical_import.download_template') }}</span>
+                    </a>
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.help') }}"
+                        aria-expanded="false"
+                        aria-controls="{{ $benchmarkHelpId }}"
+                        data-ui-tooltip="{{ __('table.toolbar.help') }}"
+                        data-infor-help-toggle
+                    >
+                        <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                    </button>
+                </div>
+            </div>
+
+            <p id="{{ $benchmarkHelpId }}" class="ui-infor-dialog__help" hidden>{{ __($rp.'.historical_import.dialog_description') }} {{ __($rp.'.historical_import.template_callout') }}</p>
+
+            <div class="modal-body tw:space-y-4">
                 <div data-async-error-summary hidden></div>
 
-                <div class="tw:flex tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3 tw:py-2">
-                    <span class="tw:min-w-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __($rp.'.historical_import.template_callout') }}</span>
-                    <x-ui.button variant="outline" size="sm" :href="route($prefix.'.benchmark.template')" download data-no-loader class="tw:shrink-0">
-                        <x-ui.icon name="download" size="sm" />
-                        <span>{{ __($rp.'.historical_import.download_template') }}</span>
-                    </x-ui.button>
-                </div>
-
-                <div class="tw:grid tw:grid-cols-1 tw:gap-3 tw:sm:grid-cols-12 tw:items-start">
-                    <div class="tw:min-w-0 tw:sm:col-span-7">
-                        <x-ui.select name="import_mode" id="benchmarkImportMode" :label="__($rp.'.historical_import.import_mode')" required>
+                <div class="ui-infor-dialog__fields">
+                    <label for="benchmarkImportMode" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.historical_import.import_mode') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <select name="import_mode" id="benchmarkImportMode" class="ui-select ui-select--sm" required>
                             <option value="{{ \App\Models\ReferencePriceImport::MODE_MERGE }}">{{ __($rp.'.historical_import.mode_merge') }}</option>
                             <option value="{{ \App\Models\ReferencePriceImport::MODE_REPLACE }}">{{ __($rp.'.historical_import.mode_replace') }}</option>
-                        </x-ui.select>
+                        </select>
                     </div>
-                    <div class="tw:min-w-0 tw:sm:col-span-5">
-                        <x-ui.input
+
+                    <label for="benchmarkSheetName" class="ui-infor-dialog__label">
+                        {{ __($rp.'.historical_import.sheet_name') }}:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <input
+                            type="text"
                             name="sheet_name"
                             id="benchmarkSheetName"
-                            :label="__($rp.'.historical_import.sheet_name')"
-                            :placeholder="__($rp.'.historical_import.sheet_name_placeholder')"
-                            :helper="__($rp.'.historical_import.sheet_name_help')"
+                            class="ui-input ui-input--sm"
+                            placeholder="{{ __($rp.'.historical_import.sheet_name_placeholder') }}"
+                            aria-describedby="benchmarkSheetNameHelp"
                             maxlength="50"
                             autocorrect="off"
                             autocapitalize="none"
                             spellcheck="false"
+                        >
+                        <p id="benchmarkSheetNameHelp" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __($rp.'.historical_import.sheet_name_help') }}</p>
+                    </div>
+
+                    <label for="benchmarkUploadFile" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.historical_import.upload_file') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.file-upload
+                            variant="infor"
+                            name="file"
+                            id="benchmarkUploadFile"
+                            :label="__($rp.'.historical_import.upload_file')"
+                            :helper="__($rp.'.historical_import.upload_helper')"
+                            :max-size-mb="10"
+                            accept=".xlsx,.csv"
+                            :allowed-extensions="['xlsx', 'csv']"
+                            required
                         />
                     </div>
                 </div>
-
-                <x-ui.file-upload
-                    name="file"
-                    id="benchmarkUploadFile"
-                    class="tw:h-auto"
-                    :label="__($rp.'.historical_import.upload_file')"
-                    :helper="__($rp.'.historical_import.upload_helper')"
-                    :max-size-mb="10"
-                    accept=".xlsx,.csv"
-                    :allowed-extensions="['xlsx', 'csv']"
-                    required
-                />
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close>{{ __($rp.'.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" variant="primary" size="sm">
-                    <x-ui.icon name="file-search" size="sm" />
-                    <span>{{ __($rp.'.historical_import.preview_button') }}</span>
-                </x-ui.button>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.historical_import.upload_file') }}</span>
+                <span>XLSX / CSV (10 MB)</span>
             </div>
         </form>
     </div>
 </dialog>
 
 {{-- MODAL: Add Category --}}
-<dialog class="ui-native-dialog" id="referencePriceAddCategoryModal" aria-labelledby="addCatModalLabel" closedby="any">
-    <div class="modal-dialog">
+<dialog class="ui-native-dialog ui-infor-dialog" id="referencePriceAddCategoryModal" aria-labelledby="addCatModalLabel" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" action="{{ route($prefix.'.rules.category.save') }}" class="modal-content" id="referencePriceAddCategoryForm">
             @csrf
             <input type="hidden" name="form_mode" value="create">
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="addCatModalLabel">{{ __($rp.'.rules.add_category') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('common.actions.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="addCatModalLabel">{{ __($rp.'.rules.add_category') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('common.actions.close')" data-ui-modal-close />
             </div>
-            <div class="modal-body tw:grid tw:gap-3">
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.save') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
+                </div>
+            </div>
+            <div class="modal-body tw:space-y-4">
                 @if(session('error') && old('form_mode') === 'create')
                     <x-ui.alert tone="error" class="tw:mb-0">{{ session('error') }}</x-ui.alert>
                 @endif
-                <x-ui.input name="category_key" id="addCatKey" :label="__($rp.'.rules.category_key')" :value="old('form_mode') === 'create' ? old('category_key') : ''" placeholder="e.g. 701-800" required />
-                <x-ui.input name="category_name" id="addCatName" :label="__($rp.'.rules.category_name')" :value="old('form_mode') === 'create' ? old('category_name') : ''" placeholder="e.g. 701-800" required />
-                <div class="tw:grid tw:grid-cols-2 tw:gap-2">
-                    <x-ui.input type="number" name="dimension_min" id="addCatMin" :label="__($rp.'.rules.dimension_min')" :value="old('form_mode') === 'create' ? old('dimension_min') : ''" min="1" required />
-                    <x-ui.input type="number" name="dimension_max" id="addCatMax" :label="__($rp.'.rules.dimension_max')" :value="old('form_mode') === 'create' ? old('dimension_max') : ''" min="1" required />
+                <div class="ui-infor-dialog__fields">
+                    <label for="addCatKey" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.category_key') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="text" name="category_key" id="addCatKey" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'create' ? old('category_key') : '' }}" placeholder="e.g. 701-800" required></div>
+
+                    <label for="addCatName" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.category_name') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="text" name="category_name" id="addCatName" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'create' ? old('category_name') : '' }}" placeholder="e.g. 701-800" required></div>
+
+                    <label for="addCatMin" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.dimension_min') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="number" name="dimension_min" id="addCatMin" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('form_mode') === 'create' ? old('dimension_min') : '' }}" min="1" required></div>
+
+                    <label for="addCatMax" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.dimension_max') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="number" name="dimension_max" id="addCatMax" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('form_mode') === 'create' ? old('dimension_max') : '' }}" min="1" required></div>
                 </div>
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close>{{ __($rp.'.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" variant="primary" size="sm">{{ __($rp.'.save') }}</x-ui.button>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.rules.add_category') }}</span>
+                <span>{{ __($rp.'.rules.category_key') }}</span>
             </div>
         </form>
     </div>
 </dialog>
 
 {{-- MODAL: Edit Category --}}
-<dialog class="ui-native-dialog" id="referencePriceEditCategoryModal" aria-labelledby="editCatModalLabel" closedby="any">
-    <div class="modal-dialog">
+<dialog class="ui-native-dialog ui-infor-dialog" id="referencePriceEditCategoryModal" aria-labelledby="editCatModalLabel" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" action="{{ route($prefix.'.rules.category.save') }}" class="modal-content" id="referencePriceEditCategoryForm">
             @csrf
             <input type="hidden" name="form_mode" value="edit">
             <input type="hidden" name="rule_id" id="editRuleId" value="{{ old('form_mode') === 'edit' ? old('rule_id') : '' }}">
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="editCatModalLabel">{{ __($rp.'.rules.edit_category') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('common.actions.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="editCatModalLabel">{{ __($rp.'.rules.edit_category') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('common.actions.close')" data-ui-modal-close />
             </div>
-            <div class="modal-body tw:grid tw:gap-3">
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.save') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
+                </div>
+            </div>
+            <div class="modal-body tw:space-y-4">
                 @if(session('error') && old('form_mode') === 'edit')
                     <x-ui.alert tone="error" class="tw:mb-0">{{ session('error') }}</x-ui.alert>
                 @endif
-                <x-ui.input name="category_key" id="editCatKey" :label="__($rp.'.rules.category_key')" :value="old('form_mode') === 'edit' ? old('category_key') : ''" required />
-                <x-ui.input name="category_name" id="editCatName" :label="__($rp.'.rules.category_name')" :value="old('form_mode') === 'edit' ? old('category_name') : ''" required />
-                <div class="tw:grid tw:grid-cols-2 tw:gap-2">
-                    <x-ui.input type="number" name="dimension_min" id="editCatMin" :label="__($rp.'.rules.dimension_min')" :value="old('form_mode') === 'edit' ? old('dimension_min') : ''" min="1" required />
-                    <x-ui.input type="number" name="dimension_max" id="editCatMax" :label="__($rp.'.rules.dimension_max')" :value="old('form_mode') === 'edit' ? old('dimension_max') : ''" min="1" required />
+                <div class="ui-infor-dialog__fields">
+                    <label for="editCatKey" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.category_key') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="text" name="category_key" id="editCatKey" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'edit' ? old('category_key') : '' }}" required></div>
+
+                    <label for="editCatName" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.category_name') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="text" name="category_name" id="editCatName" class="ui-input ui-input--sm" value="{{ old('form_mode') === 'edit' ? old('category_name') : '' }}" required></div>
+
+                    <label for="editCatMin" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.dimension_min') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="number" name="dimension_min" id="editCatMin" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('form_mode') === 'edit' ? old('dimension_min') : '' }}" min="1" required></div>
+
+                    <label for="editCatMax" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.rules.dimension_max') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input type="number" name="dimension_max" id="editCatMax" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('form_mode') === 'edit' ? old('dimension_max') : '' }}" min="1" required></div>
                 </div>
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close>{{ __($rp.'.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" variant="primary" size="sm">{{ __($rp.'.save') }}</x-ui.button>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.rules.edit_category') }}</span>
+                <span>{{ __($rp.'.rules.category_key') }}</span>
             </div>
         </form>
     </div>
@@ -192,101 +320,210 @@
 
 @if(\App\Support\Procurement\ProcurementFeatures::legacyReferencePriceWritesEnabled())
 {{-- Legacy Modals (Create, Supersede, Void, Notes) --}}
-<dialog class="ui-native-dialog" id="referencePriceCreateModal" aria-labelledby="referencePriceCreateTitle" closedby="any">
-    <div class="modal-dialog modal-dialog-centered">
+<dialog class="ui-native-dialog ui-infor-dialog" id="referencePriceCreateModal" aria-labelledby="referencePriceCreateTitle" closedby="any" style="--ui-dialog-max-width: 42rem;">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" action="{{ route($prefix.'.store') }}" class="modal-content">
             @csrf
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="referencePriceCreateTitle">{{ __($rp.'.add') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __($rp.'.cancel') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="referencePriceCreateTitle">{{ __($rp.'.add') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__($rp.'.cancel')" data-ui-modal-close />
             </div>
-            <div class="modal-body tw:grid tw:gap-3">
-                <x-ui.searchable-select name="material_code" id="referencePriceMaterialCode" :label="__($rp.'.material_code')" :options="$materialOptions" required :placeholder="__($rp.'.search_placeholder')" />
-                <x-ui.select name="shape" id="referencePriceShape" :label="__($rp.'.shape')" required>
-                    <option value="">{{ __($rp.'.all_shapes') }}</option>
-                    @foreach($shapes as $shape)<option value="{{ $shape }}" @selected(old('shape') === $shape)>{{ $shape }}</option>@endforeach
-                </x-ui.select>
-                <div class="tw:grid tw:grid-cols-2 tw:gap-2">
-                    <x-ui.input name="dimension_min" id="referencePriceDimMin" type="number" step="1" min="1" :label="__($rp.'.dimension_min')" :value="old('dimension_min')" required />
-                    <x-ui.input name="dimension_max" id="referencePriceDimMax" type="number" step="1" min="1" :label="__($rp.'.dimension_max')" :value="old('dimension_max')" required />
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.save') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
                 </div>
-                <div class="tw:grid tw:grid-cols-2 tw:gap-2">
-                    <x-ui.select name="currency" id="referencePriceCurrency" :label="__($rp.'.currency')" required>
-                        @foreach($currencies as $currency)<option value="{{ $currency }}" @selected(old('currency', 'USD') === $currency)>{{ $currency }}</option>@endforeach
-                    </x-ui.select>
-                    <x-ui.input name="price_per_kg" id="referencePricePerKg" type="number" step="0.0001" min="0.0001" :label="__($rp.'.price_per_kg')" :value="old('price_per_kg')" required />
-                </div>
-                <div class="tw:grid tw:grid-cols-2 tw:gap-2">
-                    <x-ui.date-picker name="valid_from" id="referencePriceValidFrom" :label="__($rp.'.valid_from')" :value="old('valid_from', now()->toDateString())" required />
-                    <x-ui.date-picker name="valid_until" id="referencePriceValidUntil" :label="__($rp.'.valid_until')" :value="old('valid_until')" :helper="__($rp.'.open_ended')" />
-                </div>
-                <x-ui.textarea name="notes" id="referencePriceNotes" :label="__($rp.'.notes')" rows="2" maxlength="1000">{{ old('notes') }}</x-ui.textarea>
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close>{{ __($rp.'.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" variant="primary" size="sm">{{ __($rp.'.save') }}</x-ui.button>
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label id="referencePriceMaterialCode-label" for="referencePriceMaterialCode" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.material_code') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="materials"
+                            name="material_code"
+                            id="referencePriceMaterialCode"
+                            mode="select"
+                            value-key="code"
+                            :value="old('material_code', '')"
+                            :display-value="old('material_code', '')"
+                            :placeholder="__($rp.'.search_placeholder')"
+                            :required="true"
+                            :input-class="$errors->has('material_code') ? 'is-invalid' : ''"
+                        />
+                    </div>
+
+                    <label for="referencePriceShape" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.shape') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <select name="shape" id="referencePriceShape" class="ui-select ui-select--sm" required>
+                            <option value="">{{ __($rp.'.all_shapes') }}</option>
+                            @foreach($shapes as $shape)<option value="{{ $shape }}" @selected(old('shape') === $shape)>{{ $shape }}</option>@endforeach
+                        </select>
+                    </div>
+
+                    <label for="referencePriceDimMin" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.dimension_min') }} <span class="tw:text-error" aria-hidden="true">*</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control tw:grid tw:grid-cols-2 tw:gap-2">
+                        <input name="dimension_min" id="referencePriceDimMin" type="number" step="1" min="1" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('dimension_min') }}" aria-label="{{ __($rp.'.dimension_min') }}" required>
+                        <input name="dimension_max" id="referencePriceDimMax" type="number" step="1" min="1" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('dimension_max') }}" aria-label="{{ __($rp.'.dimension_max') }}" placeholder="{{ __($rp.'.dimension_max') }}" required>
+                    </div>
+
+                    <label for="referencePriceCurrency" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.price_per_kg') }} <span class="tw:text-error" aria-hidden="true">*</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control tw:grid tw:grid-cols-[7rem_minmax(0,1fr)] tw:gap-2">
+                        <select name="currency" id="referencePriceCurrency" class="ui-select ui-select--sm" aria-label="{{ __($rp.'.currency') }}" required>
+                            @foreach($currencies as $currency)<option value="{{ $currency }}" @selected(old('currency', 'USD') === $currency)>{{ $currency }}</option>@endforeach
+                        </select>
+                        <input name="price_per_kg" id="referencePricePerKg" type="number" step="0.0001" min="0.0001" class="ui-input ui-input--sm ui-tabular-nums" value="{{ old('price_per_kg') }}" aria-label="{{ __($rp.'.price_per_kg') }}" required>
+                    </div>
+
+                    <label for="referencePriceValidFrom" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __($rp.'.valid_from') }} <span class="tw:text-error" aria-hidden="true">*</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-2">
+                        <x-ui.date-picker name="valid_from" id="referencePriceValidFrom" :value="old('valid_from', now()->toDateString())" required size="sm" />
+                        <x-ui.date-picker name="valid_until" id="referencePriceValidUntil" :value="old('valid_until')" :helper="__($rp.'.open_ended')" size="sm" />
+                    </div>
+
+                    <label for="referencePriceNotes" class="ui-infor-dialog__label">{{ __($rp.'.notes') }}:</label>
+                    <div class="ui-infor-dialog__control">
+                        <textarea name="notes" id="referencePriceNotes" class="ui-textarea" rows="2" maxlength="1000">{{ old('notes') }}</textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.add') }}</span>
+                <span>{{ __($rp.'.material_code') }}</span>
             </div>
         </form>
     </div>
 </dialog>
 
-<dialog class="ui-native-dialog" id="referencePriceSupersedeModal" aria-labelledby="referencePriceSupersedeTitle" closedby="any">
-    <div class="modal-dialog modal-dialog-centered">
+<dialog class="ui-native-dialog ui-infor-dialog" id="referencePriceSupersedeModal" aria-labelledby="referencePriceSupersedeTitle" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" action="" class="modal-content" data-reference-price-form>
             @csrf
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="referencePriceSupersedeTitle" data-title-template="{{ __($rp.'.supersede_title', ['material' => '__MATERIAL__']) }}">{{ __($rp.'.supersede') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __($rp.'.cancel') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="referencePriceSupersedeTitle" data-title-template="{{ __($rp.'.supersede_title', ['material' => '__MATERIAL__']) }}">{{ __($rp.'.supersede') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__($rp.'.cancel')" data-ui-modal-close />
             </div>
-            <div class="modal-body tw:grid tw:gap-3">
-                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __($rp.'.supersede_help') }}</p>
-                <x-ui.input name="price_per_kg" id="supersedePrice" type="number" step="0.0001" min="0.0001" :label="__($rp.'.price_per_kg')" required />
-                <x-ui.date-picker name="valid_from" id="supersedeValidFrom" :label="__($rp.'.valid_from')" required />
-                <x-ui.date-picker name="valid_until" id="supersedeValidUntil" :label="__($rp.'.valid_until')" :helper="__($rp.'.open_ended')" />
-                <x-ui.textarea name="notes" id="supersedeNotes" :label="__($rp.'.notes')" rows="2" maxlength="1000" />
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.save') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
+                </div>
+                <div class="ui-infor-dialog__commands-group">
+                    <button
+                        type="button"
+                        class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                        aria-label="{{ __('table.toolbar.help') }}"
+                        aria-expanded="false"
+                        aria-controls="{{ $supersedeHelpId }}"
+                        data-ui-tooltip="{{ __('table.toolbar.help') }}"
+                        data-infor-help-toggle
+                    >
+                        <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                    </button>
+                </div>
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close>{{ __($rp.'.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" variant="primary" size="sm">{{ __($rp.'.save') }}</x-ui.button>
+            <p id="{{ $supersedeHelpId }}" class="ui-infor-dialog__help" hidden>{{ __($rp.'.supersede_help') }}</p>
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="supersedePrice" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.price_per_kg') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><input name="price_per_kg" id="supersedePrice" type="number" step="0.0001" min="0.0001" class="ui-input ui-input--sm ui-tabular-nums" required></div>
+
+                    <label for="supersedeValidFrom" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.valid_from') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><x-ui.date-picker name="valid_from" id="supersedeValidFrom" required size="sm" /></div>
+
+                    <label for="supersedeValidUntil" class="ui-infor-dialog__label">{{ __($rp.'.valid_until') }}:</label>
+                    <div class="ui-infor-dialog__control"><x-ui.date-picker name="valid_until" id="supersedeValidUntil" :helper="__($rp.'.open_ended')" size="sm" /></div>
+
+                    <label for="supersedeNotes" class="ui-infor-dialog__label">{{ __($rp.'.notes') }}:</label>
+                    <div class="ui-infor-dialog__control"><textarea name="notes" id="supersedeNotes" class="ui-textarea" rows="2" maxlength="1000"></textarea></div>
+                </div>
+            </div>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.supersede') }}</span>
+                <span>{{ __($rp.'.price_per_kg') }}</span>
             </div>
         </form>
     </div>
 </dialog>
 
-<dialog class="ui-native-dialog" id="referencePriceVoidModal" aria-labelledby="referencePriceVoidTitle" closedby="any">
-    <div class="modal-dialog modal-dialog-centered">
+<dialog class="ui-native-dialog ui-infor-dialog" id="referencePriceVoidModal" aria-labelledby="referencePriceVoidTitle" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" action="" class="modal-content" data-reference-price-form>
             @csrf
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="referencePriceVoidTitle" data-title-template="{{ __($rp.'.void_title', ['material' => '__MATERIAL__']) }}">{{ __($rp.'.void') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __($rp.'.cancel') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="referencePriceVoidTitle" data-title-template="{{ __($rp.'.void_title', ['material' => '__MATERIAL__']) }}">{{ __($rp.'.void') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__($rp.'.cancel')" data-ui-modal-close />
             </div>
-            <div class="modal-body">
-                <x-ui.textarea name="void_reason" id="voidReason" :label="__($rp.'.void_reason')" rows="3" required minlength="3" maxlength="1000" />
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="ban" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.void') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
+                </div>
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close>{{ __($rp.'.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" variant="danger" size="sm">{{ __($rp.'.void') }}</x-ui.button>
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="voidReason" class="ui-infor-dialog__label ui-infor-dialog__label--required">{{ __($rp.'.void_reason') }} <span class="tw:text-error" aria-hidden="true">*</span>:</label>
+                    <div class="ui-infor-dialog__control"><textarea name="void_reason" id="voidReason" class="ui-textarea" rows="3" required minlength="3" maxlength="1000"></textarea></div>
+                </div>
+            </div>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.void') }}</span>
+                <span>{{ __($rp.'.void_reason') }}</span>
             </div>
         </form>
     </div>
 </dialog>
 
-<dialog class="ui-native-dialog" id="referencePriceNotesModal" aria-labelledby="referencePriceNotesTitle" closedby="any">
-    <div class="modal-dialog modal-dialog-centered">
+<dialog class="ui-native-dialog ui-infor-dialog" id="referencePriceNotesModal" aria-labelledby="referencePriceNotesTitle" closedby="any">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" action="" class="modal-content" data-reference-price-form>
             @csrf
             @method('PATCH')
-            <div class="modal-header">
-                <h2 class="modal-title tw:text-ui-base tw:font-bold" id="referencePriceNotesTitle">{{ __($rp.'.edit_notes') }}</h2>
-                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __($rp.'.cancel') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface" id="referencePriceNotesTitle">{{ __($rp.'.edit_notes') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__($rp.'.cancel')" data-ui-modal-close />
             </div>
-            <div class="modal-body">
-                <x-ui.textarea name="notes" id="notesValue" :label="__($rp.'.notes')" rows="3" maxlength="1000" />
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __($rp.'.save') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __($rp.'.cancel') }}</span>
+                    </button>
+                </div>
             </div>
-            <div class="modal-footer">
-                <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-close>{{ __($rp.'.cancel') }}</x-ui.button>
-                <x-ui.button type="submit" variant="primary" size="sm">{{ __($rp.'.save') }}</x-ui.button>
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="notesValue" class="ui-infor-dialog__label">{{ __($rp.'.notes') }}:</label>
+                    <div class="ui-infor-dialog__control"><textarea name="notes" id="notesValue" class="ui-textarea" rows="3" maxlength="1000"></textarea></div>
+                </div>
+            </div>
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __($rp.'.edit_notes') }}</span>
+                <span>{{ __($rp.'.notes') }}</span>
             </div>
         </form>
     </div>
@@ -551,7 +788,11 @@
                 const dialogTrigger = event.target.closest('[data-open-ui-dialog]');
                 if (!dialogTrigger) return;
                 const dialogName = dialogTrigger.getAttribute('data-open-ui-dialog');
-                if (dialogName) {
+                if (!dialogName) return;
+                const targetDialog = document.getElementById(dialogName);
+                if (targetDialog?.tagName === 'DIALOG') {
+                    window.AdasiModal?.getOrCreateInstance?.(targetDialog)?.show(dialogTrigger);
+                } else {
                     window.dispatchEvent(new CustomEvent('open-ui-dialog', { detail: dialogName }));
                 }
             });

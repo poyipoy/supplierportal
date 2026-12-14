@@ -152,6 +152,10 @@ class GridFirstFlushW3PagesTest extends TestCase
         ]);
 
         $html = $this->actingAs($this->purchasing)->get(route('purchasing.import-suppliers.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('ui-page-header', $html);
+        $this->assertSame(1, substr_count($html, '<h1'));
+        $this->assertStringContainsString('data-adasi-grid-create', $html);
+        $this->assertStringContainsString(route('purchasing.import-suppliers.create'), $html);
         $this->assertStringContainsString('data-adasi-ag-grid', $html);
         $this->assertStringContainsString('purchasing.import_suppliers', $html);
         $this->assertStringContainsString('"drillAction":"detail"', $html);

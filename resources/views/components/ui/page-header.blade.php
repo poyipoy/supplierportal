@@ -6,6 +6,7 @@
     'recordNav' => null,
     'menuLabel' => null,
     'menuId' => null,
+    'variant' => 'band',
 ])
 
 @php
@@ -48,6 +49,76 @@
         : 'tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:shell:pt-0.5';
 @endphp
 
+@if($isSessionBand && $variant === 'toolbar')
+    {{-- Infor LN record toolbar (detail pages): the same command bar as the grid (.ui-ag-commands):
+         Record icons | Data | Navigate (First/Previous/Next/Last) | References ▾ Actions ▾ | process buttons.
+         The detail view is read-only, so Save/Revert/New/Duplicate/Delete stay aria-disabled like an
+         empty grid. The session tab names the record: title, status and description are sr-only in the shell. --}}
+    @php
+        $toolbarEmbedded = (bool) ($isWorkspaceEmbed ?? false);
+        $firstUrl = is_array($recordNav) ? ($recordNav['first'] ?? null) : null;
+        $lastUrl = is_array($recordNav) ? ($recordNav['last'] ?? null) : null;
+        $hasReferences = isset($references) && trim((string) $references) !== '';
+        $recordIcons = [
+            ['save-x', 'save_exit', 'e'], ['save', 'save', 's'], ['undo-2', 'revert', 'z'],
+            ['file-plus', 'new_record', 'c'], ['copy-plus', 'duplicate', 'd'], ['trash-2', 'delete', 'Del'],
+        ];
+        $navItems = [
+            ['first', $firstUrl, 'chevron-first', __('table.toolbar.first_records')],
+            ['prev', $prevUrl, 'chevron-left', __('navigation.record_nav.previous_hint')],
+            ['next', $nextUrl, 'chevron-right', __('navigation.record_nav.next_hint')],
+            ['last', $lastUrl, 'chevron-last', __('table.toolbar.last_records')],
+        ];
+    @endphp
+    <header {{ $attributes->class(['ui-page-header ui-record-toolbar ui-flush-edge']) }} data-record-toolbar>
+        <div @class(['ui-record-toolbar__title', 'tw:sr-only' => $toolbarEmbedded])>
+            <h1 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ $title }}</h1>
+            @isset($status)<span class="tw:inline-flex tw:items-center">{{ $status }}</span>@endisset
+            @if($description)<p class="tw:sr-only">{{ $description }}</p>@endif
+        </div>
+        <div class="ui-ag-commands ui-record-toolbar__bar" role="toolbar" aria-label="{{ __('table.toolbar.commands') }}">
+            <div class="ui-ag-commands__group" data-command-group="record">
+                @foreach($recordIcons as [$icon, $key, $hint])
+                    <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" aria-label="{{ __('table.toolbar.'.$key) }}" aria-disabled="true" data-ui-tooltip="{{ __('table.toolbar.'.$key) }} ({{ $hint }})">
+                        <x-ui.icon :name="$icon" size="sm" aria-hidden="true" />
+                    </button>
+                @endforeach
+            </div>
+            <div class="ui-ag-commands__group" data-command-group="data">
+                <a href="{{ request()->fullUrl() }}" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" aria-label="{{ __('table.toolbar.refresh') }}" data-ui-tooltip="{{ __('table.toolbar.refresh') }}" data-record-refresh>
+                    <x-ui.icon name="refresh-cw" size="sm" aria-hidden="true" />
+                </a>
+            </div>
+            <nav class="ui-ag-commands__group ui-record-nav" aria-label="{{ __('navigation.record_nav.label') }}" data-command-group="navigate" data-record-nav-bar>
+                @foreach($navItems as [$dir, $url, $icon, $label])
+                    @if($dir === 'next' && $navPosition !== null && $navTotal > 0)
+                        <span class="ui-record-nav__counter ui-tabular-nums" title="{{ $posLabel }}" aria-label="{{ $posLabel }}" data-record-nav-position="{{ $navPosition }}/{{ $navTotal }}"><span class="ui-record-nav__pos">{{ $navPosition }}</span><span class="ui-record-nav__sep" aria-hidden="true">/</span><span class="ui-record-nav__total">{{ $navTotal }}</span></span>
+                    @endif
+                    @if($url)
+                        <a href="{{ $url }}" class="ui-ag-command ui-ag-command--icon ui-record-nav__btn ui-record-nav__btn--{{ $dir }} ui-motion ui-focus-ring" data-record-nav="{{ $dir }}" data-workspace-detail-switch="true" aria-label="{{ $label }}" data-ui-tooltip="{{ $label }}"><x-ui.icon :name="$icon" size="sm" aria-hidden="true" /></a>
+                    @else
+                        <button type="button" class="ui-ag-command ui-ag-command--icon ui-record-nav__btn ui-record-nav__btn--{{ $dir }}" aria-disabled="true" data-record-nav-disabled="{{ $dir }}" aria-label="{{ $label }}" data-ui-tooltip="{{ $label }}"><x-ui.icon :name="$icon" size="sm" aria-hidden="true" /></button>
+                    @endif
+                @endforeach
+            </nav>
+            @if($hasReferences || $hasMenu)
+                <div class="ui-ag-commands__group" data-command-group="menus">
+                    @if($hasReferences)
+                        <x-ui.grid-command-menu :id="($menuId ?: 'record').'-references'" :label="__('table.toolbar.references')">{{ $references }}</x-ui.grid-command-menu>
+                    @endif
+                    @if($hasMenu)
+                        <div class="tw:inline-flex" data-page-header-menu>
+                            <x-ui.grid-command-menu :id="$menuId" :label="$resolvedMenuLabel">{{ $menu }}</x-ui.grid-command-menu>
+                        </div>
+                    @endif
+                </div>
+            @endif
+            @isset($actions)
+                <div class="ui-ag-commands__group ui-record-toolbar__process" data-command-group="process">{{ $actions }}</div>
+            @endisset
+        </div>
+    </header>
+@else
 <header {{ $attributes->class([$rootClass]) }}>
     <div class="tw:min-w-0 tw:flex-1">
         @if($showBreadcrumbs)
@@ -167,3 +238,4 @@
         </div>
     @endif
 </header>
+@endif

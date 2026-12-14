@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Services\UserPreferenceService;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -248,6 +249,13 @@ final class EmployeeGridBuilder
                         icon: 'credit-card',
                     ),
                     GridAction::make(
+                        key: 'detail',
+                        label: __('common.actions.details'),
+                        url: $showUrl,
+                        method: 'GET',
+                        icon: 'eye',
+                    ),
+                    GridAction::make(
                         key: 'toggle_status',
                         label: __($emp->is_active ? 'ga.employee_action.deactivate' : 'ga.employee_action.activate'),
                         url: $toggleUrl,
@@ -284,6 +292,8 @@ final class EmployeeGridBuilder
                 ],
             );
         }
+
+        PurchasingNavigation::rememberRowWindow($routePrefix.'.index', $rows);
 
         return ['page' => $page, 'rows' => $rows];
     }

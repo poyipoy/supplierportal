@@ -10,8 +10,18 @@
 
 import { formatTemplate, isSafeGridUrl, setElHidden } from './adasi-ag-dom.js';
 import { readExternalFilterBarState } from './adasi-ag-columns.js';
-import { bindMmtSplitter } from '../splitter.js';
-import { withoutDrillColumnState } from './adasi-ag-drill.js';
+import { MMT_DEFAULT_SPLIT_RATIO, MMT_FIT_RATIO, bindMmtSplitter } from '../splitter.js';
+
+/**
+ * Saved/cached MMT ratio to apply. Absent means fit-to-page; so does exactly the old fixed default (55),
+ * which earlier builds wrote into every cached and saved view even when nobody had moved the splitter.
+ */
+export function resolveMmtViewRatio(value) {
+    const ratio = Number(value);
+    return Number.isFinite(ratio) && ratio > 0 && ratio !== MMT_DEFAULT_SPLIT_RATIO ? ratio : MMT_FIT_RATIO;
+}
+import { withLeadColumnsFirst, withoutDrillColumnState } from './adasi-ag-drill.js';
+import { clearUserSizedFlags } from './adasi-ag-autosize.js';
 
 const GRID_SELECTOR = '[data-adasi-ag-grid]';
 const MMT_FOCUS_DEBOUNCE_MS = 180;
@@ -248,13 +258,16 @@ export function createMmtSatelliteLoader({ container, gridId, mmtWorkspaceEl, st
 export function bindExternalFilterBar({ filterBarEl, state, listen, scheduleDebouncedReload, reload }) {
     if (!filterBarEl) return;
 
-    const computeSig = (snap) => JSON.stringify([snap.search || '', snap.extraParams || {}]);
+    const ownsSearchInput = Boolean(filterBarEl.querySelector?.('input[type="search"], input[name="search"], input[name="q"]'));
+    const computeSig = (snap) => JSON.stringify([ownsSearchInput ? (snap.search || '') : '', snap.extraParams || {}]);
     let lastSig = computeSig({ search: state.search, extraParams: state.extraParams });
 
     const syncExternalFilterState = ({ immediate = false, force = false } = {}) => {
         const next = readExternalFilterBarState(filterBarEl);
         const nextSig = computeSig(next);
-        state.search = next.search;
+        if (ownsSearchInput) {
+            state.search = next.search;
+        }
         state.extraParams = next.extraParams;
         if (state.resettingExternal) {
             lastSig = nextSig;
@@ -358,6 +371,17 @@ export function resetExternalFilterBarFields(filterBarEl, win) {
     });
     const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
     if (CustomEvt && typeof filterBarEl.querySelectorAll === 'function') {
+        filterBarEl.querySelectorAll('[data-ui-browse-hidden-bag]').forEach((bag) => bag.replaceChildren?.());
+        filterBarEl.querySelectorAll('[data-ui-browse-field]').forEach((fieldEl) => {
+            if (fieldEl.dataset?.lookupMode === 'multi') {
+                fieldEl.dataset.lookupMultiValues = '[]';
+                fieldEl.dataset.lookupMultiLabels = '{}';
+            }
+            const disp = fieldEl.querySelector?.('[data-ui-browse-display]');
+            disp?.removeAttribute?.('title');
+            disp?.removeAttribute?.('data-ui-tooltip');
+        });
+        filterBarEl.querySelectorAll('[data-ui-browse-clear]').forEach((btn) => { btn.hidden = true; });
         filterBarEl.querySelectorAll('[data-adasi-date-range]').forEach((pickerEl) => {
             pickerEl.dispatchEvent?.(new CustomEvt('adasi:calendar-reset'));
         });
@@ -482,6 +506,11 @@ export function bindGlobalGridShortcuts({
             return;
         }
 
+        if (key === 'Delete') {
+            run(actions.deleteSelected);
+            return;
+        }
+
         if (key.length !== 1 || !isSingleKeyEnabled()) return;
 
         if (chordStartedAt && Date.now() - chordStartedAt < 1500) {
@@ -524,6 +553,9 @@ export function bindGlobalGridShortcuts({
             case 'c':
                 run(actions.create);
                 break;
+            case 'd':
+                run(actions.duplicate);
+                break;
             case 'p':
                 run(actions.print);
                 break;
@@ -555,7 +587,8 @@ export function wireMmtWorkspaceSplitter({ mmtWorkspaceEl, i18n, win, onChange =
     }
 
     const splitterT = i18n?.splitter || {};
-    const initialRatio = Number(mmtWorkspaceEl.dataset?.mmtInitialRatio) || 55;
+    // No saved ratio ("fit" or absent) => the master grid fills the visible page until the user resizes.
+    const initialRatio = resolveMmtViewRatio(mmtWorkspaceEl.dataset?.mmtInitialRatio);
     const initialOrientation = mmtWorkspaceEl.dataset?.mmtInitialOrientation || 'vertical';
 
     return bindMmtSplitter({
@@ -566,7 +599,7 @@ export function wireMmtWorkspaceSplitter({ mmtWorkspaceEl, i18n, win, onChange =
         onChange,
         formatValueText: (ratio) => formatTemplate(splitterT.ratio_value || ':ratio% master pane', { ratio }),
         formatAnnouncement: (ratio) => formatTemplate(splitterT.ratio_announcement || 'Master pane resized to :ratio%', { ratio }),
-        resetAnnouncement: formatTemplate(splitterT.reset_announcement || 'Split pane reset to default (:ratio%)', { ratio: 55 }),
+        resetAnnouncement: (ratio) => formatTemplate(splitterT.reset_announcement || 'Split pane reset to default (:ratio%)', { ratio }),
         orientationAnnouncements: {
             horizontal: splitterT.orientation_horizontal || 'Switched to side-by-side layout',
             vertical: splitterT.orientation_vertical || 'Switched to top-bottom layout',
@@ -601,6 +634,7 @@ export async function bootGridPersonalization({
     setQbeVisible,
     reload,
     announce,
+    onLayoutApplied = null,
     onReady,
 }) {
     const mod = await import('./adasi-ag-personalize.js');
@@ -646,22 +680,24 @@ export async function bootGridPersonalization({
                 }
             }
 
+            clearUserSizedFlags(api, state.userResizedCols);
             if (api && typeof api.applyColumnState === 'function') {
                 const colState = mod.buildAgColumnStateFromViewState({ ...safeView, sort: state.sort }, columns);
                 if (colState.length > 0) {
-                    api.applyColumnState({ state: colState, applyOrder: true });
+                    api.applyColumnState(withLeadColumnsFirst({ state: colState, applyOrder: true }, api));
                 }
             }
 
             if (mmtSplitter) {
                 mmtSplitter.setState({
-                    ratio: safeView.mmt_split_ratio !== undefined ? safeView.mmt_split_ratio : 55,
+                    ratio: resolveMmtViewRatio(safeView.mmt_split_ratio),
                     orientation: safeView.mmt_orientation !== undefined ? safeView.mmt_orientation : 'vertical',
                 }, { notify: false });
             }
         } finally {
             setApplyingView(false);
         }
+        onLayoutApplied?.();
 
         if (triggerReload) {
             void reload({ resetPage: true });
@@ -682,15 +718,28 @@ export async function bootGridPersonalization({
             api?.setFilterModel?.(null);
             syncQbeChips();
             api?.resetColumnState?.();
+            clearUserSizedFlags(api, state.userResizedCols);
             const defaultColState = mod.buildAgColumnStateFromViewState({ sort: state.sort }, columns);
             if (defaultColState.length > 0 && typeof api?.applyColumnState === 'function') {
-                api.applyColumnState({ state: defaultColState, applyOrder: true });
+                api.applyColumnState(withLeadColumnsFirst({ state: defaultColState, applyOrder: true }, api));
             }
-            mmtSplitter?.setState?.({ ratio: 55, orientation: 'vertical' }, { notify: false });
+            mmtSplitter?.setState?.({ ratio: MMT_FIT_RATIO, orientation: 'vertical' }, { notify: false });
         } finally {
             setApplyingView(false);
         }
+        onLayoutApplied?.();
         void reload({ resetPage: true });
+    };
+
+    const rawDefaultPinnedLeft = Array.isArray(config.columns)
+        ? config.columns.filter((c) => c && c.pinned === 'left').map((c) => String(c.colId || c.field || '').trim()).filter(Boolean)
+        : [];
+    const stripStaleDefaultPins = (viewState, { force = false } = {}) => {
+        if (!config.unpinDataColumns || !viewState || typeof viewState !== 'object') return viewState;
+        if (!force || !Array.isArray(viewState.pinned_left) || viewState.pinned_left.length === 0) return viewState;
+        const staleSet = new Set(rawDefaultPinnedLeft);
+        const filtered = viewState.pinned_left.filter((key) => !staleSet.has(key));
+        return filtered.length === viewState.pinned_left.length ? viewState : { ...viewState, pinned_left: filtered };
     };
 
     const storage = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -702,9 +751,13 @@ export async function bootGridPersonalization({
         savedViews: config.savedViews || [],
         cached,
     });
+    const cleanedPins = stripStaleDefaultPins(resolved.state, { force: cached?.pinSchema !== 2 });
+    const resolvedState = (resolved.source === 'cache' && cached?.pinSchema !== 2 && cleanedPins?.columns_widths)
+        ? { ...cleanedPins, columns_widths: {} }
+        : cleanedPins;
 
-    if (resolved.state && Object.keys(resolved.state).length > 0) {
-        applyViewState(resolved.state, { triggerReload: false });
+    if (resolvedState && Object.keys(resolvedState).length > 0) {
+        applyViewState(resolvedState, { triggerReload: false });
     }
 
     const personalization = mod.attachGridPersonalization({
@@ -713,7 +766,7 @@ export async function bootGridPersonalization({
         tableKey: config.tableKey,
         viewsEndpoint: config.viewsEndpoint || null,
         initialView: resolved.activeViewId
-            ? { id: resolved.activeViewId, state: resolved.state }
+            ? { id: resolved.activeViewId, state: resolvedState }
             : (config.initialView || null),
         savedViews: config.savedViews || [],
         canShareTeamViews: Boolean(config.canShareTeamViews),
@@ -724,7 +777,7 @@ export async function bootGridPersonalization({
         fetchFn,
         getColumnState: () => withoutDrillColumnState(getGridApi()?.getColumnState?.(), container),
         applyViewState: (viewState) => applyViewState(viewState, { triggerReload: true }),
-        applyColumnState: (params) => getGridApi()?.applyColumnState?.(params),
+        applyColumnState: (params) => getGridApi()?.applyColumnState?.(withLeadColumnsFirst(params, getGridApi())),
         resetToDefault,
         captureCurrentState: () => mod.captureGridViewState({
             columnState: withoutDrillColumnState(getGridApi()?.getColumnState?.(), container),

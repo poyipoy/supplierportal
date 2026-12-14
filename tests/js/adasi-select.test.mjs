@@ -290,11 +290,17 @@ function createMockEnv({ anchorSupported = false, viewport = { width: 1024, heig
             matches(selector) {
                 if (selector === ':popover-open') return popoverOpen;
                 if (selector === ':user-invalid') return false;
+                if (selector.startsWith('#')) {
+                    return node.id === selector.slice(1);
+                }
                 if (selector.startsWith('.')) {
                     return classSet.has(selector.slice(1));
                 }
                 if (selector === '[data-adasi-select]') return attrs.has('data-adasi-select');
+                if (selector === '[data-adasi-select-popover]') return attrs.has('data-adasi-select-popover');
+                if (selector === '[data-adasi-searchable-select-popover]') return attrs.has('data-adasi-searchable-select-popover');
                 if (selector === '[x-data^="searchableSelect"]') return (attrs.get('x-data') || '').startsWith('searchableSelect');
+                if (selector === '[data-unit-label]') return attrs.has('data-unit-label');
                 if (selector === 'label') return tag === 'LABEL';
                 return false;
             },
@@ -451,6 +457,22 @@ function createMockEnv({ anchorSupported = false, viewport = { width: 1024, heig
         },
         querySelector(sel) {
             return doc.body.querySelector(sel);
+        },
+        getElementById(id) {
+            const targetId = String(id || '');
+            let found = null;
+            const walk = (root) => {
+                for (const child of root.children) {
+                    if (child.id === targetId) {
+                        found = child;
+                        return;
+                    }
+                    walk(child);
+                    if (found) return;
+                }
+            };
+            walk(doc.body);
+            return found;
         },
     };
 
@@ -963,4 +985,182 @@ test('locks fixed viewport coordinates, clamps away from AG Grid pinned columns,
     inst.searchInput.dispatchEvent(Object.assign(new win.Event('keydown', { bubbles: true }), { key: 'End', ctrlKey: true }));
     assert.equal(scrollIntoViewCalls, 0, 'option highlight must adjust listEl.scrollTop directly instead of calling scrollIntoView');
     assert.ok(inst.listEl.scrollTop > 0, 'highlighting bottom option must scroll listEl vertically');
+});
+
+test('prevents native <select> popup when clicking associated or wrapping <label> and focuses trigger without opening dropdown', () => {
+    const { doc, win, makeSelect } = createMockEnv({ popoverSupported: true });
+
+    const externalLabel = doc.createElement('label');
+    externalLabel.setAttribute('for', 'prImportMode');
+    externalLabel.textContent = 'Import Mode ';
+    const labelHelpSpan = doc.createElement('span');
+    labelHelpSpan.textContent = ':';
+    externalLabel.appendChild(labelHelpSpan);
+    doc.body.appendChild(externalLabel);
+
+    const extSelect = makeSelect({
+        id: 'prImportMode',
+        options: [
+            { value: 'replace', label: 'Replace Current Rows', selected: true },
+            { value: 'append', label: 'Append to Current Rows' },
+        ],
+    });
+    doc.body.appendChild(extSelect);
+
+    // Wrapping <label> without `for` attribute + sibling nested interactive button
+    const wrapLabel = doc.createElement('label');
+    wrapLabel.textContent = 'Wrapping Label ';
+    const infoBtn = doc.createElement('button');
+    infoBtn.type = 'button';
+    infoBtn.textContent = '?';
+    const wrapSelect = makeSelect({
+        id: 'wrapMode',
+        options: [
+            { value: 'a', label: 'Alpha', selected: true },
+            { value: 'b', label: 'Beta' },
+        ],
+    });
+    wrapLabel.appendChild(infoBtn);
+    wrapLabel.appendChild(wrapSelect);
+    doc.body.appendChild(wrapLabel);
+
+    // Disabled enhanced select + external searchable-select label
+    const disabledLabel = doc.createElement('label');
+    disabledLabel.setAttribute('for', 'disabledSel');
+    disabledLabel.textContent = 'Disabled';
+    const disabledSel = makeSelect({
+        id: 'disabledSel',
+        attrs: { disabled: '' },
+        options: [{ value: 'x', label: 'Locked', selected: true }],
+    });
+    disabledSel.disabled = true;
+    doc.body.appendChild(disabledLabel);
+    doc.body.appendChild(disabledSel);
+
+    const ssHost = doc.createElement('div');
+    ssHost.setAttribute('x-data', 'searchableSelect({})');
+    const ssSelect = doc.createElement('select');
+    ssSelect.id = 'ss_ext';
+    ssSelect.setAttribute('x-ref', 'nativeSelect');
+    const ssTrigger = doc.createElement('button');
+    ssTrigger.type = 'button';
+    ssTrigger.className = 'ui-searchable-select__trigger';
+    ssTrigger.setAttribute('role', 'combobox');
+    ssHost.appendChild(ssSelect);
+    ssHost.appendChild(ssTrigger);
+    const ssExtLabel = doc.createElement('label');
+    ssExtLabel.setAttribute('for', 'ss_ext');
+    ssExtLabel.textContent = 'External Searchable';
+    doc.body.appendChild(ssExtLabel);
+    doc.body.appendChild(ssHost);
+
+    bootAdasiSelects(doc);
+
+    const extInst = AdasiSelect.getInstance(extSelect);
+    const wrapInst = AdasiSelect.getInstance(wrapSelect);
+    const disabledInst = AdasiSelect.getInstance(disabledSel);
+    assert.ok(extInst && wrapInst && disabledInst);
+
+    // 1. Clicking child inside external <label for="prImportMode"> blocks native popup and focuses trigger without opening
+    const extMd = Object.assign(new win.Event('mousedown', { bubbles: true, cancelable: true }), { button: 0 });
+    labelHelpSpan.dispatchEvent(extMd);
+    assert.equal(extMd.defaultPrevented, true, 'mousedown on associated label must prevent default');
+
+    const extClick = new win.Event('click', { bubbles: true, cancelable: true });
+    labelHelpSpan.dispatchEvent(extClick);
+    assert.equal(extClick.defaultPrevented, true, 'click on associated label must cancel native <select> activation');
+    assert.equal(extInst.isOpen(), false, 'clicking label must NOT open custom dropdown');
+    assert.equal(doc.activeElement, extInst.trigger, 'clicking label moves focus to custom trigger');
+
+    // 2. Clicking the field trigger itself DOES open the custom dropdown
+    extInst.trigger.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true }));
+    assert.equal(extInst.isOpen(), true, 'clicking field trigger opens custom dropdown');
+
+    // 3. Clicking external label while popover is open (with Top-Layer light-dismiss) closes it and focuses trigger without reopening
+    const pd = Object.assign(new win.Event('pointerdown', { bubbles: true, cancelable: true }), { button: 0 });
+    externalLabel.dispatchEvent(pd);
+    extInst.popover.hidePopover();
+    assert.equal(extInst.isOpen(), false);
+    const secondClick = new win.Event('click', { bubbles: true, cancelable: true });
+    externalLabel.dispatchEvent(secondClick);
+    assert.equal(secondClick.defaultPrevented, true);
+    assert.equal(extInst.isOpen(), false);
+    assert.equal(doc.activeElement, extInst.trigger);
+
+    // 4. Direct native <select> click blocks native OS picker, focuses trigger, and keeps dropdown closed
+    doc.activeElement = null;
+    const nativeClick = new win.Event('click', { bubbles: true, cancelable: true });
+    extSelect.dispatchEvent(nativeClick);
+    assert.equal(nativeClick.defaultPrevented, true);
+    assert.equal(extInst.isOpen(), false);
+    assert.equal(doc.activeElement, extInst.trigger);
+
+    // 5. Wrapping <label>: nested interactive button is NOT hijacked, label text focuses trigger without opening, and field trigger opens/closes
+    const btnClick = new win.Event('click', { bubbles: true, cancelable: true });
+    infoBtn.dispatchEvent(btnClick);
+    assert.equal(btnClick.defaultPrevented, false);
+    assert.equal(wrapInst.isOpen(), false);
+
+    doc.activeElement = null;
+    const wrapLabelClick = new win.Event('click', { bubbles: true, cancelable: true });
+    wrapLabel.dispatchEvent(wrapLabelClick);
+    assert.equal(wrapLabelClick.defaultPrevented, true);
+    assert.equal(wrapInst.isOpen(), false);
+    assert.equal(doc.activeElement, wrapInst.trigger);
+
+    wrapInst.trigger.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true }));
+    assert.equal(wrapInst.isOpen(), true, 'clicking field trigger inside wrapping label opens popover cleanly');
+    wrapInst.trigger.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true }));
+    assert.equal(wrapInst.isOpen(), false, 'clicking field trigger again closes popover cleanly');
+
+    // 6. Disabled select keeps native popup blocked without opening
+    doc.activeElement = null;
+    const disClick = new win.Event('click', { bubbles: true, cancelable: true });
+    disabledLabel.dispatchEvent(disClick);
+    assert.equal(disClick.defaultPrevented, true);
+    assert.equal(disabledInst.isOpen(), false);
+    assert.equal(doc.activeElement, null);
+
+    // 7. External <label> pointing to SearchableSelect blocks native select and focuses trigger
+    const ssClick = new win.Event('click', { bubbles: true, cancelable: true });
+    ssExtLabel.dispatchEvent(ssClick);
+    assert.equal(ssClick.defaultPrevented, true);
+    assert.equal(doc.activeElement, ssTrigger);
+
+    // 8. After destroy(), native label clicks are no longer intercepted by AdasiSelect
+    AdasiSelect.destroy(extSelect);
+    const afterDestroyClick = new win.Event('click', { bubbles: true, cancelable: true });
+    externalLabel.dispatchEvent(afterDestroyClick);
+    assert.equal(afterDestroyClick.defaultPrevented, false);
+});
+
+test('keeps closed in non-popover fallback mode when clicking <label> while dropdown is already open', () => {
+    const { doc, win, makeSelect } = createMockEnv({ popoverSupported: false });
+    const label = doc.createElement('label');
+    label.setAttribute('for', 'fallbackMode');
+    label.textContent = 'Import Mode';
+    const select = makeSelect({
+        id: 'fallbackMode',
+        options: [
+            { value: 'replace', label: 'Replace', selected: true },
+            { value: 'append', label: 'Append' },
+        ],
+    });
+    doc.body.appendChild(label);
+    doc.body.appendChild(select);
+
+    bootAdasiSelects(doc);
+    const inst = AdasiSelect.getInstance(select);
+    inst.open();
+    assert.equal(inst.isOpen(), true);
+
+    const pd = Object.assign(new win.Event('pointerdown', { bubbles: true, cancelable: true }), { button: 0 });
+    label.dispatchEvent(pd);
+    assert.equal(inst.isOpen(), false, 'fallback pointerdown light-dismiss closes popover');
+
+    const clk = new win.Event('click', { bubbles: true, cancelable: true });
+    label.dispatchEvent(clk);
+    assert.equal(clk.defaultPrevented, true);
+    assert.equal(inst.isOpen(), false, 'subsequent click on label stays closed instead of reopening');
+    assert.equal(doc.activeElement, inst.trigger);
 });

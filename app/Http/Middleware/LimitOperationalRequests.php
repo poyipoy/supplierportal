@@ -35,6 +35,9 @@ class LimitOperationalRequests
         if ($request->isMethod('GET') && $request->routeIs('shared.pdf.*', '*.receipt', '*.print', 'receipts.verify-*')) {
             return 'pdf';
         }
+        if ($request->isMethod('POST') && $request->routeIs('print-preview.list-report')) {
+            return 'pdf';
+        }
         if ($request->routeIs('*.search', '*.materials', '*.grid-data', '*.material-calculations.*', 'exports.definitions.show')) {
             return 'search';
         }

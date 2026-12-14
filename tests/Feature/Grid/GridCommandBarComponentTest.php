@@ -46,38 +46,74 @@ class GridCommandBarComponentTest extends TestCase
         $this->assertStringNotContainsString('All purchase orders', $html, 'The description moves to the help dialog, not the bar.');
         $this->assertMatchesRegularExpression('/role="group"\s+aria-label="Purchase Orders table commands"\s+data-adasi-grid-commands/', $html);
 
-        // Find is collapsed behind an icon until used or pre-filled.
-        $this->assertMatchesRegularExpression('/aria-controls="poGrid-find"\s+aria-expanded="false"/', $html);
-        // The <search> landmark carries its own accessible name (D12).
-        $this->assertMatchesRegularExpression('/<search\s+id="poGrid-find"\s+class="ui-ag-find"\s+aria-label="Search this table"\s+data-adasi-grid-find\s+hidden/', $html);
+        // Find opens the Infor LN Search dialog (`<Title> - Search`) via aria-haspopup="dialog".
+        $this->assertMatchesRegularExpression('/aria-haspopup="dialog"\s+aria-controls="poGrid-search"\s+aria-pressed="false"/', $html);
+        // Scope host remains hidden; inline <search> input is gone in favor of the shared modal dialog.
+        $this->assertMatchesRegularExpression('/<div\s+id="poGrid-find"\s+data-adasi-grid-find\s+hidden/', $html);
+        $this->assertStringContainsString('<dialog', $html);
+        $this->assertStringContainsString('id="poGrid-search"', $html);
+        $this->assertStringContainsString('data-adasi-search-dialog', $html);
         $this->assertMatchesRegularExpression('/type="search"\s+name="search"/', $html);
         $this->assertStringContainsString('maxlength="200"', $html);
-        $this->assertStringContainsString('<label for="poGrid-find-input" class="tw:sr-only">Search this table</label>', $html);
+        $this->assertStringContainsString('aria-label="Search this table"', $html);
 
-        // Clear filters keeps its slot: aria-disabled, never removed or `disabled`.
-        $this->assertMatchesRegularExpression('/aria-disabled="true"\s+data-ui-tooltip="Clear Filters"\s+data-adasi-grid-clear-all/', $html);
+        // Infor LN Flush command bar moves Filter Row to the top-right corner toggle (`cornerFilter: true`)
+        // and Clear Filters into the Settings menu (keeping aria-disabled, never removed or native `disabled`).
+        $this->assertStringContainsString('"cornerFilter":true', $html);
+        $this->assertStringContainsString('"hideActionsColumn":true', $html);
+        $this->assertMatchesRegularExpression('/role="menuitem"[^>]*aria-disabled="true"[^>]*data-adasi-grid-clear-all/', $html);
+        $this->assertStringContainsString('data-adasi-grid-duplicate', $html);
+        $this->assertStringContainsString('data-adasi-grid-delete', $html);
+        $this->assertStringContainsString('data-adasi-grid-doc-chain', $html);
+        $this->assertStringContainsString('data-adasi-grid-text-notes', $html);
+        $this->assertStringContainsString('data-adasi-grid-status-selection', $html);
+
+        $withBulk = $this->renderGrid('command-bar', '<x-slot:bulkActions><button type="button">Batch Action</button></x-slot:bulkActions>');
+        $this->assertStringContainsString('data-adasi-grid-bulk-inline', $withBulk);
 
         // Views stays a text menu; Columns lives in the Settings menu.
         $this->assertStringContainsString('data-adasi-grid-views-trigger', $html);
         $this->assertMatchesRegularExpression('/aria-label="Table settings"\s+data-ui-tooltip="Table settings"/', $html);
         $this->assertMatchesRegularExpression('/role="menuitem"[^>]*data-adasi-grid-columns-trigger/', $html);
-
-        // Infor LN "Filter": a toggle button (aria-pressed) named by sr-only text, next to Find.
-        $this->assertMatchesRegularExpression('/aria-pressed="true"\s+data-ui-tooltip="Filter row \(-\)"\s+data-adasi-grid-qbe-toggle/', $html);
-        $this->assertStringContainsString('<span class="tw:sr-only">Filter row</span>', $html);
         $this->assertStringNotContainsString('menuitemcheckbox', $html);
 
-        // Infor LN First/Previous/Next/Last set, hidden until rows load; Bookmark/Favorite wait for the shell.
-        $this->assertMatchesRegularExpression('/role="group" aria-label="Record navigation" data-command-group="navigate" hidden/', $html);
+        $this->assertStringContainsString('<template data-adasi-grid-icon="list-filter-off">', $html);
+
+        // Card mode (UI_FLUSH_LAYOUT_ENABLED=false) preserves the legacy top-bar Filter Row and Clear Filters buttons.
+        config(['ui.flush_layout.enabled' => false]);
+        $cardHtml = $this->renderGrid('command-bar searchable');
+        $this->assertMatchesRegularExpression('/aria-disabled="true"\s+data-ui-tooltip="Clear Filters"\s+data-adasi-grid-clear-all/', $cardHtml);
+        $this->assertMatchesRegularExpression('/aria-pressed="true"\s+data-ui-tooltip="Filter row \(-\)"\s+data-adasi-grid-qbe-toggle/', $cardHtml);
+        $this->assertStringContainsString('ui-filter-icon-on', $cardHtml);
+        $this->assertStringContainsString('ui-filter-icon-off', $cardHtml);
+        config(['ui.flush_layout.enabled' => true]);
+
+        // Infor LN Main Index Toolbar exposes Save & Exit, Save, Revert, New, Duplicate, Delete, Refresh, Print, Find, Hierarchy,
+        // First/Previous/Next/Last set, standalone Bookmark/Favorite, Text/Notes, Views, References, Actions, Help dropdown, and Settings dropdown.
+        $this->assertStringContainsString('data-adasi-grid-save-exit', $html);
+        $this->assertStringContainsString('data-adasi-grid-save', $html);
+        $this->assertStringContainsString('data-adasi-grid-revert', $html);
+        $this->assertMatchesRegularExpression('/role="group" aria-label="Record navigation" data-command-group="navigate"/', $html);
         foreach (['first' => 'First records', 'previous' => 'Previous records', 'next' => 'Next records', 'last' => 'Last records'] as $kind => $label) {
             $this->assertMatchesRegularExpression('/aria-label="'.$label.'"\s+aria-disabled="true"\s+data-ui-tooltip="[^"]+"\s+data-adasi-grid-nav="'.$kind.'"/', $html);
         }
-        $this->assertMatchesRegularExpression('/data-command-group="personal" hidden/', $html);
-        $this->assertMatchesRegularExpression('/aria-pressed="false"[^>]*data-adasi-grid-bookmark\s+hidden/', $html);
-        $this->assertMatchesRegularExpression('/aria-pressed="false"[^>]*data-adasi-grid-favorite\s+hidden/', $html);
+        $this->assertStringContainsString('data-command-group="personal"', $html);
+        $this->assertMatchesRegularExpression('/aria-pressed="false"[^>]*data-adasi-grid-bookmark/', $html);
+        $this->assertMatchesRegularExpression('/aria-pressed="false"[^>]*data-adasi-grid-favorite/', $html);
 
-        // Help: Infor LN groups, `f` opens Find, `/` goes to the filter row, single-key switch (WCAG 2.1.4).
-        $this->assertMatchesRegularExpression('/aria-label="Help"\s+aria-haspopup="dialog"/', $html);
+        // Detail mini-toolbar omits Save & Exit, Save, Revert, Bookmark, and Favorite.
+        $detailHtml = $this->renderGrid('command-bar variant="detail"');
+        $this->assertStringNotContainsString('data-adasi-grid-save-exit', $detailHtml);
+        $this->assertStringNotContainsString('data-adasi-grid-bookmark', $detailHtml);
+        $this->assertStringNotContainsString('data-adasi-grid-favorite', $detailHtml);
+
+        // Help dropdown in Flush Infor mode exposes Session Help, Keyboard Shortcuts, and About This Session.
+        $this->assertStringContainsString('data-adasi-grid-page-help', $html);
+        $this->assertStringContainsString('data-adasi-grid-shortcuts-trigger', $html);
+        $this->assertStringContainsString('data-adasi-grid-about', $html);
+        $this->assertStringContainsString('data-adasi-grid-autofit', $html);
+        $this->assertStringContainsString('data-adasi-grid-reset-cols', $html);
+        $this->assertStringContainsString('data-adasi-grid-csv-export', $html);
         $this->assertStringContainsString('Open Find (search this table)', $html);
         $this->assertStringContainsString('Go to the first cell in the filter row', $html);
         $this->assertStringContainsString('Session actions', $html);
@@ -133,12 +169,12 @@ class GridCommandBarComponentTest extends TestCase
         $this->assertSame(3, substr_count($html, 'class="ui-ag-shortcuts-column"'), 'General, Actions and Navigation each get a column.');
     }
 
-    public function test_initial_search_opens_find_and_is_escaped(): void
+    public function test_initial_search_marks_find_active_and_escapes_value(): void
     {
         $html = $this->renderGrid('command-bar searchable search-name="q" initial-search="<b>001</b>"');
 
-        $this->assertMatchesRegularExpression('/aria-controls="poGrid-find"\s+aria-expanded="true"/', $html);
-        $this->assertDoesNotMatchRegularExpression('/data-adasi-grid-find\s+hidden/', $html);
+        $this->assertMatchesRegularExpression('/aria-haspopup="dialog"\s+aria-controls="poGrid-search"\s+aria-pressed="true"/', $html);
+        $this->assertStringContainsString('data-adasi-search-dialog', $html);
         $this->assertStringContainsString('name="q"', $html);
         $this->assertStringContainsString('value="&lt;b&gt;001&lt;/b&gt;"', $html);
         $this->assertStringNotContainsString('<b>001</b>', $html);
@@ -184,7 +220,7 @@ BLADE);
             substr_count($html, 'data-ui-dropdown-trigger'),
             substr_count($html, 'data-ui-dropdown-menu'),
         );
-        $this->assertSame(4, substr_count($html, 'role="menu"'), 'References, Actions, Export, Settings');
+        $this->assertSame(5, substr_count($html, 'role="menu"'), 'References, Actions, Export, Help, Settings');
     }
 
     public function test_scope_chips_render_hidden_inputs_and_reject_unsafe_names(): void
@@ -205,9 +241,10 @@ BLADE);
         $this->assertStringContainsString('aria-label="Remove filter Supplier: &lt;i&gt;Sumitomo&lt;/i&gt;"', $html);
         $this->assertStringNotContainsString('bad name', $html);
         $this->assertStringNotContainsString('name="status"', $html);
-        // Not searchable: the find host exists only to carry scope inputs and stays hidden, with no toggle.
-        $this->assertStringNotContainsString('data-adasi-grid-find-toggle', $html);
-        $this->assertMatchesRegularExpression('/data-adasi-grid-find\s+hidden/', $html);
+        // In Flush mode, Find stays available via client-side Quick Find modal even without server `searchable`; scope inputs sit inside hidden host.
+        $this->assertStringContainsString('data-adasi-grid-local-find="true"', $html);
+        $this->assertStringContainsString('id="poGrid-search"', $html);
+        $this->assertMatchesRegularExpression('/data-adasi-grid-find\s+data-adasi-grid-local-find="true"\s+hidden/', $html);
     }
 
     public function test_advanced_modal_external_triggers_bind_to_grid_state(): void

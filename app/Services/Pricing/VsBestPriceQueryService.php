@@ -3,12 +3,15 @@
 namespace App\Services\Pricing;
 
 use App\Http\Controllers\Purchasing\Concerns\PriceComparisonSharedTrait;
+use App\Models\HistoricalBenchmarkLine;
 use App\Models\PrItem;
+use App\Models\PurchaseOrder;
 use App\Support\BusinessTime;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Pricing\EvaluationContext;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -17,6 +20,8 @@ use Illuminate\Support\Facades\DB;
 class VsBestPriceQueryService
 {
     use PriceComparisonSharedTrait;
+
+    private const BEST_HISTORY_WINNERS_TTL_MINUTES = 5;
 
     public function buildVsBestQuery(
         ?Carbon $dateFrom = null,
@@ -29,24 +34,92 @@ class VsBestPriceQueryService
         $currentStatuses = ['submitted', 'accepted'];
         $context ??= EvaluationContext::current();
 
+        $historyService = app(PurchaseHistoryPriceService::class);
         $historyPrice = '('.PurchaseHistoryPriceService::PRICE.')';
-        $historyPriceIdr = '('.$historyPrice.' * '.$this->benchmarkFactorSql('q.currency', $currency, $context).')';
+        $portalPriceIdr = '('.$historyPrice.' * '.$this->benchmarkFactorSql('q.currency', $currency, $context).')';
+        $importedPriceIdr = '(hbl.price_per_kg * '.$this->benchmarkFactorSql('hbl.currency', $currency, $context).')';
         $currentPriceIdr = '(current_items.price_per_kg * '.$this->benchmarkFactorSql('current_quotes.currency', $currency, $context).')';
-        $bestPriceIdr = '(best_choice.best_price * '.$this->benchmarkFactorSql('best_quotes.currency', $currency, $context).')';
+        $bestPriceIdr = 'best_choice.best_price_idr';
         $diffIdrPerKg = "($currentPriceIdr - $bestPriceIdr)";
         $diffPercent = "CASE WHEN $bestPriceIdr > 0 AND $currentPriceIdr IS NOT NULL THEN (($diffIdrPerKg / $bestPriceIdr) * 100) ELSE NULL END";
         $currentTotalWeight = '(current_pr_items.weight_needed * CASE WHEN current_pr_items.quantity IS NULL OR current_pr_items.quantity < 1 THEN 1 ELSE current_pr_items.quantity END)';
         $potentialDifference = "CASE WHEN $currentPriceIdr IS NOT NULL AND $bestPriceIdr IS NOT NULL THEN GREATEST(0, $diffIdrPerKg) * $currentTotalWeight ELSE NULL END";
 
-        $rankedHistory = app(PurchaseHistoryPriceService::class)->eligibleLines([])
-            ->whereRaw($historyPriceIdr.' IS NOT NULL')
-            ->selectRaw("pi.material_name, COALESCE(pi.shape, '') as shape_key, qi.id as best_item_id, po.id as best_po_id, {$historyPrice} as best_price")
-            ->selectRaw("ROW_NUMBER() OVER (PARTITION BY pi.material_name, COALESCE(pi.shape, '') ORDER BY {$historyPriceIdr} ASC, qi.id ASC, po.id ASC) as rn");
+        $portalHistory = $historyService->eligibleLines([])
+            ->leftJoin('users as best_hist_supplier', 'po.supplier_id', '=', 'best_hist_supplier.id')
+            ->leftJoin('suppliers as best_hist_profile', 'best_hist_profile.user_id', '=', 'best_hist_supplier.id')
+            ->leftJoin('purchase_requisitions as best_hist_pr', function ($join): void {
+                $join->on('pi.pr_id', '=', 'best_hist_pr.id')
+                    ->whereNull('best_hist_pr.deleted_at');
+            })
+            ->whereRaw($portalPriceIdr.' IS NOT NULL')
+            ->selectRaw('pi.material_name as material_name')
+            ->selectRaw("COALESCE(pi.shape, '') as shape_key")
+            ->selectRaw('qi.id as best_item_id')
+            ->selectRaw('q.id as best_quotation_id')
+            ->selectRaw('po.id as best_po_id')
+            ->selectRaw('po.po_number as best_po_number')
+            ->selectRaw('best_hist_pr.id as best_pr_id')
+            ->selectRaw('best_hist_pr.pr_number as best_pr_number')
+            ->selectRaw("{$historyPrice} as best_price")
+            ->selectRaw('q.currency as best_currency')
+            ->selectRaw("{$portalPriceIdr} as best_price_idr")
+            ->selectRaw('po.created_at as best_submitted_at')
+            ->selectRaw(self::supplierNameSql('best_hist_supplier', 'best_hist_profile').' as best_supplier')
+            ->selectRaw("'portal_po' as best_source_type")
+            ->selectRaw('1 as source_rank')
+            ->selectRaw('qi.id as tie_id');
+
+        $importedHistory = $historyService->eligibleBenchmarkLines([])
+            ->whereRaw($importedPriceIdr.' IS NOT NULL')
+            ->selectRaw('mm.material_code as material_name')
+            ->selectRaw("COALESCE(hbl.shape, '') as shape_key")
+            ->selectRaw('NULL as best_item_id')
+            ->selectRaw('NULL as best_quotation_id')
+            ->selectRaw('NULL as best_po_id')
+            ->selectRaw('hbl.po_number as best_po_number')
+            ->selectRaw('NULL as best_pr_id')
+            ->selectRaw('hbl.pr_number as best_pr_number')
+            ->selectRaw('hbl.price_per_kg as best_price')
+            ->selectRaw('hbl.currency as best_currency')
+            ->selectRaw("{$importedPriceIdr} as best_price_idr")
+            ->selectRaw('hbl.po_datetime_utc as best_submitted_at')
+            ->selectRaw("COALESCE(NULLIF(TRIM(supplier_profile.company_name), ''), supplier.name, hbl.supplier_name) as best_supplier")
+            ->selectRaw("'imported' as best_source_type")
+            ->selectRaw('2 as source_rank')
+            ->selectRaw('hbl.id as tie_id');
+
+        // Ranking the whole purchase history is the most expensive part of every vs-best statement, and the
+        // winners do not depend on the request's filters. Rank once per procurement data version, then
+        // re-rank only the cached winners: values (price, rates, supplier, links) stay live and exact.
+        $winners = $this->bestHistoryWinners(
+            $this->rankedBestHistory(clone $portalHistory, clone $importedHistory),
+            $portalPriceIdr.'|'.$importedPriceIdr,
+        );
+        $portalHistory->whereIntegerInRaw('qi.id', $winners['items'])
+            ->whereIntegerInRaw('po.id', $winners['purchase_orders']);
+        $importedHistory->whereIntegerInRaw('hbl.id', $winners['benchmark_lines']);
+        $rankedHistory = $this->rankedBestHistory($portalHistory, $importedHistory);
 
         $bestItemByMaterial = DB::query()
             ->fromSub($rankedHistory, 'ranked_best')
             ->where('rn', 1)
-            ->select(['material_name', 'shape_key', 'best_item_id', 'best_po_id', 'best_price']);
+            ->select([
+                'material_name',
+                'shape_key',
+                'best_item_id',
+                'best_quotation_id',
+                'best_po_id',
+                'best_po_number',
+                'best_pr_id',
+                'best_pr_number',
+                'best_price',
+                'best_currency',
+                'best_price_idr',
+                'best_submitted_at',
+                'best_supplier',
+                'best_source_type',
+            ]);
 
         $query = DB::table('quotation_items as current_items')
             ->join('quotations as current_quotes', 'current_items.quotation_id', '=', 'current_quotes.id')
@@ -58,16 +131,6 @@ class VsBestPriceQueryService
             ->leftJoinSub($bestItemByMaterial, 'best_choice', function ($join) {
                 $join->on('best_choice.material_name', '=', 'current_pr_items.material_name')
                     ->whereRaw("best_choice.shape_key = COALESCE(current_pr_items.shape, '')");
-            })
-            ->leftJoin('quotation_items as best_items', 'best_choice.best_item_id', '=', 'best_items.id')
-            ->leftJoin('quotations as best_quotes', 'best_items.quotation_id', '=', 'best_quotes.id')
-            ->leftJoin('users as best_supplier', 'best_quotes.supplier_id', '=', 'best_supplier.id')
-            ->leftJoin('suppliers as best_supplier_profile', 'best_supplier_profile.user_id', '=', 'best_supplier.id')
-            ->leftJoin('purchase_orders as best_pos', 'best_choice.best_po_id', '=', 'best_pos.id')
-            ->leftJoin('pr_items as best_pr_items', 'best_items.pr_item_id', '=', 'best_pr_items.id')
-            ->leftJoin('purchase_requisitions as best_pr', function ($join) {
-                $join->on('best_pr_items.pr_id', '=', 'best_pr.id')
-                    ->whereNull('best_pr.deleted_at');
             })
             ->whereIn('current_quotes.status', $currentStatuses)
             ->whereNull('current_quotes.deleted_at')
@@ -101,16 +164,18 @@ class VsBestPriceQueryService
                 'current_items.available_d_inner',
                 'current_pr.id as current_pr_id',
                 'current_pr.pr_number as current_pr_number',
-                'best_items.id as best_item_id',
-                'best_items.quotation_id as best_quotation_id',
+                'best_choice.best_item_id as best_item_id',
+                'best_choice.best_quotation_id as best_quotation_id',
                 'best_choice.best_price as best_price',
-                'best_quotes.currency as best_currency',
-                'best_pos.created_at as best_submitted_at',
-                'best_pr.id as best_pr_id',
-                'best_pr.pr_number as best_pr_number',
+                'best_choice.best_currency as best_currency',
+                'best_choice.best_submitted_at as best_submitted_at',
+                'best_choice.best_pr_id as best_pr_id',
+                'best_choice.best_pr_number as best_pr_number',
+                'best_choice.best_po_number as best_po_number',
+                'best_choice.best_source_type as best_source_type',
+                'best_choice.best_supplier as best_supplier',
             ])
             ->selectRaw(self::supplierNameSql('current_supplier', 'current_supplier_profile').' as current_supplier')
-            ->selectRaw(self::supplierNameSql('best_supplier', 'best_supplier_profile').' as best_supplier')
             ->selectRaw($currentPriceIdr.' as current_price_idr')
             ->selectRaw('('.$currentPriceIdr.' * '.$currentTotalWeight.') as current_total_idr')
             ->selectRaw($currentTotalWeight.' as total_weight')
@@ -141,6 +206,69 @@ class VsBestPriceQueryService
     {
         return $query->orderByRaw('potential_difference_idr DESC')
             ->orderBy('current_pr_items.material_name');
+    }
+
+    /**
+     * Portal PO lines and imported benchmark lines ranked per (material, shape): rn = 1 is the best price.
+     */
+    private function rankedBestHistory(Builder $portalHistory, Builder $importedHistory): Builder
+    {
+        return DB::query()
+            ->fromSub($portalHistory->unionAll($importedHistory), 'combined_vs_best_history')
+            ->select([
+                'material_name',
+                'shape_key',
+                'best_item_id',
+                'best_quotation_id',
+                'best_po_id',
+                'best_po_number',
+                'best_pr_id',
+                'best_pr_number',
+                'best_price',
+                'best_currency',
+                'best_price_idr',
+                'best_submitted_at',
+                'best_supplier',
+                'best_source_type',
+                'tie_id',
+            ])
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY material_name, shape_key ORDER BY best_price_idr ASC, source_rank ASC, tie_id ASC) as rn');
+    }
+
+    /**
+     * The rows that win the full history ranking, cached per procurement data version. Re-ranking only these
+     * rows picks the same winner per (material, shape): each one is the minimum of the full set, so it stays the
+     * minimum of any subset containing it. A PO or award change bumps PurchaseOrder::totalsCacheVersion(), an
+     * import or reference rule change bumps HistoricalBenchmarkLine::cacheVersion(), and a benchmark rate change
+     * alters $priceSql (the rates are SQL literals). A cached winner that stopped being eligible is still filtered
+     * out by the live query; the TTL bounds anything the versions miss.
+     *
+     * @return array{items: list<int>, purchase_orders: list<int>, benchmark_lines: list<int>}
+     */
+    private function bestHistoryWinners(Builder $rankedHistory, string $priceSql): array
+    {
+        $key = 'purchasing:vs_best_history_winners:v1:'.sha1($priceSql)
+            .':'.PurchaseOrder::totalsCacheVersion()
+            .':'.HistoricalBenchmarkLine::cacheVersion();
+
+        return Cache::remember($key, now()->addMinutes(self::BEST_HISTORY_WINNERS_TTL_MINUTES), static function () use ($rankedHistory): array {
+            $winners = ['items' => [], 'purchase_orders' => [], 'benchmark_lines' => []];
+            $rows = DB::query()
+                ->fromSub($rankedHistory, 'ranked_best')
+                ->where('rn', 1)
+                ->get(['best_item_id', 'best_po_id', 'best_source_type', 'tie_id']);
+
+            foreach ($rows as $row) {
+                if ($row->best_source_type === 'imported') {
+                    $winners['benchmark_lines'][] = (int) $row->tie_id;
+                } else {
+                    $winners['items'][] = (int) $row->best_item_id;
+                    $winners['purchase_orders'][] = (int) $row->best_po_id;
+                }
+            }
+
+            return array_map(static fn (array $ids): array => array_values(array_unique($ids)), $winners);
+        });
     }
 
     public function vsBestMaterialOptions(): Collection
@@ -186,9 +314,10 @@ class VsBestPriceQueryService
                 ->whereRaw("CAST(current_pr_items.d_outer AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or')
                 ->whereRaw("CAST(current_pr_items.d_inner AS CHAR) LIKE ? ESCAPE '!'", [$like], 'or');
             GridQueryApplier::applyLike($q, 'current_pr.pr_number', $keyword, boolean: 'or');
-            $q->whereRaw(self::supplierNameSql('current_supplier', 'current_supplier_profile')." LIKE ? ESCAPE '!'", [$like], 'or')
-                ->whereRaw(self::supplierNameSql('best_supplier', 'best_supplier_profile')." LIKE ? ESCAPE '!'", [$like], 'or');
-            GridQueryApplier::applyLike($q, 'best_pr.pr_number', $keyword, boolean: 'or');
+            $q->whereRaw(self::supplierNameSql('current_supplier', 'current_supplier_profile')." LIKE ? ESCAPE '!'", [$like], 'or');
+            GridQueryApplier::applyLike($q, 'best_choice.best_supplier', $keyword, boolean: 'or');
+            GridQueryApplier::applyLike($q, 'best_choice.best_pr_number', $keyword, boolean: 'or');
+            GridQueryApplier::applyLike($q, 'best_choice.best_po_number', $keyword, boolean: 'or');
         });
     }
 
@@ -297,7 +426,8 @@ class VsBestPriceQueryService
 
     public function vsBestSummaryCacheKey(string $currency, EvaluationContext $context): string
     {
-        return 'purchasing:vs_best_summary_unfiltered:v3:'.$context->dateString().':'.$currency;
+        return 'purchasing:vs_best_summary_unfiltered:v5:'.$context->dateString().':'.$currency.':'.HistoricalBenchmarkLine::cacheVersion()
+            .':'.PurchaseOrder::totalsCacheVersion();
     }
 
     public function vsBestMaterialFilter(Request $request): ?array

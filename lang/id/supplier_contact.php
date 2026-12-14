@@ -76,6 +76,9 @@ return [
         'submit' => 'Daftarkan supplier',
         'created' => 'Supplier Impor didaftarkan. Lengkapi data perusahaan di bawah ini.',
     ],
+    'record' => [
+        'tab_overview' => 'Ringkasan',
+    ],
     'directory' => [
         'title' => 'Supplier Impor',
         'description' => 'Narahubung Supplier Impor dan perubahan yang menunggu review Anda.',

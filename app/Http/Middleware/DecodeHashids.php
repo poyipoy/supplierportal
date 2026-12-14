@@ -74,6 +74,15 @@ class DecodeHashids
         'attempt',       // Supplier registration attempt
         'hash',          // Context Smart Panel entity hashid (/context-panel/{entityType}/{hash})
         'tableView',     // UserTableView saved grid views (/table-views/{tableView})
+
+        // ── Line / record detail pages (implicit binding, HasHashids models) ───
+        'prItem',            // PR line detail
+        'shipmentItem',      // Shipment line detail
+        'paymentItem',       // DRP payment line detail
+        'grHistory',         // Invoice GR history line detail
+        'transfer',          // Invoice payment transfer detail
+        'vendorBankAccount', // Vendor bank account detail
+        'changeRequest',     // Import supplier contact history detail
     ];
 
     /**

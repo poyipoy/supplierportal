@@ -522,7 +522,7 @@ class Wave2ALocalCoreGridEndpointsTest extends TestCase
                 ->get(route($role.'.local-procurement.index'))
                 ->assertOk()
                 ->assertSee('id="localPoGrid"', false)
-                ->assertSee('data-mmt-resizable="true"', false)
+                ->assertSee('data-mmt-mode="dialog"', false)
                 ->assertSee('id="uploadPoDocumentModal"', false)
                 ->assertSee('id="uploadGrBulkModal"', false)
                 ->assertSee('id="localPoImportModal"', false)

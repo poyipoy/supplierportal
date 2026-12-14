@@ -4,51 +4,98 @@
 @section('page-title', __('supplier.copy.purchase_order_details'))
 
 @section('content')
-<div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:min-w-0 tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('purchasing.breadcrumbs.purchase_orders') => route('supplier.purchase-orders.index'),
-        $po->po_number => null,
-    ]" />
+@php
+    $firstPr = $po->quotations->map(fn ($q) => $q->purchaseRequisition)->filter()->first();
+    $hasMaterialProgress = isset($itemProjections) && $itemProjections->isNotEmpty();
+    $updatableProjectionCount = $hasMaterialProgress ? $itemProjections->where('can_update', true)->count() : 0;
+    $customsSummary = $customsSummary ?? $po->customsDocumentationSummary();
+    $customsProgress = $customsProgress ?? $po->customsDocumentationProgress();
+    $pendingClaim = $po->materialClaims->where('status', 'pending')->sortByDesc('created_at')->first();
+    $latestClaim = $po->materialClaims->sortByDesc('created_at')->first();
+    $hasClaimTab = (bool) ($pendingClaim || $latestClaim);
+    $contractHasErrors = $errors->hasAny(['sales_contract_file', 'sales_contract_notes', 'supplier_promised_date', 'acknowledgement_notes', 'mode']);
 
-    <x-ui.page-header
-        :title="$po->po_number"
-        :eyebrow="__('supplier.copy.supplier_purchase_order')"
-        :description="__('supplier.copy.review_commercial_parameters_ordered_material_lines_customs_documentation_progress_and_quality_claim')"
-    >
-        <x-slot:status>
-            <x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue" :has-active-shipments="$po->hasActiveShipments()" />
-        </x-slot:status>
-        <x-slot:actions>
-            <x-ui.button :href="route('supplier.purchase-orders.index')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" />
-                <span>{{ __('supplier.copy.back_to_pos') }}</span>
-            </x-ui.button>
-            <x-ui.button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-smart-panel-trigger
-                data-entity-type="import-po"
-                :data-entity-hash="$po->hashid"
-                :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'import-po', 'hash' => $po->hashid])"
-            >
-                <x-ui.icon name="git-branch" size="sm" />
-                <span>{{ __('smart_panel.trigger') }}</span>
-            </x-ui.button>
-            @if(! \App\Support\Ui\Surface::flush())
-                <x-ui.button :href="route('supplier.export.purchase-orders.detail', $po)" variant="outline" size="sm" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('supplier.copy.ordered_material_rows') }}" data-export-row-explanation="{{ __('supplier.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}">
-                    <x-ui.icon name="file-spreadsheet" />
-                    <span>{{ __('supplier.copy.export_excel') }}</span>
-                </x-ui.button>
-                <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" target="_blank" :title="__('supplier.copy.print_purchase_order')" data-pdf-confirm>
-                    <x-ui.icon name="printer" />
-                    <span>{{ __('supplier.copy.print_pdf') }}</span>
-                </x-ui.button>
-            @endif
-        </x-slot:actions>
-        @if(\App\Support\Ui\Surface::flush())
+    // Top pane: the PO's own record. Contract opens first only when a form there failed validation.
+    $topTabs = [
+        ['id' => 'po-order', 'label' => __('purchasing.po_record.tab_order')],
+        ['id' => 'po-contract', 'label' => __('purchasing.po_record.tab_contract')],
+    ];
+    $topActive = $contractHasErrors ? 'po-contract' : 'po-order';
+
+    // Bottom pane: satellites (1:N collections and history).
+    $bottomTabs = [['id' => 'po-materials', 'label' => __('purchasing.copy.materials_commercials')]];
+    if ($hasMaterialProgress) {
+        $bottomTabs[] = ['id' => 'po-progress', 'label' => __('purchasing.copy.material_progress'), 'count' => $itemProjections->count()];
+    }
+    $bottomTabs[] = ['id' => 'po-documents', 'label' => __('purchasing.copy.import_documents')];
+    if ($hasClaimTab) {
+        $bottomTabs[] = ['id' => 'po-claims', 'label' => __('supplier.copy.material_claim_notice'), 'count' => $po->materialClaims->count(), 'tone' => $pendingClaim ? 'error' : null];
+    }
+    $bottomTabs[] = ['id' => 'po-timeline', 'label' => __('common.record_workspace.tab_timeline')];
+    $bottomActive = $pendingClaim ? 'po-claims' : 'po-materials';
+
+    // Timeline: the former 4-key date strip, as label/value rows with a state.
+    $arrived = (bool) $po->actual_arrival;
+    $stateDone = ['tone' => 'success', 'label' => __('common.record_workspace.step_done')];
+    $statePending = ['tone' => 'neutral', 'label' => __('common.record_workspace.step_pending')];
+    $timeline = [
+        [
+            'label' => __('purchasing.po_record.pr_created'),
+            'detail' => $firstPr?->created_at ? $regionalFormatter->timestamp($firstPr->created_at, 'date') : '-',
+            'state' => $firstPr?->created_at ? $stateDone : $statePending,
+        ],
+        [
+            'label' => __('purchasing.copy.po_created'),
+            'detail' => $regionalFormatter->timestamp($po->created_at, 'date'),
+            'state' => $stateDone,
+        ],
+        [
+            'label' => __('purchasing.po_record.target_arrival'),
+            'detail' => ($po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-').' · '.__('supplier.copy.purchasing_target_at_adsi'),
+            'state' => $arrived ? $stateDone : ($po->is_overdue ? ['tone' => 'error', 'label' => __('supplier.copy.overdue')] : $statePending),
+        ],
+        [
+            'label' => __('purchasing.po_record.actual_arrival'),
+            'detail' => $arrived ? $regionalFormatter->date($po->actual_arrival) : '-',
+            'state' => $arrived ? $stateDone : ['tone' => 'info', 'label' => __('supplier.copy.in_transit')],
+        ],
+    ];
+@endphp
+
+<x-ui.record-workspace
+    id="supplier-po-ws"
+    storage-key="supplier.po"
+    :top-tabs="$topTabs"
+    :top-active="$topActive"
+    :bottom-tabs="$bottomTabs"
+    :bottom-active="$bottomActive"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="$po->po_number"
+            :eyebrow="__('supplier.copy.supplier_purchase_order')"
+            :description="__('supplier.copy.review_commercial_parameters_ordered_material_lines_customs_documentation_progress_and_quality_claim')"
+            :breadcrumbs="[
+                __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
+                __('purchasing.breadcrumbs.purchase_orders') => route('supplier.purchase-orders.index'),
+                $po->po_number => null,
+            ]"
+            :record-nav="$recordNav ?? null"
+            menu-id="supplier-po-menu"
+        >
+            <x-slot:status>
+                <x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue" :has-active-shipments="$po->hasActiveShipments()" />
+            </x-slot:status>
+            <x-slot:references>
+                <x-ui.grid-command-item
+                    icon="git-branch"
+                    data-smart-panel-trigger
+                    data-entity-type="import-po"
+                    :data-entity-hash="$po->hashid"
+                    :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'import-po', 'hash' => $po->hashid])"
+                >{{ __('smart_panel.trigger') }}</x-ui.grid-command-item>
+            </x-slot:references>
             <x-slot:menu>
                 <x-ui.grid-command-item :href="route('supplier.export.purchase-orders.detail', $po)" icon="file-spreadsheet" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('supplier.copy.ordered_material_rows') }}" data-export-row-explanation="{{ __('supplier.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}">
                     {{ __('supplier.copy.export_excel') }}
@@ -57,118 +104,232 @@
                     {{ __('supplier.copy.print_pdf') }}
                 </x-ui.grid-command-item>
             </x-slot:menu>
-        @endif
-    </x-ui.page-header>
+        </x-ui.page-header>
+    </x-slot:header>
 
-    {{-- PO logistics snapshot (Q1/Q7). --}}
-    @include('partials.procurement-logistics', ['port' => $po->port_of_discharge, 'incoterm' => $po->incoterm])
+    {{-- Header tab: order record (General | Control | Logistics & Acknowledgement) --}}
+    <x-ui.record-pane id="po-order" :active="$topActive === 'po-order'">
+        <x-ui.record-columns :count="3">
+            <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+                <x-ui.record-field :label="__('supplier.copy.reference_no_pr')" :value="$po->pr_reference" />
+                <x-ui.record-field :label="__('supplier.copy.currency')" :value="$po->currency" />
+                <x-ui.record-field :label="__('supplier.copy.order_remarks')" :value="$po->notes ?: __('supplier.copy.no_special_notes_recorded')" :wide="true" />
+            </x-ui.record-fields>
 
-    {{-- 4-Key Tracking Dates Strip --}}
-    <div @class(\App\Support\Ui\Surface::flush() ? [
-        'ui-surface--flush ui-flush-edge tw:grid tw:gap-px tw:bg-outline-variant tw:sm:grid-cols-2 tw:lg:grid-cols-4',
-    ] : [
-        'tw:grid tw:gap-px tw:overflow-hidden tw:rounded-ui-md tw:border tw:border-outline tw:bg-outline-variant tw:sm:grid-cols-2 tw:lg:grid-cols-4',
-    ])>
-        @php
-            $firstPr = $po->quotations->map(fn($q) => $q->purchaseRequisition)->filter()->first();
-        @endphp
-        <div class="tw:flex tw:items-center tw:gap-3 tw:bg-surface-container tw:p-3">
-            <x-ui.icon name="file-plus" size="sm" class="tw:shrink-0 tw:text-on-surface-variant" />
-            <div>
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.1_pr_issued') }}</div>
-                <div class="tw:font-bold tw:text-on-surface tw:text-ui-xs tw:mt-0.5">
-                    {{ $firstPr?->created_at ? $regionalFormatter->timestamp($firstPr->created_at, 'date') : '-' }}
+            <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                <x-ui.record-field :label="__('common.fields.status')">
+                    <x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue" :has-active-shipments="$po->hasActiveShipments()" />
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.po_record.pr_created')" :value="$firstPr?->created_at ? $regionalFormatter->timestamp($firstPr->created_at, 'date') : null" :numeric="true" />
+                <x-ui.record-field :label="__('purchasing.copy.po_created')" :value="$regionalFormatter->timestamp($po->created_at, 'date')" :numeric="true" />
+                <x-ui.record-field :label="__('purchasing.po_record.target_arrival')" :numeric="true">
+                    @if($po->estimated_arrival)
+                        <span @class(['tw:text-error tw:font-semibold' => $po->is_overdue])>{{ $regionalFormatter->date($po->estimated_arrival) }}</span>
+                        @if($po->is_overdue)
+                            <span class="ui-status-chip ui-status-chip--error tw:ms-1">{{ __('supplier.copy.overdue') }}</span>
+                        @endif
+                    @endif
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.po_record.actual_arrival')" :numeric="true">
+                    @if($po->actual_arrival)
+                        {{ $regionalFormatter->date($po->actual_arrival) }}
+                    @else
+                        <span class="tw:text-on-surface-variant">{{ __('supplier.copy.in_transit') }}</span>
+                    @endif
+                </x-ui.record-field>
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('purchasing.po_record.group_logistics')">
+                {{-- PO logistics snapshot (Q1/Q7); "Not set" for POs created before it existed. --}}
+                <x-ui.record-field :label="__('procurement.logistics.port_of_discharge')" :value="\App\Support\Procurement\LogisticsTerms::portLabel($po->port_of_discharge)" />
+                <x-ui.record-field :label="__('procurement.logistics.incoterm')" :value="\App\Support\Procurement\LogisticsTerms::incotermLabel($po->incoterm)" />
+                <x-ui.record-field :label="__('purchasing.po_ack.card_title')">
+                    <x-ui.status-chip :tone="\App\Support\StatusHelper::poAcknowledgementTone($po->acknowledgement_status)">
+                        {{ \App\Support\StatusHelper::poAcknowledgementLabel($po->acknowledgement_status) }}
+                    </x-ui.status-chip>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('purchasing.po_ack.fields.promised_date')" :value="$po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : null" :numeric="true" />
+            </x-ui.record-fields>
+        </x-ui.record-columns>
+    </x-ui.record-pane>
+
+    {{-- Header tab: Sales Contract handshake (D4/E1) + supplier acknowledgement (A1) --}}
+    <x-ui.record-pane id="po-contract" :active="$topActive === 'po-contract'">
+        {{-- D4/E1: upload first; acknowledgement and shipments unlock after Purchasing countersigns --}}
+        @include('partials.po-sales-contract-panel', ['po' => $po, 'viewer' => 'supplier'])
+
+        {{-- PO Acknowledgement & Promise Date Handshake (A1) --}}
+        <section id="sec-po-acknowledgement" aria-labelledby="po-ack-heading" class="tw:min-w-0">
+            <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
+                <div class="tw:min-w-0">
+                    <h2 id="po-ack-heading" class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('purchasing.po_ack.card_title') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.po_ack.card_subtitle') }}</p>
                 </div>
+                <x-ui.status-chip :tone="\App\Support\StatusHelper::poAcknowledgementTone($po->acknowledgement_status)">
+                    {{ \App\Support\StatusHelper::poAcknowledgementLabel($po->acknowledgement_status) }}
+                </x-ui.status-chip>
             </div>
-        </div>
 
-        <div class="tw:flex tw:items-center tw:gap-3 tw:bg-surface-container tw:p-3">
-            <x-ui.icon name="receipt" size="sm" class="tw:shrink-0 tw:text-primary" />
-            <div>
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.2_po_created') }}</div>
-                <div class="tw:font-bold tw:text-on-surface tw:text-ui-xs tw:mt-0.5">
-                    {{ $regionalFormatter->timestamp($po->created_at, 'date') }}
-                </div>
-            </div>
-        </div>
+            <x-ui.record-columns :count="2" class="tw:mt-3">
+                <x-ui.record-fields>
+                    <x-ui.record-field :label="__('purchasing.po_ack.fields.target_date')" :value="$po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : null" :numeric="true" />
+                    <x-ui.record-field :label="__('purchasing.po_ack.fields.promised_date')" :value="$po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : null" :numeric="true" />
+                </x-ui.record-fields>
+                <x-ui.record-fields>
+                    <x-ui.record-field :label="__('purchasing.po_ack.fields.acknowledged_at')" :value="$po->acknowledged_at ? $regionalFormatter->timestamp($po->acknowledged_at, 'datetime') : null" :numeric="true" />
+                    @if($po->acknowledgement_notes)
+                        <x-ui.record-field :label="__('purchasing.po_ack.fields.notes')" :value="$po->acknowledgement_notes" :wide="true" />
+                    @endif
+                </x-ui.record-fields>
+            </x-ui.record-columns>
 
-        <div class="tw:flex tw:items-center tw:gap-3 tw:bg-surface-container tw:p-3">
-            <x-ui.icon name="calendar" size="sm" class="tw:shrink-0 {{ $po->is_overdue ? 'tw:text-error' : 'tw:text-on-surface-variant' }}" />
-            <div>
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.3_po_target_arrival_date') }}</div>
-                <div class="tw:font-bold {{ $po->is_overdue ? 'tw:text-error' : 'tw:text-on-surface' }} tw:text-ui-xs tw:mt-0.5">
-                    {{ $po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-' }}
-                    @if($po->is_overdue) <span class="ui-status-chip ui-status-chip--error tw:ms-1">{{ __('supplier.copy.overdue') }}</span> @endif
-                </div>
-                <div class="tw:text-on-surface-variant tw:text-ui-xs">{{ __('supplier.copy.purchasing_target_at_adsi') }}</div>
-            </div>
-        </div>
+            @include('partials.po-acknowledgement-form', [
+                'po' => $po,
+                'action' => route('supplier.purchase-orders.acknowledge', $po),
+                'idPrefix' => 'po-ack',
+                'dateFieldId' => 'supplier_promised_date',
+                'candidateProposedDate' => $po->supplier_promised_date ?? $po->estimated_arrival,
+            ])
+        </section>
+    </x-ui.record-pane>
 
-        <div class="tw:flex tw:items-center tw:gap-3 tw:bg-surface-container tw:p-3">
-            <x-ui.icon name="{{ $po->actual_arrival ? 'circle-check' : 'clock' }}" size="sm" class="tw:shrink-0 {{ $po->actual_arrival ? 'tw:text-success' : 'tw:text-on-surface-variant' }}" />
-            <div>
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.4_actual_arrival') }}</div>
-                <div class="tw:font-bold {{ $po->actual_arrival ? 'tw:text-success' : 'tw:text-on-surface-variant' }} tw:text-ui-xs tw:mt-0.5">
-                    {{ $po->actual_arrival ? $regionalFormatter->date($po->actual_arrival) : __('supplier.copy.in_transit') }}
-                </div>
-            </div>
-        </div>
-    </div>
+    <x-slot:bottom>
+        {{-- Satellite: ordered material breakdown (grouped per quotation; the semantic table keeps the group banners) --}}
+        <x-ui.record-pane id="po-materials" :active="$bottomActive === 'po-materials'">
+            <x-ui.data-table
+                :title="__('supplier.copy.ordered_material_breakdown')"
+                :description="__('supplier.copy.line_items_consolidated_from_your_accepted_quotation_offers')"
+            >
+                <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
+                    <thead class="tw:text-center">
+                        <tr>
+                            <th scope="col" class="tw:w-10">{{ __('supplier.copy.no') }}</th>
+                            <th scope="col" class="tw:text-start">{{ __('supplier.copy.material') }}</th>
+                            <th scope="col">{{ __('supplier.copy.reference_no_pr') }}</th>
+                            <th scope="col">{{ __('supplier.copy.remark') }}</th>
+                            <th scope="col">{{ __('supplier.copy.qty') }}</th>
+                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.weight_unit') }}</th>
+                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.total_weight') }}</th>
+                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.price_kg_c55926') }} ({{ $po->currency }})</th>
+                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.amount_plain') }} ({{ $po->currency }})</th>
+                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.amount_idr') }}</th>
+                        </tr>
+                    </thead>
+                    @php
+                        $totalAmount = 0;
+                        $totalIdr = 0;
+                        // I-15: ordered qty/KG/amount per line from the single resolver.
+                        $orderedLinesByItem = $po->orderedLines()->keyBy(fn ($line) => $line->quotationItem->id);
+                        $totalIdrUnavailable = false;
+                        $no = 1;
+                        $poRemark = trim((string) $po->notes);
+                    @endphp
+                    @foreach($po->commercialQuotations() as $quotation)
+                        @php
+                            $rate = $quotationRates[$quotation->id] ?? null;
+                            // Q4C: IDR identity or snapshot rate; never an invented 1.
+                            $lineRate = strtoupper((string) $quotation->currency) === 'IDR' ? 1.0 : ($rate && (float) $rate->rate_to_idr > 0 ? (float) $rate->rate_to_idr : null);
+                            // Line figures once per group: the rows and the PR subtotal read the same values.
+                            $groupLines = $quotation->items->mapWithKeys(function ($item) use ($orderedLinesByItem, $lineRate) {
+                                $orderedLine = $orderedLinesByItem->get($item->id);
+                                $amount = $orderedLine ? (float) $orderedLine->amount : $item->resolved_amount;
 
-    {{-- D4/E1: Sales Contract handshake (upload first; acknowledgement and shipments unlock after Purchasing countersigns) --}}
-    @include('partials.po-sales-contract-panel', ['po' => $po, 'viewer' => 'supplier'])
+                                return [$item->id => ['ordered' => $orderedLine, 'amount' => $amount, 'idr' => $lineRate === null ? null : $amount * $lineRate]];
+                            });
+                            $isGrouped = $po->quotations->count() > 1;
+                            $groupBodyId = 'poItemsGroup'.$loop->index;
+                        @endphp
+                        @if($isGrouped)
+                            <tbody class="ui-po-group-banner">
+                                @include('procurement._po_group_banner_row', [
+                                    'groupBodyId' => $groupBodyId,
+                                    'prNumber' => $quotation->purchaseRequisition->pr_number ?? null,
+                                    'periodLabel' => null,
+                                    'rateText' => $rate ? __('supplier.copy.exchange_rate_value').': 1 '.$quotation->currency.' = Rp '.$regionalFormatter->groupedDecimal($rate->rate_to_idr) : null,
+                                    'itemCount' => $quotation->items->count(),
+                                    'subtotal' => $groupLines->sum('amount'),
+                                    'currency' => $quotation->currency,
+                                    'subtotalIdr' => $lineRate === null ? null : $groupLines->sum('idr'),
+                                    'leadColspan' => 8,
+                                    'trailColspan' => 0,
+                                    'rowClass' => 'tw:bg-primary-container tw:text-primary-container-foreground tw:text-ui-xs',
+                                ])
+                            </tbody>
+                        @endif
+                        <tbody @if($isGrouped) id="{{ $groupBodyId }}" data-group-body @endif>
+                            @foreach($quotation->items as $item)
+                                @php
+                                    $orderedLine = $groupLines[$item->id]['ordered'];
+                                    $amount = $groupLines[$item->id]['amount'];
+                                    $idr = $groupLines[$item->id]['idr'];
+                                    $totalAmount += $amount;
+                                    if ($idr === null) { $totalIdrUnavailable = true; } else { $totalIdr += $idr; }
+                                @endphp
+                                <tr>
+                                    <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums">{{ $no++ }}</td>
+                                    <td class="tw:text-start tw:text-on-surface ui-col-data-name">
+                                        <div class="tw:font-bold">{{ $item->prItem->material_name }}</div>
+                                        @if($item->is_available)
+                                            <div class="tw:text-on-surface-variant tw:text-ui-xs">{{ __('common.final_copy.offer') }} {{ $item->available_dimension_label }}</div>
+                                        @else
+                                            <span class="ui-status-chip ui-status-chip--error tw:mt-0.5">{{ __('supplier.copy.not_available') }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="tw:text-start">
+                                        @if($quotation->purchaseRequisition)
+                                            <a href="{{ route('supplier.quotations.show', $quotation) }}" class="tw:text-primary tw:font-semibold tw:no-underline tw:inline-flex tw:items-center tw:gap-1" title="{{ __('supplier.copy.open_related_quotation') }}">
+                                                <span>{{ $quotation->purchaseRequisition->pr_number ?? '-' }}</span>
+                                            <x-ui.icon name="external-link" size="sm" />
+                                            </a>
+                                        @else
+                                            -
+                                        @endif
+                                    </td>
+                                    <td class="tw:text-start ui-col-data-name">
+                                        @if($poRemark !== '')
+                                            <span class="tw:inline-block tw:truncate tw:text-on-surface-variant tw:max-w-[180px]" data-ui-tooltip="{{ $poRemark }}" data-ui-tooltip-when="overflow">
+                                                {{ \Illuminate\Support\Str::limit($poRemark, 40) }}
+                                            </span>
+                                        @else
+                                            <span class="tw:text-on-surface-variant">-</span>
+                                        @endif
+                                    </td>
+                                    <td class="tw:text-center tw:font-bold ui-tabular-nums">
+                                        @if($item->is_available)
+                                            {{ $orderedLine?->qty ?? $item->available_qty ?? $item->prItem->quantity_value }}
+                                            @include('procurement._ordered_delta', ['ordered' => $orderedLine?->qty, 'requested' => $item->prItem?->quantity_value])
+                                        @else
+                                            <span class="ui-status-chip ui-status-chip--error">{{ __('supplier.copy.not_available') }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="tw:text-end ui-tabular-nums tw:text-on-surface-variant">
+                                        {{ $item->is_available ? $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($item->offered_weight_per_unit ?? $item->prItem->weight_needed), 'decimal') : '—' }}
+                                        @if($item->is_available && $item->is_estimated_weight)<span class="ui-status-chip ui-status-chip--warning tw:ms-1">{{ __('supplier.copy.est_weight') }}</span>@endif
+                                    </td>
+                                    <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums">{{ $item->is_available ? $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($orderedLine?->kg ?? $item->offered_total_weight ?? $item->prItem->total_weight), 'decimal') : '—' }}</td>
+                                    <td class="tw:text-end ui-tabular-nums">
+                                        {{ $regionalFormatter->groupedDecimal($item->price_per_kg, 4) }}
+                                    </td>
+                                    <td class="tw:text-end tw:font-semibold ui-tabular-nums">{{ $item->is_available ? $regionalFormatter->groupedDecimal($amount) : '—' }}</td>
+                                    <td class="tw:text-end tw:font-bold tw:text-on-surface ui-tabular-nums">{{ ! $item->is_available ? '—' : ($idr === null ? '— ('.__('purchasing.copy.exchange_rate_unavailable').')' : 'Rp '.$regionalFormatter->groupedDecimal($idr)) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    @endforeach
+                    <tfoot class="tw:bg-surface-container tw:font-bold tw:border-t tw:border-outline-variant">
+                        <tr>
+                            <td colspan="8" class="tw:text-end tw:text-on-surface">{{ __('common.fields.total') }}</td>
+                            <td class="tw:text-end tw:text-on-surface ui-tabular-nums">{{ $regionalFormatter->groupedDecimal($totalAmount) }} {{ $po->currency }}</td>
+                            <td class="tw:text-end tw:text-primary ui-tabular-nums tw:text-ui-base">{{ $totalIdrUnavailable ? '— ('.__('purchasing.copy.exchange_rate_unavailable').')' : 'Rp '.$regionalFormatter->groupedDecimal($totalIdr) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </x-ui.data-table>
+        </x-ui.record-pane>
 
-    {{-- PO Acknowledgement & Promise Date Handshake Card (A1) --}}
-    <x-ui.card
-        :title="__('purchasing.po_ack.card_title')"
-        :description="__('purchasing.po_ack.card_subtitle')"
-        id="sec-po-acknowledgement"
-    >
-        <x-slot:actions>
-            <x-ui.status-chip :tone="\App\Support\StatusHelper::poAcknowledgementTone($po->acknowledgement_status)">
-                {{ \App\Support\StatusHelper::poAcknowledgementLabel($po->acknowledgement_status) }}
-            </x-ui.status-chip>
-        </x-slot:actions>
-
-        <div class="tw:grid tw:gap-4 tw:md:grid-cols-3 tw:text-ui-xs">
-            <div>
-                <span class="tw:text-on-surface-variant tw:block">{{ __('purchasing.po_ack.fields.target_date') }}</span>
-                <strong class="ui-tabular-nums tw:text-on-surface">{{ $po->estimated_arrival ? $regionalFormatter->date($po->estimated_arrival) : '-' }}</strong>
-            </div>
-            <div>
-                <span class="tw:text-on-surface-variant tw:block">{{ __('purchasing.po_ack.fields.promised_date') }}</span>
-                <strong class="ui-tabular-nums tw:text-on-surface">{{ $po->supplier_promised_date ? $regionalFormatter->date($po->supplier_promised_date) : '-' }}</strong>
-            </div>
-            <div>
-                <span class="tw:text-on-surface-variant tw:block">{{ __('purchasing.po_ack.fields.acknowledged_at') }}</span>
-                <strong class="ui-tabular-nums tw:text-on-surface">{{ $po->acknowledged_at ? $regionalFormatter->timestamp($po->acknowledged_at, 'datetime') : '-' }}</strong>
-            </div>
-            @if($po->acknowledgement_notes)
-                <div class="tw:md:col-span-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3">
-                    <span class="tw:text-on-surface-variant tw:font-semibold tw:block">{{ __('purchasing.po_ack.fields.notes') }}</span>
-                    <p class="tw:mb-0 tw:mt-1 tw:text-on-surface">{{ $po->acknowledgement_notes }}</p>
-                </div>
-            @endif
-        </div>
-
-        @include('partials.po-acknowledgement-form', [
-            'po' => $po,
-            'action' => route('supplier.purchase-orders.acknowledge', $po),
-            'idPrefix' => 'po-ack',
-            'dateFieldId' => 'supplier_promised_date',
-            'candidateProposedDate' => $po->supplier_promised_date ?? $po->estimated_arrival,
-        ])
-    </x-ui.card>
-
-    {{-- Main Content & Sidebar --}}
-    <div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:items-start tw:gap-4 tw:xl:grid-cols-[minmax(0,1fr)_16rem]">
-        {{-- Main Column: Materials Table --}}
-        <div class="tw:grid tw:min-w-0 tw:gap-4">
-            {{-- Supplier Material Progress Section --}}
-            @if(isset($itemProjections) && $itemProjections->isNotEmpty())
-                @php
-                    $updatableProjectionCount = $itemProjections->where('can_update', true)->count();
-                @endphp
+        {{-- Satellite: supplier material progress (per-row update forms and bulk selection stay a semantic table) --}}
+        @if($hasMaterialProgress)
+            <x-ui.record-pane id="po-progress">
                 <x-ui.data-table
                     :title="__('supplier.copy.supplier_material_progress')"
                     :description="__('supplier.copy.update_operational_manufacturing_and_preparation_status_per_awarded_item_before_shipment_dispatch')"
@@ -309,159 +470,37 @@
                             </tbody>
                         </table>
                 </x-ui.data-table>
-            @endif
+            </x-ui.record-pane>
+        @endif
 
-            <x-ui.data-table
-                :title="__('supplier.copy.ordered_material_breakdown')"
-                :description="__('supplier.copy.line_items_consolidated_from_your_accepted_quotation_offers')"
-            >
-                <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs tw:w-full">
-                    <thead class="tw:text-center">
-                        <tr>
-                            <th scope="col" class="tw:w-10">{{ __('supplier.copy.no') }}</th>
-                            <th scope="col" class="tw:text-start">{{ __('supplier.copy.material') }}</th>
-                            <th scope="col">{{ __('supplier.copy.reference_no_pr') }}</th>
-                            <th scope="col">{{ __('supplier.copy.remark') }}</th>
-                            <th scope="col">{{ __('supplier.copy.qty') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.weight_unit') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.total_weight') }}</th>
-                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.price_kg_c55926') }} ({{ $po->currency }})</th>
-                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.amount_plain') }} ({{ $po->currency }})</th>
-                            <th scope="col" class="tw:text-end">{{ __('supplier.copy.amount_idr') }}</th>
-                        </tr>
-                    </thead>
-                    @php
-                        $totalAmount = 0;
-                        $totalIdr = 0;
-                        // I-15: ordered qty/KG/amount per line from the single resolver.
-                        $orderedLinesByItem = $po->orderedLines()->keyBy(fn ($line) => $line->quotationItem->id);
-                        $totalIdrUnavailable = false;
-                        $no = 1;
-                        $poRemark = trim((string) $po->notes);
-                    @endphp
-                    @foreach($po->commercialQuotations() as $quotation)
-                        @php
-                            $rate = $quotationRates[$quotation->id] ?? null;
-                            // Q4C: IDR identity or snapshot rate; never an invented 1.
-                            $lineRate = strtoupper((string) $quotation->currency) === 'IDR' ? 1.0 : ($rate && (float) $rate->rate_to_idr > 0 ? (float) $rate->rate_to_idr : null);
-                            // Line figures once per group: the rows and the PR subtotal read the same values.
-                            $groupLines = $quotation->items->mapWithKeys(function ($item) use ($orderedLinesByItem, $lineRate) {
-                                $orderedLine = $orderedLinesByItem->get($item->id);
-                                $amount = $orderedLine ? (float) $orderedLine->amount : $item->resolved_amount;
+        {{-- Satellite: import documents & shipment MTC tracking (read-only, synchronized with shipments) --}}
+        <x-ui.record-pane id="po-documents">
+            @include('partials.po-import-documents-and-mtc', [
+                'portal' => 'supplier',
+                'po' => $po,
+                'customsSummary' => $customsSummary,
+                'customsProgress' => $customsProgress,
+                'docProgress' => $docProgress ?? null,
+                'regionalFormatter' => $regionalFormatter,
+            ])
+        </x-ui.record-pane>
 
-                                return [$item->id => ['ordered' => $orderedLine, 'amount' => $amount, 'idr' => $lineRate === null ? null : $amount * $lineRate]];
-                            });
-                            $isGrouped = $po->quotations->count() > 1;
-                            $groupBodyId = 'poItemsGroup'.$loop->index;
-                        @endphp
-                        @if($isGrouped)
-                            <tbody class="ui-po-group-banner">
-                                @include('procurement._po_group_banner_row', [
-                                    'groupBodyId' => $groupBodyId,
-                                    'prNumber' => $quotation->purchaseRequisition->pr_number ?? null,
-                                    'periodLabel' => null,
-                                    'rateText' => $rate ? __('supplier.copy.exchange_rate_value').': 1 '.$quotation->currency.' = Rp '.$regionalFormatter->groupedDecimal($rate->rate_to_idr) : null,
-                                    'itemCount' => $quotation->items->count(),
-                                    'subtotal' => $groupLines->sum('amount'),
-                                    'currency' => $quotation->currency,
-                                    'subtotalIdr' => $lineRate === null ? null : $groupLines->sum('idr'),
-                                    'leadColspan' => 8,
-                                    'trailColspan' => 0,
-                                    'rowClass' => 'tw:bg-primary-container tw:text-primary-container-foreground tw:text-ui-xs',
-                                ])
-                            </tbody>
-                        @endif
-                        <tbody @if($isGrouped) id="{{ $groupBodyId }}" data-group-body @endif>
-                            @foreach($quotation->items as $item)
-                                @php
-                                    $orderedLine = $groupLines[$item->id]['ordered'];
-                                    $amount = $groupLines[$item->id]['amount'];
-                                    $idr = $groupLines[$item->id]['idr'];
-                                    $totalAmount += $amount;
-                                    if ($idr === null) { $totalIdrUnavailable = true; } else { $totalIdr += $idr; }
-                                @endphp
-                                <tr>
-                                    <td class="tw:text-center tw:text-on-surface-variant ui-tabular-nums">{{ $no++ }}</td>
-                                    <td class="tw:text-start tw:text-on-surface ui-col-data-name">
-                                        <div class="tw:font-bold">{{ $item->prItem->material_name }}</div>
-                                        @if($item->is_available)
-                                            <div class="tw:text-on-surface-variant tw:text-ui-xs">{{ __('common.final_copy.offer') }} {{ $item->available_dimension_label }}</div>
-                                        @else
-                                            <span class="ui-status-chip ui-status-chip--error tw:mt-0.5">{{ __('supplier.copy.not_available') }}</span>
-                                        @endif
-                                    </td>
-                                    <td class="tw:text-start">
-                                        @if($quotation->purchaseRequisition)
-                                            <a href="{{ route('supplier.quotations.show', $quotation) }}" class="tw:text-primary tw:font-semibold tw:no-underline tw:inline-flex tw:items-center tw:gap-1" title="{{ __('supplier.copy.open_related_quotation') }}">
-                                                <span>{{ $quotation->purchaseRequisition->pr_number ?? '-' }}</span>
-                                            <x-ui.icon name="external-link" size="sm" />
-                                            </a>
-                                        @else
-                                            -
-                                        @endif
-                                    </td>
-                                    <td class="tw:text-start ui-col-data-name">
-                                        @if($poRemark !== '')
-                                            <span class="tw:inline-block tw:truncate tw:text-on-surface-variant tw:max-w-[180px]" data-ui-tooltip="{{ $poRemark }}" data-ui-tooltip-when="overflow">
-                                                {{ \Illuminate\Support\Str::limit($poRemark, 40) }}
-                                            </span>
-                                        @else
-                                            <span class="tw:text-on-surface-variant">-</span>
-                                        @endif
-                                    </td>
-                                    <td class="tw:text-center tw:font-bold ui-tabular-nums">
-                                        @if($item->is_available)
-                                            {{ $orderedLine?->qty ?? $item->available_qty ?? $item->prItem->quantity_value }}
-                                            @include('procurement._ordered_delta', ['ordered' => $orderedLine?->qty, 'requested' => $item->prItem?->quantity_value])
-                                        @else
-                                            <span class="ui-status-chip ui-status-chip--error">{{ __('supplier.copy.not_available') }}</span>
-                                        @endif
-                                    </td>
-                                    <td class="tw:text-end ui-tabular-nums tw:text-on-surface-variant">
-                                        {{ $item->is_available ? $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($item->offered_weight_per_unit ?? $item->prItem->weight_needed), 'decimal') : '—' }}
-                                        @if($item->is_available && $item->is_estimated_weight)<span class="ui-status-chip ui-status-chip--warning tw:ms-1">{{ __('supplier.copy.est_weight') }}</span>@endif
-                                    </td>
-                                    <td class="tw:text-end tw:font-bold tw:text-primary ui-tabular-nums">{{ $item->is_available ? $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($orderedLine?->kg ?? $item->offered_total_weight ?? $item->prItem->total_weight), 'decimal') : '—' }}</td>
-                                    <td class="tw:text-end ui-tabular-nums">
-                                        {{ $regionalFormatter->groupedDecimal($item->price_per_kg, 4) }}
-                                    </td>
-                                    <td class="tw:text-end tw:font-semibold ui-tabular-nums">{{ $item->is_available ? $regionalFormatter->groupedDecimal($amount) : '—' }}</td>
-                                    <td class="tw:text-end tw:font-bold tw:text-on-surface ui-tabular-nums">{{ ! $item->is_available ? '—' : ($idr === null ? '— ('.__('purchasing.copy.exchange_rate_unavailable').')' : 'Rp '.$regionalFormatter->groupedDecimal($idr)) }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    @endforeach
-                    <tfoot class="tw:bg-surface-container tw:font-bold tw:border-t tw:border-outline-variant">
-                        <tr>
-                            <td colspan="8" class="tw:text-end tw:text-on-surface">{{ __('common.fields.total') }}</td>
-                            <td class="tw:text-end tw:text-on-surface ui-tabular-nums">{{ $regionalFormatter->groupedDecimal($totalAmount) }} {{ $po->currency }}</td>
-                            <td class="tw:text-end tw:text-primary ui-tabular-nums tw:text-ui-base">{{ $totalIdrUnavailable ? '— ('.__('purchasing.copy.exchange_rate_unavailable').')' : 'Rp '.$regionalFormatter->groupedDecimal($totalIdr) }}</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </x-ui.data-table>
-        </div>
-
-        {{-- Sidebar Column: Details & Claim Notice --}}
-        <aside class="tw:grid tw:min-w-0 tw:gap-4" aria-label="{{ __('purchasing.copy.po_operations_and_timeline') }}">
-            @php
-                $pendingClaim = $po->materialClaims->where('status', 'pending')->sortByDesc('created_at')->first();
-                $latestClaim = $po->materialClaims->sortByDesc('created_at')->first();
-            @endphp
-
-            @if($pendingClaim || $latestClaim)
-                <x-ui.card :title="__('supplier.copy.material_claim_notice')" class="tw:border-error">
-                    <x-slot:actions>
+        {{-- Satellite: material claim notice --}}
+        @if($hasClaimTab)
+            <x-ui.record-pane id="po-claims" :active="$bottomActive === 'po-claims'">
+                <section id="sec-claims" aria-labelledby="po-claims-heading" class="tw:min-w-0">
+                    <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3 tw:mb-3">
+                        <h2 id="po-claims-heading" class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('supplier.copy.material_claim_notice') }}</h2>
                         <span class="ui-status-chip {{ $pendingClaim ? 'ui-status-chip--error' : 'ui-status-chip--neutral' }}">
                             {{ $pendingClaim ? __('supplier.copy.action_required') : __('supplier.copy.claim_logged') }}
                         </span>
-                    </x-slot:actions>
+                    </div>
 
                     @if($pendingClaim)
                         <p class="tw:text-on-surface-variant tw:text-ui-xs tw:mb-3">
                             {{ __('supplier.copy.adasi_quality_control_has_submitted_an_ng_defect_claim_for_this_order_please_respond_before_the_dead') }}
                         </p>
-                        <x-ui.button :href="route('supplier.claims.show', $pendingClaim)" variant="danger" size="sm" class="tw:w-full">
+                        <x-ui.button :href="route('supplier.claims.show', $pendingClaim)" variant="danger" size="sm">
                             <x-ui.icon name="reply" size="sm" />
                             <span>{{ __('supplier.copy.respond_to_claim') }}</span>
                         </x-ui.button>
@@ -469,97 +508,29 @@
                         <p class="tw:text-on-surface-variant tw:text-ui-xs tw:mb-3">
                             {{ __('supplier.copy.this_purchase_order_has_historical_claim_resolutions_recorded') }}
                         </p>
-                        <x-ui.button :href="route('supplier.claims.show', $latestClaim)" variant="outline" size="sm" class="tw:w-full">
+                        <x-ui.button :href="route('supplier.claims.show', $latestClaim)" variant="outline" size="sm">
                             <x-ui.icon name="octagon-alert" size="sm" />
                             <span>{{ __('supplier.copy.view_claim_history') }}</span>
                         </x-ui.button>
                     @endif
-                </x-ui.card>
-            @endif
+                </section>
+            </x-ui.record-pane>
+        @endif
 
-            {{-- PO Commercial Parameters --}}
-            <x-ui.card :title="__('supplier.copy.order_information')">
-                <div class="tw:grid tw:gap-2.5">
-                    <div class="tw:p-2.5 tw:bg-surface-container tw:border tw:border-outline-variant tw:rounded-ui-md">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.reference_no_pr') }}</div>
-                        <div class="tw:font-bold tw:text-primary tw:text-ui-sm tw:mt-0.5">{{ $po->pr_reference }}</div>
-                    </div>
-                    <div class="tw:p-2.5 tw:bg-surface-container tw:border tw:border-outline-variant tw:rounded-ui-md">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.currency') }}</div>
-                        <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $po->currency }}</div>
-                    </div>
-                    <div class="tw:p-2.5 tw:bg-surface-container tw:border tw:border-outline-variant tw:rounded-ui-md">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('supplier.copy.order_remarks') }}</div>
-                        <div class="tw:text-on-surface tw:text-ui-xs tw:mt-0.5">{{ $po->notes ?: __('supplier.copy.no_special_notes_recorded') }}</div>
-                    </div>
-                </div>
-            </x-ui.card>
+        {{-- Satellite: order timeline (replaces the former 4-key date strip) --}}
+        <x-ui.record-pane id="po-timeline">
+            <x-ui.record-fields :title="__('common.record_workspace.tab_timeline')">
+                @foreach($timeline as $step)
+                    <x-ui.record-field :label="$step['label']">
+                        <x-ui.status-chip :tone="$step['state']['tone']" size="sm">{{ $step['state']['label'] }}</x-ui.status-chip>
+                        <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant ui-tabular-nums">{{ $step['detail'] }}</span>
+                    </x-ui.record-field>
+                @endforeach
+            </x-ui.record-fields>
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 
-            {{-- Read-Only Customs Documents Tracking --}}
-            <x-ui.card :title="__('supplier.copy.customs_documentation_progress')" :description="__('supplier.copy.document_status_synchronized_with_your_shipments')">
-                @php
-                    $customsSummary = $customsSummary ?? $po->customsDocumentationSummary();
-                    $docIcons = [
-                        'invoice' => 'receipt',
-                        'bl' => 'truck',
-                        'packing_list' => 'list-checks',
-                        'form_e' => 'file-badge',
-                    ];
-                    $statusLabels = [
-                        'pending' => __('supplier.copy.not_available'),
-                        'received' => \App\Support\StatusHelper::shipmentDocLabel('received'),
-                        'verified' => __('supplier.copy.verified'),
-                        'issued' => __('supplier.copy.issued'),
-                        'processing' => __('supplier.copy.processing'),
-                        'done' => __('supplier.copy.completed')
-                    ];
-                @endphp
-                <div class="tw:grid tw:gap-2.5">
-                    @foreach($customsSummary as $docType => $item)
-                        @php
-                            $chipClasses = match($item['status']) {
-                                'pending' => 'ui-status-chip--neutral',
-                                'received', 'issued', 'processing' => 'ui-status-chip--info',
-                                'verified', 'done' => 'ui-status-chip--success',
-                                default => 'ui-status-chip--neutral'
-                            };
-                            $shipmentDocs = collect($item['shipment_documents'] ?? []);
-                            $uploadedShipmentDocs = $shipmentDocs->filter(fn($sd) => !empty($sd['attachment']));
-                        @endphp
-                        <div class="tw:border tw:border-outline-variant/70 tw:bg-surface tw:rounded-lg tw:p-3 tw:text-ui-xs tw:shadow-2xs">
-                            <div class="tw:flex tw:items-center tw:justify-between tw:gap-2">
-                                <div class="tw:flex tw:items-center tw:gap-2 tw:min-w-0">
-                                    <x-ui.icon :name="$docIcons[$docType] ?? 'file-text'" size="sm" class="{{ $item['status'] === 'pending' ? 'tw:text-on-surface-variant' : 'tw:text-primary' }} tw:shrink-0" />
-                                    <span class="tw:font-semibold tw:text-on-surface tw:truncate">{{ $item['label'] }}</span>
-                                </div>
-                                <span class="ui-status-chip {{ $chipClasses }} tw:shadow-2xs tw:shrink-0">
-                                    {{ $statusLabels[$item['status']] ?? \App\Support\StatusHelper::shipmentDocLabel($item['status']) }}
-                                </span>
-                            </div>
-
-                            @if($uploadedShipmentDocs->isNotEmpty())
-                                <div class="tw:mt-2.5 tw:pt-2.5 tw:border-t tw:border-outline-variant/60 tw:grid tw:gap-1.5">
-                                    @foreach($uploadedShipmentDocs as $sDoc)
-                                        <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:bg-surface-container-low tw:px-2.5 tw:py-1.5 tw:rounded-md tw:border tw:border-outline-variant/70">
-                                            <a href="{{ route('supplier.shipments.show', $sDoc['shipment']) }}" class="tw:text-primary tw:font-semibold tw:no-underline tw:inline-flex tw:items-center tw:gap-1.5 tw:truncate tw:min-w-0 tw:hover:underline" data-ui-tooltip="{{ __('common.final_review.open_shipment', ['number' => $sDoc['shipment_number']]) }}" data-ui-tooltip-when="overflow">
-                                                <x-ui.icon name="truck" size="sm" class="tw:shrink-0" />
-                                                <span class="tw:truncate" data-ui-tooltip-measure>{{ $sDoc['shipment_number'] }}</span>
-                                            </a>
-                                            <x-ui.button :href="route('attachments.show', $sDoc['attachment'])" target="_blank" variant="outline-primary" size="sm" class="tw:shrink-0" :title="__('common.actions.view').' '.$sDoc['attachment']->file_name">
-                                                <x-ui.icon name="file-text" size="sm" />
-                                                <span>{{ __('supplier.copy.view') }}</span>
-                                            </x-ui.button>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
-                        </div>
-                    @endforeach
-                </div>
-            </x-ui.card>
-        </aside>
-    </div>
-</div>
 
 {{-- Modals for Progress Updates --}}
 @if(isset($itemProjections))

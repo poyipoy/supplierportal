@@ -452,10 +452,19 @@ class RegionalInvoiceDetailCalendarTest extends TestCase
 
     private function label(string $html, string $label): string
     {
-        $nodes = $this->document($html)->query('//*[normalize-space(text())="'.$label.'"]/following-sibling::*[1]');
+        $xpath = $this->document($html);
+        $nodes = $xpath->query('//*[normalize-space(text())="'.$label.'"]/following-sibling::*[1]');
+        if ($nodes->length === 0) {
+            // Record workspace rows (x-ui.record-field: <dt>Label</dt><dd>value</dd>) draw the colon in CSS
+            // and pair the visual em dash with screen-reader-only text, which is not part of the visible value.
+            $nodes = $xpath->query('//dt[normalize-space(.)="'.rtrim($label, ':').'"]/following-sibling::dd[1]');
+        }
         $this->assertGreaterThan(0, $nodes->length, 'Missing label '.$label);
+        foreach (iterator_to_array($xpath->query('.//*[contains(@class, "tw:sr-only")]', $nodes->item(0))) as $srOnly) {
+            $srOnly->parentNode->removeChild($srOnly);
+        }
 
-        return trim($nodes->item(0)->textContent);
+        return trim(preg_replace('/\s+/u', ' ', $nodes->item(0)->textContent));
     }
 
     private function rowCell(string $html, string $key, int $cell): string

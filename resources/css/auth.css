@@ -413,7 +413,8 @@ button:not(:disabled),
 .ui-input:focus {
     border-color: var(--ui-input-focus);
     outline: var(--ui-focus-ring-width) solid var(--md-focus-ring);
-    outline-offset: var(--ui-focus-ring-offset);
+    outline-offset: -2px;
+    box-shadow: none;
 }
 
 /* Auth shell layout & brand panel */
@@ -821,6 +822,12 @@ img,
         0 0 0 calc(var(--ui-focus-ring-offset) + var(--ui-focus-ring-width)) var(--md-focus-ring);
     outline: 2px solid transparent;
     outline-offset: var(--ui-focus-ring-offset);
+}
+:is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]), textarea, select).ui-focus-ring:focus-visible {
+    border-color: var(--md-focus-ring, var(--ui-input-focus, var(--md-primary)));
+    outline: var(--ui-focus-ring-width, 2px) solid var(--md-focus-ring, var(--ui-input-focus, var(--md-primary)));
+    outline-offset: -2px;
+    box-shadow: none;
 }
 
 .ui-motion {

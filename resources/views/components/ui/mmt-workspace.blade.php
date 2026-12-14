@@ -5,154 +5,109 @@
     'satelliteTitle' => '',
     'satelliteEmptyTitle' => '',
     'satelliteEmpty' => '',
+    // Kept for caller compatibility: the satellite now opens in a dialog, so there is no split to size.
     'masterFrameless' => false,
     'resizable' => false,
-    'initialSplitRatio' => 55,
+    'initialSplitRatio' => null,
     'initialOrientation' => 'vertical',
 ])
 
+{{--
+    MMT (Infor LN multi-main-table) as a record dialog: the master grid keeps the full page height and
+    the satellite opens in a dialog from the grid toolbar ("Record Details", one checked row). The
+    satellite container keeps its server-tabs contract, so `*.satellite` fragments load unchanged.
+    Behaviour: resources/js/grid/adasi-ag-mmt-dialog.js.
+--}}
 @php
     $resolvedSatelliteId = $satelliteId ?: $id.'-satellite';
     $resolvedEmptyTitle = $satelliteEmptyTitle !== '' ? $satelliteEmptyTitle : ($satelliteTitle !== '' ? $satelliteTitle : __('common.states.empty'));
-    $resolvedRatio = max(20, min(80, (int) $initialSplitRatio));
-    $resolvedOrientation = strtolower((string) $initialOrientation) === 'horizontal' ? 'horizontal' : 'vertical';
-    // SSR always renders stacked vertical split first; splitter.js switches both data-mmt-orientation
-    // and separator aria-orientation together once client viewport width >= 1440px is confirmed.
-    $separatorOrientation = 'horizontal';
-    $masterPaneId = $id.'-master-pane';
-    $satellitePaneId = $id.'-satellite-pane';
-    // Flush surface: master and satellite are flat panes of one session, split by a divider
-    // (or the splitter), with the satellite title on a band. The card branch is unchanged.
-    $isFlushMmt = \App\Support\Ui\Surface::flush();
-    $paneClass = $isFlushMmt
-        ? 'ui-mmt-pane ui-surface--flush ui-flush-edge tw:bg-surface tw:overflow-hidden tw:min-w-0'
-        : 'ui-card tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:overflow-hidden tw:min-w-0';
+    $dialogId = $id.'-dialog';
+    $dialogTitleId = $dialogId.'-title';
+    $dialogTitle = $satelliteTitle !== '' ? $satelliteTitle : __('table.mmt_dialog.title');
 @endphp
 
 <div
     id="{{ $id }}"
-    {{ $attributes->class(['ui-mmt-workspace tw:grid', $resizable ? 'ui-mmt-workspace--resizable' : ($isFlushMmt ? '' : 'tw:gap-4'), 'ui-mmt-workspace--flush ui-flush-edge' => $isFlushMmt]) }}
+    {{ $attributes->class(['ui-mmt-workspace ui-mmt-workspace--dialog tw:min-w-0']) }}
     data-mmt-workspace
+    data-mmt-mode="dialog"
     data-mmt-satellite-target="#{{ $resolvedSatelliteId }}"
-    @if ($resizable)
-        data-mmt-resizable="true"
-        data-mmt-initial-ratio="{{ $resolvedRatio }}"
-        data-mmt-initial-orientation="{{ $resolvedOrientation }}"
-        data-mmt-orientation="vertical"
-    @endif
 >
-    <section
-        id="{{ $masterPaneId }}"
-        class="{{ $masterFrameless ? ($isFlushMmt ? 'ui-mmt-pane ui-flush-edge tw:min-w-0' : 'tw:min-w-0') : $paneClass }}"
-        data-mmt-master-pane
-        @if ($masterLabel !== '') aria-label="{{ $masterLabel }}" @endif
-    >
+    <div class="tw:min-w-0" data-mmt-master-content @if ($masterLabel !== '') role="region" aria-label="{{ $masterLabel }}" @endif>
         @isset($masterToolbar)
-            <div class="tw:border-b tw:border-outline-variant tw:px-4 tw:py-2.5">
-                {{ $masterToolbar }}
-            </div>
+            <div class="tw:border-b tw:border-outline-variant tw:px-4 tw:py-2.5">{{ $masterToolbar }}</div>
         @endisset
+        {{ $header ?? $slot }}
+    </div>
 
-        <div data-mmt-master-content>
-            {{ $header ?? $slot }}
-        </div>
-    </section>
-
-    @if ($resizable)
-        <x-ui.splitter
-            :orientation="$separatorOrientation"
-            :controls="$masterPaneId.' '.$satellitePaneId"
-            :label="__('table.splitter.resize_label')"
-            :min="20"
-            :max="80"
-            :value="$resolvedRatio"
-            :valuetext="__('table.splitter.ratio_value', ['ratio' => $resolvedRatio])"
-            class="ui-mmt-splitter"
-            data-mmt-splitter
-        />
-    @endif
-
-    <section
-        id="{{ $satellitePaneId }}"
-        class="{{ $paneClass }}"
-        data-mmt-satellite-pane-wrapper
-        @if ($satelliteTitle !== '') aria-label="{{ $satelliteTitle }}" @endif
+    <dialog
+        id="{{ $dialogId }}"
+        class="ui-native-dialog ui-mmt-dialog"
+        aria-labelledby="{{ $dialogTitleId }}"
+        data-mmt-dialog
     >
-        @if ($satelliteTitle !== '' || isset($satelliteHeader) || $resizable)
-            <header @class(['tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:px-4 tw:py-2.5', 'ui-surface__band' => $isFlushMmt])>
-                <div class="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
-                    <x-ui.icon name="layers" size="xs" class="tw:shrink-0 tw:text-primary" aria-hidden="true" />
-                    @if ($satelliteTitle !== '')
-                        <h2 class="tw:m-0 tw:truncate tw:text-ui-base tw:font-semibold tw:text-on-surface">{{ $satelliteTitle }}</h2>
-                    @endif
-                    <span
-                        class="tw:hidden tw:inline-flex tw:items-center tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-surface-low tw:px-2.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-primary ui-tabular-nums"
-                        data-mmt-active-ref
-                        hidden
-                    ></span>
-                </div>
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    @isset($satelliteHeader)
-                        {{ $satelliteHeader }}
-                    @endisset
-                    @if ($resizable)
-                        <button
-                            type="button"
-                            class="ui-button ui-motion ui-focus-ring ui-mmt-orientation-toggle tw:hidden tw:inline-flex tw:min-h-[28px] tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
-                            data-mmt-orientation-toggle
-                            aria-pressed="false"
-                            aria-label="{{ __('table.splitter.toggle_horizontal') }}"
-                            title="{{ __('table.splitter.toggle_horizontal') }}"
+        <div class="modal-dialog">
+            <div class="modal-content tw:rounded-ui-md tw:border tw:border-outline tw:bg-dialog tw:text-on-surface">
+                <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:bg-surface-container tw:px-4 tw:py-3">
+                    <div class="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
+                        <x-ui.icon name="layers" size="sm" class="tw:shrink-0 tw:text-primary" aria-hidden="true" />
+                        <h2 id="{{ $dialogTitleId }}" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ $dialogTitle }}</h2>
+                        <span
+                            class="tw:hidden tw:inline-flex tw:items-center tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-surface tw:px-2.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-primary ui-tabular-nums"
+                            data-mmt-active-ref
                             hidden
-                        >
-                            <x-ui.icon name="columns-2" size="xs" aria-hidden="true" />
-                            <span data-mmt-orientation-label>{{ __('table.splitter.toggle_horizontal') }}</span>
-                        </button>
-                    @endif
+                        ></span>
+                    </div>
+                    <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('table.mmt_dialog.close')" data-ui-modal-close />
                 </div>
-            </header>
-        @else
-            <div class="tw:flex tw:items-center tw:gap-2 tw:border-b tw:border-outline-variant tw:px-4 tw:py-2" data-mmt-ref-bar hidden>
-                <x-ui.icon name="layers" size="xs" class="tw:shrink-0 tw:text-primary" aria-hidden="true" />
-                <span
-                    class="tw:hidden tw:inline-flex tw:items-center tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-surface-low tw:px-2.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-primary ui-tabular-nums"
-                    data-mmt-active-ref
-                    hidden
-                ></span>
-            </div>
-        @endif
 
-        <div
-            id="{{ $resolvedSatelliteId }}"
-            class="tw:p-4"
-            data-server-tabs-container
-            data-mmt-satellite
-            aria-live="polite"
-        >
-            <div data-server-tabs-nav class="tw:mb-3 tw:empty:hidden">{{ $satelliteNav ?? '' }}</div>
+                <div class="ui-mmt-dialog__commands tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-outline-variant tw:px-3 tw:py-1.5">
+                    <div role="toolbar" aria-label="{{ __('table.mmt_dialog.toolbar_label') }}" class="tw:flex tw:flex-wrap tw:items-center tw:gap-1">
+                        <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" aria-label="{{ __('table.mmt_dialog.previous') }}" data-ui-tooltip="{{ __('table.mmt_dialog.previous') }}" aria-disabled="true" data-mmt-prev>
+                            <x-ui.icon name="chevron-up" size="sm" aria-hidden="true" />
+                        </button>
+                        <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" aria-label="{{ __('table.mmt_dialog.next') }}" data-ui-tooltip="{{ __('table.mmt_dialog.next') }}" aria-disabled="true" data-mmt-next>
+                            <x-ui.icon name="chevron-down" size="sm" aria-hidden="true" />
+                        </button>
+                        <span class="ui-mmt-dialog__divider" aria-hidden="true"></span>
+                        <button type="button" class="ui-ag-command ui-motion ui-focus-ring" aria-disabled="true" data-mmt-open-detail>
+                            <x-ui.icon name="external-link" size="sm" aria-hidden="true" />
+                            <span class="ui-ag-command__label">{{ __('table.mmt_dialog.open_detail') }}</span>
+                        </button>
+                        <div class="tw:inline-flex" data-mmt-actions-host>
+                            <x-ui.grid-command-menu :id="$dialogId.'-actions'" :label="__('table.mmt_dialog.actions')" />
+                        </div>
+                    </div>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('table.mmt_dialog.close') }}</span>
+                    </button>
+                </div>
 
-            <div data-server-tabs-content>
-                @isset($satellite)
-                    {{ $satellite }}
-                @elseif ($satelliteEmpty !== '')
-                    <x-ui.empty-state
-                        icon="mouse-pointer-click"
-                        :title="$resolvedEmptyTitle"
-                        :description="$satelliteEmpty"
-                        class="tw:py-6"
-                    />
-                @endisset
+                <div class="modal-body">
+                    <div
+                        id="{{ $resolvedSatelliteId }}"
+                        class="tw:p-4"
+                        data-server-tabs-container
+                        data-mmt-satellite
+                        aria-live="polite"
+                    >
+                        <div data-server-tabs-nav class="tw:mb-3 tw:empty:hidden">{{ $satelliteNav ?? '' }}</div>
+
+                        <div data-server-tabs-content>
+                            @isset($satellite)
+                                {{ $satellite }}
+                            @elseif ($satelliteEmpty !== '')
+                                <x-ui.empty-state
+                                    icon="mouse-pointer-click"
+                                    :title="$resolvedEmptyTitle"
+                                    :description="$satelliteEmpty"
+                                    class="tw:py-6"
+                                />
+                            @endisset
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
-    </section>
-
-    @if ($resizable)
-        <div
-            class="tw:sr-only"
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            data-mmt-splitter-live
-        ></div>
-    @endif
+    </dialog>
 </div>

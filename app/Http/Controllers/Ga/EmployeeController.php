@@ -17,6 +17,7 @@ use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
+use App\Support\PurchasingNavigation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -136,13 +137,15 @@ class EmployeeController extends Controller
         $activeBankCount = $employee->bankAccounts->where('is_active', true)->count();
         $duplicateWarnings = $bankAccountService->crossEmployeeDuplicatesFor($employee);
         $routePrefix = $this->routePrefix($request);
+        $recordNav = PurchasingNavigation::recordWindowNavigation($routePrefix.'.index', $routePrefix.'.show', $employee->getRouteKey());
 
         return view('ga.employees.show', compact(
             'employee',
             'frozenAccountIds',
             'activeBankCount',
             'duplicateWarnings',
-            'routePrefix'
+            'routePrefix',
+            'recordNav'
         ));
     }
 

@@ -619,3 +619,63 @@ test('caches contextual suggestions across reopens, deduplicates modal prefetch,
         globalThis.Option = originalOption;
     }
 });
+
+test('prevents native select activation on nativeSelect element and focuses trigger button cleanly', () => {
+    const listeners = new Map();
+    let triggerFocused = 0;
+    const nativeSelect = {
+        name: 'supplier_id',
+        dataset: {},
+        value: '',
+        disabled: false,
+        form: null,
+        addEventListener(type, fn) {
+            if (!listeners.has(type)) listeners.set(type, new Set());
+            listeners.get(type).add(fn);
+        },
+        removeEventListener(type, fn) {
+            listeners.get(type)?.delete(fn);
+        },
+        dispatchEvent(evt) {
+            for (const fn of [...(listeners.get(evt.type) || [])]) {
+                fn(evt);
+            }
+        },
+    };
+
+    const instance = searchableSelect({ selectedValue: '', options: [] });
+    instance.$refs = {
+        nativeSelect,
+        triggerButton: { focus() { triggerFocused += 1; } },
+        searchInput: { focus() {} },
+        popover: { scrollIntoView() {} },
+    };
+    instance.$el = { closest: () => null };
+    instance.$watch = () => {};
+    instance.$nextTick = (fn) => fn();
+
+    instance.init();
+
+    const makeEvt = (type) => ({
+        type,
+        cancelable: true,
+        defaultPrevented: false,
+        preventDefault() {
+            this.defaultPrevented = true;
+        },
+    });
+
+    const md = makeEvt('mousedown');
+    nativeSelect.dispatchEvent(md);
+    assert.equal(md.defaultPrevented, true);
+
+    const clk = makeEvt('click');
+    nativeSelect.dispatchEvent(clk);
+    assert.equal(clk.defaultPrevented, true);
+    assert.equal(triggerFocused, 1);
+
+    instance.destroy();
+    const afterDestroy = makeEvt('click');
+    nativeSelect.dispatchEvent(afterDestroy);
+    assert.equal(afterDestroy.defaultPrevented, false);
+});

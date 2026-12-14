@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Http\Middleware\ValidateCsrfToken;
 use App\Listeners\ApplyNotificationPreferences;
+use App\Listeners\LogQueueJobLifecycle;
 use App\Models\HistoricalBenchmarkLine;
 use App\Models\MaintenanceRecord;
 use App\Models\MaintenanceRecordModule;
@@ -15,6 +16,7 @@ use App\Models\SupplierScope;
 use App\Models\User;
 use App\Models\UserPreference;
 use App\Notifications\SystemNotification;
+use App\Queue\ClassifyingFailedJobProvider;
 use App\Services\FileSecurity\FileInspectionService;
 use App\Services\Ga\GaApprovalService;
 use App\Services\Ga\GaDeptHeadApprovalService;
@@ -37,19 +39,22 @@ use App\Support\FinanceConfigurationGuard;
 use App\Support\PortalPath;
 use App\Support\Pricing\EvaluationContext;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\Queue\QueuePayloadMeta;
 use App\Support\Security\CspNonce;
 use App\Support\View\CompiledViewFilesystem;
 use App\Support\WorkspaceShell;
 use DateInterval;
-use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobRetryRequested;
+use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
@@ -126,6 +131,21 @@ class AppServiceProvider extends ServiceProvider
             ), function ($blade) {
                 $blade->component('dynamic-component', DynamicComponent::class);
             });
+        });
+
+        // failed_jobs is the dead letter queue: after the framework writes a failed
+        // row, the decorator adds kind/reason/fingerprint/entity (dlq:inspect, dlq:replay).
+        $this->app->extend('queue.failer', function (FailedJobProviderInterface $failer, $app) {
+            if ($app['config']->get('queue.failed.driver') !== 'database-uuids') {
+                return $failer;
+            }
+
+            return new ClassifyingFailedJobProvider(
+                $failer,
+                $app['db'],
+                $app['config']->get('queue.failed.database'),
+                (string) $app['config']->get('queue.failed.table', 'failed_jobs'),
+            );
         });
     }
 
@@ -240,6 +260,7 @@ class AppServiceProvider extends ServiceProvider
             if (app()->resolved(HistoricalReferencePriceService::class)) {
                 app(HistoricalReferencePriceService::class)->clearMemo();
             }
+            HistoricalBenchmarkLine::bumpCacheVersion();
             app()->forgetInstance(ReferencePriceRuleResolver::class);
             app()->forgetInstance(HistoricalReferencePriceService::class);
             app()->forgetInstance(ReferencePriceBenchmarkResolver::class);
@@ -310,7 +331,8 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer([
             'local-invoices.detail', 'finance.invoices.show', 'purchasing.local-vendors.invoice-show',
-            'supplier-registrations.index', 'supplier-registrations._attempts_content', 'supplier-registrations.show',
+            'supplier-registrations.index', 'supplier-registrations._status_nav', 'supplier-registrations._attempts_content', 'supplier-registrations.show',
+            'finance.master-invoices.index', 'finance.master-invoices._status_nav',
             'supplier.company-profile.show', 'purchasing.import-suppliers.show', 'supplier-contact._history',
         ], function ($view): void {
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
@@ -349,9 +371,10 @@ class AppServiceProvider extends ServiceProvider
             'admin.announcements.edit', 'admin.announcements.index', 'admin.exchange-rates.index',
             'admin.requisitions.show', 'admin.users.edit',
             'departments.index', 'departments.show',
-            'finance.drp._paid_table_content', 'finance.drp.ga', 'finance.drp.paid', 'finance.drp.show', 'finance.drp.supplier',
-            'finance.local-procurement.form', 'finance.local-procurement.index', 'finance.local-procurement.show', 'finance.overpayments.index',
+            'finance.drp._paid_table_content', 'finance.drp.ga', 'finance.drp.line-show', 'finance.drp.paid', 'finance.drp.show', 'finance.drp.supplier',
+            'finance.local-procurement.form', 'finance.local-procurement.gr-show', 'finance.local-procurement.index', 'finance.local-procurement.show', 'finance.overpayments.index',
             'finance.vouchers.print', 'finance.vouchers.show', 'finance.vendors.index', 'finance.vendors.show',
+            'local-invoices.gr-history-show', 'local-invoices.transfer-show',
             'payment-vouchers.create', 'payment-vouchers.index', 'payment-vouchers.show', 'payment-vouchers._content',
             'ga.claims.receipt', 'ga.drp.draft',
             'local-supplier.purchase-orders.index',
@@ -359,10 +382,13 @@ class AppServiceProvider extends ServiceProvider
             'purchasing.comparison._historical_content',
             'purchasing.comparison._inter_supplier_content', 'purchasing.comparison._vs_best_content',
             'purchasing.drp._paid_table_content', 'purchasing.drp.ga', 'purchasing.drp.paid', 'purchasing.drp.show', 'purchasing.drp.supplier',
-            'purchasing.local-vendors.index', 'purchasing.local-vendors.show', 'purchasing.pr.show',
+            'purchasing.import-suppliers.history-show',
+            'purchasing.local-vendors.index', 'purchasing.local-vendors.show', 'purchasing.po.line-show', 'purchasing.pr.line-show', 'purchasing.pr.show',
             'purchasing.reference-prices.index', 'purchasing.reference-prices._content',
             'qc.inspections.create', 'qc.inspections.show',
+            'shipments.line-show',
             'supplier.announcements.index', 'supplier.announcements.show', 'local-supplier.information-show', 'supplier.claims.show',
+            'vendors.bank-account-show',
         ], function ($view): void {
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
         });
@@ -448,42 +474,14 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
-        Queue::failing(function (JobFailed $event): void {
-            $jobName = $event->job->resolveName();
-            if (! str_contains($jobName, 'BroadcastNotificationCreated') && ! str_contains($jobName, 'BroadcastEvent')) {
-                return;
-            }
+        // Every queued payload carries "adasi" metadata (domain entity, idempotency
+        // key, realtime event key) for failure logs and dlq:* without unserializing.
+        Queue::createPayloadUsing(fn ($connection, $queue, array $payload): array => QueuePayloadMeta::forPayload($payload));
 
-            $eventKey = null;
-            $recipientId = null;
-            $recipientRole = null;
-
-            try {
-                $serializedCommand = $event->job->payload()['data']['command'] ?? null;
-                $command = is_string($serializedCommand)
-                    ? unserialize($serializedCommand, ['allowed_classes' => true])
-                    : null;
-                $notificationEvent = $command instanceof BroadcastEvent ? $command->event : null;
-
-                if ($notificationEvent instanceof BroadcastNotificationCreated) {
-                    $eventKey = $notificationEvent->notification instanceof SystemNotification
-                        ? $notificationEvent->notification->eventKey()
-                        : null;
-                    $recipientId = $notificationEvent->notifiable?->getKey();
-                    $recipientRole = $notificationEvent->notifiable?->role;
-                }
-            } catch (\Throwable) {
-                // Failure logging must never interfere with the queue failure lifecycle.
-            }
-
-            Log::warning('Queued notification broadcast failed.', [
-                'event_key' => $eventKey,
-                'recipient_id' => $recipientId,
-                'recipient_role' => $recipientRole,
-                'channel' => 'broadcast',
-                'queue' => $event->job->getQueue(),
-                'exception_class' => $event->exception::class,
-            ]);
-        });
+        // Structured queue lifecycle logging (storage/logs/queue-*.log). This also
+        // keeps the "Queued notification broadcast failed." line for realtime pushes.
+        Event::listen(JobExceptionOccurred::class, [LogQueueJobLifecycle::class, 'handleException']);
+        Event::listen(JobFailed::class, [LogQueueJobLifecycle::class, 'handleFailed']);
+        Event::listen(JobRetryRequested::class, [LogQueueJobLifecycle::class, 'handleRetryRequested']);
     }
 }

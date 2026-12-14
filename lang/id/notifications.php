@@ -10,7 +10,7 @@ return [
         'scopes' => ['import' => 'Pengadaan Material', 'local' => 'Local Supplier', 'both' => 'Pengadaan Material, Local Supplier'],
     ],
 
-    'feedback' => ['all_read' => 'Semua notifikasi telah ditandai sebagai dibaca.', 'category_read' => 'Notifikasi kategori :category telah ditandai sebagai dibaca.', 'saved' => 'Preferensi notifikasi disimpan.', 'reset' => 'Preferensi notifikasi dikembalikan ke pengaturan awal.'],
+    'feedback' => ['all_read' => 'Semua notifikasi telah ditandai sebagai dibaca.', 'category_read' => 'Notifikasi kategori :category telah ditandai sebagai dibaca.', 'saved' => 'Preferensi notifikasi disimpan.', 'reset' => 'Preferensi notifikasi dikembalikan ke pengaturan awal.', 'silenced' => 'Popup untuk jenis notifikasi ini dimatikan. Notifikasi tetap masuk ke daftar Notifikasi; ubah lewat Pengaturan Notifikasi.'],
     'conversation' => [
         'muted' => 'Notifikasi percakapan dibisukan.',
         'unmuted' => 'Notifikasi percakapan diaktifkan kembali.',

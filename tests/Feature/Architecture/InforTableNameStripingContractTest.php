@@ -105,15 +105,12 @@ class InforTableNameStripingContractTest extends TestCase
         $requiredDetailFiles = [
             'resources/views/purchasing/po/show.blade.php',
             'resources/views/supplier/po/show.blade.php',
-            'resources/views/admin/requisitions/show.blade.php',
             'resources/views/supplier/requests/show.blade.php',
             'resources/views/quotations/_items_readonly_table.blade.php',
             'resources/views/purchasing/quotations/show.blade.php',
             'resources/views/purchasing/comparison/_inter_supplier_content.blade.php',
-            'resources/views/purchasing/comparison/_historical_content.blade.php',
             'resources/views/purchasing/comparison/_historical_pr_mode.blade.php',
             'resources/views/purchasing/comparison/_price_indicators.blade.php',
-            'resources/views/purchasing/comparison/_scripts.blade.php',
             'resources/views/local-supplier/purchase-orders/show.blade.php',
             'resources/views/qc/inspections/show.blade.php',
             'resources/views/purchasing/import-suppliers/show.blade.php',
@@ -135,6 +132,7 @@ class InforTableNameStripingContractTest extends TestCase
         $localDetailGridFiles = [
             'resources/views/purchasing/po/show.blade.php',
             'resources/views/purchasing/pr/show.blade.php',
+            'resources/views/admin/requisitions/show.blade.php',
             'resources/views/purchasing/shipments/show.blade.php',
             'resources/views/supplier/shipments/show.blade.php',
             'resources/views/purchasing/drp/show.blade.php',
@@ -145,6 +143,8 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/purchasing/local-vendors/show.blade.php',
             'resources/views/local-supplier/vendor-profile/show.blade.php',
             'resources/views/supplier-contact/_history.blade.php',
+            'resources/views/purchasing/comparison/_historical_content.blade.php',
+            'resources/views/purchasing/comparison/_inter_supplier_content.blade.php',
         ];
 
         foreach ($localDetailGridFiles as $relativePath) {
@@ -153,6 +153,12 @@ class InforTableNameStripingContractTest extends TestCase
             $this->assertStringContainsString('variant="detail"', $contents, "Local detail grid [$relativePath] must use detail variant striping");
             $this->assertStringContainsString('mode="local"', $contents, "Local detail grid [$relativePath] must use mode=\"local\"");
         }
+
+        // Price comparison grids mark their data-name column through the column definition; the detail variant
+        // turns `nameColumn` into `.ui-col-data-name` (resources/js/grid/adasi-ag-columns.js).
+        $comparisonGridBuilder = file_get_contents(base_path('app/Support/Grid/PriceComparisonLocalGrids.php'));
+        $this->assertNotFalse($comparisonGridBuilder);
+        $this->assertStringContainsString("'nameColumn' => true", $comparisonGridBuilder);
 
         foreach (['resources/views/purchasing/po/show.blade.php', 'resources/views/supplier/po/show.blade.php'] as $multiPrFile) {
             $contents = file_get_contents(base_path($multiPrFile));

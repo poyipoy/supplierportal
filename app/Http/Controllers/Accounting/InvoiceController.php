@@ -10,6 +10,7 @@ use App\Services\LocalInvoice\InvoiceQuery;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\LocalInvoiceGridBuilder;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use Illuminate\Support\Facades\Gate;
 
 class InvoiceController extends Controller
@@ -88,6 +89,8 @@ class InvoiceController extends Controller
         $invoice->load(['supplier.supplier', 'receipt', 'revisions.documents', 'statusHistories.actor', 'physicalVerifications.actor']);
         $workflowActions = [];
 
-        return view('accounting.invoices.show', compact('invoice', 'workflowActions'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation('accounting.invoices.index', 'accounting.invoices.show', $invoice->getRouteKey());
+
+        return view('accounting.invoices.show', compact('invoice', 'workflowActions', 'recordNav'));
     }
 }

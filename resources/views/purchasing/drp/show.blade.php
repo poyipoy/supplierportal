@@ -3,133 +3,112 @@
 @section('page-title', __('finance.drp.payment_plan_detail'))
 
 @section('content')
-<div class="tw:grid tw:gap-6">
-    <x-ui.page-header
-        :title="__('finance.closure.batch_heading', ['number' => $batch->batch_number])"
-        :description="__('finance.closure.batch_description', ['type' => __('finance.closure.batch_type_'.strtolower($batch->batch_type)), 'date' => $regionalFormatter->timestamp($batch->created_at, 'datetime'), 'name' => $batch->creator?->name ?? __('common.final_copy.system')])"
-        :eyebrow="__('finance.drp_surface.purchasing_audience')"
-    >
-        <x-slot:actions>
-            <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl($batch->batch_type === 'SUPPLIER' ? 'purchasing.drp.supplier' : 'purchasing.drp.ga')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('common.labels_review.back_list') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+@php
+    $isPartiallyPaid = $batch->status === \App\Models\PaymentBatch::STATUS_PARTIALLY_PAID;
+    $drpLinesLocal = \App\Support\Grid\FinanceDetailLocalGrids::purchasingDrpBatchLines($batch, $regionalFormatter, request());
+    $drpGroupsLocal = \App\Support\Grid\FinanceDetailLocalGrids::purchasingDrpBatchGroups($batch, $voucherService, $regionalFormatter, request());
+    $bottomTabs = [
+        ['id' => 'drp-lines', 'label' => __('finance.drp_record.tab_payment_lines'), 'count' => $drpLinesLocal['total']],
+        ['id' => 'drp-groups', 'label' => __('finance.drp.group_payee'), 'count' => $drpGroupsLocal['total']],
+    ];
+@endphp
 
-    {{-- Batch Summary Cards --}}
-    <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-3 {{ $batch->status === \App\Models\PaymentBatch::STATUS_PARTIALLY_PAID ? 'tw:lg:grid-cols-6' : 'tw:md:grid-cols-4' }} tw:gap-4">
-        <x-ui.card>
-            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('finance.drp.batch_status') }}</span>
-            <div class="tw:mt-1">
-                <x-ui.status-chip :tone="\App\Support\StatusHelper::paymentBatchTone($batch->status)">
+<x-ui.record-workspace
+    id="purchasing-drp-ws"
+    storage-key="purchasing.drp"
+    variant="split"
+    :default-ratio="34"
+    :min-ratio="22"
+    :max-ratio="58"
+    :bottom-tabs="$bottomTabs"
+    bottom-active="drp-lines"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            menu-id="purchasing-drp-menu"
+            :title="__('finance.closure.batch_heading', ['number' => $batch->batch_number])"
+            :description="__('finance.closure.batch_description', ['type' => __('finance.closure.batch_type_'.strtolower($batch->batch_type)), 'date' => $regionalFormatter->timestamp($batch->created_at, 'datetime'), 'name' => $batch->creator?->name ?? __('common.final_copy.system')])"
+            :eyebrow="__('finance.drp_surface.purchasing_audience')"
+            :breadcrumbs="[
+                __('finance.drp.payment_plan_detail') => null,
+                $batch->batch_number => null,
+            ]"
+            :record-nav="$recordNav ?? null"
+        >
+            <x-slot:status>
+                <x-ui.status-chip :tone="\App\Support\StatusHelper::paymentBatchTone($batch->status)" size="md">
                     {{ \App\Support\StatusHelper::localFinanceLabel($batch->status) }}
                 </x-ui.status-chip>
-            </div>
-        </x-ui.card>
-        <x-ui.card>
-            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('finance.drp.total_gross') }}</span>
-            <span class="ui-tabular-nums tw:font-bold tw:text-ui-base tw:text-on-surface tw:block tw:mt-1">
-                Rp {{ $regionalFormatter->money($batch->total_subtotal, 0) }}
-            </span>
-        </x-ui.card>
-        <x-ui.card>
-            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('finance.drp.total_bank_fee') }}</span>
-            <span class="ui-tabular-nums tw:font-bold tw:text-ui-base tw:text-error tw:block tw:mt-1">
-                Rp {{ $regionalFormatter->money($batch->total_bank_fee, 0) }}
-            </span>
-        </x-ui.card>
-        <x-ui.card>
-            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('finance.drp.total_net') }}</span>
-            <span class="ui-tabular-nums tw:font-bold tw:text-ui-base tw:text-on-surface tw:block tw:mt-1">
-                Rp {{ $regionalFormatter->money($batch->total_net_amount, 0) }}
-            </span>
-        </x-ui.card>
-        @if($batch->status === \App\Models\PaymentBatch::STATUS_PARTIALLY_PAID)
-            <x-ui.card>
-                <span class="tw:text-ui-xs tw:text-success tw:font-semibold tw:block">{{ __('local_invoice.labels.paid') }}</span>
-                <span class="ui-tabular-nums tw:font-bold tw:text-ui-base tw:text-success tw:block tw:mt-1">
-                    Rp {{ $regionalFormatter->money($batch->actual_paid_amount, 0) }}
-                </span>
-            </x-ui.card>
-            <x-ui.card>
-                <span class="tw:text-ui-xs tw:text-warning-container-foreground tw:font-semibold tw:block">{{ __('local_invoice.labels.remaining') }}</span>
-                <span class="ui-tabular-nums tw:font-bold tw:text-ui-base tw:text-warning-container-foreground tw:block tw:mt-1">
-                    Rp {{ $regionalFormatter->money($batch->remaining_amount, 0) }}
-                </span>
-            </x-ui.card>
-        @endif
-    </div>
+            </x-slot:status>
+            <x-slot:actions>
+                <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl($batch->batch_type === 'SUPPLIER' ? 'purchasing.drp.supplier' : 'purchasing.drp.ga')" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('common.labels_review.back_list') }}</span>
+                </x-ui.button>
+            </x-slot:actions>
+        </x-ui.page-header>
+    </x-slot:header>
 
-    {{-- Groups & Items --}}
-    <div class="tw:space-y-6">
-        @foreach($batch->groups as $groupIndex => $group)
-            <x-ui.card>
-                <div class="tw:flex tw:flex-col tw:md:flex-row tw:md:items-center tw:md:justify-between tw:gap-4 tw:border-b tw:border-outline-variant tw:pb-4 tw:mb-4">
-                    <div>
-                        <div class="tw:flex tw:items-center tw:gap-2.5">
-                            <h3 class="tw:text-ui-base tw:font-bold tw:text-on-surface tw:m-0">
-                                {{ $group->payee_name }}
-                            </h3>
-                            <x-ui.status-chip :tone="\App\Support\StatusHelper::localFinanceTone($group->status)">
-                                {{ \App\Support\StatusHelper::localFinanceLabel($group->status) }}
-                            </x-ui.status-chip>
-                        </div>
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block tw:mt-1">
-                            {{ __('common.labels_review.account_label') }} <strong>{{ $group->bank_name }}</strong> — <strong class="ui-tabular-nums">{{ $group->account_number }}</strong> {{ __('finance.drp_surface.account_holder') }} <strong>{{ $group->account_holder_name }}</strong>
-                        </span>
-                        @if($group->voucher_number)
-                            <span class="tw:text-ui-xs tw:text-primary tw:block tw:mt-0.5">
-                                {{ __('common.labels_review.voucher_label') }} <strong>{{ $group->voucher_number }}</strong> ({{ __('local_invoice.labels.date') }}: {{ $regionalFormatter->date($group->voucher_date, 'human') }})
-                            </span>
-                        @endif
-                    </div>
+    <x-ui.record-columns :count="2">
+        <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+            <x-ui.record-field :label="__('finance.drp_surface.batch_number')" :value="$batch->batch_number" :numeric="true" />
+            <x-ui.record-field :label="__('finance.drp.batch_type')" :value="__('finance.closure.batch_type_'.strtolower($batch->batch_type))" />
+            <x-ui.record-field :label="__('common.record_workspace.created')" :value="$regionalFormatter->timestamp($batch->created_at, 'datetime')" :numeric="true" />
+            <x-ui.record-field :label="__('finance.drp_record.created_by')" :value="$batch->creator?->name ?? __('common.final_copy.system')" />
+            @if($batch->finalized_at)
+                <x-ui.record-field :label="__('finance.drp_record.finalized_at')" :value="$regionalFormatter->timestamp($batch->finalized_at, 'datetime')" :numeric="true" />
+                <x-ui.record-field :label="__('finance.drp_record.finalized_by')" :value="$batch->finalizer?->name" />
+            @endif
+        </x-ui.record-fields>
 
-                    <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-4 tw:text-end">
-                        <div>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('finance.drp_surface.net_transfer') }}</span>
-                            <span class="ui-tabular-nums tw:font-bold tw:text-ui-base tw:text-primary">
-                                Rp {{ $regionalFormatter->money($group->net_payment_amount, 0) }}
-                            </span>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('common.final_copy.bank_fee', ['amount' => $regionalFormatter->money($group->bank_fee, 0)]) }}</span>
-                        </div>
-                    </div>
-                </div>
+        <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+            <x-ui.record-field :label="__('finance.drp.batch_status')">
+                <x-ui.status-chip :tone="\App\Support\StatusHelper::paymentBatchTone($batch->status)" size="sm">
+                    {{ \App\Support\StatusHelper::localFinanceLabel($batch->status) }}
+                </x-ui.status-chip>
+            </x-ui.record-field>
+            <x-ui.record-field :label="__('finance.drp.total_gross')" :value="'Rp '.$regionalFormatter->money($batch->total_subtotal, 0)" :numeric="true" />
+            <x-ui.record-field :label="__('finance.drp.total_bank_fee')" :value="'Rp '.$regionalFormatter->money($batch->total_bank_fee, 0)" :numeric="true" />
+            <x-ui.record-field :label="__('finance.drp.total_net')" :value="'Rp '.$regionalFormatter->money($batch->total_net_amount, 0)" :numeric="true" />
+            @if($isPartiallyPaid)
+                <x-ui.record-field :label="__('local_invoice.labels.paid')" :value="'Rp '.$regionalFormatter->money($batch->actual_paid_amount, 0)" :numeric="true" />
+                <x-ui.record-field :label="__('local_invoice.labels.remaining')" :value="'Rp '.$regionalFormatter->money($batch->remaining_amount, 0)" :numeric="true" />
+            @endif
+        </x-ui.record-fields>
+    </x-ui.record-columns>
 
-                {{-- Terbilang info --}}
-                <div class="tw:bg-surface-container tw:p-2.5 tw:rounded-sm tw:text-ui-xs tw:text-on-surface tw:mb-4 tw:italic">
-                    {{ __('finance.drp_ui.amount_words', ['words' => $voucherService->terbilang($group->net_payment_amount)]) }}
-                </div>
+    <x-slot:bottom>
+        <x-ui.record-pane id="drp-lines" :active="true" :fill="true">
+            <x-ui.ag-grid
+                id="purchasingDrpLinesGrid"
+                variant="detail"
+                mode="local"
+                drill-action="detail"
+                height="var(--ui-record-grid-height, 24rem)"
+                :columns="$drpLinesLocal['columns']"
+                :initial-rows="$drpLinesLocal['rows']"
+                :local-total="$drpLinesLocal['total']"
+                :local-truncated="$drpLinesLocal['truncated']"
+                :aria-label="__('finance.drp_record.tab_payment_lines')"
+                :qbe-open="false"
+            />
+        </x-ui.record-pane>
 
-                @if($group->status === 'PAID')
-                    <div class="tw:bg-success/10 tw:border tw:border-success/20 tw:p-3 tw:rounded-sm tw:text-ui-xs tw:mb-4">
-                        <strong class="tw:text-success">{{ __('finance.drp_surface.completed') }}</strong>
-                        @if(filled($group->transfer_reference))
-                            {{ __('finance.drp_surface.transfer_reference') }}<strong class="ui-tabular-nums">{{ $group->transfer_reference }}</strong> —
-                        @endif
-                        {{ __('common.final_copy.transfer_date') }} <strong>{{ $regionalFormatter->date($group->transfer_date, 'human') }}</strong>
-                        @if($group->payment_notes)
-                            <em>{{ __('finance.drp_ui.payment_note', ['notes' => $group->payment_notes]) }}</em>
-                        @endif
-                    </div>
-                @endif
-
-                {{-- Group Items Table --}}
-                @php
-                    $drpGroupLocal = \App\Support\Grid\FinanceDetailLocalGrids::purchasingDrpGroupItems($batch, $group->items, $regionalFormatter, request());
-                @endphp
-                <x-ui.ag-grid
-                    id="purchasingDrpGroupGrid-{{ $group->id }}"
-                    variant="detail"
-                    mode="local"
-                    :columns="$drpGroupLocal['columns']"
-                    :initial-rows="$drpGroupLocal['rows']"
-                    :local-total="$drpGroupLocal['total']"
-                    :local-truncated="$drpGroupLocal['truncated']"
-                    :aria-label="$group->payee_name"
-                />
-            </x-ui.card>
-        @endforeach
-    </div>
-</div>
+        <x-ui.record-pane id="drp-groups" :fill="true">
+            <x-ui.ag-grid
+                id="purchasingDrpGroupsGrid"
+                variant="detail"
+                mode="local"
+                height="var(--ui-record-grid-height, 24rem)"
+                :columns="$drpGroupsLocal['columns']"
+                :initial-rows="$drpGroupsLocal['rows']"
+                :local-total="$drpGroupsLocal['total']"
+                :local-truncated="$drpGroupsLocal['truncated']"
+                :aria-label="__('finance.drp.group_payee')"
+                :qbe-open="false"
+            />
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 @endsection

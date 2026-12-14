@@ -371,6 +371,13 @@ export class AdasiModal {
         if (returnFocusEl && (!active || active === doc.body || this.el.contains?.(active))) {
             safeFocus(returnFocusEl);
         }
+
+        this.el.querySelectorAll?.('[data-infor-help-toggle]').forEach((btn) => {
+            btn.setAttribute?.('aria-expanded', 'false');
+            const targetId = btn.getAttribute?.('aria-controls');
+            const helpEl = targetId ? doc.getElementById?.(targetId) : null;
+            if (helpEl) helpEl.hidden = true;
+        });
     }
 }
 
@@ -381,6 +388,18 @@ export function bootAdasiModals(root = typeof document !== 'undefined' ? documen
     bootedDocuments.add(doc);
 
     doc.addEventListener('click', (event) => {
+        const helpToggle = event.target?.closest?.('[data-infor-help-toggle]');
+        if (helpToggle) {
+            const targetId = helpToggle.getAttribute?.('aria-controls');
+            const helpEl = targetId ? doc.getElementById?.(targetId) : null;
+            if (helpEl) {
+                const expanded = helpToggle.getAttribute?.('aria-expanded') === 'true';
+                helpToggle.setAttribute?.('aria-expanded', expanded ? 'false' : 'true');
+                helpEl.hidden = expanded;
+            }
+            return;
+        }
+
         const closeTrigger = event.target?.closest?.('[data-ui-modal-close]');
         if (closeTrigger) {
             if (closeTrigger.disabled || closeTrigger.getAttribute?.('aria-disabled') === 'true') return;

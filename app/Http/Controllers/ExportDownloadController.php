@@ -8,6 +8,7 @@ use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
 use App\Exports\PaymentVouchersExport;
 use App\Models\ExportJob;
+use App\Models\User;
 use App\Services\ExportProgressService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
@@ -586,10 +587,23 @@ class ExportDownloadController extends Controller
 
     private function authorizeDomain(Request $request, ExportJob $exportJob): void
     {
-        $local = in_array($exportJob->export_class, self::LOCAL_EXPORT_CLASSES, true);
-        $shared = in_array($exportJob->export_class, self::SHARED_STAFF_EXPORT_CLASSES, true);
-        abort_if($request->user()->isLocalOperator() && ! $local && ! $shared, 403);
-        abort_if($local && ! $request->user()->isLocalOperator() && ! $request->user()->isAdmin(), 403);
+        abort_unless(self::domainAllows($request->user(), (string) $exportJob->export_class), 403);
+    }
+
+    /**
+     * The Local/Import split for an export class. Also used by dlq:replay, so a
+     * replayed export obeys the same rule as a rerun from the export center.
+     */
+    public static function domainAllows(User $user, string $exportClass): bool
+    {
+        $local = in_array($exportClass, self::LOCAL_EXPORT_CLASSES, true);
+        $shared = in_array($exportClass, self::SHARED_STAFF_EXPORT_CLASSES, true);
+
+        if ($user->isLocalOperator() && ! $local && ! $shared) {
+            return false;
+        }
+
+        return ! ($local && ! $user->isLocalOperator() && ! $user->isAdmin());
     }
 
     private function canRerun(ExportJob $exportJob): bool

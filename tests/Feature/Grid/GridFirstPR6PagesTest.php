@@ -302,7 +302,7 @@ class GridFirstPR6PagesTest extends TestCase
         $this->assertSingleH1($paid);
         $this->assertSame(0, $paid->query('//*[contains(@class, "ui-metric-card")]')->length);
         $this->assertSame(1, $paid->query('//nav[@data-server-tabs-nav]//a[@aria-current="page"]')->length);
-        $this->assertFalse($this->gridConfigs($paid)['purchasingDrpPaidGrid']['selectable']);
+        $this->assertTrue($this->gridConfigs($paid)['purchasingDrpPaidGrid']['selectable']);
         $this->assertSame(0, $paid->query('//*[@id="btnExportTransferPaid"]')->length);
         $this->assertSame(0, $paid->query('//form[translate(@method, "post", "POST")="POST"][contains(@action, "/drp")]')->length);
 
@@ -314,9 +314,9 @@ class GridFirstPR6PagesTest extends TestCase
             $this->assertSingleH1($xpath);
             $grid = '//section[@id="'.$gridId.'"]';
             $this->assertSame(1, $xpath->query($grid.'[@data-grid-command-bar]')->length);
-            // Read-only and alone on the page: `auto` lets the client open the records window.
+            // Read-only and alone on the page: `auto` lets the client open the records window with universal checkboxes.
             $this->assertSame(1, $xpath->query($grid.'[@data-grid-mode="auto"]')->length);
-            $this->assertFalse($this->gridConfigs($xpath)[$gridId]['selectable']);
+            $this->assertTrue($this->gridConfigs($xpath)[$gridId]['selectable']);
             $this->assertSame(0, $xpath->query($grid.'//*[@data-adasi-grid-create]')->length);
             foreach ([$siblingRoute, 'purchasing.drp.paid.index'] as $referenceRoute) {
                 $path = (string) parse_url(route($referenceRoute), PHP_URL_PATH);
@@ -384,6 +384,8 @@ class GridFirstPR6PagesTest extends TestCase
         $this->assertSingleH1($xpath);
         $this->assertSame(0, $xpath->query('//*[@data-adasi-filter-bar]')->length);
         $config = $this->gridConfigs($xpath)['consolidateAwardsGrid'];
+        $this->assertSame('detail', $config['drillAction']);
+        $this->assertTrue($config['demotePrimaryLink']);
         $this->assertSame('REQ/12', $config['initialSearch']);
         $this->assertNull($config['filterBarSelector']);
 

@@ -32,6 +32,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\PaymentVoucherGridBuilder;
 use App\Support\HashidCodec;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\Security\InlinePreviewResponse;
 use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
@@ -124,6 +125,7 @@ trait HandlesManualPaymentVouchers
             'department' => ['nullable', Rule::in(PaymentVoucher::DEPARTMENTS)],
             'status' => ['nullable', Rule::in(PaymentVoucher::STATUSES)],
             'payee_type' => ['nullable', Rule::in(PaymentVoucher::PAYEE_TYPES)],
+            'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ]);
@@ -161,7 +163,7 @@ trait HandlesManualPaymentVouchers
         $formatter = app(RegionalDisplayFormatter::class);
         $cells = $tab === 'claims'
             ? ['status' => 'status', 'claim_type' => 'claim_type']
-            : ['status' => 'status', 'department' => 'source_department'];
+            : ['status' => 'status', 'department' => 'source_department', 'claim_type' => 'claim_type'];
         $initialFilters = [];
         foreach ($cells as $param => $column) {
             if (! empty($filters[$param])) {
@@ -547,6 +549,7 @@ trait HandlesManualPaymentVouchers
         return view('payment-vouchers.show', [
             'voucher' => $paymentVoucher,
             'routePrefix' => $this->routePrefix(),
+            'recordNav' => PurchasingNavigation::recordWindowNavigation($this->routePrefix().'.index', $this->routePrefix().'.show', $paymentVoucher->getRouteKey()),
         ]);
     }
 
@@ -574,6 +577,7 @@ trait HandlesManualPaymentVouchers
             'routePrefix' => $this->routePrefix().'.claims',
             'backUrl' => route($this->routePrefix().'.index', ['tab' => 'claims']),
             'claimTypes' => GaClaim::CLAIM_TYPES,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation($this->routePrefix().'.index#claims', $this->routePrefix().'.claims.show', $claim->getRouteKey()),
         ]);
     }
 

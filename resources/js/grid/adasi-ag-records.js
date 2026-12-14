@@ -31,7 +31,7 @@ const EXPLICIT_MODES = new Set(['paginated', 'infinite', 'records', 'local']);
 
 function canUseRecords(config, container) {
     const dataUrl = String(config?.dataUrl || container?.dataset?.gridUrl || '').trim();
-    return dataUrl !== '' && !config?.selectable && config?.height !== 'auto' && !container?.closest?.('dialog');
+    return dataUrl !== '' && config?.height !== 'auto' && !container?.closest?.('dialog');
 }
 
 function canUseLocal(config, container) {
@@ -146,10 +146,12 @@ export function measureFillHeight({ container, viewportEl, doc = container?.owne
 
 export function createRecordsController({
     container, viewportEl, config = {}, state, i18n = {}, doc, win, getGridApi, transport, listen,
+    onWindowRowsApplied = null,
 }) {
     const t = i18n?.records || {};
     let pendingTarget = null;
     let pendingFocus = null;
+    let dragPreviewOffset = null;
     let stepTimer = null;
     let resizeTimer = null;
     let holdTimer = null;
@@ -162,23 +164,34 @@ export function createRecordsController({
     viewportEl?.classList?.add?.('ui-ag-grid__viewport--records');
     if (viewportEl && !viewportEl.id) viewportEl.id = `${container.id || 'adasi-grid'}-viewport`;
 
-    // ---- Scrollbar (pure DOM): up arrow, track[role=scrollbar] + thumb, down arrow ----------
+    // ---- Scrollbar (pure DOM): Infor LN 6-button navigation + proportional track/thumb -----
+    // Top trio: First Record, Previous Record(s), Previous Record
+    // Bottom trio: Next Record, Next Record(s), Last Record
+    // Every button uses `aria-disabled` (not native `disabled`) so hover/focus tooltips work at boundaries.
     const bar = doc.createElement('div');
     bar.className = 'ui-ag-records-scroll';
     bar.setAttribute('data-adasi-grid-records-scroll', '');
     bar.hidden = true;
-    const makeArrow = (dir) => {
+    const makeNavButton = (kind, iconName, label) => {
         const btn = doc.createElement('button');
         btn.type = 'button';
         btn.tabIndex = -1;
-        btn.className = `ui-ag-records-scroll__arrow ui-ag-records-scroll__arrow--${dir < 0 ? 'up' : 'down'}`;
-        btn.setAttribute('aria-label', dir < 0 ? (t.previous_record || 'Previous record') : (t.next_record || 'Next record'));
-        const icon = cloneGridIcon(container, dir < 0 ? 'chevron-up' : 'chevron-down', doc);
+        btn.className = `ui-ag-records-scroll__arrow ui-ag-records-scroll__arrow--${kind}`;
+        btn.setAttribute('data-records-nav', kind);
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('aria-disabled', 'true');
+        btn.setAttribute('data-ui-tooltip', label);
+        btn.setAttribute('data-ui-tooltip-placement', 'left');
+        const icon = cloneGridIcon(container, iconName, doc);
         if (icon) btn.appendChild(icon);
         return btn;
     };
-    const upBtn = makeArrow(-1);
-    const downBtn = makeArrow(1);
+    const firstBtn = makeNavButton('first', 'arrow-up-to-line', t.first_record || 'First Record');
+    const prevPageBtn = makeNavButton('prev-page', 'chevrons-up', t.previous_records || 'Previous Record(s)');
+    const upBtn = makeNavButton('up', 'chevron-up', t.previous_record || 'Previous Record');
+    const downBtn = makeNavButton('down', 'chevron-down', t.next_record || 'Next Record');
+    const nextPageBtn = makeNavButton('next-page', 'chevrons-down', t.next_records || 'Next Record(s)');
+    const lastBtn = makeNavButton('last', 'arrow-down-to-line', t.last_record || 'Last Record');
     const track = doc.createElement('div');
     track.className = 'ui-ag-records-scroll__track';
     track.setAttribute('role', 'scrollbar');
@@ -189,7 +202,7 @@ export function createRecordsController({
     const thumb = doc.createElement('div');
     thumb.className = 'ui-ag-records-scroll__thumb';
     track.appendChild(thumb);
-    bar.append(upBtn, track, downBtn);
+    bar.append(firstBtn, prevPageBtn, upBtn, track, downBtn, nextPageBtn, lastBtn);
     viewportEl?.appendChild?.(bar);
 
     const api = () => getGridApi?.();
@@ -213,6 +226,15 @@ export function createRecordsController({
         }
         return { scroller, top: Math.max(0, Math.round(top)), height: Math.max(0, Math.round(height)) };
     };
+    // The rail itself spans the grid's full right edge (below the corner filter button, down to the
+    // horizontal scrollbar), so its length follows the grid height instead of only the row band.
+    const railArea = () => {
+        if (!viewportEl) return null;
+        const corner = viewportEl.querySelector?.(':scope > .ui-ag-corner-filter');
+        const top = corner && !corner.hidden ? Math.round(Number(corner.offsetHeight) || 0) : 0;
+        const height = Math.max(0, Math.round((Number(viewportEl.clientHeight) || 0) - top));
+        return height > 0 ? { top, height } : rowsArea();
+    };
     const summaryEl = () => container.querySelector?.('[data-adasi-grid-footer] .ui-pagination__summary') || null;
 
     const windowText = (offset) => formatTemplate(i18n?.pagination?.summary_records || 'Records :first–:last of :total', {
@@ -233,22 +255,32 @@ export function createRecordsController({
 
     const sync = () => {
         if (destroyed) return;
+        const isFlush = doc?.documentElement?.dataset?.surface === 'flush'
+            || container?.classList?.contains?.('ui-ag-grid--flush');
         const scrollable = !state.isEmpty && Number(state.total) > state.windowSize;
-        bar.hidden = !scrollable;
-        container.toggleAttribute?.('data-records-scrollable', scrollable);
-        const area = scrollable ? rowsArea() : null;
+        const showRail = scrollable || (!state.isEmpty && isFlush);
+        bar.hidden = !showRail;
+        container.toggleAttribute?.('data-records-scrollable', showRail);
+        const area = showRail ? railArea() : null;
         if (area) {
             bar.style.setProperty('--ui-ag-records-top', `${area.top}px`);
             bar.style.setProperty('--ui-ag-records-height', `${area.height}px`);
         }
-        const shown = baseOffset();
+        const renderedOffset = clampRecordOffset(state.offset ?? 0, state.total, state.windowSize);
+        const shown = dragPreviewOffset !== null ? dragPreviewOffset : renderedOffset;
         track.setAttribute('aria-valuemax', String(maxOffset()));
         track.setAttribute('aria-valuenow', String(shown));
         track.setAttribute('aria-valuetext', windowText(shown));
         thumb.classList.toggle('is-pending', pendingTarget !== null && pendingTarget !== state.offset);
         placeThumb(shown);
-        upBtn.disabled = shown <= 0;
-        downBtn.disabled = shown >= maxOffset();
+        const atStart = renderedOffset <= 0 ? 'true' : 'false';
+        const atEnd = renderedOffset >= maxOffset() ? 'true' : 'false';
+        firstBtn.setAttribute('aria-disabled', atStart);
+        prevPageBtn.setAttribute('aria-disabled', atStart);
+        upBtn.setAttribute('aria-disabled', atStart);
+        downBtn.setAttribute('aria-disabled', atEnd);
+        nextPageBtn.setAttribute('aria-disabled', atEnd);
+        lastBtn.setAttribute('aria-disabled', atEnd);
         const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
         if (CustomEvt) container.dispatchEvent?.(new CustomEvt('adasi:ag-grid:records-sync', { detail: { offset: shown, pending: pendingTarget !== null } }));
     };
@@ -290,17 +322,19 @@ export function createRecordsController({
         if (destroyed || pendingTarget !== target) return;
         pendingTarget = null;
         pendingFocus = null;
+        dragPreviewOffset = null;
         sync();
         if (result?.ok && focus?.restore) focusRow(focus.rowIndex, focus.column);
     };
 
-    /** Request window `offset`; rows stay put until the server confirms it. */
-    const goTo = (offset, { focusEdge = null, announceWindow = false, force = false } = {}) => {
+    /** Request window `offset`; rows and non-drag thumb position stay put until the server confirms it. */
+    const goTo = (offset, { focusEdge = null, announceWindow = false, force = false, keepDragPreview = false } = {}) => {
         const target = clampRecordOffset(offset, state.total, state.windowSize);
         if (!force && target === baseOffset()) return false;
         const gridApi = api();
         const focused = gridApi?.getFocusedCell?.();
         const hadFocus = Boolean(focused && viewportEl?.contains?.(doc?.activeElement));
+        dragPreviewOffset = keepDragPreview ? target : null;
         pendingTarget = target;
         pendingFocus = {
             announce: announceWindow,
@@ -356,6 +390,7 @@ export function createRecordsController({
         state.from = rows.length ? state.offset + 1 : 0;
         state.to = state.offset + rows.length;
         summaryEl()?.replaceChildren?.(doc.createTextNode(windowText(state.offset)));
+        onWindowRowsApplied?.();
         sync();
         schedulePatch();
     };
@@ -442,17 +477,17 @@ export function createRecordsController({
         if (holdTimer) clearTimeout(holdTimer);
         holdTimer = null;
     };
-    const bindArrow = (btn, dir) => {
+    const bindRepeatButton = (btn, dir, runStep) => {
         listen(btn, 'pointerdown', (event) => {
-            if (event.button !== 0) return;
+            if (event.button !== 0 || btn.getAttribute?.('aria-disabled') === 'true') return;
             event.preventDefault(); // keep keyboard focus in the grid
-            step(dir);
+            runStep();
             const repeat = () => {
                 if (!canGo(dir)) {
                     stopHold();
                     return;
                 }
-                step(dir);
+                runStep();
                 holdTimer = setTimeout(repeat, HOLD_REPEAT_MS);
             };
             stopHold();
@@ -460,8 +495,20 @@ export function createRecordsController({
         });
         ['pointerup', 'pointerleave', 'pointercancel'].forEach((type) => listen(btn, type, stopHold));
     };
-    bindArrow(upBtn, -1);
-    bindArrow(downBtn, 1);
+    const bindEdgeButton = (btn, runJump) => {
+        listen(btn, 'pointerdown', (event) => {
+            if (event.button !== 0 || btn.getAttribute?.('aria-disabled') === 'true') return;
+            event.preventDefault();
+            stopHold();
+            runJump();
+        });
+    };
+    bindEdgeButton(firstBtn, () => first({ focusEdge: 'first', announceWindow: true }));
+    bindRepeatButton(prevPageBtn, -1, () => page(-1, { announceWindow: true }));
+    bindRepeatButton(upBtn, -1, () => step(-1));
+    bindRepeatButton(downBtn, 1, () => step(1));
+    bindRepeatButton(nextPageBtn, 1, () => page(1, { announceWindow: true }));
+    bindEdgeButton(lastBtn, () => last({ focusEdge: 'last', announceWindow: true }));
 
     const offsetFromPointer = (clientY) => {
         const rect = track.getBoundingClientRect();
@@ -487,25 +534,28 @@ export function createRecordsController({
         if (!dragging) return;
         // While dragging only the thumb and the footer preview move; rows wait for the release.
         const preview = offsetFromPointer(event.clientY);
+        dragPreviewOffset = preview;
         placeThumb(preview);
         track.setAttribute('aria-valuetext', windowText(preview));
         showSummary(preview);
     });
-    const endDrag = (event) => {
+    const endDrag = (event, { cancelled = false } = {}) => {
         if (!dragging) return;
         dragging = false;
         thumb.classList.remove('is-dragging');
         track.releasePointerCapture?.(event.pointerId);
-        if (!goTo(offsetFromPointer(event.clientY))) {
+        if (cancelled || !goTo(offsetFromPointer(event.clientY), { keepDragPreview: true })) {
+            dragPreviewOffset = null;
             sync();
             showSummary(state.offset);
         }
     };
-    listen(track, 'pointerup', endDrag);
-    listen(track, 'pointercancel', endDrag);
+    listen(track, 'pointerup', (event) => endDrag(event));
+    listen(track, 'pointercancel', (event) => endDrag(event, { cancelled: true }));
 
     listen(container, 'adasi:ag-grid:loaded', () => {
         reserve = null;
+        dragPreviewOffset = null;
         sync();
         schedulePatch();
     });
@@ -518,6 +568,7 @@ export function createRecordsController({
         resizeTimer = setTimeout(refit, RESIZE_DEBOUNCE_MS);
     };
     listen(doc, 'adasi:tab-shown', refit);
+    listen(doc, 'adasi:workbench:resize', refit);
     if (win) listen(win, 'resize', scheduleRefit);
 
     const Observer = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
@@ -552,6 +603,7 @@ export function createRecordsController({
         getWindow: () => ({ offset: baseOffset(), size: state.windowSize, total: Number(state.total) || 0, pending: pendingTarget !== null }),
         destroy() {
             destroyed = true;
+            dragPreviewOffset = null;
             if (stepTimer) clearTimeout(stepTimer);
             if (resizeTimer) clearTimeout(resizeTimer);
             stopHold();

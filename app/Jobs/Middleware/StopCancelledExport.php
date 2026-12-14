@@ -2,11 +2,11 @@
 
 namespace App\Jobs\Middleware;
 
+use App\Exceptions\Queue\ExportCancelled;
 use App\Models\ExportJob;
 use Closure;
 use Illuminate\Support\Facades\Log;
 use ReflectionObject;
-use RuntimeException;
 use Throwable;
 
 class StopCancelledExport
@@ -49,7 +49,7 @@ class StopCancelledExport
         // state. Unit fakes without a bound queue job fall back to delete().
         if (method_exists($job, 'fail') && property_exists($job, 'job') && $job->job !== null) {
             try {
-                $job->fail(new RuntimeException('Export cancelled.'));
+                $job->fail(new ExportCancelled);
 
                 return;
             } catch (Throwable $exception) {

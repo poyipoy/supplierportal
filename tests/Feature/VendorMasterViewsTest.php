@@ -134,7 +134,8 @@ class VendorMasterViewsTest extends TestCase
         $responseShow->assertOk();
         $responseShow->assertSee('PT Baja Unggul V2');
         $responseShow->assertSee('NIB_Baja_Unggul.pdf');
-        $responseShow->assertSee(route('supplier-master-documents.show', SupplierMasterDocument::first()));
+        // The legal documents tab is a local grid: its payload carries root-relative URLs (GridUrl).
+        $responseShow->assertSee(route('supplier-master-documents.show', SupplierMasterDocument::first(), false), false);
     }
 
     public function test_purchasing_can_view_local_vendor_index_and_show(): void
@@ -152,7 +153,8 @@ class VendorMasterViewsTest extends TestCase
         $responseShow->assertOk();
         $responseShow->assertSee('PT Baja Unggul V2');
         $responseShow->assertSee('NIB_Baja_Unggul.pdf');
-        $responseShow->assertSee(route('supplier-master-documents.show', SupplierMasterDocument::first()));
+        // The legal documents tab is a local grid: its payload carries root-relative URLs (GridUrl).
+        $responseShow->assertSee(route('supplier-master-documents.show', SupplierMasterDocument::first(), false), false);
     }
 
     public function test_finance_cannot_access_import_only_supplier_in_vendor_master(): void

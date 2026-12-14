@@ -3,7 +3,6 @@
     id="purchasingDrpPaidGrid"
     :title="__('finance.drp.paid_monitor')"
     variant="index"
-    :selectable="false"
     table-key="purchasing.drp.paid"
     drill-action="detail"
     :data-url="route('purchasing.drp.paid.grid-data')"

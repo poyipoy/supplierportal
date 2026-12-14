@@ -35,6 +35,16 @@ final class PortalContextCodec
     /** @var list<string> */
     public const PLAIN_INT_KEYS = ['announcement', 'period_id'];
 
+    /**
+     * Opaque client-generated tokens (not record ids). Validated by shape only and
+     * never hashid-decoded; the shape mirrors the route `where()` constraint.
+     *
+     * @var list<string>
+     */
+    public const TOKEN_KEYS = ['printJob', 'recordJob'];
+
+    private const TOKEN_PATTERN = '/\A[a-z0-9]{16,64}\z/';
+
     /** @var list<string> */
     public const HASHED_QUERY_KEYS = [
         'pr_id',
@@ -859,6 +869,10 @@ final class PortalContextCodec
             return preg_match('/\A[1-9]\d{0,17}\z/', $value) === 1;
         }
 
+        if (in_array($key, self::TOKEN_KEYS, true)) {
+            return preg_match(self::TOKEN_PATTERN, $value) === 1;
+        }
+
         $hashedKeys = $entry['hashedKeys'] ?? [];
         if (in_array($key, $hashedKeys, true)) {
             if (preg_match('/\A[A-Za-z0-9]{1,64}\z/', $value) !== 1 || ctype_digit($value)) {
@@ -886,6 +900,14 @@ final class PortalContextCodec
         if (in_array($key, self::PLAIN_INT_KEYS, true)) {
             if (preg_match('/\A[1-9]\d{0,17}\z/', $value) !== 1) {
                 throw new HttpException($notFoundOnInvalid ? 404 : 400, 'Invalid integer parameter.');
+            }
+
+            return $value;
+        }
+
+        if (in_array($key, self::TOKEN_KEYS, true)) {
+            if (preg_match(self::TOKEN_PATTERN, $value) !== 1) {
+                throw new HttpException(404);
             }
 
             return $value;

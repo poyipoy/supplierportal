@@ -13,6 +13,7 @@ use App\Models\QuotationItem;
 use App\Models\Shipment;
 use App\Models\ShipmentItem;
 use App\Support\Procurement\CustomsDocumentationProgressCalculator;
+use App\Support\StatusHelper;
 use Illuminate\Support\Facades\DB;
 
 class PurchaseOrderDeliveryMetricsService
@@ -89,6 +90,28 @@ class PurchaseOrderDeliveryMetricsService
         }
 
         return $summary;
+    }
+
+    /**
+     * Compute aggregate completion counts and badge metadata for the 4 customs documents.
+     *
+     * @param  array<string, array{status: string}>  $customsSummary
+     * @return array{completedDocs: int, totalDocs: int, allDocsComplete: bool, docProgress: array{label: string, class: string, description: string, complete: bool}}
+     */
+    public function customsCompletionMeta(array $customsSummary): array
+    {
+        $completedStatuses = ['received', 'verified', 'done'];
+        $completedDocs = collect($customsSummary)->filter(
+            fn (array $item): bool => in_array($item['status'], $completedStatuses, true)
+        )->count();
+        $totalDocs = max(count($customsSummary), 4);
+
+        return [
+            'completedDocs' => $completedDocs,
+            'totalDocs' => $totalDocs,
+            'allDocsComplete' => $completedDocs >= 4,
+            'docProgress' => StatusHelper::documentProgressMeta($completedDocs, $totalDocs),
+        ];
     }
 
     public function deliveryProgress(PurchaseOrder $po): string

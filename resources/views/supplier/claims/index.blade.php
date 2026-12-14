@@ -15,6 +15,7 @@
         id="claimTable"
         variant="index"
         table-key="supplier.claims"
+        drill-action="detail"
         :title="__('claims.copy.discrepancy_claims_from_adasi')"
         :data-url="route('supplier.claims.grid-data')"
         :views-endpoint="$tableViewPayload['views_endpoint']"

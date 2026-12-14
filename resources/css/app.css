@@ -755,7 +755,8 @@ code, kbd, pre, samp {
 :is(.ui-input, .ui-select, .ui-textarea):focus-visible {
         border-color: var(--ui-input-focus);
         outline: var(--ui-focus-ring-width, 2px) solid var(--md-focus-ring, var(--ui-input-focus, var(--md-primary)));
-        outline-offset: var(--ui-focus-ring-offset, 1px);
+        outline-offset: -2px;
+        box-shadow: none;
     }
 :is(.ui-input, .ui-select, .ui-textarea):disabled,
 .ui-input[readonly],
@@ -4230,8 +4231,9 @@ html[data-sidebar-resizing="true"] .workspace-stage__frames::after {
     }
 :is(.ui-input, .ui-select, .ui-textarea):not([data-async-invalid="true"]):is(:user-invalid, .user-invalid-fallback):focus-visible {
         border-color: var(--md-error);
-        outline: 2px solid transparent;
-        box-shadow: 0 0 0 0.2rem rgba(var(--md-error-rgb), 0.22);
+        outline: var(--ui-focus-ring-width, 2px) solid var(--md-error);
+        outline-offset: -2px;
+        box-shadow: none;
     }
 :is(.ui-input, .ui-select, .ui-textarea)[data-validate-positive]:not([data-async-invalid="true"]):not(.is-invalid):is(:user-valid, .user-valid-fallback) {
         border-color: var(--md-success);
@@ -4514,6 +4516,13 @@ a.ui-record-nav__btn:active {
             0 0 0 calc(var(--ui-focus-ring-offset) + var(--ui-focus-ring-width)) var(--md-focus-ring);
         outline: 2px solid transparent;
         outline-offset: var(--ui-focus-ring-offset);
+    }
+:is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]), textarea, select).ui-focus-ring:focus-visible,
+.ui-lookup-modal__qbe-input:focus-visible {
+        border-color: var(--md-focus-ring, var(--ui-input-focus, var(--md-primary)));
+        outline: var(--ui-focus-ring-width, 2px) solid var(--md-focus-ring, var(--ui-input-focus, var(--md-primary)));
+        outline-offset: -2px;
+        box-shadow: none;
     }
 @media (forced-colors: active) {
         .ui-focus-ring:focus-visible,
@@ -6373,13 +6382,13 @@ html.js [data-calendar-native-submit] {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.25rem;
-    height: 1.25rem;
-    padding: 0 0.375rem;
+    min-width: 1.5625rem;
+    height: 1.5625rem;
+    padding: 0 0.4375rem;
     border-radius: var(--md-shape-full);
     background: var(--md-surface-container-high);
     color: var(--md-on-surface-variant);
-    font-size: var(--ui-font-size-xs);
+    font-size: 0.9375rem;
     font-weight: 700;
     line-height: 1;
 }
@@ -6645,6 +6654,9 @@ html[data-auth-splash-wait="1"] .workspace-panel.is-active {
     animation: none !important;
     opacity: 0 !important;
 }
+html[data-skip-page-fade="true"] .ui-page-fade {
+    animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
     .ui-page-fade {
         animation: none !important;
@@ -6725,39 +6737,6 @@ tr[data-mmt-row-url]:focus-visible {
 }
 #drpPaidContainer a[data-tab-name].tw\:bg-primary .drp-paid-tab-count {
     color: var(--md-on-primary) !important;
-}
-.drp-batch-detail > header {
-    flex-wrap: wrap;
-}
-.drp-batch-detail > header > div:last-child {
-    min-width: 0;
-    max-width: 100%;
-    flex-shrink: 1;
-}
-.voucher-detail > header {
-    flex-wrap: wrap;
-}
-.voucher-detail > header > div:last-child {
-    min-width: 0;
-    max-width: 100%;
-    flex-shrink: 1;
-}
-.voucher-detail > header > div:first-child > p:last-child,
-.voucher-snapshot dd,
-.voucher-settlement {
-    overflow-wrap: anywhere;
-}
-.voucher-detail .voucher-snapshot dl {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.voucher-detail .voucher-snapshot dd {
-    min-width: 0;
-    margin: 0;
-}
-.voucher-settlement,
-.voucher-settlement > * {
-    min-width: 0;
-    max-width: 100%;
 }
 @keyframes ui-spin {
     to { transform: rotate(360deg); }
@@ -9272,6 +9251,21 @@ dialog.ui-native-dialog[open] {
     }
 }
 
+/* Movable modals (adasi-dialog-drag.js): the header is the drag handle on wide viewports; the offset
+   is a translate so centering and max-height rules are untouched, and it only exists once moved. */
+@media (min-width: 48rem) and (pointer: fine) {
+    dialog.ui-native-dialog:not([data-ui-drawer]) > .modal-dialog .modal-header {
+        cursor: move;
+    }
+}
+dialog.ui-native-dialog[data-dialog-moved] {
+    translate: var(--ui-dialog-drag-x, 0) var(--ui-dialog-drag-y, 0);
+}
+dialog.ui-native-dialog.is-dragging,
+dialog.ui-native-dialog.is-dragging * {
+    user-select: none;
+}
+
 dialog.ui-native-dialog::backdrop {
     background: var(--ui-dialog-scrim);
     overflow: hidden;
@@ -9484,6 +9478,7 @@ dialog.ui-session-modal::backdrop {
     border-radius: var(--md-shape-md);
     box-sizing: border-box;
     box-shadow: var(--ui-shadow-2);
+    list-style: none;
     margin: 0;
     padding: 0.375rem 0;
     min-width: min(11rem, calc(100vw - 1rem));
@@ -10644,15 +10639,124 @@ dialog.ui-session-modal::backdrop {
     background-color: var(--md-surface);
     contain: layout style;
 }
+/* height="auto" grids run AG Grid's autoHeight layout (short local/paginated tables): the viewport wraps the
+   rows instead of keeping the default clamp floor under them. :where() keeps the empty-state height rule ahead. */
+.ui-ag-grid__viewport:where(:has(.ag-root-wrapper.ag-layout-auto-height)) {
+    height: auto;
+}
 
 /* Infor LN record window ("records" mode, resources/js/grid/adasi-ag-records.js). The grid holds only the
    rows that fit; this bar replaces the native scrollbar, and the rows change after the server answers. */
+/* Gutter 1.125rem (18px): 25% narrower than the former 1.5rem rail. Each arrow stays 24px tall, so the
+   vertically stacked targets keep the WCAG 2.5.8 spacing exception; coarse pointers get 44px below. */
 .ui-ag-grid__viewport--records {
-    --ui-ag-records-gutter: 0.875rem;
+    --ui-ag-records-gutter: 1.125rem;
     position: relative;
+}
+.ui-ag-grid__viewport--corner-filter {
+    --ui-ag-records-gutter: 1.125rem;
+    position: relative;
+    padding-inline-end: var(--ui-ag-records-gutter);
 }
 .ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--records {
     padding-inline-end: var(--ui-ag-records-gutter);
+}
+.ui-ag-grid__viewport--corner-filter .ag-header {
+    padding-inline-end: 0;
+}
+.ui-ag-grid[data-records-scrollable] .ui-ag-grid__viewport--records.ui-ag-grid__viewport--corner-filter .ag-header {
+    padding-inline-end: 0;
+}
+.ui-ag-corner-filter {
+    box-sizing: border-box;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ui-ag-records-gutter, 1.125rem);
+    height: var(--ui-ag-corner-header-height, 2rem);
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    border-block-start: 1px solid var(--md-outline-variant);
+    border-inline-start: 1px solid var(--md-outline-variant);
+    border-block-end: 1px solid var(--md-outline);
+    background-color: var(--ui-table-header-bg);
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+}
+.ui-ag-corner-filter:hover {
+    background-color: var(--md-surface-container-high);
+    color: var(--md-on-surface);
+}
+.ui-ag-corner-filter[aria-pressed="true"] {
+    border-color: var(--md-primary);
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+.ui-ag-corner-filter[aria-pressed="true"]:hover {
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+@media (forced-colors: active) {
+    .ui-ag-corner-filter[aria-pressed="true"],
+    .ui-lookup-modal__corner-filter[aria-pressed="true"] {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background-color: Highlight;
+        color: HighlightText;
+    }
+}
+.ui-ag-corner-filter .ui-icon {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+.ui-ag-corner-filter__dot {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-end: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background-color: var(--md-primary);
+}
+.ui-ag-corner-filter-menu[popover]:popover-open {
+    position: fixed;
+    inset: var(--ui-corner-menu-top, 4rem) var(--ui-corner-menu-right, 1rem) auto auto;
+    margin: 0;
+    min-width: 11.5rem;
+}
+.ui-ag-notes-popover[popover]:popover-open {
+    position: fixed;
+    inset: var(--ui-notes-top, 4rem) auto auto var(--ui-notes-left, 1rem);
+    margin: 0;
+    max-width: 24rem;
+    padding: 0.625rem 0.75rem;
+}
+.ui-ag-notes-popover__title {
+    font-size: var(--ui-font-size-xs);
+    font-weight: 700;
+    color: var(--md-on-surface);
+    margin-block-end: 0.25rem;
+}
+.ui-ag-notes-popover__body {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.ui-ag-command-menu__heading {
+    padding: 0.25rem 0.75rem;
+    font-size: var(--ui-font-size-2xs, 0.6875rem);
+    font-weight: 700;
+    color: var(--md-on-surface-variant);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    pointer-events: none;
 }
 .ui-ag-grid__viewport--records .ag-body-vertical-scroll {
     display: none;
@@ -10680,7 +10784,8 @@ dialog.ui-session-modal::backdrop {
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: var(--ui-ag-records-gutter);
+    height: 1.5rem;
+    min-height: 24px;
     padding: 0;
     border: 0;
     background-color: transparent;
@@ -10691,12 +10796,13 @@ dialog.ui-session-modal::backdrop {
     width: 0.75rem;
     height: 0.75rem;
 }
-.ui-ag-records-scroll__arrow:hover:not(:disabled) {
+.ui-ag-records-scroll__arrow:hover:not([aria-disabled="true"]):not(:disabled) {
     background-color: var(--md-surface-container-high);
 }
+.ui-ag-records-scroll__arrow[aria-disabled="true"],
 .ui-ag-records-scroll__arrow:disabled {
     color: var(--md-on-surface-variant);
-    opacity: 0.6;
+    opacity: 0.45;
     cursor: default;
 }
 .ui-ag-records-scroll__track {
@@ -10708,33 +10814,33 @@ dialog.ui-session-modal::backdrop {
 }
 .ui-ag-records-scroll__thumb {
     position: absolute;
-    inset-inline: 2px;
+    inset-inline: 0;
     top: 0;
     height: var(--ui-ag-records-thumb-size, 20px);
-    border-radius: var(--ui-radius-control);
+    border-radius: 0;
     background-color: var(--md-outline-strong);
     transform: translateY(var(--ui-ag-records-thumb-offset, 0));
-    transition: transform var(--ui-motion-fast) var(--ui-easing-standard);
-}
+ }
 .ui-ag-records-scroll__track:hover .ui-ag-records-scroll__thumb,
 .ui-ag-records-scroll__thumb.is-dragging {
     background-color: var(--md-on-surface-variant);
 }
-.ui-ag-records-scroll__thumb.is-dragging {
-    transition: none;
-}
-/* The thumb already sits at the requested window while the rows still show the old one. */
+/* Fetch in progress while rows still show the previous window (or dropped drag preview). */
 .ui-ag-records-scroll__thumb.is-pending {
     background-color: var(--md-primary);
 }
 @media (pointer: coarse) {
-    .ui-ag-grid__viewport--records {
-        --ui-ag-records-gutter: 1.5rem;
+    .ui-ag-grid__viewport--records,
+    .ui-ag-grid__viewport--corner-filter {
+        --ui-ag-records-gutter: 2.75rem;
     }
-}
-@media (prefers-reduced-motion: reduce) {
-    .ui-ag-records-scroll__thumb {
-        transition: none;
+    .ui-ag-records-scroll__arrow {
+        height: 2.75rem;
+        min-height: 44px;
+    }
+    .ui-ag-corner-filter {
+        min-width: 44px;
+        min-height: 44px;
     }
 }
 /* Users who ask for more contrast get the strongest foreground for the thumb and the track edge. */
@@ -11528,9 +11634,9 @@ dialog.ui-session-modal::backdrop {
 }
 .ui-ag-date-input[data-location="filter"] .ui-ag-date-input__trigger:focus-visible {
     border-color: var(--md-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 24%, transparent);
-    outline: 2px solid transparent;
-    outline-offset: 2px;
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+    box-shadow: none;
 }
 .ui-ag-date-input[data-location="filter"][data-has-value="true"] .ui-ag-date-input__trigger {
     padding-inline-end: 1.875rem;
@@ -12137,6 +12243,893 @@ dialog.ui-native-dialog.ui-ag-shortcuts-dialog > .modal-dialog > .modal-content 
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
 }
+/* Edge-to-edge grid columns: the last data column fills the remaining width (bindEdgeToEdgeColumns in
+   adasi-ag-autosize.js), so its own resize handle is removed instead of offering a drag that opens a gap. */
+.ui-ag-grid .ag-header-cell-resize.ui-ag-resize--edge-locked {
+    display: none !important;
+    pointer-events: none;
+}
+/* MMT record dialog (x-ui.mmt-workspace): wide session window with a fixed title, command bar and a
+   scrolling satellite body that keeps clear of the viewport edges. */
+dialog.ui-native-dialog.ui-mmt-dialog {
+    --ui-dialog-max-width: 72rem;
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-mmt-dialog > .modal-dialog > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    overflow: hidden;
+}
+dialog.ui-native-dialog.ui-mmt-dialog > .modal-dialog > .modal-content > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.ui-mmt-dialog__divider {
+    align-self: stretch;
+    width: 1px;
+    margin: 0.25rem 0.25rem;
+    background: var(--md-outline-variant);
+}
+/* Grid record zoom (x-ui.ag-grid-record-dialog): one row as a label / value form between a fixed command
+   bar and the viewport edge; long values wrap, subtitles keep their own line. */
+dialog.ui-native-dialog.ui-ag-record-dialog {
+    --ui-dialog-max-width: 40rem;
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-ag-record-dialog > .modal-dialog > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    overflow: hidden;
+}
+.ui-ag-record-dialog__commands {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    padding: 0.375rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+.ui-ag-record-dialog__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+}
+.ui-ag-record-dialog__position {
+    padding-inline: 0.375rem;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+dialog.ui-native-dialog.ui-ag-record-dialog .ui-ag-record-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.75rem 1rem 1rem;
+}
+.ui-ag-record-dialog__context {
+    margin: 0 0 0.5rem;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--md-on-surface);
+    overflow-wrap: anywhere;
+}
+.ui-ag-record-dialog__fields {
+    margin: 0;
+    border-top: 1px solid var(--md-outline-variant);
+}
+.ui-ag-record-dialog__field {
+    display: grid;
+    grid-template-columns: minmax(7rem, 2fr) minmax(0, 3fr);
+    gap: 0.125rem 0.75rem;
+    padding: 0.375rem 0;
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+.ui-ag-record-dialog__field > dt {
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.4;
+    color: var(--md-on-surface-variant);
+}
+.ui-ag-record-dialog__field > dd {
+    margin: 0;
+    font-size: var(--ui-font-size-sm);
+    line-height: 1.4;
+    color: var(--md-on-surface);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 30rem) {
+    .ui-ag-record-dialog__field {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.ui-ag-record-dialog__empty,
+.ui-ag-record-dialog__hint {
+    margin: 0.5rem 0 0;
+    font-size: var(--ui-font-size-sm);
+    color: var(--md-on-surface-variant);
+}
+/* Grid print dialog (Infor LN "Print ..."): wide enough for the two-column Options layout, and the
+   body scrolls between a fixed header/command bar and status footer so it never touches the viewport edge. */
+dialog.ui-native-dialog.ui-ag-print-dialog {
+    --ui-dialog-max-width: 46rem;
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-ag-print-dialog > .modal-dialog > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    overflow: hidden;
+}
+dialog.ui-native-dialog.ui-ag-print-dialog > .modal-dialog > .modal-content > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+/* Infor LN utility dialog shell (Import PO/GR/PR, Upload PO/GR): compact 1-line title bar,
+   top command bar, collapsible ? help banner, 2-column label/field grid, and bottom status bar. */
+dialog.ui-native-dialog.ui-infor-dialog {
+    --ui-dialog-max-width: 44rem;
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-infor-dialog.ui-infor-dialog--xl {
+    --ui-dialog-max-width: 71.25rem;
+}
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > .modal-content,
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > form > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    border-radius: var(--ui-radius-surface, 6px);
+    overflow: hidden;
+}
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > .modal-content > .modal-header,
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > form > .modal-content > .modal-header {
+    padding: 0.625rem 1rem;
+    background-color: var(--md-surface-container);
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > .modal-content > .modal-body,
+dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog > form > .modal-content > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.875rem 1rem 1rem;
+}
+.ui-infor-dialog__commands {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding: 0.25rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    flex-shrink: 0;
+}
+.ui-infor-dialog__commands-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem 0.25rem;
+    min-width: 0;
+}
+.ui-infor-dialog__commands .ui-ag-command[hidden] {
+    display: none;
+}
+.ui-infor-dialog__commands .ui-ag-command[disabled] {
+    color: var(--md-on-surface-variant);
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.ui-infor-dialog__commands .ui-ag-command[disabled]:hover {
+    background-color: transparent;
+}
+.ui-infor-dialog__help {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.45;
+    flex-shrink: 0;
+}
+.ui-infor-dialog__workflow {
+    padding: 0.375rem 1rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+    flex-shrink: 0;
+}
+.ui-infor-dialog .ui-tab-strip-host {
+    padding-inline: 0;
+}
+.ui-infor-dialog__fields {
+    display: grid;
+    grid-template-columns: minmax(8.5rem, max-content) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.625rem 0.75rem;
+}
+.ui-infor-dialog__label {
+    padding-top: 0.375rem;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--md-on-surface);
+    justify-self: end;
+    text-align: right;
+}
+.ui-infor-dialog__label::after {
+    content: ":";
+}
+.ui-infor-dialog__label--required::after {
+    content: "";
+}
+.ui-infor-dialog__control {
+    min-width: 0;
+}
+.ui-infor-dialog__section {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--md-outline-variant);
+}
+.ui-infor-dialog__section-title {
+    margin: 0 0 0.375rem;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 700;
+    color: var(--md-on-surface);
+}
+.ui-infor-dialog__statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem 0.75rem;
+    padding: 0.4375rem 1rem;
+    border-top: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    flex-shrink: 0;
+}
+/* Infor LN Search modal (<Title> - Search): "Search by" radio column + dynamic field & Exact Match */
+dialog.ui-native-dialog.ui-search-dialog {
+    --ui-dialog-max-width: 39rem;
+}
+.ui-search-dialog__body {
+    display: grid;
+    grid-template-columns: minmax(11.5rem, 42%) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem 1.25rem;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+.ui-search-dialog__fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+.ui-search-dialog__heading {
+    margin: 0 0 0.5rem;
+    padding: 0;
+    font-size: var(--ui-font-size-sm);
+    font-weight: 700;
+    color: var(--md-on-surface);
+}
+.ui-search-dialog__radios {
+    display: grid;
+    gap: 0.375rem;
+    max-height: 18rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline-start: 0.75rem;
+    padding-inline-end: 0.25rem;
+}
+.ui-search-dialog__radio-item {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    min-height: 1.5rem;
+    font-size: var(--ui-font-size-sm);
+    line-height: 1.35;
+    color: var(--md-on-surface);
+    cursor: pointer;
+}
+.ui-search-dialog__radio {
+    width: 1rem;
+    height: 1rem;
+    margin: 0.125rem 0 0;
+    accent-color: var(--md-primary);
+    flex-shrink: 0;
+    cursor: pointer;
+}
+.ui-search-dialog__radio-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.ui-search-dialog__criteria {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr);
+    align-items: center;
+    align-content: start;
+    gap: 0.75rem 0.625rem;
+    min-width: 0;
+    padding-top: 1.5rem;
+}
+.ui-search-dialog__field-label {
+    font-size: var(--ui-font-size-sm);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--md-on-surface-variant);
+    text-align: right;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.ui-search-dialog__field-label::after {
+    content: ":";
+}
+.ui-search-dialog__control-host {
+    min-width: 0;
+    display: grid;
+}
+.ui-search-dialog__control-host > [hidden],
+.ui-search-dialog__date-wrap[hidden] {
+    display: none;
+}
+.ui-search-dialog__input,
+.ui-search-dialog__select {
+    width: 100%;
+    min-height: var(--ui-control-height-sm);
+}
+.ui-search-dialog__zoom-field[hidden] {
+    display: none;
+}
+.ui-search-dialog__zoom-field.has-zoom .ui-search-dialog__zoom-input {
+    padding-inline-end: 2.125rem;
+}
+/* Search Zoom inherits `.ui-lookup-modal` layout/tokens; add modal scroll containment and inline recovery action. */
+dialog.ui-search-zoom-dialog:modal {
+    overscroll-behavior: contain;
+}
+dialog.ui-search-zoom-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+dialog.ui-search-zoom-dialog .ui-lookup-modal__table-scroll {
+    overscroll-behavior: contain;
+}
+dialog.ui-search-zoom-dialog .ui-lookup-modal__head-row th {
+    background-color: var(--ui-table-header-bg);
+    border-bottom: 1px solid var(--md-outline);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--md-on-surface);
+}
+dialog.ui-search-zoom-dialog :is(.ui-lookup-modal__col-check, .ui-search-zoom__th) + .ui-search-zoom__th {
+    background-image: linear-gradient(var(--md-outline-variant), var(--md-outline-variant));
+    background-repeat: no-repeat;
+    background-size: 1px 1rem;
+    background-position: left center;
+}
+[dir="rtl"] dialog.ui-search-zoom-dialog :is(.ui-lookup-modal__col-check, .ui-search-zoom__th) + .ui-search-zoom__th {
+    background-position: right center;
+}
+dialog.ui-search-zoom-dialog .ui-search-zoom__th-label {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    text-decoration-color: currentColor;
+}
+dialog.ui-search-zoom-dialog .ui-lookup-modal__filter-row th {
+    background-color: var(--md-surface-container-low);
+    border-bottom: 1px solid var(--md-outline);
+    padding: 0.25rem 0.375rem;
+}
+dialog.ui-search-zoom-dialog .ui-search-zoom__op-pill,
+dialog.ui-lookup-modal .ui-search-zoom__op-pill,
+dialog.ui-lookup-modal .ui-lookup-modal__qbe-op--static {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    height: var(--ui-density-ag-qbe-min, 1.625rem);
+    min-height: var(--ui-density-ag-qbe-min, 1.625rem);
+    max-height: var(--ui-density-ag-qbe-min, 1.625rem);
+    padding-inline: 0.25rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+button.ui-search-zoom__op-pill {
+    cursor: pointer;
+    transition: border-color var(--ui-motion-fast) var(--ui-easing-standard),
+                background-color var(--ui-motion-fast) var(--ui-easing-standard),
+                color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+button.ui-search-zoom__op-pill:hover:not(:disabled) {
+    border-color: var(--md-primary);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+}
+button.ui-search-zoom__op-pill[aria-expanded="true"],
+button.ui-search-zoom__op-pill.is-pending {
+    border-color: var(--md-primary);
+    color: var(--md-primary);
+}
+button.ui-search-zoom__op-pill[aria-expanded="true"] {
+    box-shadow: 0 0 0 1px var(--md-primary);
+}
+button.ui-search-zoom__op-pill:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+    border-color: var(--md-primary);
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell > .ui-custom-select {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+}
+dialog.ui-search-zoom-dialog .ui-lookup-modal__qbe-input,
+dialog.ui-search-zoom-dialog .ui-ag-status-filter__trigger,
+dialog.ui-search-zoom-dialog .ui-ag-date-input__trigger,
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select > .ui-custom-select__trigger,
+dialog.ui-lookup-modal .ui-lookup-modal__qbe-input {
+    box-sizing: border-box;
+    height: var(--ui-density-ag-qbe-min, 1.625rem);
+    min-height: var(--ui-density-ag-qbe-min, 1.625rem);
+    max-height: var(--ui-density-ag-qbe-min, 1.625rem);
+    border: 1px solid var(--ui-input-border, var(--md-outline));
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-family: var(--ui-font-sans);
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.25;
+    transition: border-color var(--ui-motion-fast) var(--ui-easing-standard),
+                background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-input {
+    padding: 0 0.5rem;
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select > .ui-custom-select__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0 0.4375rem 0 0.5rem;
+    font-weight: 400;
+    text-align: start;
+    cursor: pointer;
+    box-shadow: none;
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select__value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select__chevron,
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select__chevron svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select > .ui-custom-select__trigger[data-ui-select-open="true"] {
+    border-color: var(--md-primary);
+    box-shadow: none;
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select > .ui-custom-select__trigger:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+    border-color: var(--md-primary);
+}
+dialog.ui-search-zoom-dialog .ui-ag-status-filter__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    width: 100%;
+    padding: 0 0.4375rem 0 0.5rem;
+    font-weight: 400;
+    text-align: start;
+    cursor: pointer;
+    box-shadow: none;
+}
+dialog.ui-search-zoom-dialog .ui-ag-status-filter__trigger[data-ui-status-filter-open="true"] {
+    border-color: var(--md-primary);
+    box-shadow: 0 0 0 1px var(--md-primary);
+}
+dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) :is(.ui-lookup-modal__qbe-input, .ui-ag-status-filter__trigger, .ui-ag-date-input__trigger, .ui-custom-select__trigger):hover:not(:disabled) {
+    border-color: var(--md-primary);
+    background-color: var(--md-surface);
+}
+dialog.ui-search-zoom-dialog .ui-lookup-modal__qbe-input:focus {
+    border-color: var(--md-primary);
+    box-shadow: none;
+}
+dialog.ui-search-zoom-dialog .ui-ag-status-filter__trigger:focus-visible,
+dialog.ui-search-zoom-dialog .ui-ag-date-input__trigger:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+    border-color: var(--md-primary);
+}
+dialog.ui-search-zoom-dialog .ui-search-zoom__qbe-cell .ui-search-zoom__date-qbe {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+}
+dialog.ui-search-zoom-dialog .ui-search-zoom__date-qbe .ui-ag-date-input__clear {
+    display: none;
+}
+dialog.ui-search-zoom-dialog .ui-ag-qbe-active-icon,
+dialog.ui-lookup-modal .ui-ag-qbe-active-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    color: var(--md-on-surface);
+    pointer-events: none;
+}
+dialog.ui-search-zoom-dialog .ui-ag-qbe-active-icon[hidden],
+dialog.ui-lookup-modal .ui-ag-qbe-active-icon[hidden] {
+    display: none;
+}
+dialog.ui-lookup-modal .ui-lookup-modal__qbe-input:disabled,
+dialog.ui-search-zoom-dialog .ui-lookup-modal__qbe-input:disabled,
+dialog.ui-lookup-modal .ui-lookup-modal__qbe-input[readonly],
+dialog.ui-search-zoom-dialog .ui-lookup-modal__qbe-input[readonly] {
+    background-color: var(--md-surface-container-low);
+    color: var(--md-on-surface-variant);
+}
+dialog.ui-search-zoom-dialog .ui-lookup-modal__row td {
+    vertical-align: middle;
+}
+dialog.ui-search-zoom-dialog .ui-lookup-modal__row td .ui-status-chip {
+    min-height: var(--ui-density-table-chip-min, 1.5rem);
+    padding-block: var(--ui-density-table-chip-block, 0.1875rem);
+    line-height: 1.2;
+    vertical-align: middle;
+}
+.ui-search-zoom__state-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-inline-start: 0.75rem;
+}
+.ui-search-dialog__exact-wrap {
+    grid-column: 2;
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+}
+.ui-search-dialog__exact-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--ui-font-size-sm);
+    color: var(--md-on-surface);
+    cursor: pointer;
+}
+.ui-search-dialog__exact-label:has(input:disabled) {
+    color: var(--md-on-surface-variant);
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+.ui-search-dialog__hint {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.35;
+    color: var(--md-on-surface-variant);
+}
+@media (max-width: 39.99rem) {
+    .ui-search-dialog__body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ui-search-dialog__criteria {
+        grid-template-columns: minmax(0, 1fr);
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--md-outline-variant);
+    }
+    .ui-search-dialog__field-label {
+        text-align: left;
+    }
+    .ui-search-dialog__exact-wrap {
+        grid-column: 1;
+    }
+}
+@media (forced-colors: active) {
+    .ui-search-dialog__radio:checked {
+        accent-color: Highlight;
+    }
+}
+/* Compact single-row Infor file upload control */
+.ui-file-infor {
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    padding: 0.25rem 0.5rem;
+    min-height: var(--ui-control-height-sm);
+    display: flex;
+    align-items: center;
+    transition: border-color var(--ui-motion-fast) var(--ui-easing-standard), background-color var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-file-infor.is-dragging {
+    border-color: var(--md-primary);
+    background-color: var(--md-primary-container);
+}
+.ui-file-infor.is-invalid {
+    border-color: var(--md-error);
+    background-color: var(--md-error-container);
+}
+.ui-file-infor__row,
+.ui-file-infor__selected {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem 0.5rem;
+    width: 100%;
+    min-width: 0;
+}
+.ui-file-infor__browse {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.625rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface-container-low);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+.ui-file-infor__browse:hover:not(:disabled) {
+    background-color: var(--md-surface-container);
+}
+.ui-file-infor__placeholder {
+    flex: 1 1 10rem;
+    min-width: 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+    overflow-wrap: anywhere;
+}
+.ui-file-infor__files {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+.ui-file-infor__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface-container-low);
+}
+.ui-file-infor__name {
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    color: var(--md-on-surface);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-file-infor__meta {
+    flex: none;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+.ui-file-infor__icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-control);
+    background: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+}
+.ui-file-infor__icon-btn:hover {
+    background-color: var(--md-error-container);
+    color: var(--md-on-error-container);
+}
+.ui-file-infor__replace {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 1.625rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+.ui-file-infor__replace:hover:not(:disabled) {
+    background-color: var(--md-surface-container);
+}
+@media (max-width: 35.98rem) {
+    .ui-infor-dialog__fields {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.25rem;
+    }
+    .ui-infor-dialog__label {
+        padding-top: 0.375rem;
+        justify-self: start;
+        text-align: left;
+    }
+}
+@media (max-height: 480px) {
+    dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog-scrollable > .modal-content,
+    dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog-scrollable > form > .modal-content {
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    dialog.ui-native-dialog.ui-infor-dialog > .modal-dialog-scrollable .modal-body {
+        overflow: visible;
+        flex: 0 0 auto;
+    }
+}
+@media (pointer: coarse) {
+    .ui-file-infor__browse,
+    .ui-file-infor__replace,
+    .ui-file-infor__icon-btn {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+/* Chart dialog (Infor LN enlarged chart, <x-ui.chart-dialog>): commands and record navigation in one
+   bar, a centered title and subtitle above the plot, the legend below it (Chart.js). */
+dialog.ui-native-dialog.ui-chart-dialog {
+    max-height: calc(100dvh - 4rem);
+}
+dialog.ui-native-dialog.ui-chart-dialog > .modal-dialog > .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    overflow: hidden;
+}
+.ui-chart-dialog__commands {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    padding: 0.375rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+}
+.ui-chart-dialog__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+}
+.ui-chart-dialog__position {
+    padding-inline: 0.375rem;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+.ui-chart-dialog__type {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 0.5rem;
+}
+.ui-chart-dialog__type-label {
+    white-space: nowrap;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface);
+}
+.ui-chart-dialog__select {
+    min-height: var(--ui-control-height-sm);
+    inline-size: auto;
+    min-inline-size: 10rem;
+}
+.ui-chart-dialog__modify {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+}
+.ui-chart-dialog__modify[hidden] {
+    display: none;
+}
+.ui-chart-dialog__choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+}
+.ui-chart-dialog__choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.5rem;
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface);
+    cursor: pointer;
+}
+.ui-chart-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.75rem 1rem 1rem;
+}
+.ui-chart-dialog__caption {
+    display: grid;
+    gap: 0.125rem;
+    margin-bottom: 0.5rem;
+    text-align: center;
+}
+.ui-chart-dialog__title {
+    margin: 0;
+    font-size: var(--ui-font-size-base, 1rem);
+    font-weight: 700;
+    color: var(--md-on-surface);
+    overflow-wrap: anywhere;
+}
+.ui-chart-dialog__subtitle {
+    margin: 0;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+}
+.ui-chart-dialog__plot {
+    height: min(60dvh, 30rem);
+    min-height: 16rem;
+}
+.ui-chart-dialog__empty {
+    margin: 2rem 0;
+    text-align: center;
+    font-size: var(--ui-font-size-sm);
+    color: var(--md-on-surface-variant);
+}
 .ui-ag-shortcuts-columns {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
@@ -12207,11 +13200,20 @@ dialog.ui-native-dialog.ui-ag-shortcuts-dialog > .modal-dialog > .modal-content 
     .content-area .ui-ag-grid .ui-ag-select-filter .ui-custom-select__trigger,
     .ui-ag-grid .ui-ag-status-filter__trigger,
     .content-area .ui-ag-grid .ui-ag-status-filter__trigger,
+    dialog.ui-search-zoom-dialog .ui-lookup-modal__qbe-input,
+    dialog.ui-search-zoom-dialog .ui-ag-status-filter__trigger,
+    dialog.ui-search-zoom-dialog .ui-search-zoom__op-pill,
+    dialog.ui-lookup-modal .ui-lookup-modal__qbe-input,
+    dialog.ui-lookup-modal .ui-search-zoom__op-pill,
+    dialog.ui-lookup-modal .ui-lookup-modal__qbe-op--static,
+    dialog:is(.ui-search-zoom-dialog, .ui-lookup-modal) .ui-lookup-modal__qbe-cell .ui-custom-select > .ui-custom-select__trigger,
+    dialog.ui-search-zoom-dialog .ui-ag-date-input__trigger,
     .ui-ag-date-input__trigger,
     .ui-ag-grid .ag-floating-filter-button-button,
     .ui-ag-grid .ag-floating-filter-button-button[data-qbe-op-symbol] {
         height: 2.5rem;
         min-height: 2.5rem;
+        max-height: 2.5rem;
     }
     .ui-ag-kebab-btn,
     .ui-ag-row-icon-btn,
@@ -12243,12 +13245,29 @@ dialog.ui-native-dialog.ui-ag-shortcuts-dialog > .modal-dialog > .modal-content 
     .ui-ag-select-filter__input,
     .ui-ag-select-filter .ui-custom-select__trigger,
     .ui-ag-grid .ag-floating-filter-button-button,
+    button.ui-search-zoom__op-pill,
     :is(.ui-ag-grid, .ag-popup) .ag-filter-apply-panel-button {
         transition: none;
     }
     .ui-ag-grid__progress:indeterminate::after {
         animation: none;
         width: 100%;
+    }
+}
+@media (forced-colors: active) {
+    button.ui-search-zoom__op-pill {
+        forced-color-adjust: auto;
+        border: 1px solid ButtonText;
+        color: ButtonText;
+        background-color: ButtonFace;
+    }
+    button.ui-search-zoom__op-pill.is-pending,
+    button.ui-search-zoom__op-pill[aria-expanded="true"] {
+        border-color: Highlight;
+        color: Highlight;
+    }
+    button.ui-search-zoom__op-pill:focus-visible {
+        outline: 2px solid Highlight;
     }
 }
 @media print {
@@ -12646,69 +13665,114 @@ dialog.ui-ag-personalize-dialog::backdrop {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
 }
-.ui-mmt-workspace--resizable[data-mmt-resizing="true"] {
-    user-select: none;
+.ui-mmt-workspace--resizable[data-mmt-resizing="true"],
+.ui-mmt-workspace--resizable[data-mmt-resizing="true"] * {
+    cursor: ns-resize !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+}
+.ui-mmt-workspace--resizable[data-mmt-resizing="true"][data-mmt-orientation="horizontal"],
+.ui-mmt-workspace--resizable[data-mmt-resizing="true"][data-mmt-orientation="horizontal"] * {
+    cursor: ew-resize !important;
 }
 .ui-mmt-workspace--resizable[data-mmt-orientation="vertical"] [data-mmt-master-pane] .ui-ag-grid__viewport {
     /* Mirrors mmtVerticalHeightDvh() in splitter.js: 0.78dvh per point up to 55, +0.925dvh per point above it.
        5..95 → 8rem floor (header + filter row + a row) .. ~111dvh (50% taller than the linear ~74dvh). */
     --ui-ag-grid-height: max(8rem, calc(var(--mmt-split-ratio, 55) * 0.78dvh + max(0, var(--mmt-split-ratio, 55) - 55) * 0.925dvh));
 }
-.ui-mmt-splitter {
+/* MMT resize handle: a hairline across the full width; pill grip stays hidden until hover/focus/drag.
+   Selectors carry `.ui-splitter` so they outrank the generic sidebar-style grip (absolute, vertical, hidden). */
+.ui-mmt-splitter.ui-splitter {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 1rem;
-    cursor: row-resize;
-    touch-action: pan-x;
-    border-radius: var(--ui-radius-control);
+    height: 0.75rem;
+    cursor: ns-resize;
+    touch-action: none;
+    border-radius: 0;
 }
-.ui-mmt-splitter .ui-splitter__line {
+.ui-mmt-splitter.ui-splitter .ui-splitter__line {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 2px;
+    height: 1px;
+    opacity: 1;
     background-color: var(--md-outline-variant);
-    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard);
+    transition: background-color var(--ui-motion-fast) var(--ui-easing-standard),
+        height var(--ui-motion-fast) var(--ui-easing-standard);
 }
-.ui-mmt-splitter .ui-splitter__grip {
-    display: block;
+.ui-mmt-splitter.ui-splitter .ui-splitter__grip {
+    position: absolute;
+    top: 50%;
+    left: var(--splitter-grip-x, 50%);
+    width: 2rem;
+    height: 0.25rem;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    pointer-events: none;
+    border-radius: var(--md-shape-full);
+    background-color: var(--md-outline-strong);
+    transition: opacity var(--ui-motion-fast) var(--ui-easing-standard),
+        background-color var(--ui-motion-fast) var(--ui-easing-standard),
+        width var(--ui-motion-fast) var(--ui-easing-standard),
+        height var(--ui-motion-fast) var(--ui-easing-standard);
+}
+.ui-mmt-splitter.ui-splitter:hover .ui-splitter__line,
+.ui-mmt-splitter.ui-splitter:focus-visible .ui-splitter__line,
+.ui-mmt-splitter.ui-splitter.is-dragging .ui-splitter__line {
+    height: 2px;
+    background-color: var(--md-primary);
+}
+.ui-mmt-splitter.ui-splitter:hover .ui-splitter__grip,
+.ui-mmt-splitter.ui-splitter:focus-visible .ui-splitter__grip,
+.ui-mmt-splitter.ui-splitter.is-dragging .ui-splitter__grip {
+    opacity: 1;
     width: 2.5rem;
     height: 0.25rem;
-    border-radius: 9999px;
-    background-color: var(--md-outline-strong);
-}
-.ui-mmt-splitter:hover .ui-splitter__line,
-.ui-mmt-splitter:focus-visible .ui-splitter__line,
-.ui-mmt-splitter.is-dragging .ui-splitter__line {
     background-color: var(--md-primary);
 }
-.ui-mmt-splitter:hover .ui-splitter__grip,
-.ui-mmt-splitter:focus-visible .ui-splitter__grip,
-.ui-mmt-splitter.is-dragging .ui-splitter__grip {
-    background-color: var(--md-primary);
+@media (hover: none) {
+    .ui-mmt-splitter.ui-splitter .ui-splitter__grip {
+        opacity: 1;
+    }
+}
+.ui-mmt-splitter.ui-splitter:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+}
+:root[data-theme="dark"] .ui-mmt-splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) :is(.ui-splitter__line, .ui-splitter__grip) {
+    background-color: var(--ui-primary-text);
 }
 @media (min-width: 1440px) {
     .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] {
         grid-template-columns: minmax(20rem, calc(var(--mmt-split-pct, 55%) - 0.5rem)) 1rem minmax(18rem, 1fr);
         align-items: stretch;
     }
-    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter {
+    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter.ui-splitter {
         width: 1rem;
         height: auto;
         min-height: 100%;
-        cursor: col-resize;
-        touch-action: pan-y;
+        cursor: ew-resize;
     }
-    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter .ui-splitter__line {
+    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter.ui-splitter .ui-splitter__line {
+        width: 1px;
+        height: 100%;
+    }
+    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__line {
         width: 2px;
         height: 100%;
     }
-    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter .ui-splitter__grip {
+    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter.ui-splitter .ui-splitter__grip {
+        top: var(--splitter-grip-y, 50%);
+        left: 50%;
+        width: 0.25rem;
+        height: 2rem;
+    }
+    .ui-mmt-workspace--resizable[data-mmt-orientation="horizontal"] .ui-mmt-splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__grip {
         width: 0.25rem;
         height: 2.5rem;
     }
@@ -12719,7 +13783,7 @@ dialog.ui-ag-personalize-dialog::backdrop {
         min-width: 2.5rem;
         min-height: 2.5rem;
     }
-    .ui-mmt-splitter {
+    .ui-mmt-splitter.ui-splitter {
         height: 1.5rem;
     }
 }
@@ -12728,12 +13792,13 @@ dialog.ui-ag-personalize-dialog::backdrop {
     .ui-ag-views-popover {
         border: 1px solid CanvasText;
     }
-    .ui-mmt-splitter .ui-splitter__line,
-    .ui-mmt-splitter .ui-splitter__grip {
+    .ui-mmt-splitter.ui-splitter .ui-splitter__line,
+    .ui-mmt-splitter.ui-splitter .ui-splitter__grip {
+        forced-color-adjust: none;
         background-color: CanvasText;
     }
-    .ui-mmt-splitter:focus-visible .ui-splitter__line,
-    .ui-mmt-splitter:focus-visible .ui-splitter__grip {
+    .ui-mmt-splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__line,
+    .ui-mmt-splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__grip {
         background-color: Highlight;
     }
 }
@@ -12755,7 +13820,7 @@ table[data-adasi-matrix] input[type="number"] {
 }
 table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
     outline: 2px dashed var(--md-primary);
-    outline-offset: 1px;
+    outline-offset: -2px;
 }
 .ui-matrix-error-popover {
     position: fixed;
@@ -12776,8 +13841,9 @@ table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
     display: none;
 }
 
-/* Shared floating notes popover (PR remark, quotation notes). */
-:is(.pr-item-remark, .quotation-item-notes) {
+/* Shared floating notes popover (PR remark, quotation notes). The Flush PR remark is a visible field
+   (.pr-remark-field, Infor long-description pattern), so it keeps its display. */
+:is(.pr-item-remark, .quotation-item-notes):not(.pr-remark-field) {
     display: none !important;
 }
 :is(.pr-remark-cell, .quotation-notes-cell) {
@@ -13002,7 +14068,7 @@ table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
     background-color: var(--ui-table-header-bg) !important;
     line-height: 1.25;
     vertical-align: middle !important;
-    border-bottom: 1px solid var(--md-outline) !important;
+    border-bottom: 1px solid var(--md-outline);
     white-space: normal !important;
     word-wrap: break-word;
     overflow-wrap: break-word;
@@ -13046,6 +14112,28 @@ table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
 }
 #itemsTable.pr-items-table tbody .pr-sticky-material.material-search-open {
     z-index: 30;
+}
+/* Flush Requisition Lines: No and Material are not pinned (workbench.css), column vertical dividers are removed, and headers use white surface. */
+html[data-surface="flush"] #itemsTable.pr-items-table .pr-sticky-material {
+    box-shadow: none !important;
+}
+html[data-surface="flush"] #itemsTable.pr-items-table :is(th, td),
+html[data-surface="flush"] #itemsTable.pr-items-table .pr-sticky-material {
+    border-inline-start-width: 0 !important;
+    border-inline-end-width: 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+}
+html[data-surface="flush"] #itemsTable.pr-items-table thead th {
+    background-color: var(--md-surface) !important;
+}
+html[data-surface="flush"] #itemsTable.pr-items-table > thead > tr.pr-group-header > th {
+    border-bottom: 0 !important;
+}
+/* Flush line detail (workbench.css) lays the row out as a form: drop the sticky-column chrome above. */
+#itemsTable.pr-items-table tbody tr.is-detail-row > td {
+    border: 0 !important;
+    box-shadow: none !important;
 }
 #itemsTable.pr-items-table .pr-sticky-action {
     background-color: var(--md-surface) !important;
@@ -13101,7 +14189,9 @@ table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
 #itemsTable.pr-items-table .ui-select:focus,
 #itemsTable.pr-items-table .ui-textarea:focus {
     border-color: var(--md-primary);
-    box-shadow: 0 0 0 var(--ui-focus-ring-width) rgba(var(--md-primary-rgb), .14) !important;
+    outline: var(--ui-focus-ring-width, 2px) solid var(--md-primary);
+    outline-offset: -2px;
+    box-shadow: none !important;
     position: relative;
     z-index: 2;
 }
@@ -13402,7 +14492,9 @@ table[data-adasi-matrix][data-matrix-editing] :is(input, select):focus {
 }
 .quotation-items-table .quotation-editable:focus {
     border-color: var(--md-primary);
-    box-shadow: 0 0 0 var(--ui-focus-ring-width) rgba(var(--md-primary-rgb), .15);
+    outline: var(--ui-focus-ring-width, 2px) solid var(--md-primary);
+    outline-offset: -2px;
+    box-shadow: none;
 }
 .quotation-items-table .quotation-editable:disabled {
     background: var(--md-surface-container-low);
@@ -13790,6 +14882,600 @@ dialog.ui-pr-preview-dialog::backdrop {
 @media (forced-colors: active) {
     dialog.ui-pr-preview-dialog {
         border-inline-start: 1px solid CanvasText;
+    }
+}
+
+/* =====================================================================
+   Infor LN Browse / Zoom Lookup Field & Modal (tccom4512m000 parity)
+   ===================================================================== */
+.ui-browse-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    width: 100%;
+}
+.ui-browse-field--multi {
+    width: auto;
+}
+.ui-browse-field--multi.ui-browse-field--multi-input {
+    width: 100%;
+}
+.ui-browse-field__input {
+    width: 100%;
+    padding-inline-end: 3.125rem;
+}
+.ui-browse-field--select .ui-browse-field__input,
+.ui-browse-field--multi-input .ui-browse-field__input {
+    cursor: pointer;
+}
+.ui-browse-field__controls {
+    position: absolute;
+    inset-inline-end: 0.1875rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+}
+.ui-browse-field__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+}
+.ui-browse-field__btn:hover {
+    background-color: var(--md-surface-container-high);
+    color: var(--md-on-surface);
+}
+.ui-browse-field__btn--zoom {
+    color: var(--md-on-surface);
+}
+.ui-browse-field__btn[hidden] {
+    display: none;
+}
+/* Zoom button beside an existing control (x-ui.browse-proxy); same height as an sm control. */
+.ui-browse-proxy {
+    display: inline-flex;
+    flex: none;
+    align-items: stretch;
+}
+.ui-browse-proxy__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--ui-control-height-sm, 2rem);
+    min-height: var(--ui-control-height-sm, 2rem);
+    padding: 0;
+    border: 1px solid var(--ui-input-border, var(--md-outline));
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    cursor: pointer;
+}
+.ui-browse-proxy__btn:hover {
+    background-color: var(--md-surface-container-high);
+}
+.ui-browse-proxy__btn:disabled {
+    cursor: not-allowed;
+    color: var(--md-on-surface-variant);
+}
+/* Infor LN zoom field with an inset Browse button at the inline end (shared across Card and Flush surfaces). */
+.ui-comparison-zoom {
+    position: relative;
+    display: block;
+    min-width: 0;
+}
+.ui-comparison-zoom > .ui-browse-proxy {
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-end: 0.25rem;
+    block-size: calc(var(--ui-control-height-sm, 2rem) - 2px);
+    align-items: center;
+}
+.ui-comparison-zoom > .ui-browse-proxy > .ui-browse-proxy__btn {
+    min-block-size: 0;
+    min-inline-size: 0;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border: 0;
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background-color: transparent;
+    color: var(--md-on-surface);
+}
+.ui-comparison-zoom > .ui-browse-proxy > .ui-browse-proxy__btn:hover {
+    background-color: var(--md-surface-container-high);
+}
+.ui-comparison-zoom__input,
+.ui-comparison-zoom__input[readonly] {
+    inline-size: 100%;
+    min-block-size: var(--ui-control-height-sm, 2rem);
+    padding-inline-end: 2rem;
+    font-size: var(--ui-font-size-sm);
+    text-overflow: ellipsis;
+    cursor: pointer;
+    /* Read-only only because the value comes from the zoom; keep active input chrome. */
+    background-color: var(--ui-input-bg);
+    opacity: 1;
+}
+.ui-comparison-context-bar__rates-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    min-block-size: 1.5rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background-color: var(--md-surface-container-low);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.25;
+    cursor: pointer;
+}
+.ui-comparison-context-bar__rates-btn:hover {
+    background-color: var(--md-surface-container);
+    border-color: var(--md-outline);
+}
+.ui-comparison-context-bar__rates-btn:active {
+    background-color: var(--md-surface-container-high);
+}
+.ui-comparison-context-bar__rates-btn[hidden],
+[data-evaluation-unavailable-badge][hidden] {
+    display: none;
+}
+.ui-comparison-context-bar__rates-count {
+    font-weight: 600;
+    color: var(--ui-primary-text, var(--md-primary));
+}
+.ui-comparison-zoom-dialog__desc {
+    margin: 0.125rem 0 0;
+    font-size: var(--ui-font-size-xs);
+    line-height: 1.35;
+    color: var(--md-on-surface-variant);
+}
+dialog.ui-lookup-modal.ui-comparison-rates-dialog {
+    width: min(94vw, 34rem);
+    max-width: min(94vw, 34rem);
+    height: auto;
+    max-height: min(82vh, 32rem);
+}
+.ui-comparison-rates-dialog__body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0.75rem 0.875rem;
+}
+.ui-comparison-rates-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface);
+}
+.ui-comparison-rates-list > li {
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background-color: var(--md-surface-container-low);
+}
+.ui-comparison-rates-list > li.is-unavailable {
+    background-color: var(--md-warning-container);
+    color: var(--md-on-warning-container);
+    border-color: var(--md-outline);
+    font-weight: 600;
+}
+
+dialog.ui-lookup-modal {
+    width: min(94vw, 68rem);
+    max-width: min(94vw, 68rem);
+    height: min(84vh, 42rem);
+    max-height: 90vh;
+    padding: 0;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    overflow: hidden;
+}
+@media (max-width: 39.99rem) {
+    dialog.ui-lookup-modal {
+        width: min(96vw, 68rem);
+        max-width: min(96vw, 68rem);
+        height: min(88vh, 42rem);
+    }
+}
+dialog.ui-lookup-modal[open] {
+    display: flex;
+    flex-direction: column;
+}
+.ui-lookup-modal__shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+.ui-lookup-modal__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    flex-shrink: 0;
+}
+.ui-lookup-modal__title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--md-on-surface);
+}
+.ui-lookup-modal__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+    border: 0;
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+}
+.ui-lookup-modal__close:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.ui-lookup-modal__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding: 0.1875rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    flex-shrink: 0;
+}
+.ui-lookup-modal__context-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    font-size: var(--ui-font-size-xs);
+    flex-shrink: 0;
+}
+.ui-lookup-modal__context-bar[hidden] {
+    display: none;
+}
+.ui-lookup-modal__context-label {
+    color: var(--md-on-surface-variant);
+}
+.ui-lookup-modal__context-code {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.375rem;
+    padding: 0 0.4375rem;
+    border: 1px solid var(--md-outline-variant);
+    border-radius: 2px;
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+    font-weight: 600;
+}
+.ui-lookup-modal__context-name {
+    color: var(--md-on-surface);
+}
+.ui-lookup-modal__toolbar-left,
+.ui-lookup-modal__toolbar-right {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem;
+}
+.ui-lookup-modal__toolbar .ui-ag-command[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.52;
+}
+.ui-lookup-modal__toolbar .ui-ag-command[aria-disabled="true"]:hover {
+    background-color: transparent;
+}
+.ui-lookup-modal__cmd--strong {
+    font-weight: 700;
+}
+.ui-lookup-modal__menu-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.875rem;
+    flex-shrink: 0;
+    color: var(--md-primary);
+}
+.ui-lookup-modal__chips {
+    padding: 0.25rem 0.75rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface-container-low);
+    flex-shrink: 0;
+}
+.ui-lookup-modal__chips[hidden] {
+    display: none;
+}
+.ui-lookup-modal__grid-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    --ui-ag-records-gutter: 1.125rem;
+    --ui-ag-records-top: 3.75rem;
+    --ui-lookup-head-row-h: 2rem;
+    --ui-lookup-hscroll-h: 0px;
+    padding-inline-end: var(--ui-ag-records-gutter);
+    overflow: hidden;
+    background-color: var(--md-surface);
+}
+.ui-lookup-modal__corner-filter {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--ui-ag-records-gutter);
+    height: var(--ui-ag-records-top);
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    border-inline-start: 1px solid var(--md-outline-variant);
+    border-block-end: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+}
+.ui-lookup-modal__corner-filter:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-on-surface);
+}
+.ui-lookup-modal__corner-filter[aria-pressed="true"] {
+    border-color: var(--md-primary);
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+.ui-lookup-modal__corner-filter[aria-pressed="true"]:hover {
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+.ui-lookup-modal__table-scroll {
+    height: 100%;
+    overflow: auto;
+}
+.ui-lookup-modal__table-scroll::-webkit-scrollbar {
+    width: 0;
+    height: 0.625rem;
+}
+.ui-lookup-modal__table-scroll::-webkit-scrollbar-track {
+    background-color: var(--md-surface-container-low);
+}
+.ui-lookup-modal__table-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background-color: var(--md-outline-strong);
+}
+.ui-lookup-modal__rail {
+    top: var(--ui-ag-records-top);
+    height: calc(100% - var(--ui-ag-records-top) - var(--ui-lookup-hscroll-h));
+}
+.ui-lookup-modal__table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: var(--ui-font-size-xs);
+}
+.ui-lookup-modal__table :is(th, td) {
+    box-sizing: border-box;
+}
+.ui-lookup-modal__head-row th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0.375rem 0.625rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-weight: 700;
+    text-align: start;
+    white-space: nowrap;
+}
+.ui-lookup-modal__head-row th:not(.ui-lookup-modal__col-pick):not(.ui-lookup-modal__col-check) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ui-lookup-modal__filter-row th {
+    position: sticky;
+    top: var(--ui-lookup-head-row-h);
+    z-index: 2;
+    padding: 0.25rem 0.375rem;
+    border-bottom: 1px solid var(--md-outline);
+    background-color: var(--md-surface);
+}
+.ui-lookup-modal__col-pick {
+    width: 1.875rem;
+    min-width: 1.875rem;
+    padding-inline: 0.125rem;
+    text-align: center;
+}
+.ui-lookup-modal__col-check {
+    width: 2.25rem;
+    min-width: 2.25rem;
+    padding-inline: 0.25rem;
+    text-align: center;
+}
+.ui-lookup-modal__col-check .ui-check {
+    margin: 0;
+    vertical-align: middle;
+}
+.ui-lookup-modal__pick-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-control, 0.25rem);
+    background: transparent;
+    color: var(--md-on-surface);
+    cursor: pointer;
+}
+.ui-lookup-modal__pick-btn:hover {
+    background-color: var(--md-surface-container);
+    color: var(--md-primary);
+}
+/* Infor LN zoom header that opens the column's source session (never sorts). */
+.ui-lookup-modal__source-link {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+}
+.ui-lookup-modal__source-link:hover {
+    color: var(--md-primary);
+}
+.ui-lookup-modal__qbe-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+.ui-lookup-modal__qbe-op {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: var(--md-on-surface);
+    flex-shrink: 0;
+}
+.ui-lookup-modal__qbe-input {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    height: var(--ui-density-ag-qbe-min, 1.625rem);
+    min-height: var(--ui-density-ag-qbe-min, 1.625rem);
+    padding: 0 0.3125rem;
+    border: 1px solid var(--ui-input-border, var(--md-outline));
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+}
+.ui-lookup-modal__qbe-select {
+    min-width: 0;
+    padding-inline-end: 0.25rem;
+}
+.ui-lookup-modal__row td {
+    padding: 0.25rem 0.625rem;
+    border-bottom: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    white-space: nowrap;
+}
+.ui-lookup-modal__row td:not(.ui-lookup-modal__col-pick):not(.ui-lookup-modal__col-check) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ui-lookup-modal__row:nth-of-type(even) td {
+    background-color: var(--ui-table-row-stripe-bg, var(--md-surface-container-low));
+}
+.ui-lookup-modal__row:hover td {
+    background-color: var(--ui-table-row-hover-bg, var(--md-surface-container));
+}
+.ui-lookup-modal__row.is-selected td {
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+.ui-lookup-modal__row.is-active {
+    outline: 1px solid var(--md-primary);
+    outline-offset: -1px;
+}
+.ui-lookup-modal__state {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--md-on-surface-variant);
+}
+.ui-lookup-modal__statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: space-between;
+    min-height: 1.625rem;
+    border-top: 1px solid var(--md-outline-variant);
+    background-color: var(--md-surface);
+    font-size: var(--ui-font-size-xs);
+    color: var(--md-on-surface-variant);
+    flex-shrink: 0;
+}
+.ui-lookup-modal__status-left,
+.ui-lookup-modal__status-right {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+}
+.ui-lookup-modal__status-cell {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1875rem 0.625rem;
+}
+.ui-lookup-modal__status-right .ui-lookup-modal__status-cell,
+.ui-lookup-modal__status-left .ui-lookup-modal__status-cell + .ui-lookup-modal__status-cell {
+    border-inline-start: 1px solid var(--md-outline-variant);
+}
+.ui-lookup-modal__filter-badge {
+    font-weight: 600;
+    color: var(--md-on-surface);
+}
+.ui-lookup-modal__entity-tag {
+    font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+    .ui-browse-field__input {
+        padding-inline-end: 5.75rem;
+    }
+    .ui-search-dialog__zoom-field.has-zoom .ui-search-dialog__zoom-input {
+        padding-inline-end: 3.125rem;
+    }
+    .ui-browse-field__btn {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+    .ui-lookup-modal__close,
+    .ui-lookup-modal__pick-btn {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+    .ui-lookup-modal__col-pick,
+    .ui-lookup-modal__col-check {
+        width: 2.75rem;
+        min-width: 2.75rem;
+    }
+    .ui-lookup-modal__grid-wrap {
+        --ui-ag-records-gutter: 2.75rem;
     }
 }
 

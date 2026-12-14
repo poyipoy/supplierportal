@@ -16,7 +16,7 @@
         :satellite-empty="__('local_procurement.mmt.satellite_empty')"
         :master-frameless="true"
         :resizable="true"
-        :initial-split-ratio="(int) ($tableViewPayload['initial_view']['state']['mmt_split_ratio'] ?? 55)"
+        :initial-split-ratio="$tableViewPayload['initial_view']['state']['mmt_split_ratio'] ?? null"
         :initial-orientation="(string) ($tableViewPayload['initial_view']['state']['mmt_orientation'] ?? 'vertical')"
     >
         <x-ui.ag-grid

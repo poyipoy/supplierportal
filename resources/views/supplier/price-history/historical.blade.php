@@ -28,17 +28,15 @@
 @endphp
 
 <div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('purchasing.breadcrumbs.price_history') => route('supplier.price-history.index'),
-        __('purchasing.breadcrumbs.price_trends') => null,
-    ]" />
-
     <x-ui.page-header
         :title="__('supplier.copy.material_price_trends')"
         :eyebrow="__('supplier.copy.commercial_intelligence')"
         :description="__('supplier.copy.analyze_historical_pricing_trajectories_across_procurement_periods_for_materials_quoted_by_your_comp')"
+        :breadcrumbs="[
+            __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
+            __('purchasing.breadcrumbs.price_history') => route('supplier.price-history.index'),
+            __('purchasing.breadcrumbs.price_trends') => null,
+        ]"
     />
 
     {{-- Tabs --}}
@@ -66,8 +64,19 @@
 
         <form method="GET" action="{{ route('supplier.price-history.historical') }}" class="tw:grid tw:grid-cols-12 tw:gap-3 tw:items-end" id="historicalFilterForm">
             <div class="tw:min-w-0 tw:col-span-12 tw:md:col-span-6 tw:lg:col-span-4">
-                <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalMaterialSelect">{{ __('supplier.copy.select_material_specification') }}</label>
-                <select name="material_name" class="ui-select ui-select--sm tw:min-h-[var(--ui-control-height-sm)] ui-focus-ring" id="historicalMaterialSelect" required>
+                <label class="ui-label tw:mb-1 tw:text-ui-xs tw:font-semibold tw:text-on-surface" for="historicalMaterialBrowse">{{ __('supplier.copy.select_material_specification') }}</label>
+                <x-ui.browse-field
+                    entity="supplier_materials"
+                    id="historicalMaterialBrowse"
+                    mode="select"
+                    value-key="code"
+                    target-selector="#historicalMaterialSelect"
+                    :value="$selectedMaterialName ?? ''"
+                    :display-value="$selectedMaterialName ?? ''"
+                    :placeholder="__('supplier.copy.choose_material')"
+                    :required="true"
+                />
+                <select name="material_name" class="tw:sr-only" id="historicalMaterialSelect" tabindex="-1" aria-hidden="true" required>
                     <option value="">{{ __('supplier.copy.choose_material') }}</option>
                     @foreach($materials as $material)
                         <option value="{{ $material['name'] }}" data-shape="{{ $material['shape'] ?? '' }}" {{ $selectedMaterialName === $material['name'] ? 'selected' : '' }}>{{ $material['name'] }}</option>

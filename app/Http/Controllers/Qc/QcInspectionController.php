@@ -25,6 +25,7 @@ use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -182,7 +183,7 @@ class QcInspectionController extends Controller
             },
         );
 
-        return GridResponse::fromPage(
+        $response = GridResponse::fromPage(
             page: $page,
             rowMapper: function (QcInspection $inspection) use ($request): array {
                 $detailUrl = PortalPath::routePath('qc.inspections.show', $inspection, $request);
@@ -229,6 +230,10 @@ class QcInspectionController extends Controller
                 );
             },
         );
+
+        PurchasingNavigation::rememberRowWindow('qc.inspections.index', $response->rows);
+
+        return $response;
     }
 
     /**
@@ -271,7 +276,7 @@ class QcInspectionController extends Controller
                 'field' => 'item_count',
                 'headerName' => __('qc.copy.total_items'),
                 'type' => 'number',
-                'filter' => false,
+                'filter' => 'number',
                 'sortable' => false,
                 'align' => 'center',
                 'width' => 130,
@@ -387,6 +392,15 @@ class QcInspectionController extends Controller
                 },
             ),
             GridColumn::date('actual_arrival', 'purchase_orders.actual_arrival', filterable: true, sortable: true),
+            GridColumn::number(
+                key: 'item_count',
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    $subSql = 'SELECT COUNT(*) FROM quotation_items AS qi INNER JOIN po_quotations AS poq ON poq.quotation_id = qi.quotation_id WHERE poq.po_id = purchase_orders.id';
+                    GridEloquentFilters::applySubqueryNumeric($q, $subSql, [], $criterion);
+                },
+            ),
         ]);
     }
 
@@ -555,7 +569,9 @@ class QcInspectionController extends Controller
             'attachments',
         ])->findOrFail($id);
 
-        return view('qc.inspections.show', compact('inspection'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation('qc.inspections.index', 'qc.inspections.show', $inspection->getRouteKey());
+
+        return view('qc.inspections.show', compact('inspection', 'recordNav'));
     }
 
     /**

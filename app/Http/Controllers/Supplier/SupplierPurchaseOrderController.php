@@ -12,6 +12,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Shipment;
 use App\Services\MaterialProgressService;
 use App\Services\Procurement\PoAcknowledgementService;
+use App\Services\Procurement\PurchaseOrderDeliveryMetricsService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
@@ -28,6 +29,7 @@ use App\Support\Grid\TableViewRegistry;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -234,6 +236,8 @@ class SupplierPurchaseOrderController extends Controller
             );
         })->values()->all();
 
+        PurchasingNavigation::rememberRowWindow('supplier.purchase-orders.index', $rows);
+
         return new GridResponse(
             page: $page,
             rows: $rows,
@@ -277,15 +281,15 @@ class SupplierPurchaseOrderController extends Controller
         }
 
         $query->with([
-                'awards.quotationItem',
-                'quotations:id,pr_id,currency,exchange_rate_id',
-                'quotations.items.prItem',
-                'quotations.exchange_rate',
-                'quotations.purchaseRequisition:id,period_id,pr_number',
-                'quotations.purchaseRequisition.period:id,name,month,year',
-                'shipmentItems.shipment',
-                'shipmentItems.qcItems.inspection.materialClaims',
-            ])
+            'awards.quotationItem',
+            'quotations:id,pr_id,currency,exchange_rate_id',
+            'quotations.items.prItem',
+            'quotations.exchange_rate',
+            'quotations.purchaseRequisition:id,period_id,pr_number',
+            'quotations.purchaseRequisition.period:id,name,month,year',
+            'shipmentItems.shipment',
+            'shipmentItems.qcItems.inspection.materialClaims',
+        ])
             ->selectSub(
                 MaterialClaim::query()
                     ->select('material_claims.id')
@@ -384,6 +388,19 @@ class SupplierPurchaseOrderController extends Controller
                     GridEloquentFilters::applyPurchaseOrderStatus($q, $criterion);
                 },
             ),
+            GridColumn::enum(
+                key: 'outstanding_breakdown',
+                allowedValues: ['has_outstanding', 'complete', 'ng_claim'],
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    $expr = 'CASE '
+                        ."WHEN EXISTS (SELECT 1 FROM material_claims AS mc WHERE mc.po_id = purchase_orders.id AND mc.status IN ('pending', 'in_progress', 'responded', 'escalated')) THEN 'ng_claim' "
+                        ."WHEN purchase_orders.status = 'completed' THEN 'complete' "
+                        ."ELSE 'has_outstanding' END";
+                    GridEloquentFilters::applySubqueryEnum($q, $expr, $criterion);
+                },
+            ),
             GridColumn::date(
                 key: 'estimated_arrival',
                 dbColumn: 'purchase_orders.estimated_arrival',
@@ -477,7 +494,12 @@ class SupplierPurchaseOrderController extends Controller
                 'headerName' => __('supplier.copy.outstanding_status_breakdown'),
                 'type' => 'badge_list',
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'has_outstanding', 'label' => __('supplier.copy.active')],
+                    ['value' => 'ng_claim', 'label' => __('supplier.copy.claim_needed')],
+                    ['value' => 'complete', 'label' => __('supplier.copy.completed')],
+                ],
                 'width' => 232,
                 'minWidth' => 192,
             ],
@@ -614,6 +636,8 @@ class SupplierPurchaseOrderController extends Controller
             'awards.quotation',
             'awards.quotationItem',
             'shipmentItems.shipment.documents.latestAttachment',
+            'shipmentItems.shipment.mtcAttachments.fileInspection',
+            'shipmentItems.shipment.mtcAttachments.uploader',
             'supplierSalesContractAttachment',
             'purchasingSalesContractAttachment',
         ])->findOrFail($id);
@@ -633,8 +657,29 @@ class SupplierPurchaseOrderController extends Controller
 
         // Read-only customs documentation summary for display (does not write to DB)
         $customsSummary = $po->customsDocumentationSummary();
+        $customsProgress = $po->customsDocumentationProgress();
+        $completionMeta = app(PurchaseOrderDeliveryMetricsService::class)
+            ->customsCompletionMeta($customsSummary);
+        $completedDocs = $completionMeta['completedDocs'];
+        $totalDocs = $completionMeta['totalDocs'];
+        $allDocsComplete = $completionMeta['allDocsComplete'];
+        $docProgress = $completionMeta['docProgress'];
 
-        return view('supplier.po.show', compact('po', 'quotationRates', 'itemProjections', 'poSummary', 'customsSummary'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.purchase-orders.index', 'supplier.purchase-orders.show', $po->getRouteKey());
+
+        return view('supplier.po.show', compact(
+            'po',
+            'quotationRates',
+            'itemProjections',
+            'poSummary',
+            'customsSummary',
+            'customsProgress',
+            'completedDocs',
+            'totalDocs',
+            'allDocsComplete',
+            'docProgress',
+            'recordNav',
+        ));
     }
 
     public function acknowledge(Request $request, $id, PoAcknowledgementService $acknowledgementService)

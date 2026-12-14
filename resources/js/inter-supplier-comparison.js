@@ -14,7 +14,7 @@
 import { bootAdasiMatrixGrids, getAdasiMatrixGrid } from './grid/adasi-matrix-grid.js';
 
 const CONFIG_ID = 'interSupplierConfig';
-const MATRIX_TABLE_SELECTOR = 'table.comparison-matrix-table';
+const MATRIX_TABLE_SELECTOR = 'table.comparison-matrix-table, table[data-inter-comparison-matrix]';
 
 // <inter-supplier-chart> Pure config builders (tests/js/inter-supplier-chart.test.mjs).
 // A missing offer stays null (never 0, I-8); the lowest price per material carries a
@@ -187,10 +187,14 @@ const interSupplierChart = (function() {
                 const ctx = chart.ctx;
                 ctx.save();
                 ctx.fillStyle = color;
+                // Horizontal bars (chart dialog) end on the right, so the star sits past the bar end.
+                const horizontal = chart.options?.indexAxis === 'y';
                 lowest.forEach((datasetIndex, index) => {
                     if (datasetIndex === null) return;
                     const bar = chart.getDatasetMeta(datasetIndex).data[index];
-                    if (bar) star(ctx, bar.x, bar.y - 9, 5);
+                    if (!bar) return;
+                    if (horizontal) star(ctx, bar.x + 9, bar.y, 5);
+                    else star(ctx, bar.x, bar.y - 9, 5);
                 });
                 ctx.restore();
             },
@@ -579,15 +583,12 @@ function initInterSupplierComparison(document, configEl, config) {
             mode: new URLSearchParams(window.location.search).get('chart_scale') === 'relative' ? 'relative' : 'price',
         };
 
-        const renderComparisonChart = () => {
-            if (!document.body.contains(chartCanvas)) return;
+        // One config for the page chart and the enlarged chart dialog (same bars, star, tooltip, readout).
+        const buildComparisonConfig = (data) => {
             const colors = window.AdasiChart ? window.AdasiChart.getColors() : tokenColors();
             const palette = window.AdasiChart?.getSeriesPalette
                 ? window.AdasiChart.getSeriesPalette(colors)
                 : colors.series;
-            const data = chartState.materialIndex === -1
-                ? comparisonChartData
-                : chartLib.subset(comparisonChartData, chartState.materialIndex);
             const built = chartLib.build(data, {
                 colors,
                 palette,
@@ -606,6 +607,15 @@ function initInterSupplierComparison(document, configEl, config) {
                     return formatPrice(price) + (built.lowest[index] === datasetIndex ? ' · ' + chartI18n.lowest : '');
                 },
             };
+            return { built, colors, palette };
+        };
+
+        const renderComparisonChart = () => {
+            if (!document.body.contains(chartCanvas)) return;
+            const data = chartState.materialIndex === -1
+                ? comparisonChartData
+                : chartLib.subset(comparisonChartData, chartState.materialIndex);
+            const { built, colors, palette } = buildComparisonConfig(data);
 
             window._activeComparisonChart?.destroy();
             window.AdasiChart?.fitScrollWidth?.(chartCanvas, {
@@ -623,10 +633,40 @@ function initInterSupplierComparison(document, configEl, config) {
             if (legendContainer) {
                 legendContainer.replaceChildren();
                 const rawDatasets = comparisonChartData.datasets || [];
+                const compactLegend = legendContainer.dataset.legendVariant === 'compact';
                 rawDatasets.forEach((rawDs, dsIdx) => {
                     const listItem = document.createElement('div');
                     listItem.setAttribute('role', 'listitem');
                     listItem.className = 'tw:flex';
+
+                    if (compactLegend) {
+                        // Infor chart legend: square swatch + supplier name; the totals live in the key figures
+                        // and the Commercial Overview tab. A hidden series is struck through, not dimmed.
+                        const toggle = document.createElement('button');
+                        toggle.type = 'button';
+                        toggle.setAttribute('aria-pressed', 'true');
+                        toggle.className = 'ui-focus-ring tw:inline-flex tw:min-h-6 tw:items-center tw:gap-1.5 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:px-1.5 tw:text-ui-xs tw:text-on-surface tw:cursor-pointer tw:hover:bg-surface-container';
+                        const square = document.createElement('span');
+                        square.className = 'tw:inline-block tw:h-2.5 tw:w-2.5 tw:shrink-0';
+                        square.setAttribute('aria-hidden', 'true');
+                        square.style.backgroundColor = palette[dsIdx % palette.length] || colors.primary;
+                        const name = document.createElement('span');
+                        name.textContent = rawDs.label || ('Supplier ' + (dsIdx + 1));
+                        toggle.append(square, name);
+                        toggle.addEventListener('click', () => {
+                            const chartInstance = window._activeComparisonChart;
+                            if (!chartInstance) return;
+                            const nextVisible = !chartInstance.isDatasetVisible(dsIdx);
+                            chartInstance.setDatasetVisibility(dsIdx, nextVisible);
+                            chartInstance.update();
+                            toggle.setAttribute('aria-pressed', nextVisible ? 'true' : 'false');
+                            toggle.classList.toggle('tw:line-through', !nextVisible);
+                            square.style.opacity = nextVisible ? '1' : '0.35';
+                        });
+                        listItem.appendChild(toggle);
+                        legendContainer.appendChild(listItem);
+                        return;
+                    }
 
                     const itemBtn = document.createElement('button');
                     itemBtn.type = 'button';
@@ -686,6 +726,36 @@ function initInterSupplierComparison(document, configEl, config) {
         // Bar colors are resolved at build time, so a theme/accent switch rebuilds the chart.
         renderActiveChart = renderComparisonChart;
 
+        // Infor "Show Chart" dialog (resources/js/chart-dialog.js): record 1 is every material, then one
+        // record per material; it opens on the material the page filter shows.
+        const prNumber = typeof config.prNumber === 'string' ? config.prNumber : '';
+        const materialRecords = () => [
+            { label: chartI18n.allMaterials || '' },
+            ...chartLib.axisLabels(comparisonChartData).map((label) => ({ label: Array.isArray(label) ? label.join(' ') : String(label ?? '') })),
+        ];
+        window.AdasiChartDialogProviders = window.AdasiChartDialogProviders || {};
+        window.AdasiChartDialogProviders.interSupplierChartDialog = {
+            records: materialRecords,
+            index: () => chartState.materialIndex + 1,
+            type: () => 'bar',
+            types: () => ['bar', 'barH'],
+            axes: () => [],
+            ownTooltip: true,
+            title: () => chartI18n.title || '',
+            subtitle: (index) => {
+                const scale = document.querySelector(`[data-comparison-chart-scale="${chartState.mode}"]`)?.textContent?.trim() || '';
+                return [prNumber, materialRecords()[index]?.label, scale].filter(Boolean).join(' · ');
+            },
+            formatValue: formatPrice,
+            build: ({ index }) => {
+                const data = index <= 0 ? comparisonChartData : chartLib.subset(comparisonChartData, index - 1);
+                return buildComparisonConfig(data).built.config;
+            },
+        };
+        signal.addEventListener('abort', () => {
+            if (window.AdasiChartDialogProviders) delete window.AdasiChartDialogProviders.interSupplierChartDialog;
+        });
+
         scaleButtons.forEach((button) => {
             button.addEventListener('click', () => {
                 chartState.mode = button.dataset.comparisonChartScale === 'relative' ? 'relative' : 'price';
@@ -731,9 +801,12 @@ function initInterSupplierComparison(document, configEl, config) {
             });
             materialFilter.addEventListener('change', function() {
                 const materialId = this.value;
-                document.querySelectorAll('[data-comparison-row]').forEach((row) => {
-                    row.classList.toggle('tw:hidden', materialId !== '' && row.dataset.materialId !== materialId);
-                });
+                // Flush matrix composes Material, Find, and Views filters in inter-supplier-offer-grid.js.
+                if (!document.querySelector('[data-inter-comparison-matrix]')) {
+                    document.querySelectorAll('[data-comparison-row]').forEach((row) => {
+                        row.classList.toggle('tw:hidden', materialId !== '' && row.dataset.materialId !== materialId);
+                    });
+                }
 
                 // A supplier without an offer for the material stays a gap (subset keeps null).
                 chartState.materialIndex = materialId === '' ? -1 : comparisonMaterialIds.indexOf(materialId);

@@ -9,150 +9,36 @@ const viewPath = path.resolve('resources/views/purchasing/comparison/_historical
 const scriptsSource = fs.readFileSync(scriptsPath, 'utf8');
 const viewSource = fs.readFileSync(viewPath, 'utf8');
 
-function loadSupportingFiltersHelper() {
-    const start = scriptsSource.indexOf('// <historical-supporting-filters>');
-    const end = scriptsSource.indexOf('// </historical-supporting-filters>');
-    assert.ok(start >= 0 && end > start, 'historical-supporting-filters marker block must exist');
-    const block = scriptsSource.slice(start, end);
-    const sandbox = { window: {} };
-    vm.runInNewContext(block, sandbox);
-    return sandbox.window.AdasiHistoricalSupportingFilters;
-}
+test('Supporting Data uses inline AG Grid Filter Row instead of a separate filter modal or chip strip', () => {
+    assert.equal(viewSource.includes('historicalSupportingFilterBtn'), false, 'modal Filter button must be removed');
+    assert.equal(viewSource.includes('historicalSupportingFilterModal'), false, 'filter modal dialog must be removed');
+    assert.equal(viewSource.includes('historicalSupportingFilterChips'), false, 'duplicate custom filter chip strip must be removed');
+    assert.equal(viewSource.includes('historicalNoDataAdjustFiltersBtn'), false, 'modal adjust-filters recovery button must be removed');
+    assert.equal(scriptsSource.includes('AdasiHistoricalSupportingFilters'), false, 'legacy modal filter helper must be removed');
 
-const helper = loadSupportingFiltersHelper();
+    // Supporting Data is a records-window AG Grid with Filter Row (QBE) enabled by default and toolbar sort command.
+    assert.match(viewSource, /<x-ui\.ag-grid\s+id="historicalSupportingTable"[\s\S]*?mode="records"[\s\S]*?drill-action="detail"[\s\S]*?command-bar[\s\S]*?data-period-fields=/);
+    const gridTag = viewSource.match(/<x-ui\.ag-grid\s+id="historicalSupportingTable"[\s\S]*?>/)?.[0] || '';
+    assert.equal(gridTag.includes(':qbe="false"'), false, 'Supporting Data grid must keep Filter Row (QBE) enabled');
+    assert.equal(gridTag.includes(':qbe-open="false"'), false, 'Supporting Data grid must open with Filter Row visible');
+    assert.equal(viewSource.includes("'filter' => false"), false, 'Supporting columns must preserve QBE column meta instead of forcing filter=false');
 
-test('normalize deduplicates arrays, uppercases currencies, strips invalid values, and swaps inverted bounds', () => {
-    const normalized = helper.normalize({
-        categories: [' 1-15 ', '16-50', '1-15', ''],
-        doc_search: '  REQ/11/2026  ',
-        source_currencies: ['cny', 'USD', 'cny', ''],
-        start_date: '2026-11-26',
-        end_date: '2026-10-01',
-        price_min: '80000',
-        price_max: '25000',
-        change_direction: 'DECREASED',
-    });
-
-    assert.deepEqual(Array.from(normalized.categories), ['1-15', '16-50']);
-    assert.equal(normalized.doc_search, 'REQ/11/2026');
-    assert.deepEqual(Array.from(normalized.source_currencies), ['CNY', 'USD']);
-    assert.equal(normalized.start_date, '2026-10-01');
-    assert.equal(normalized.end_date, '2026-11-26');
-    assert.equal(normalized.price_min, '25000');
-    assert.equal(normalized.price_max, '80000');
-    assert.equal(normalized.change_direction, 'decreased');
-
-    const invalid = helper.normalize({
-        start_date: 'not-a-date',
-        price_min: '-5',
-        change_direction: 'bogus',
-    });
-    assert.equal(invalid.start_date, null);
-    assert.equal(invalid.price_min, null);
-    assert.equal(invalid.change_direction, null);
-});
-
-test('countActive, buildChips, clearKey, and appendToParams stay consistent', () => {
-    const state = helper.normalize({
-        categories: ['16-50'],
-        doc_search: 'REQ/11',
-        source_currencies: ['CNY', 'USD'],
-        start_date: '2026-10-01',
-        end_date: '2026-11-26',
-        price_min: '20000',
-        price_max: '60000',
-        change_direction: 'increased',
-    });
-
-    assert.equal(helper.countActive(state), 6);
-
-    const chips = helper.buildChips(state, {
-        chips: {
-            categories: 'Category',
-            doc_search: 'PR / PO',
-            source_currencies: 'Currency',
-            date_range: 'PO Date',
-            price_range: 'Price/kg',
-            change_direction: 'Change',
-        },
-        categoryLabels: { '16-50': '16-50 (16-50 mm)' },
-        changeLabels: { increased: 'Increased' },
-        currency: 'IDR',
-    });
-
-    assert.equal(chips.length, 6);
-    assert.deepEqual(Array.from(chips, (c) => c.key), [
-        'categories',
-        'doc_search',
-        'source_currencies',
-        'date_range',
-        'price_range',
-        'change_direction',
-    ]);
-    assert.equal(chips[0].value, '16-50 (16-50 mm)');
-    assert.equal(chips[4].value, 'IDR 20000 - 60000');
-
-    // clearKey is immutable
-    const withoutDate = helper.clearKey(state, 'date_range');
-    assert.equal(state.start_date, '2026-10-01');
-    assert.equal(withoutDate.start_date, null);
-    assert.equal(withoutDate.end_date, null);
-    assert.equal(helper.countActive(withoutDate), 5);
-
-    const params = new URLSearchParams();
-    helper.appendToParams(params, withoutDate);
-    assert.deepEqual(params.getAll('categories[]'), ['16-50']);
-    assert.equal(params.get('doc_search'), 'REQ/11');
-    assert.deepEqual(params.getAll('source_currencies[]'), ['CNY', 'USD']);
-    assert.equal(params.get('start_date'), null);
-    assert.equal(params.get('price_min'), '20000');
-    assert.equal(params.get('price_max'), '60000');
-    assert.equal(params.get('change_direction'), 'increased');
-});
-
-test('hasOpenInnerPopover detects visible multi-select popover inside native dialog', () => {
-    const hiddenDialog = {
-        querySelectorAll: () => [
-            { hidden: true, style: { display: 'none' }, offsetParent: null },
-        ],
-    };
-    const openDialog = {
-        querySelectorAll: () => [
-            { hidden: false, style: { display: '' }, offsetParent: {} },
-        ],
-    };
-
-    assert.equal(helper.hasOpenInnerPopover(hiddenDialog), false);
-    assert.equal(helper.hasOpenInnerPopover(openDialog), true);
-});
-
-test('Supporting Data Filter button, chips strip, and modal are mounted with anti-trap placement', () => {
-    assert.match(viewSource, /id="historicalSupportingFilterBtn"[\s\S]*data-ui-modal-open="#historicalSupportingFilterModal"/);
-    assert.match(viewSource, /id="historicalSupportingFilterCount"/);
-    assert.match(viewSource, /id="historicalSupportingFilterChips"/);
-    assert.match(viewSource, /id="historicalNoDataAdjustFiltersBtn"[\s\S]*data-ui-modal-open="#historicalSupportingFilterModal"/);
-    assert.match(viewSource, /id="historicalNoDataResetFiltersBtn"/);
-
-    // Filter button sits before Advanced Export inside Supporting Data actions
-    const filterBtnIdx = viewSource.indexOf('id="historicalSupportingFilterBtn"');
-    const exportIdx = viewSource.indexOf('export-key="purchasing.price-history"');
-    assert.ok(filterBtnIdx > 0 && exportIdx > filterBtnIdx, 'Filter button must appear to the left of Advanced Export');
-
-    // Modal is mounted outside #historicalDataWrapper so Adjust Filters works even on 0 results
-    const noDataIdx = viewSource.indexOf('id="historicalNoDataAlert"');
-    const modalIdx = viewSource.indexOf('id="historicalSupportingFilterModal"');
-    assert.ok(modalIdx > noDataIdx, 'Filter modal dialog must be mounted outside #historicalDataWrapper');
-    assert.match(viewSource, /id="historicalSupportingFilterModal"[\s\S]*class="btn-close" data-ui-modal-close[\s\S]*<x-ui\.button type="button" variant="ghost" size="sm" data-ui-modal-close>\{\{ __\('common\.actions\.cancel'\) \}\}<\/x-ui\.button>/);
-
-    // Checked segmented radio controls must retain primary hover contrast instead of falling back to surface-container
-    assert.match(viewSource, /tw:peer-checked:bg-primary[\s\S]*?tw:peer-checked:hover:bg-\[var\(--ui-primary-hover\)\]/);
-
-    // Monthly Supporting Data table provides semantic caption and accessible sortable PO Date button with invoker command + CSS-driven icon
-    assert.match(viewSource, /<table id="historicalSupportingTable"/);
-    assert.match(viewSource, /<caption class="tw:sr-only">/);
-    assert.match(viewSource, /<th scope="col" aria-sort="\{\{\s*\$poDateAriaSort\s*\}\}" class="tw:text-start tw:whitespace-nowrap">[\s\S]*?<button[\s\S]*?type="button"[\s\S]*?id="historicalSortPoDateBtn"[\s\S]*?class="ui-table-sort-btn"[\s\S]*?commandfor="historicalSupportingTable"[\s\S]*?command="--sort-po-date"[\s\S]*?purchasing\.copy\.po_date/);
-    assert.match(scriptsSource, /id="historicalSortPoDateBtn" class="ui-table-sort-btn" commandfor="historicalSupportingTable" command="--sort-po-date"/);
+    assert.match(viewSource, /<x-slot:tools>[\s\S]*?id="historicalSortPoDateBtn"[\s\S]*?commandfor="historicalSupportingTable"[\s\S]*?command="--sort-po-date"[\s\S]*?data-sort-po-date-label[\s\S]*?<\/x-slot:tools>/);
+    assert.match(scriptsSource, /url\.searchParams\.set\('include_grid', '1'\)/);
+    assert.match(scriptsSource, /grid\.setExtraParams\(latestSupportingParams\)/);
+    assert.match(scriptsSource, /periodChanged[\s\S]*grid\.clearFilters\?\.\(\)/, 'switching between monthly and yearly clears stale Filter Row criteria');
+    assert.equal(/historicalTableBody|historicalTableHead|historicalMultiSummaryBody/.test(scriptsSource), false, 'supporting rows must not be rebuilt with innerHTML');
     assert.match(scriptsSource, /if \(!\('commandForElement' in HTMLButtonElement\.prototype\)\)/);
+
+    // Export modal binds directly to #historicalSupportingTable via grid-source/grid-map instead of deleted modal DOM inputs.
+    assert.match(viewSource, /export-key="purchasing\.price-history"[\s\S]*?grid-source="#historicalSupportingTable"[\s\S]*?:grid-map="\[/);
+    assert.equal(viewSource.includes('historicalFilterCategories'), false, 'export filter-selectors must not reference deleted modal inputs');
+    assert.equal(viewSource.includes('historicalSupportingFilterForm'), false, 'export filter-selectors must not reference deleted modal form');
+
+    // Company-Wide Reference: per-row columns behind an aria-pressed toggle, details in a References-menu dialog.
+    assert.match(viewSource, /id="historicalCompanyRefToggle"[\s\S]*?aria-pressed="false"/);
+    assert.match(viewSource, /<x-slot:references>[\s\S]*?modal="#historicalCompanyReferenceDialog"/);
+    assert.match(scriptsSource, /companyRefToggle\.setAttribute\('aria-pressed'/);
 
     // Sticky scrolled table sorting must reorder synchronously without ViewTransition top-layer overlays
     const cssSource = fs.readFileSync(path.resolve('resources/css/app.css'), 'utf8');

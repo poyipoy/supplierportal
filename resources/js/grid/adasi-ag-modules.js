@@ -9,7 +9,7 @@ import {
     ColumnApiModule, ColumnAutoSizeModule, TextFilterModule, NumberFilterModule,
     DateFilterModule, CustomFilterModule, RowSelectionModule, PinnedRowModule,
     CellStyleModule, RowStyleModule, LocaleModule, ScrollApiModule,
-    RenderApiModule, RowApiModule, ValidationModule,
+    RenderApiModule, RowApiModule, EventApiModule, ExternalFilterModule, ValidationModule,
 } from 'ag-grid-community';
 
 export { agCreateGrid, themeQuartz };
@@ -24,6 +24,10 @@ export function registerAdasiAgGridModules() {
         ColumnApiModule, ColumnAutoSizeModule, TextFilterModule, NumberFilterModule,
         DateFilterModule, CustomFilterModule, RowSelectionModule, PinnedRowModule,
         CellStyleModule, RowStyleModule, LocaleModule, ScrollApiModule, RenderApiModule, RowApiModule,
+        // api.addEventListener (edge-to-edge columns, records-mode row patching) throws AG error #200 without it.
+        EventApiModule,
+        // isExternalFilterPresent / doesExternalFilterPass (page-level filters such as the comparison material select).
+        ExternalFilterModule,
     ];
     if (import.meta.env && import.meta.env.DEV) modules.push(ValidationModule);
     ModuleRegistry.registerModules(modules);

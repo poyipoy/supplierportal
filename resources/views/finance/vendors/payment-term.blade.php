@@ -25,7 +25,8 @@
             :title="__('local_procurement.payment_term.section')"
             :description="__('local_procurement.payment_term.section_help')"
         >
-            <div class="tw:grid tw:gap-4 tw:max-w-xl">
+            @php($isFlushPaymentTerm = \App\Support\Ui\Surface::flush())
+            <div class="{{ $isFlushPaymentTerm ? 'ui-field-grid tw:items-start' : 'tw:grid tw:gap-4 tw:max-w-xl' }}">
                 <div>
                     <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.payment_term.current') }}</span>
                     <strong class="tw:text-ui-sm tw:text-on-surface">
@@ -54,9 +55,10 @@
                     :required="true"
                     :rows="3"
                     maxlength="500"
+                    :class="$isFlushPaymentTerm ? 'ui-field--full' : ''"
                 />
 
-                <x-ui.alert tone="info">
+                <x-ui.alert tone="info" :class="$isFlushPaymentTerm ? 'ui-field--full' : ''">
                     {{ $affectedInvoices > 0
                         ? __('local_procurement.payment_term.impact', ['count' => $affectedInvoices])
                         : __('local_procurement.payment_term.impact_none') }}

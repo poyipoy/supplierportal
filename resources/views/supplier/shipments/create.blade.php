@@ -43,17 +43,15 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('purchasing.breadcrumbs.shipments') => route('supplier.shipments.index'),
-        ($isEditing ? __('purchasing.breadcrumbs.edit') : __('purchasing.breadcrumbs.create')) => null,
-    ]" />
-
     <x-ui.page-header
         :title="$isEditing ? __('shipments.audit_ui.edit_draft') : __('shipments.copy.create_new_shipment')"
         :eyebrow="__('shipments.copy.logistics_fulfillment')"
         :description="__('shipments.copy.consolidate_and_allocate_deliveries_across_your_active_purchase_orders_you_may_ship_full_or_partial')"
+        :breadcrumbs="[
+            __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
+            __('purchasing.breadcrumbs.shipments') => route('supplier.shipments.index'),
+            ($isEditing ? __('purchasing.breadcrumbs.edit') : __('purchasing.breadcrumbs.create')) => null,
+        ]"
     >
         <x-slot:actions>
             <x-ui.button :href="route('supplier.shipments.index')" variant="outline" size="sm">

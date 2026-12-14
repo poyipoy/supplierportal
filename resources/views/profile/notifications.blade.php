@@ -144,7 +144,7 @@
                                 :aria-selected="scopeTab === '{{ $scopeValue }}'"
                                 aria-controls="notification-preferences-panel"
                                 :tabindex="scopeTab === '{{ $scopeValue }}' ? 0 : -1"
-                                class="ui-tab ui-focus-ring tw:flex tw:items-center tw:gap-2 tw:border-b-2 tw:px-3.5 tw:py-2.5 tw:text-ui-sm tw:font-semibold ui-motion"
+                                class="ui-tab ui-focus-ring tw:flex tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2.5 tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:px-[0.9375rem] tw:py-[0.4375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold ui-motion"
                                 :class="scopeTab === '{{ $scopeValue }}' ? 'tw:border-primary tw:text-primary' : 'tw:border-transparent tw:text-on-surface-variant tw:hover:border-outline tw:hover:text-on-surface'"
                                 @click="setScope('{{ $scopeValue }}')"
                             >

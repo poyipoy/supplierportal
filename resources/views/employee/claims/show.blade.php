@@ -2,71 +2,107 @@
 @section('title', __('ga.detail.title', ['number' => $claim->claim_number]))
 @section('page-title', $claim->claim_number)
 
-@section('content')
 @php
     use App\Models\GaClaim;
     use App\Support\Pdf\FormDocument;
     use App\Support\StatusHelper;
 
     $resolvedBackUrl = $backUrl ?? route($routePrefix.'.index');
+    $claim->loadMissing(['updItems', 'entertainmentDetails.relations', 'advanceClaim.entertainmentDetails.relations', 'advanceSettlement.shortfallClaim.paymentVoucher']);
+    $claimBank = $claim->resolvedBankDetails();
+    $sfClaim = $claim->advanceSettlement?->shortfallClaim;
+
+    $entertainmentCount = $claim->resolvedEntertainmentDetails()->count();
+    $hasLines = $claim->isUpd() || $claim->updItems->isNotEmpty() || $claim->isEntertainmentSales() || $entertainmentCount > 0;
+    $hasSettlement = $claim->isAdvanceRequest() || ($claim->isAdvanceShortfall() && $claim->advanceClaim !== null);
+    $canResubmit = $claim->status === GaClaim::STATUS_NEED_REVISION && auth()->user()?->can('resubmit', $claim);
+
+    $topTabs = [['id' => 'claim-record', 'label' => __('ga.record.tab_claim')]];
+    if ($canResubmit) {
+        $topTabs[] = ['id' => 'claim-resubmit', 'label' => __('ga.record.tab_resubmit')];
+    }
+    $topActive = $canResubmit && $errors->any() ? 'claim-resubmit' : 'claim-record';
+
+    $bottomTabs = [];
+    if ($hasLines) {
+        $bottomTabs[] = ['id' => 'claim-lines', 'label' => __('ga.record.tab_lines'), 'count' => $claim->updItems->count() ?: $entertainmentCount];
+    }
+    if ($hasSettlement) {
+        $bottomTabs[] = ['id' => 'claim-settlement', 'label' => __('ga.record.tab_settlement')];
+    }
+    $bottomTabs[] = ['id' => 'claim-documents', 'label' => __('common.record_workspace.tab_documents'), 'count' => $claim->documents->count()];
+    $bottomTabs[] = ['id' => 'claim-timeline', 'label' => __('common.record_workspace.tab_timeline'), 'count' => $claim->statusHistories->count()];
+    $bottomActive = $bottomTabs[0]['id'];
+
+    $documentGrid = $claim->documents->isEmpty()
+        ? null
+        : \App\Support\Grid\MmtSatelliteLocalGrids::gaClaimDocuments($claim->documents, $regionalFormatter);
+    $extrasData = [
+        'claim' => $claim,
+        'settleUrl' => \Illuminate\Support\Facades\Route::has($routePrefix.'.settlement.create') && auth()->user()->can('settle', $claim) ? route($routePrefix.'.settlement.create', $claim) : null,
+        'verifyUrl' => null,
+        'nominativePrintUrl' => $claim->paymentVoucher ? route($routePrefix.'.voucher.print', $claim) : null,
+        'shortfallShowUrl' => $sfClaim && \Illuminate\Support\Facades\Route::has($routePrefix.'.show') ? route($routePrefix.'.show', $sfClaim) : null,
+        'shortfallPrintUrl' => $sfClaim?->paymentVoucher && \Illuminate\Support\Facades\Route::has($routePrefix.'.voucher.print') ? route($routePrefix.'.voucher.print', $sfClaim) : null,
+    ];
 @endphp
 
-<div class="{{ \App\Support\Ui\Surface::flush() ? 'tw:grid tw:gap-6 tw:pb-12' : 'tw:mx-auto tw:max-w-5xl tw:grid tw:gap-6 tw:pb-12' }}">
-    <x-ui.page-header
-        :title="$claim->claim_number"
-        :description="__('ga.detail.description', ['name' => $claim->employee?->name, 'department' => $claim->resolvedDepartmentName(), 'type' => GaClaim::claimTypeLabel($claim->claim_type)])"
-        :eyebrow="__('navigation.claim_vouchers')"
-    >
-        <x-slot:status>
-            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
-                <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">
+@section('content')
+<x-ui.record-workspace
+    id="claim-ws"
+    storage-key="self-service.claim"
+    :top-tabs="$topTabs"
+    :top-active="$topActive"
+    :bottom-tabs="$bottomTabs"
+    :bottom-active="$bottomActive"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="$claim->claim_number"
+            :description="__('ga.detail.description', ['name' => $claim->employee?->name, 'department' => $claim->resolvedDepartmentName(), 'type' => GaClaim::claimTypeLabel($claim->claim_type)])"
+            :eyebrow="__('navigation.claim_vouchers')"
+            :record-nav="$recordNav ?? null"
+            menu-id="claim-detail-menu"
+        >
+            <x-slot:status>
+                <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)" size="md">
                     {{ StatusHelper::gaClaimLabel($claim->status) }}
                 </x-ui.status-chip>
                 @if($claim->isEditedByGa())
                     <x-ui.status-chip tone="info">{{ __('ga.ga_approval.edit.edited_badge') }}</x-ui.status-chip>
                 @endif
-            </div>
-        </x-slot:status>
+            </x-slot:status>
+            <x-slot:actions>
+                <x-ui.button :href="$resolvedBackUrl" variant="outline" size="sm">
+                    <x-slot:leading><x-ui.icon name="arrow-left" size="sm" /></x-slot:leading>
+                    {{ __('ga.detail.back') }}
+                </x-ui.button>
+            </x-slot:actions>
+        </x-ui.page-header>
+    </x-slot:header>
 
-        <x-slot:actions>
-            <x-ui.button :href="$resolvedBackUrl" variant="outline" size="sm">
-                <x-slot:leading><x-ui.icon name="arrow-left" size="sm" /></x-slot:leading>
-                {{ __('ga.detail.back') }}
-            </x-ui.button>
+    <x-ui.record-pane id="claim-record" :active="$topActive === 'claim-record'">
+        @if($errors->any() && $topActive === 'claim-record')
+            <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
+                <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </x-ui.alert>
+        @endif
 
-            @if($claim->paymentVoucher)
-                <x-payment.branch-header-picker
-                    mode="print-toolbar"
-                    :selected="$claim->paymentVoucher->resolvedCompanyBranch()"
-                    :print-url="route($routePrefix.'.voucher.print', $claim)"
-                    :download-url="route($routePrefix.'.voucher.print', $claim)"
-                    :print-label="__('payment_voucher.actions.print_pdf').' ('.$claim->paymentVoucher->voucher_number.')'"
-                    id-prefix="claim-show-branch"
-                />
-            @endif
-        </x-slot:actions>
-    </x-ui.page-header>
-
-    @if($errors->any())
-        <x-ui.alert tone="error" :title="__('js.async_form.errors_title')">
-            <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1">
-                @foreach($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </x-ui.alert>
-    @endif
-
-    @if($claim->isEditedByGa())
-        <x-ui.alert tone="info">
-            <span class="tw:italic">
-                {{ __('ga.ga_approval.edit.edited_meta', [
-                    'name' => $claim->gaEditor?->name ?? 'GA',
-                    'date' => $regionalFormatter->timestamp($claim->ga_edited_at),
-                ]) }}
-            </span>
-        </x-ui.alert>
-    @endif
+        @if($claim->isEditedByGa())
+            <x-ui.alert tone="info">
+                <span class="tw:italic">
+                    {{ __('ga.ga_approval.edit.edited_meta', [
+                        'name' => $claim->gaEditor?->name ?? 'GA',
+                        'date' => $regionalFormatter->timestamp($claim->ga_edited_at),
+                    ]) }}
+                </span>
+            </x-ui.alert>
+        @endif
 
     @if($claim->status === GaClaim::STATUS_NEED_REVISION)
         <x-ui.alert tone="warning" :title="__('ga.detail.revision_request')">
@@ -149,96 +185,61 @@
         </x-ui.alert>
     @endif
 
-    <div class="tw:grid tw:grid-cols-1 tw:lg:grid-cols-12 tw:gap-6">
-        <div class="tw:min-w-0 tw:lg:col-span-8 tw:grid tw:gap-6 tw:content-start">
-            <x-ui.card :title="__('ga.labels.details')">
-                <dl class="tw:m-0 tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-4 tw:text-ui-xs">
-                    <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('ga.detail.number') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5 ui-tabular-nums tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $claim->claim_number }}</dd>
-                    </div>
-                    <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('ga.labels.submission_date') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $regionalFormatter->date($claim->claim_date, 'human') ?? '-' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('payment_voucher.labels.voucher_number') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5 ui-tabular-nums tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                            {{ $claim->paymentVoucher?->voucher_number ?? '-' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('ga.labels.employee') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5 tw:font-semibold tw:text-on-surface">{{ $claim->employee?->name }}</dd>
-                    </div>
-                    <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('local_invoice.labels.department') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5 tw:text-on-surface">{{ $claim->resolvedDepartmentName() }}</dd>
-                    </div>
-                    <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('ga.labels.claim_type') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5">
-                            <span class="tw:inline-flex tw:px-2 tw:py-0.5 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
-                                {{ GaClaim::claimTypeLabel($claim->claim_type) }}
-                            </span>
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="tw:text-on-surface-variant">{{ __('payment_voucher.fields.company_branch') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5 tw:font-semibold tw:text-on-surface">{{ FormDocument::branchLabel($claim->resolvedCompanyBranch()) }}</dd>
-                    </div>
-                    <div class="tw:min-w-0 tw:sm:col-span-3 tw:border-t tw:border-outline-variant tw:pt-3">
-                        <dt class="tw:text-on-surface-variant">{{ __('ga.labels.claim_amount') }}</dt>
-                        <dd class="tw:m-0 tw:mt-0.5 ui-tabular-nums tw:text-lg tw:font-bold tw:text-primary">
-                            Rp {{ $regionalFormatter->money($claim->amount, 2) }}
-                        </dd>
-                    </div>
-                    @if($claim->description)
-                        <div class="tw:min-w-0 tw:sm:col-span-3 tw:rounded-ui-sm tw:bg-surface-container tw:p-3">
-                            <dt class="tw:font-semibold tw:text-on-surface-variant">{{ __('ga.detail.remarks') }}</dt>
-                            <dd class="tw:m-0 tw:mt-1 tw:text-on-surface tw:whitespace-pre-line">{{ $claim->description }}</dd>
-                        </div>
+        <x-ui.record-columns :count="2">
+            <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+                <x-ui.record-field :label="__('ga.detail.number')" :value="$claim->claim_number" :numeric="true" />
+                <x-ui.record-field :label="__('ga.labels.submission_date')" :value="$regionalFormatter->date($claim->claim_date, 'human')" />
+                <x-ui.record-field :label="__('payment_voucher.labels.voucher_number')" :value="$claim->paymentVoucher?->voucher_number" :numeric="true" />
+                <x-ui.record-field :label="__('ga.labels.employee')" :value="$claim->employee?->name" />
+                <x-ui.record-field :label="__('local_invoice.labels.department')" :value="$claim->resolvedDepartmentName()" />
+                <x-ui.record-field :label="__('ga.labels.claim_type')" :value="GaClaim::claimTypeLabel($claim->claim_type)" />
+                <x-ui.record-field :label="__('payment_voucher.fields.company_branch')" :value="FormDocument::branchLabel($claim->resolvedCompanyBranch())" />
+                <x-ui.record-field :label="__('ga.labels.claim_amount')" :numeric="true">
+                    <strong class="tw:text-primary">Rp {{ $regionalFormatter->money($claim->amount, 2) }}</strong>
+                </x-ui.record-field>
+                @if($claim->description)
+                    <x-ui.record-field :label="__('ga.detail.remarks')" :wide="true">
+                        <span class="tw:whitespace-pre-line">{{ $claim->description }}</span>
+                    </x-ui.record-field>
+                @endif
+            </x-ui.record-fields>
+
+            <div class="tw:grid tw:min-w-0 tw:content-start tw:gap-4">
+                <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+                    <x-ui.record-field :label="__('ga.labels.claim_status')">
+                        <x-ui.status-chip :tone="StatusHelper::gaClaimTone($claim->status)">{{ StatusHelper::gaClaimLabel($claim->status) }}</x-ui.status-chip>
+                        @if($claim->isEditedByGa())
+                            <x-ui.status-chip tone="info">{{ __('ga.ga_approval.edit.edited_badge') }}</x-ui.status-chip>
+                        @endif
+                    </x-ui.record-field>
+                    @if($claim->paymentVoucher)
                     @endif
-                </dl>
-            </x-ui.card>
+                </x-ui.record-fields>
 
-            @php
-                $sfClaim = $claim->advanceSettlement?->shortfallClaim;
-            @endphp
-            @include('ga.claims.partials.claim-extras', [
-                'settleUrl' => \Illuminate\Support\Facades\Route::has($routePrefix.'.settlement.create') && auth()->user()->can('settle', $claim) ? route($routePrefix.'.settlement.create', $claim) : null,
-                'verifyUrl' => null,
-                'nominativePrintUrl' => $claim->paymentVoucher ? route($routePrefix.'.voucher.print', $claim) : null,
-                'shortfallShowUrl' => $sfClaim && \Illuminate\Support\Facades\Route::has($routePrefix.'.show') ? route($routePrefix.'.show', $sfClaim) : null,
-                'shortfallPrintUrl' => $sfClaim?->paymentVoucher && \Illuminate\Support\Facades\Route::has($routePrefix.'.voucher.print') ? route($routePrefix.'.voucher.print', $sfClaim) : null,
-            ])
+                    @if($claim->paymentVoucher)
+                        <x-payment.branch-header-picker
+                            mode="print-toolbar"
+                            :selected="$claim->paymentVoucher->resolvedCompanyBranch()"
+                            :print-url="route($routePrefix.'.voucher.print', $claim)"
+                            :download-url="route($routePrefix.'.voucher.print', $claim)"
+                        :print-label="__('payment_voucher.actions.print_pdf').' ('.$claim->paymentVoucher->voucher_number.')'"
+                            id-prefix="claim-show-branch"
+                        />
+                    @endif
+            <x-ui.record-fields :title="__('ga.labels.bank_account')">
+                <x-ui.record-field :label="__('payment_voucher.fields.payment_method')" :value="__('payment_voucher.methods.bank')" />
+                <x-ui.record-field :label="__('common.labels_review.bank_label')" :value="$claimBank['bank_name']" />
+                <x-ui.record-field :label="__('ga.detail.bank_number')" :value="$claimBank['account_number']" :numeric="true" />
+                <x-ui.record-field :label="__('local_invoice.labels.account_name')" :value="$claimBank['account_holder_name']" />
+                @if(! empty($claimBank['label']))
+                    <x-ui.record-field :label="__('ga.bank_accounts.label_short')" :value="$claimBank['label']" />
+                @endif
+            </x-ui.record-fields>
+            </div>
+        </x-ui.record-columns>
+    </x-ui.record-pane>
 
-            <x-ui.card :title="__('ga.labels.supporting_documents')">
-                <div class="tw:grid tw:gap-2.5">
-                    @forelse($claim->documents as $doc)
-                        <div class="tw:flex tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:p-3">
-                            <div class="tw:flex tw:items-center tw:gap-2.5 tw:min-w-0">
-                                <x-ui.icon name="file-text" size="md" class="tw:text-primary tw:shrink-0" />
-                                <div class="tw:min-w-0">
-                                    <span class="tw:block tw:truncate tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ $doc->original_filename }}</span>
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.labels.revision') }} {{ $doc->revision_number }} · {{ number_format(((int) $doc->file_size) / 1024, 1) }} KB</span>
-                                </div>
-                            </div>
-                            <x-ui.button :href="route('ga-claim-documents.show', $doc)" target="_blank" rel="noopener" variant="outline" size="sm">
-                                <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
-                                {{ __('local_invoice.actions.download') }}
-                            </x-ui.button>
-                        </div>
-                    @empty
-                        <p class="tw:m-0 tw:py-3 tw:text-center tw:text-ui-xs tw:text-on-surface-variant">
-                            {{ __('local_invoice.empty.documents') }}
-                        </p>
-                    @endforelse
-                </div>
-            </x-ui.card>
-
-            @if($claim->status === GaClaim::STATUS_NEED_REVISION)
-                @can('resubmit', $claim)
+    @if($canResubmit)
                     @php
                         $resubmitPrefill = [
                             'upd_period' => $claim->upd_period ?? $claim->claim_date?->format('Y-m') ?? \App\Support\BusinessTime::today()->format('Y-m'),
@@ -259,7 +260,9 @@
                         $resubmitUpdItems = \App\Support\Ga\ClaimRules::initialUpdItemsForForm(old(), $resubmitPrefill);
                         $resubmitToday = \App\Support\BusinessTime::today()->toDateString();
                     @endphp
-                    <x-ui.card :title="__('ga.detail.resubmit')">
+        <x-ui.record-pane id="claim-resubmit" :active="$topActive === 'claim-resubmit'">
+            <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('ga.detail.resubmit') }}</h2>
+            <div class="tw:max-w-4xl">
                         <form
                             method="POST"
                             action="{{ route($routePrefix.'.resubmit', $claim) }}"
@@ -369,42 +372,46 @@
                                 </x-ui.button>
                             </div>
                         </form>
-                    </x-ui.card>
-                @endcan
+            </div>
+        </x-ui.record-pane>
+    @endif
+
+    <x-slot:bottom>
+        @if($hasLines)
+            <x-ui.record-pane id="claim-lines" :active="$bottomActive === 'claim-lines'">
+                @include('ga.claims.partials.claim-extras', $extrasData + ['extrasSection' => 'lines'])
+            </x-ui.record-pane>
+        @endif
+
+        @if($hasSettlement)
+            <x-ui.record-pane id="claim-settlement" :active="$bottomActive === 'claim-settlement'">
+                @include('ga.claims.partials.claim-extras', $extrasData + ['extrasSection' => 'settlement'])
+            </x-ui.record-pane>
+        @endif
+
+        <x-ui.record-pane id="claim-documents" :active="$bottomActive === 'claim-documents'">
+            <h2 class="tw:sr-only">{{ __('ga.labels.supporting_documents') }}</h2>
+            @if($documentGrid === null)
+                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.empty.documents') }}</p>
+            @else
+                <x-ui.ag-grid
+                    id="gaClaimDocumentsGrid"
+                    variant="detail"
+                    mode="local"
+                    drill-action="detail"
+                    :columns="$documentGrid['columns']"
+                    :initial-rows="$documentGrid['rows']"
+                    :local-total="$documentGrid['total']"
+                    :local-truncated="$documentGrid['truncated']"
+                    :aria-label="__('ga.labels.supporting_documents')"
+                    :qbe-open="false"
+                />
             @endif
-        </div>
+        </x-ui.record-pane>
 
-        <div class="tw:min-w-0 tw:lg:col-span-4 tw:grid tw:gap-6 tw:content-start">
-            @php $claimBank = $claim->resolvedBankDetails(); @endphp
-            <x-ui.card :title="__('ga.labels.bank_account')">
-                <dl class="tw:m-0 tw:grid tw:gap-2.5 tw:text-ui-xs">
-                    <div class="tw:flex tw:justify-between tw:gap-2">
-                        <dt class="tw:text-on-surface-variant">{{ __('payment_voucher.fields.payment_method') }}</dt>
-                        <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ __('payment_voucher.methods.bank') }}</dd>
-                    </div>
-                    <div class="tw:flex tw:justify-between tw:gap-2">
-                        <dt class="tw:text-on-surface-variant">{{ __('common.labels_review.bank_label') }}</dt>
-                        <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $claimBank['bank_name'] }}</dd>
-                    </div>
-                    <div class="tw:flex tw:justify-between tw:gap-2">
-                        <dt class="tw:text-on-surface-variant">{{ __('ga.detail.bank_number') }}</dt>
-                        <dd class="tw:m-0 ui-tabular-nums tw:font-bold tw:text-on-surface">{{ $claimBank['account_number'] }}</dd>
-                    </div>
-                    <div class="tw:flex tw:justify-between tw:gap-2">
-                        <dt class="tw:text-on-surface-variant">{{ __('local_invoice.labels.account_name') }}</dt>
-                        <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $claimBank['account_holder_name'] }}</dd>
-                    </div>
-                    @if(! empty($claimBank['label']))
-                        <div class="tw:flex tw:justify-between tw:gap-2">
-                            <dt class="tw:text-on-surface-variant">{{ __('ga.bank_accounts.label_short') }}</dt>
-                            <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $claimBank['label'] }}</dd>
-                        </div>
-                    @endif
-                </dl>
-            </x-ui.card>
-
+        <x-ui.record-pane id="claim-timeline" :active="$bottomActive === 'claim-timeline'">
             <x-ui.card :title="__('ga.labels.claim_history')">
-                <div class="tw:grid tw:gap-2.5 tw:text-ui-xs">
+            <div class="tw:grid tw:gap-2 tw:text-ui-xs">
                     @forelse($claim->statusHistories as $hist)
                         <div class="tw:rounded-ui-sm tw:bg-surface-container tw:p-2.5">
                             <div class="tw:flex tw:justify-between tw:gap-2">
@@ -419,9 +426,9 @@
                     @empty
                         <p class="tw:m-0 tw:text-on-surface-variant">{{ __('local_invoice.empty.activity') }}</p>
                     @endforelse
-                </div>
+            </div>
             </x-ui.card>
-        </div>
-    </div>
-</div>
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 @endsection

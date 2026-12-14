@@ -224,6 +224,13 @@ return [
             'not_applied' => 'Tidak diterapkan karena baris lain dalam batch yang dipilih ditolak.',
         ],
     ],
+    'po_table' => [
+        'shipments_files' => 'Shipment & Berkas',
+        'updated' => 'Diperbarui',
+        'col_actions' => 'Tindakan',
+        'no_files' => 'Belum ada berkas',
+        'mtc_manage_hint' => 'Dilampirkan per shipment.',
+    ],
     'a11y' => [
         'change_status' => 'Ubah status :document',
     ],

@@ -341,7 +341,14 @@ class Wave2CPartAGridEndpointsTest extends TestCase
         $this->assertSame('CAT_100%_A', $rulesRes->json('data.0.cells.category_key.raw'));
         $this->assertZeroRawHtml($rulesRes->json('data'));
 
-        // Benchmark tab returns valid JSON envelope
+        // Benchmark tab SSR wires drillAction=detail & demotes primary link; JSON returns valid envelope
+        $this->actingAs($this->admin)
+            ->get(route('admin.reference-prices.index', ['tab' => 'benchmark']))
+            ->assertOk()
+            ->assertSee('id="referencePriceBenchmarkGrid"', false)
+            ->assertSee('"drillAction":"detail"', false)
+            ->assertSee('"demotePrimaryLink":true', false);
+
         $benchRes = $this->actingAs($this->admin)
             ->getJson(route('admin.reference-prices.grid-data', ['tab' => 'benchmark']))
             ->assertOk();

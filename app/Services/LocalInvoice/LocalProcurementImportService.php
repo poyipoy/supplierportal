@@ -4,6 +4,7 @@ namespace App\Services\LocalInvoice;
 
 use App\Exceptions\ImportAttemptSuperseded;
 use App\Exceptions\ImportBudgetExceeded;
+use App\Exceptions\Queue\PermanentJobFailure;
 use App\Jobs\ProcessLocalProcurementImport;
 use App\Models\FileInspection;
 use App\Models\LocalProcurementImport;
@@ -333,7 +334,8 @@ class LocalProcurementImportService
             Gate::forUser($actor)->authorize('view', $import);
             $path = Storage::disk('private')->path($import->attachments()->firstOrFail()->file_path);
             if (! hash_equals($import->checksum, hash_file('sha256', $path))) {
-                throw new RuntimeException('Import checksum mismatch.');
+                // The stored file does not change between attempts: fail once.
+                throw new PermanentJobFailure('Import checksum mismatch.', 'integrity');
             }
             $batch = [];
             foreach ($reader->rows($path, $import->kind) as $row) {
@@ -986,7 +988,8 @@ class LocalProcurementImportService
     private function deadline(float $started, int $seconds): void
     {
         if (microtime(true) - $started > $seconds) {
-            throw new RuntimeException('Import processing time budget exceeded.');
+            // Same file, same budget: a retry would only repeat the overrun.
+            throw new PermanentJobFailure('Import processing time budget exceeded.', 'budget');
         }
     }
 

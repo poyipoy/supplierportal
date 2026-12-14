@@ -14,9 +14,41 @@ final class RequisitionExportFilters
         if (is_array($data['search'] ?? null)) {
             $data['search'] = $data['search']['value'] ?? null;
         }
-        $filters = validator($data, ['period_id' => ['nullable', 'integer', 'exists:periods,id'], 'status' => ['nullable', Rule::in(['draft', 'submitted', 'rejected', 'bidding', 'completed', 'cancelled'])], 'search' => ['nullable', 'string', 'max:255']])->validate();
+
+        $rawPeriod = $data['period_id'] ?? null;
+        if (is_string($rawPeriod) && str_contains($rawPeriod, ',')) {
+            $data['period_id'] = explode(',', $rawPeriod);
+        }
+
+        $isPeriodArray = is_array($data['period_id'] ?? null);
+        if ($isPeriodArray) {
+            $data['period_id'] = array_values(array_filter(
+                $data['period_id'],
+                static fn (mixed $v): bool => $v !== null && trim((string) $v) !== ''
+            ));
+        }
+
+        $rules = [
+            'period_id' => $isPeriodArray ? ['nullable', 'array', 'max:50'] : ['nullable', 'integer', 'exists:periods,id'],
+            'status' => ['nullable', Rule::in(['draft', 'submitted', 'rejected', 'bidding', 'completed', 'cancelled'])],
+            'search' => ['nullable', 'string', 'max:255'],
+        ];
+        if ($isPeriodArray) {
+            $rules['period_id.*'] = ['integer', 'exists:periods,id'];
+        }
+
+        $filters = validator($data, $rules)->validate();
         if (isset($filters['period_id'])) {
-            $filters['period_id'] = (int) $filters['period_id'];
+            if (is_array($filters['period_id'])) {
+                $ids = array_values(array_unique(array_map('intval', $filters['period_id'])));
+                if ($ids === []) {
+                    unset($filters['period_id']);
+                } else {
+                    $filters['period_id'] = $ids;
+                }
+            } else {
+                $filters['period_id'] = (int) $filters['period_id'];
+            }
         }
 
         return $filters;
@@ -25,7 +57,12 @@ final class RequisitionExportFilters
     public static function apply(Builder $query, array $filters): void
     {
         if (! empty($filters['period_id'])) {
-            $query->where($query->qualifyColumn('period_id'), $filters['period_id']);
+            $col = $query->qualifyColumn('period_id');
+            if (is_array($filters['period_id'])) {
+                $query->whereIn($col, array_map('intval', $filters['period_id']));
+            } else {
+                $query->where($col, (int) $filters['period_id']);
+            }
         }
         if (! empty($filters['status'])) {
             $query->where($query->qualifyColumn('status'), $filters['status']);

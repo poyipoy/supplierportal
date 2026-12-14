@@ -5,16 +5,14 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.purchase_orders') => \App\Support\PurchasingNavigation::backUrl('purchasing.purchase-orders.index'),
-        __('purchasing.breadcrumbs.create') => null,
-    ]" />
-
     <x-ui.page-header
         :title="__('purchasing.copy.create_purchase_order')"
         :eyebrow="__('purchasing.copy.order_processing')"
         :description="__('purchasing.page.create_po_help', ['reference' => $quotation->purchaseRequisition->pr_number ?? __('purchasing.copy.quotation')])"
+        :breadcrumbs="[
+            __('purchasing.breadcrumbs.purchase_orders') => \App\Support\PurchasingNavigation::backUrl('purchasing.purchase-orders.index'),
+            __('purchasing.breadcrumbs.create') => null,
+        ]"
     >
         <x-slot:actions>
             <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.quotations.index')" variant="outline" size="sm">

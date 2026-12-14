@@ -1,5 +1,6 @@
 {{-- Server-calculated footer totals (PUR-02). Calculated by the server without saving and verified again on save. --}}
 @php
+    $isFlushTotals = \App\Support\Ui\Surface::flush();
     $formatter = app(\App\Services\RegionalDisplayFormatter::class);
     $sourceItems = old('items') ?? (isset($pr) ? $pr->items?->toArray() : null) ?? [];
     $initialQty = 0;
@@ -27,12 +28,16 @@
     data-error-text="{{ __('procurement.totals.sync_error') }}"
 >
     <tr>
+        @if($isFlushTotals)
+            <td class="pr-sticky-select" data-matrix-col="select" aria-hidden="true"></td>
+            <td class="pr-sticky-drill" data-matrix-col="drill" aria-hidden="true"></td>
+        @endif
         <td class="pr-sticky-number" data-matrix-col="number" aria-hidden="true"></td>
         <td class="pr-sticky-material" data-matrix-col="material" aria-hidden="true"></td>
         <th scope="row" colspan="3" class="tw:text-end tw:font-semibold tw:whitespace-nowrap">
             {{ __('procurement.totals.total') }}
         </th>
-        <td class="tw:text-center tw:font-bold ui-tabular-nums tw:whitespace-nowrap">
+        <td colspan="2" class="tw:text-center tw:font-bold ui-tabular-nums tw:whitespace-nowrap">
             <span class="tw:sr-only">{{ __('procurement.totals.total_qty') }}:</span>
             <output id="prFormTotalQty" aria-live="polite">{{ $initialQtyDisplay }}</output>
         </td>
@@ -41,6 +46,8 @@
             <output id="prFormTotalKg" aria-live="polite">{{ $initialKgDisplay }}</output>
         </td>
         <td></td>
-        <td class="pr-sticky-action" data-matrix-col="action" aria-hidden="true"></td>
+        @if(! $isFlushTotals)
+            <td class="pr-sticky-action" data-matrix-col="action" aria-hidden="true"></td>
+        @endif
     </tr>
 </tfoot>

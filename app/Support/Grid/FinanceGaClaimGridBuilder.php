@@ -12,6 +12,7 @@ use App\Support\BusinessTime;
 use App\Support\HashidCodec;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -277,6 +278,8 @@ final class FinanceGaClaimGridBuilder
                 actions: $actions,
             );
         }
+
+        PurchasingNavigation::rememberRowWindow('finance.ga-claims.index', $rows);
 
         return ['page' => $page, 'rows' => $rows, 'totals' => $totals];
     }

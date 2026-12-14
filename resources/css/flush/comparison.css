@@ -1,0 +1,1544 @@
+/*
+ * Price Comparison on the Flush surface (Inter-Supplier, Historical, vs Best Price).
+ * Each tab is an Infor LN 360 workbench (.ui-workbench360 in workbench.css): filter and
+ * evaluation context on the left, key figures and a compact chart on the right, the
+ * grid or award matrix below the splitter.
+ *
+ * Rules enforced by tests/js/flush-surface-css.test.mjs:
+ *  - Every rule sits inside @media screen.
+ *  - Every selector begins with html[data-surface="flush"].
+ *  - Zero !important, zero raw hex, zero .tw\: outside :where().
+ */
+@media screen {
+    /* Compact 1-row evaluation context bar above workbench overview (PR ref, date, rates trigger, currency). */
+    html[data-surface="flush"] .ui-comparison-context-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 1rem;
+        min-width: 0;
+        padding-bottom: 0.4375rem;
+        border-bottom: 1px solid var(--md-outline-variant);
+        font-size: var(--ui-font-size-xs);
+    }
+
+    html[data-surface="flush"] .ui-comparison-context-bar__pr {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.25rem 0.5rem;
+        min-width: 0;
+        padding-inline-end: 0.75rem;
+        border-inline-end: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-context-bar__pr-title {
+        font-size: var(--ui-font-size-sm, 0.875rem);
+        font-weight: 700;
+        color: var(--md-on-surface);
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-context-bar__pr-terms {
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-context-bar__item {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-context-bar__label {
+        margin: 0;
+        color: var(--md-on-surface-variant);
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-context-bar__value {
+        font-weight: 600;
+        color: var(--md-on-surface);
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-context-bar__currency {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin-inline-start: auto;
+        min-width: 0;
+    }
+
+    @media (max-width: 639px) {
+        html[data-surface="flush"] .ui-comparison-context-bar__pr {
+            flex-basis: 100%;
+            padding-inline-end: 0;
+            border-inline-end: 0;
+        }
+
+        html[data-surface="flush"] .ui-comparison-context-bar__currency {
+            margin-inline-start: 0;
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-context__note {
+        margin: 0.25rem 0 0;
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-context__currency {
+        inline-size: min(100%, 7rem);
+    }
+
+    /* Key figures: Infor 360 number boxes, a large value above a plain label (no icons). */
+    html[data-surface="flush"] .ui-comparison-kpis {
+        grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
+        max-width: none;
+    }
+
+    html[data-surface="flush"] .ui-comparison-kpis .ui-workbench360__kpi-tile {
+        container-type: inline-size;
+        gap: 0.125rem;
+        padding: 0.375rem 0.5rem;
+        background-color: var(--md-surface);
+        border-color: var(--md-outline-variant);
+    }
+
+    /* No color here: the value carries a tw: text color, which page scripts swap for direction
+       (up = error, down = success). A flush color rule would outrank those utilities.
+       The size follows the tile width so a long amount ("Rp 470,625,847,018") stays on one line in a
+       narrow tile; the rem floor keeps it scalable with text zoom (WCAG 1.4.4), wrapping only past it. */
+    html[data-surface="flush"] .ui-comparison-kpis .ui-comparison-kpi-value {
+        font-size: max(var(--ui-font-size-sm, 0.875rem), min(var(--ui-font-size-lg, 1.125rem), 10.5cqi));
+        font-weight: 700;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+
+    html[data-surface="flush"] .ui-comparison-kpis .ui-workbench360__kpi-label {
+        white-space: normal;
+        line-height: 1.25;
+    }
+
+    html[data-surface="flush"] .ui-comparison-kpis .ui-workbench360__kpi-sub {
+        white-space: normal;
+    }
+
+    /* Allow comparison top overview to fit charts cleanly without clipping or nested scrollbars
+       unless the user explicitly drags or keyboard-resizes the horizontal splitter. */
+    html[data-surface="flush"] .ui-comparison-workbench:not([data-workbench-user-sized="true"]):not([data-workbench-resizing="true"]) .ui-workbench360__top {
+        max-height: none;
+        overflow-y: visible;
+    }
+
+    @media (min-width: 768px) {
+        html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__top {
+            max-height: var(--ui-workbench-top-max, clamp(8.75rem, var(--ui-workbench-top-ratio, 38vh), 72vh));
+        }
+    }
+
+    /* No overflow on the pane: the matrix and grids scroll inside their own wrappers, and an overflowing
+       pane would become the scroll container of the sticky award action bar (it would stop sticking). */
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane {
+        padding: 0.5rem var(--ui-flush-gutter, 1rem) 0.75rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__grid-pane:has(.ui-comparison-matrix-shell) {
+        padding-block: 0.25rem 0;
+    }
+
+    /* The comparison filters are short; the overview (key figures + chart) gets the wider column. */
+    @media (min-width: 1120px) {
+        html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__overview {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+        }
+
+        html[data-surface="flush"] .ui-comparison-workbench--pr .ui-workbench360__overview {
+            grid-template-columns: minmax(18rem, 0.72fr) minmax(0, 1.45fr);
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__filter-actions {
+        min-width: 7.25rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__overview > .ui-workbench360__left {
+        gap: 0.375rem;
+    }
+
+    /* A filter row the page script hides (key dimension) must lose its grid display. */
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__field[hidden] {
+        display: none;
+    }
+
+    /* PR combobox (Inter-Supplier): grows with the filter column, the zoom button stays beside it. */
+    html[data-surface="flush"] .ui-comparison-pr-picker {
+        flex: 1 1 11rem;
+        min-width: 0;
+        max-inline-size: 26rem;
+    }
+
+    /* PR mode (Historical): Back to Award Selection / Clear PR under the PR context line. */
+    html[data-surface="flush"] .ui-comparison-pr-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-control--sm {
+        inline-size: min(100%, 10rem);
+    }
+
+    /* Inclusive range: "From [ ] To [ ]" on one line, the hint on its own line below. */
+    html[data-surface="flush"] .ui-comparison-range {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-range__label {
+        margin: 0;
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-range__input {
+        inline-size: 6.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-field-hint {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: var(--ui-font-size-xs);
+        line-height: 1.35;
+        color: var(--md-on-surface-variant);
+    }
+
+    /* Compact chart in the overview: a title row with the view switches, then the plot. */
+    html[data-surface="flush"] .ui-comparison-chart {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        min-width: 0;
+        padding-top: 0.5rem;
+        border-top: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench--pr .ui-comparison-chart {
+        padding-top: 0;
+        border-top: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-chart__head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.375rem 0.75rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-chart__title-group {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-chart__open-btn {
+        min-block-size: 1.75rem;
+        padding-inline: 0.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-chart__tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-chart__title {
+        margin: 0;
+        min-width: 0;
+        font-size: var(--ui-font-size-sm, 0.875rem);
+        font-weight: 600;
+        line-height: 1.3;
+        color: var(--md-on-surface);
+        overflow-wrap: anywhere;
+    }
+
+    /* One control height for every filter field: the finance workbench compacts only the date range
+       (28px), while selects and search keep --ui-control-height-sm through their tw: utilities. */
+    @media (pointer: fine) and (min-width: 992px) {
+        html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__filter-grid .ui-date-range-picker--single-line .ui-date-range-trigger {
+            min-height: var(--ui-control-height-sm, 2.125rem);
+            height: var(--ui-control-height-sm, 2.125rem);
+        }
+    }
+
+    /* Toolbar replacing the page title (x-purchasing.comparison-toolbar): the session command bar, then the
+       view tabs. Same anatomy as the grid command bar (.ui-ag-commands); no title band above it. */
+    html[data-surface="flush"] .ui-comparison-toolbar {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-toolbar__bar {
+        min-block-size: calc(var(--ui-control-height-sm, 2.125rem) + 0.75rem);
+        padding: 0.375rem var(--ui-flush-gutter, 1rem);
+        border-block-end: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command:disabled,
+    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command[aria-disabled="true"] {
+        opacity: 0.48;
+        cursor: not-allowed;
+    }
+
+    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command:disabled:hover,
+    html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command[aria-disabled="true"]:hover {
+        background-color: transparent;
+    }
+
+    /* Compact Historical top workbench: 3-row paired filter bar alongside a 2x2 KPI cluster
+       and single-line modal chart bar so the Supporting Data grid gets ~70% of the viewport. */
+    html[data-surface="flush"] .ui-comparison-workbench--historical-compact .ui-workbench360__top {
+        gap: 0.375rem;
+        padding-block: 0.4375rem 0.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench--historical-compact .ui-workbench360__overview {
+        gap: 0.625rem 0.875rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench--historical-compact .ui-workbench360__left {
+        gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.4375rem 0.625rem;
+        align-items: start;
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__filter-fields {
+        display: contents;
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__field {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.1875rem;
+        min-height: 0;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__field[hidden] {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__field-label {
+        text-align: start;
+        font-size: var(--ui-font-size-xs);
+        font-weight: 500;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__field-label::after {
+        content: "";
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__field-control {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        width: 100%;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact .ui-workbench360__control--md,
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact .ui-comparison-control--sm {
+        inline-size: 100%;
+        max-inline-size: none;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact .ui-comparison-filter__field--aggregation .ui-comparison-control--sm {
+        display: flex;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact [role="combobox"] > div > div {
+        flex-wrap: nowrap;
+        gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact [role="combobox"] > div > div > span:first-child {
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact [role="combobox"] > div > div > span:not(:first-child) {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__key-control {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact .ui-comparison-filter__key-control > .ui-comparison-control--sm {
+        flex: 1 1 11rem;
+        inline-size: auto;
+        min-inline-size: 8.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact .ui-comparison-range {
+        flex: 1.35 1 13rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+        min-inline-size: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact .ui-comparison-range__input {
+        flex: 1 1 5rem;
+        inline-size: 100%;
+        min-inline-size: 4.25rem;
+    }
+
+    @media (min-width: 640px) {
+        html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-filter--compact .ui-comparison-range {
+            flex-wrap: nowrap;
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__filter-actions {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 0.375rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__filter-actions > .ui-button {
+        flex: 0 1 auto;
+        width: auto;
+        min-width: 0;
+    }
+
+    @media (pointer: fine) and (min-width: 992px) {
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__filter-actions > .ui-button {
+            min-height: var(--ui-control-height-sm, 2.125rem);
+            padding-block: 0.25rem;
+            padding-inline: 0.75rem;
+            border-radius: var(--ui-radius-control, 0.25rem);
+        }
+    }
+
+    @media (min-width: 640px) {
+        html[data-surface="flush"] .ui-comparison-filter--compact {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__field--key,
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__filter-actions {
+            grid-column: 1 / -1;
+        }
+    }
+
+    @media (min-width: 960px) {
+        html[data-surface="flush"] .ui-comparison-filter--compact {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__field--supplier,
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__field--material {
+            grid-column: span 3;
+        }
+
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__field--shape,
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__field--range,
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__field--aggregation {
+            grid-column: span 2;
+        }
+
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-comparison-filter__field--key {
+            grid-column: 1 / -1;
+        }
+
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__filter-actions {
+            grid-column: 1 / -1;
+            flex-wrap: wrap;
+            justify-content: flex-start;
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench--historical-compact #historicalEmptyState {
+        border-radius: var(--ui-radius-control, 0.25rem);
+        border-color: var(--md-outline-variant);
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench--historical-compact #historicalEmptyState > div {
+        padding-block: 1rem;
+        padding-inline: 0.75rem;
+    }
+
+    @media (min-width: 1120px) {
+        html[data-surface="flush"] .ui-comparison-workbench--historical-compact .ui-workbench360__overview {
+            grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-kpis--compact {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.375rem;
+    }
+
+    @media (min-width: 520px) {
+        html[data-surface="flush"] .ui-comparison-kpis--compact {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-kpis--compact .ui-workbench360__kpi-tile {
+        padding: 0.375rem 0.625rem;
+        gap: 0.125rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-overview-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.375rem 0.625rem;
+        padding-top: 0.4375rem;
+        border-top: 1px solid var(--md-outline-variant);
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-overview-bar__title {
+        margin: 0;
+        flex: 1 1 11rem;
+        min-width: 0;
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--md-on-surface-variant);
+        overflow-wrap: anywhere;
+    }
+
+    html[data-surface="flush"] .ui-comparison-overview-bar__actions {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.375rem;
+        flex-shrink: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-overview-bar__action {
+        flex-shrink: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-overview-bar__action[hidden] {
+        display: none;
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-comparison-toolbar .ui-ag-command {
+            min-block-size: 44px;
+            min-inline-size: 44px;
+        }
+    }
+
+    /* Infor LN zoom field: the Browse button sits inside the control at the inline end, where the combobox
+       chevron was (the chevron keeps its space so long values never run under the button). */
+    html[data-surface="flush"] .ui-comparison-zoom {
+        position: relative;
+        display: block;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-zoom > .ui-browse-proxy {
+        position: absolute;
+        inset-block-start: 1px;
+        inset-inline-end: 0.25rem;
+        block-size: calc(var(--ui-control-height-sm, 2.125rem) - 2px);
+        align-items: center;
+    }
+
+    /* Same 1.5rem icon button as x-ui.browse-field: the hover fill wraps the icon only, never the field end. */
+    html[data-surface="flush"] .ui-comparison-zoom > .ui-browse-proxy > .ui-browse-proxy__btn {
+        min-block-size: 0;
+        min-inline-size: 0;
+        inline-size: 1.5rem;
+        block-size: 1.5rem;
+        border: 0;
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background-color: transparent;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-zoom > .ui-browse-proxy > .ui-browse-proxy__btn:hover {
+        background-color: var(--md-surface-container-high);
+    }
+
+    html[data-surface="flush"] .ui-comparison-zoom [role="combobox"] > svg {
+        visibility: hidden;
+    }
+
+    html[data-surface="flush"] .ui-comparison-zoom__input {
+        inline-size: 100%;
+        min-block-size: var(--ui-control-height-sm, 2.125rem);
+        padding-inline-end: 2rem;
+        /* Same text size as the searchable-select zoom fields beside it (ui-input--sm alone is xs). */
+        font-size: var(--ui-font-size-sm);
+        text-overflow: ellipsis;
+        cursor: pointer;
+        /* Read-only only because the value comes from the zoom; it stays an active field, not a disabled one. */
+        background-color: var(--ui-input-bg);
+        opacity: 1;
+    }
+
+    /* Filter fields 25% narrower than the shared workbench widths (16 / 14.5 / 10 / 26 / 6.5rem). */
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__control--md {
+        inline-size: min(100%, 12rem);
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__control--range {
+        inline-size: min(100%, 10.875rem);
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-control--sm {
+        inline-size: min(100%, 7.5rem);
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-pr-picker {
+        max-inline-size: 19.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-workbench .ui-comparison-range__input {
+        inline-size: 4.875rem;
+    }
+
+    /* Company-Wide Reference Price as an Infor LN zoom session (lookup-modal chrome, flat body). */
+    html[data-surface="flush"] .ui-comparison-zoom-dialog__desc {
+        margin: 0.125rem 0 0;
+        font-size: var(--ui-font-size-xs);
+        line-height: 1.35;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-zoom-dialog__body {
+        flex: 1 1 auto;
+        min-block-size: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+    }
+
+    html[data-surface="flush"] .ui-comparison-zoom-dialog__empty {
+        margin: 0;
+        padding: 0.75rem 0.875rem;
+        font-size: var(--ui-font-size-sm, 0.875rem);
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] dialog.ui-comparison-multi-summary-dialog:modal {
+        overscroll-behavior: contain;
+    }
+
+    html[data-surface="flush"] dialog.ui-comparison-multi-summary-dialog::backdrop {
+        overflow: hidden;
+        overscroll-behavior: contain;
+    }
+
+    html[data-surface="flush"] .ui-comparison-multi-summary-dialog__body {
+        padding: 0.75rem 0.875rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-ref-item {
+        display: grid;
+        gap: 0.5rem;
+        min-width: 0;
+        padding: 0.625rem 0.875rem 0.75rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-ref-item + .ui-comparison-ref-item {
+        border-block-start: 1px solid var(--md-outline-variant);
+    }
+
+    /* Inter-Supplier grid panes: a one-line note (no selection left, Order Qty errors) and the Price
+       Benchmarks reference period row sit flush above their grid. */
+    html[data-surface="flush"] .ui-comparison-pane-note {
+        margin: 0 0 0.5rem;
+        font-size: var(--ui-font-size-xs);
+        line-height: 1.4;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-pane-filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.75rem;
+        margin: 0 0 0.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-pane-filter__field {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+    }
+
+    /* Label beside the select (the searchable-select root is already a grid). */
+    html[data-surface="flush"] .ui-comparison-pane-filter__field > div {
+        grid-template-columns: auto minmax(7.5rem, 9.75rem);
+        align-items: center;
+        column-gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-pane-filter__label {
+        margin: 0;
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+        color: var(--md-on-surface);
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-pane-filter__hint {
+        flex: 1 1 18rem;
+        margin: 0;
+        font-size: var(--ui-font-size-xs);
+        line-height: 1.35;
+        color: var(--md-on-surface-variant);
+    }
+
+    /* Confirm & Generate PO(s): an Infor LN session dialog. Commands under the title, two preview lists,
+       a label / value field grid, the selection summary in the status line. */
+    html[data-surface="flush"] dialog.ui-native-dialog.ui-comparison-po-dialog > .modal-dialog > .modal-content {
+        display: flex;
+        flex-direction: column;
+        max-block-size: calc(100dvh - 4rem);
+        overflow: hidden;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__commands {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.375rem 0.75rem;
+        border-block-end: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__commands .ui-ag-command:disabled {
+        color: var(--md-on-surface-variant);
+        opacity: 0.6;
+        cursor: default;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__body {
+        display: grid;
+        align-content: start;
+        gap: 0.75rem;
+        flex: 1 1 auto;
+        min-block-size: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0.625rem 1rem 1rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__desc {
+        margin: 0;
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__previews {
+        display: grid;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
+    @media (min-width: 56rem) {
+        html[data-surface="flush"] .ui-comparison-po-dialog__previews {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__section {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+        min-block-size: var(--ui-control-height-sm, 2.125rem);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__heading {
+        margin: 0;
+        padding: 0;
+        font-size: var(--ui-font-size-sm, 0.875rem);
+        font-weight: 700;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__search {
+        margin-inline-start: auto;
+        inline-size: min(100%, 13rem);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__list {
+        max-block-size: 16rem;
+        overflow-y: auto;
+        border: 1px solid var(--md-outline-variant);
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background-color: var(--md-surface);
+        font-size: var(--ui-font-size-xs);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__list--groups {
+        padding: 0.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__empty {
+        padding: 0.625rem 0.75rem;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__fields {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        gap: 0.25rem 0.75rem;
+        margin: 0;
+        padding: 0.625rem 0 0;
+        border: 0;
+        border-block-start: 1px solid var(--md-outline-variant);
+        min-width: 0;
+    }
+
+    @media (min-width: 40rem) {
+        html[data-surface="flush"] .ui-comparison-po-dialog__fields {
+            grid-template-columns: minmax(8rem, max-content) minmax(0, 26rem);
+            row-gap: 0.625rem;
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__fields > legend {
+        float: inline-start;
+        grid-column: 1 / -1;
+        inline-size: 100%;
+        margin-block-end: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__label {
+        padding-block-start: 0.4rem;
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__value {
+        display: grid;
+        gap: 0.25rem;
+        min-width: 0;
+    }
+
+    /* The date picker's own label names its enhanced trigger; the grid label beside it is the visible one. */
+    html[data-surface="flush"] .ui-comparison-po-dialog__date [data-calendar-native] > label,
+    html[data-surface="flush"] .ui-comparison-po-dialog__date [data-calendar-enhanced] > span:first-child {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__hint {
+        margin: 0;
+        font-size: var(--ui-font-size-xs);
+        line-height: 1.4;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__po-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.375rem;
+        padding-block-start: 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-po-dialog__status {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        border-block-start: 1px solid var(--md-outline-variant);
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface-variant);
+    }
+
+    /* Flush Side-by-Side Comparison Matrix shell (Infor LN grid toolbar + bounded scroll + 6-button rail + status bar). */
+    html[data-surface="flush"] .ui-comparison-matrix-shell {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        border: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.125rem;
+        min-block-size: calc(var(--ui-control-height-sm, 2.125rem) + 0.375rem);
+        padding: 0.1875rem 0.5rem;
+        border-block-end: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__toolbar > .ui-ag-commands__group {
+        padding-inline: 0;
+        border-inline-start: 0;
+        gap: 0.125rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command[aria-disabled="true"] {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command[aria-disabled="true"]:hover {
+        background-color: transparent;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command[aria-pressed="true"] {
+        background-color: var(--md-primary-container);
+        color: var(--md-on-primary-container);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__sep {
+        display: inline-block;
+        inline-size: 0;
+        block-size: 1.125rem;
+        margin-inline: 0.25rem;
+        border-inline-start: 1px solid var(--md-outline-variant);
+        flex: 0 0 auto;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__chips {
+        padding: 0.375rem 0.625rem;
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__chips[hidden] {
+        display: none;
+    }
+
+    /* Bounded viewport + Infor LN 6-button vertical scrollbar rail.
+       .ui-comparison-matrix__clip sits inside the right gutter so overflow:hidden clips the native
+       vertical scrollbar completely while keeping the horizontal scrollbar flush against the rail. */
+    html[data-surface="flush"] .ui-comparison-matrix__viewport {
+        position: relative;
+        min-width: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] {
+        --ui-ag-records-gutter: 1.125rem;
+        padding-inline-end: var(--ui-ag-records-gutter);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__clip {
+        inline-size: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__scroll {
+        display: block;
+        max-block-size: clamp(26rem, 72dvh, 52rem);
+        min-block-size: 0;
+        min-height: 0;
+        overflow: auto;
+        overscroll-behavior-inline: contain;
+        border: 0;
+        border-radius: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] .ui-comparison-matrix__scroll {
+        overflow-y: scroll;
+        overflow-x: auto;
+        inline-size: calc(100% + var(--matrix-native-sbw, 0px));
+        max-inline-size: none;
+        margin-inline-end: calc(-1 * var(--matrix-native-sbw, 0px));
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] .ui-comparison-matrix__scroll::-webkit-scrollbar {
+        width: 0;
+        height: 0.625rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] .ui-comparison-matrix__scroll::-webkit-scrollbar-track {
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] .ui-comparison-matrix__scroll::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background-color: var(--md-outline-strong);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-fill] .ui-comparison-matrix__scroll {
+        block-size: auto;
+        max-block-size: var(--matrix-fill-height);
+        max-height: var(--matrix-fill-height);
+        min-block-size: 0;
+        min-height: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__rail-corner,
+    html[data-surface="flush"] .ui-comparison-matrix__rail-foot {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] .ui-comparison-matrix__rail-corner {
+        display: block;
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline-end: 0;
+        inline-size: var(--ui-ag-records-gutter);
+        block-size: var(--ui-ag-records-top, 0px);
+        background-color: var(--ui-table-header-bg);
+        border-inline-start: 1px solid var(--md-outline-variant);
+        border-block-end: 1px solid var(--md-outline);
+        z-index: 3;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] .ui-comparison-matrix__rail-foot {
+        display: block;
+        position: absolute;
+        inset-block-end: 0;
+        inset-inline-end: 0;
+        inline-size: var(--ui-ag-records-gutter);
+        block-size: var(--matrix-native-sbh, 0px);
+        background-color: var(--md-surface-container-low);
+        border-inline-start: 1px solid var(--md-outline-variant);
+        z-index: 2;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__rail.is-compact :is(.ui-ag-records-scroll__arrow--prev-page, .ui-ag-records-scroll__arrow--next-page) {
+        display: none;
+    }
+
+    /* Side-by-side matrix table geometry and ultra-compact decision cells. */
+    html[data-surface="flush"] .ui-comparison-matrix {
+        width: 100%;
+        min-width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        margin-block-end: 0;
+        font-size: var(--ui-font-size-xs);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > thead > tr > th {
+        padding: 0.375rem 0.5rem;
+        vertical-align: top;
+        text-align: start;
+        text-transform: none;
+        letter-spacing: normal;
+        white-space: normal;
+        font-size: var(--ui-font-size-xs);
+        font-weight: 700;
+        background-color: var(--ui-table-header-bg);
+        border-block-end: 1px solid var(--md-outline);
+        border-inline-end: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > thead > tr > th:last-child,
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td:last-child {
+        border-inline-end: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td {
+        padding: 0.3125rem 0.5rem;
+        vertical-align: top;
+        border-block-end: 1px solid var(--md-outline-variant);
+        border-inline-end: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr:last-child > td {
+        border-block-end: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr[hidden] {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__col-material {
+        min-inline-size: 10.5rem;
+        max-inline-size: 14.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__col-qty {
+        min-inline-size: 5.5rem;
+        inline-size: 6rem;
+        text-align: end;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > thead > tr > th.ui-comparison-matrix__col-qty {
+        text-align: end;
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__col-supplier {
+        min-inline-size: 11.5rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > thead > tr > th.ui-comparison-matrix__col-supplier--best {
+        background-color: var(--ui-best-price-bg);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__sup-head {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__sup-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__sup-name {
+        font-weight: 700;
+        color: var(--md-on-surface);
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__sup-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        font-weight: 400;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__sup-eta,
+    html[data-surface="flush"] .ui-comparison-matrix__sup-wins {
+        white-space: nowrap;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__material {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__material-name {
+        font-weight: 600;
+        line-height: 1.25;
+        color: var(--md-on-surface);
+        overflow-wrap: anywhere;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__material-dim {
+        line-height: 1.25;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__material-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        margin-block-start: 0.125rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__spread-flag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1875rem;
+        padding: 0;
+        border: 0;
+        background-color: transparent;
+        color: var(--md-error);
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+        cursor: help;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__row-status {
+        font-size: var(--ui-font-size-xs);
+        line-height: 1.25;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__row-status--selected {
+        font-weight: 600;
+        color: var(--ui-primary-text);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__row-status--po {
+        font-weight: 600;
+        color: var(--ui-best-price-fg);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__row-status--empty {
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__qty-stack {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.125rem;
+        line-height: 1.25;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__qty-pcs {
+        font-weight: 600;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__qty-kg {
+        font-weight: 600;
+        color: var(--ui-primary-text);
+        white-space: nowrap;
+    }
+
+    /* Supplier decision cells: lowest tint, selected 1.5px full perimeter ring (zero left stripe). */
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--selectable {
+        cursor: pointer;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--selectable {
+            transition-property: background-color, box-shadow;
+            transition-duration: var(--ui-motion-fast, 120ms);
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--lowest {
+        --ui-table-cell-bg: var(--ui-best-price-bg);
+        background-color: var(--ui-table-cell-bg);
+    }
+
+    @media (hover: hover) {
+        html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--selectable:hover {
+            --ui-table-cell-bg: var(--ui-table-row-hover-bg);
+            background-color: var(--ui-table-cell-bg);
+        }
+
+        html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--lowest:hover {
+            --ui-table-cell-bg: var(--ui-best-price-hover-bg);
+            background-color: var(--ui-table-cell-bg);
+        }
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--selected,
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr:hover > td.ui-comparison-matrix__cell--selected {
+        --ui-table-cell-bg: var(--md-primary-container);
+        background-color: var(--ui-table-cell-bg);
+        box-shadow: inset 0 0 0 1.5px var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--selectable:focus-within {
+        box-shadow: inset 0 0 0 2px var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--muted {
+        --ui-table-cell-bg: var(--md-surface-container-low);
+        background-color: var(--ui-table-cell-bg);
+        color: var(--md-on-surface-variant);
+        text-align: center;
+        vertical-align: middle;
+        cursor: default;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__offer {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1875rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__offer-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__radio {
+        margin: 0;
+        flex: 0 0 auto;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__price {
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--md-on-surface);
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__cell--selected .ui-comparison-matrix__price {
+        color: var(--md-on-primary-container);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__lowest-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1875rem;
+        font-weight: 700;
+        color: var(--ui-best-price-fg);
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__delta-badge {
+        font-weight: 600;
+        color: var(--md-on-surface-variant);
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__cell--selected .ui-comparison-matrix__delta-badge {
+        color: var(--md-on-primary-container);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__quote-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-inline-start: auto;
+        min-inline-size: 1.5rem;
+        min-block-size: 1.5rem;
+        border-radius: var(--ui-radius-control, 0.25rem);
+        color: var(--md-on-surface-variant);
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__quote-link:hover {
+        background-color: var(--md-surface-container-high);
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__offer-sub {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.125rem 0.3125rem;
+        line-height: 1.25;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__cell--selected .ui-comparison-matrix__offer-sub {
+        color: var(--md-on-primary-container);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__spec-diff {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        line-height: 1.25;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__spec-text {
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__ref-inline {
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: help;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__ref,
+    html[data-surface="flush"] .ui-comparison-matrix__alt {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.1875rem 0.3125rem;
+        line-height: 1.25;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__po-badge {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.375rem;
+        margin-block-start: 0.125rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__po-link {
+        font-weight: 600;
+        color: var(--ui-primary-text);
+        text-decoration: underline;
+        text-underline-offset: 0.15em;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__muted-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__no-quote {
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__empty-cell {
+        padding: 1.25rem 1rem;
+        text-align: center;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__empty-inner {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem 0.75rem;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix > tbody > tr.ui-comparison-matrix__row--jumped > td {
+        box-shadow: inset 0 0 0 1.5px var(--md-primary);
+    }
+
+    /* Live Infor LN Status Bar at the bottom of the matrix. */
+    html[data-surface="flush"] .ui-comparison-matrix__statusbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.375rem 0.75rem;
+        min-block-size: 2rem;
+        padding: 0.25rem 0.625rem;
+        border-block-start: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__statusbar-start,
+    html[data-surface="flush"] .ui-comparison-matrix__statusbar-end {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.625rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__jump-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-block-size: 1.5rem;
+        padding: 0.125rem 0.5rem;
+        border: 1px solid var(--md-outline);
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background-color: var(--md-surface);
+        color: var(--ui-primary-text);
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__jump-btn:hover {
+        background-color: var(--md-surface-container);
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__jump-btn[hidden],
+    html[data-surface="flush"] .ui-comparison-matrix__dirty[hidden] {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-comparison-matrix__summary {
+        font-weight: 600;
+        color: var(--md-on-surface);
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command,
+        html[data-surface="flush"] .ui-comparison-chart__open-btn,
+        html[data-surface="flush"] .ui-comparison-overview-bar__action,
+        html[data-surface="flush"] .ui-comparison-matrix__jump-btn {
+            min-block-size: 44px;
+            min-inline-size: 44px;
+        }
+
+        html[data-surface="flush"] .ui-comparison-filter--compact .ui-workbench360__filter-actions > .ui-button {
+            min-block-size: 44px;
+        }
+
+        html[data-surface="flush"] .ui-comparison-matrix__quote-link {
+            min-inline-size: 44px;
+            min-block-size: 44px;
+        }
+
+        html[data-surface="flush"] .ui-comparison-matrix__viewport[data-matrix-rail] {
+            --ui-ag-records-gutter: 2.75rem;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--selectable,
+        html[data-surface="flush"] .ui-comparison-overview-bar__action {
+            transition: none;
+        }
+    }
+
+    @media (forced-colors: active) {
+        html[data-surface="flush"] .ui-comparison-matrix > tbody > tr > td.ui-comparison-matrix__cell--selected {
+            outline: 2px solid Highlight;
+            outline-offset: -2px;
+        }
+
+        html[data-surface="flush"] .ui-comparison-matrix__toolbar .ui-ag-command[aria-pressed="true"],
+        html[data-surface="flush"] .ui-comparison-overview-bar__action,
+        html[data-surface="flush"] .ui-comparison-kpis--compact .ui-workbench360__kpi-tile {
+            border: 1px solid ButtonText;
+        }
+    }
+}

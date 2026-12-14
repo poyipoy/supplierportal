@@ -68,10 +68,20 @@ class ExportDispatcher
     {
         $user = Auth::user();
 
-        if ($user === null) {
+        if (! $user instanceof User) {
             throw new LogicException('An authenticated user is required to dispatch an export.');
         }
 
+        return self::dispatchAs($user, $label, $exportClass, $args, $fileName, $options);
+    }
+
+    /**
+     * Dispatch an export for an explicit owner. Used by dlq:replay to re-run a
+     * failed export for the user who requested it: the same option authorization,
+     * row limit and per-user concurrency guard apply as for a live request.
+     */
+    public static function dispatchAs(User $user, string $label, string $exportClass, array $args, string $fileName, ?ExportOptions $options = null): ExportJob
+    {
         if (! self::isSupported($exportClass)) {
             throw new InvalidArgumentException('The requested export class is not supported.');
         }

@@ -83,7 +83,7 @@ export function bootLocalPoGrTable(root = document) {
         const numberEl = modal.querySelector('[data-gr-modal-number]');
         if (numberEl) numberEl.textContent = grNumber || '';
         modal.addEventListener('adasi:modal-shown', () => {
-            (modal.querySelector('[aria-invalid="true"]') || form?.querySelector('input[type="file"]'))?.focus();
+            (modal.querySelector('[aria-invalid="true"]') || form?.querySelector('[data-file-upload-trigger]') || form?.querySelector('input[type="file"]'))?.focus();
         }, { once: true });
         modal.addEventListener('adasi:modal-hidden', () => resolveReturnTarget(triggerEl)?.focus(), { once: true });
         window.AdasiModal?.getOrCreateInstance?.(modal)?.show(resolveReturnTarget(triggerEl));

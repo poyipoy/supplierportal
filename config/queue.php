@@ -127,6 +127,36 @@ return [
         'driver' => env('QUEUE_FAILED_DRIVER', 'database-uuids'),
         'database' => env('DB_CONNECTION', 'sqlite'),
         'table' => 'failed_jobs',
+
+        // failed_jobs is the dead letter queue. Rows (payloads and traces) are
+        // pruned by queue:prune-failed after this many hours (routes/console.php).
+        'retention_hours' => (int) env('QUEUE_FAILED_RETENTION_HOURS', 336),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Retry Reliability
+    |--------------------------------------------------------------------------
+    |
+    | Exponential backoff for jobs using App\Jobs\Concerns\RetriesWithBackoff:
+    | delay(n) = min(max_seconds, base_seconds * multiplier^n), +/- jitter.
+    | Permanent errors skip retries entirely (App\Support\Queue\FailureClassifier).
+    |
+    */
+
+    'reliability' => [
+        'backoff' => [
+            'base_seconds' => (int) env('QUEUE_BACKOFF_BASE_SECONDS', 30),
+            'multiplier' => (float) env('QUEUE_BACKOFF_MULTIPLIER', 4),
+            'max_seconds' => (int) env('QUEUE_BACKOFF_MAX_SECONDS', 600),
+            'jitter' => (float) env('QUEUE_BACKOFF_JITTER', 0.2),
+        ],
+
+        // dlq:inspect --health raises an alert above these thresholds.
+        'health' => [
+            'max_pending_age_seconds' => (int) env('QUEUE_HEALTH_MAX_PENDING_AGE', 900),
+            'max_failed_per_hour' => (int) env('QUEUE_HEALTH_MAX_FAILED_PER_HOUR', 20),
+        ],
     ],
 
 ];

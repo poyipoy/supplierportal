@@ -75,6 +75,8 @@
         :saved-views="$tableViewPayload['saved_views']"
         :can-share-team-views="false"
         :columns="$gridColumns"
+        :initial-rows="$gridInitialRows ?? []"
+        :initial-pagination="$gridInitialPagination ?? null"
         :page-size="$pageSize"
         :empty-title="__('supplier_audit.empty.history')"
         command-bar

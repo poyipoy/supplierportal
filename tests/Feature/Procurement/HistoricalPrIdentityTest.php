@@ -84,6 +84,9 @@ class HistoricalPrIdentityTest extends TestCase
     {
         $small = $this->scenario(2, 2, 1);
         $large = $this->scenario(6, 4, 3);
+        // Warm-up: the first request in the process also loads per-process memos (user preferences,
+        // maintenance notices) that do not depend on PR data, so measure both scenarios after it.
+        $this->countQueries($small);
 
         $this->assertSame($this->countQueries($small), $this->countQueries($large));
     }
@@ -103,7 +106,8 @@ class HistoricalPrIdentityTest extends TestCase
             ->assertOk()
             ->getContent();
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
-        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        // The history grid carries the name in JSON_HEX_TAG-encoded grid JSON, never as markup.
+        $this->assertStringContainsString('\\u003Cscript\\u003Ealert(1)\\u003C/script\\u003E', $html);
 
         $drawer = $this->actingAs($this->purchasingUser)->getJson(route('purchasing.comparison.historical', [
             'pr_id' => $prG->getRouteKey(), 'pr_item' => HashidCodec::encode($prG->items[0]->id),
@@ -137,15 +141,47 @@ class HistoricalPrIdentityTest extends TestCase
         // Quotation history opens as a centered modal dialog, not a side drawer.
         $this->assertStringContainsString("open-ui-dialog', { detail: 'historical-quotation-dialog'", $html);
         $this->assertStringContainsString('role="dialog"', $html);
-        $this->assertStringContainsString('aria-haspopup="dialog"', $html);
+        // The History toolbar action is intercepted client-side (adasi:ag-grid:action) to open that dialog.
+        $this->assertStringContainsString('"key":"history"', $html);
+        $this->assertStringContainsString("addEventListener('adasi:ag-grid:action'", $html);
         $this->assertStringNotContainsString('historical-quotation-drawer', $html);
 
-        // Empty chart state is an overlay inside the plot box (the tw:h-72 relative frame), centered.
-        $this->assertMatchesRegularExpression('/<div class="tw:relative tw:w-full tw:h-72">\s*<canvas id="historicalPrChart"[^>]*>.*?<\/canvas>\s*<div[^>]*id="historicalPrChartEmpty"/s', $html);
+        // Empty chart state is an overlay inside the plot box (the relative frame: tw:h-56 in the Flush
+        // workbench overview, tw:h-72 on the card surface), centered.
+        $this->assertMatchesRegularExpression('/<div class="tw:relative tw:w-full tw:h-(?:56|72)"[^>]*>\s*<canvas id="historicalPrChart"[^>]*>.*?<\/canvas>\s*<div[^>]*id="historicalPrChartEmpty"/s', $html);
         preg_match('/<div[^>]*id="historicalPrChartEmpty"[^>]*>/', $html, $empty);
         foreach (['tw:absolute', 'tw:inset-0', 'tw:items-center', 'tw:justify-center', 'role="status"', 'hidden'] as $needle) {
             $this->assertStringContainsString($needle, $empty[0]);
         }
+    }
+
+    public function test_pr_mode_is_a_360_workbench_on_flush_and_keeps_its_card_layout(): void
+    {
+        [$sa, $sb] = [$this->supplierNamed('S-A'), $this->supplierNamed('S-B')];
+        $prG = $this->prAt('2026-10-01', [self::skd()]);
+        $this->quote($prG, $sa, '2026-10-15', 'USD', 'USD', [3.80]);
+        $this->quote($prG, $sb, '2026-10-15', 'USD', 'USD', [3.70]);
+        $url = route('purchasing.comparison.historical', ['pr_id' => $prG->getRouteKey()]);
+
+        // Flush (phpunit default): PR context + item picker on the left, the compact chart with its
+        // Show Chart dialog on the right, the quotation history grid with record zoom below the splitter.
+        $flush = $this->actingAs($this->purchasingUser)->get($url)->assertOk()->getContent();
+        $this->assertStringContainsString('id="historicalPrWorkbench360"', $flush);
+        $this->assertMatchesRegularExpression('/<div class="ui-workbench360__left"[^>]*data-historical-pr-context/', $flush);
+        $this->assertStringContainsString('data-ui-modal-open="#historicalPrChartDialog"', $flush);
+        $this->assertMatchesRegularExpression('/<dialog[^>]*id="historicalPrChartDialog"/', $flush);
+        $this->assertMatchesRegularExpression('/<dialog[^>]*id="historicalPrHistoryGrid-record"/', $flush);
+        $this->assertStringContainsString('<div class="tw:relative tw:w-full tw:h-56"', $flush);
+
+        // Card surface (flag off): the previous stacked layout, no workbench and no chart dialog.
+        config(['ui.flush_layout.enabled' => false]);
+        $card = $this->actingAs($this->purchasingUser)->get($url)->assertOk()->getContent();
+        $this->assertStringNotContainsString('historicalPrWorkbench360', $card);
+        $this->assertStringNotContainsString('id="historicalPrChartDialog"', $card);
+        $this->assertStringNotContainsString('data-ui-modal-open="#historicalPrChartDialog"', $card);
+        $this->assertMatchesRegularExpression('/<section class="tw:flex tw:flex-wrap[^"]*"[^>]*data-historical-pr-context/', $card);
+        $this->assertStringContainsString('<div class="tw:relative tw:w-full tw:h-72"', $card);
+        $this->assertStringContainsString('id="historicalPrHistoryGrid"', $card);
     }
 
     public function test_drawer_returns_a_price_only_history_split_by_size(): void

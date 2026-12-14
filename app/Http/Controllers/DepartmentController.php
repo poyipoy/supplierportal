@@ -8,6 +8,7 @@ use App\Http\Requests\Department\UpdateDepartmentRequest;
 use App\Http\Requests\Department\UpdateDepartmentStatusRequest;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\User;
 use App\Services\Employee\DepartmentService;
 use App\Services\UserPreferenceService;
 use App\Support\Grid\GridAction;
@@ -21,6 +22,7 @@ use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -133,7 +135,7 @@ class DepartmentController extends Controller
             },
         );
 
-        return GridResponse::fromPage(
+        $response = GridResponse::fromPage(
             page: $page,
             rowMapper: static function (Department $dept) use ($request, $routePrefix): array {
                 $showUrl = PortalPath::routePath($routePrefix.'.show', $dept, $request);
@@ -220,6 +222,7 @@ class DepartmentController extends Controller
                             'hash' => $dept->hash,
                             'name' => $dept->name,
                             'head_hash' => $dept->hasValidHead() ? ($dept->head?->hash ?? '') : '',
+                            'head_name' => $dept->hasValidHead() ? ($dept->head?->name ?? '') : '',
                             'has_invalid_head' => $isInvalidHead,
                             'dept_head_approval_mode' => $dept->deptHeadApprovalMode(),
                             'is_active' => (bool) $dept->is_active,
@@ -230,6 +233,10 @@ class DepartmentController extends Controller
                 );
             },
         );
+
+        PurchasingNavigation::rememberRowWindow($routePrefix.'.index', $response->rows);
+
+        return $response;
     }
 
     public function show(Request $request, Department $department, UserPreferenceService $preferences): View|JsonResponse
@@ -305,8 +312,11 @@ class DepartmentController extends Controller
         }
         $membersTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'departments.members', $request);
         $membersGridColumns = $this->memberGridColumns();
+        $canDrillToEmployee = $this->employeeShowRoute($request->user()) !== null;
+        $recordNav = PurchasingNavigation::recordWindowNavigation($routePrefix.'.index', $routePrefix.'.show', $department->getRouteKey());
 
         return view('departments.show', compact(
+            'recordNav',
             'department',
             'memberSearch',
             'assignableEmployees',
@@ -316,6 +326,7 @@ class DepartmentController extends Controller
             'membersPageSize',
             'membersTableViewPayload',
             'membersGridColumns',
+            'canDrillToEmployee',
         ));
     }
 
@@ -329,6 +340,7 @@ class DepartmentController extends Controller
             ->exists();
         $routePrefix = $this->routePrefix($request);
         $showUrl = PortalPath::routePath($routePrefix.'.show', $department, $request);
+        $employeeShowRoute = $this->employeeShowRoute($request->user());
 
         $query = Employee::query()
             ->where('employees.department_id', $department->id)
@@ -346,7 +358,7 @@ class DepartmentController extends Controller
             },
         );
 
-        return GridResponse::fromPage($page, static function (Employee $member) use ($hasOtherActiveDepartments, $showUrl): array {
+        return GridResponse::fromPage($page, static function (Employee $member) use ($hasOtherActiveDepartments, $showUrl, $employeeShowRoute, $request): array {
             $portalCell = $member->user !== null
                 ? GridCells::text(
                     raw: $member->user->email,
@@ -360,13 +372,22 @@ class DepartmentController extends Controller
             $bankFormatted = trim(implode(' · ', array_filter([$bankName, $bankNum])));
 
             $actions = [];
+            if ($employeeShowRoute !== null) {
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: PortalPath::routePath($employeeShowRoute, $member, $request),
+                    icon: 'eye',
+                    primary: true,
+                );
+            }
             if ($hasOtherActiveDepartments) {
                 $actions[] = GridAction::make(
                     key: 'move_member',
                     label: __('departments.actions.move_member'),
                     url: $showUrl,
                     method: 'POST',
-                    primary: true,
+                    primary: $employeeShowRoute === null,
                     tone: 'primary',
                     icon: 'arrow-right-left',
                 );
@@ -683,6 +704,15 @@ class DepartmentController extends Controller
         return 'admin.departments';
     }
 
+    private function employeeShowRoute(?User $user): ?string
+    {
+        return match ($user?->role) {
+            'admin', 'finance' => 'finance.employees.show',
+            'ga' => 'ga.employees.show',
+            default => null,
+        };
+    }
+
     private function memberGridColumnMap(): GridColumnMap
     {
         return new GridColumnMap([
@@ -712,6 +742,19 @@ class DepartmentController extends Controller
                 },
                 filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
                     GridEloquentFilters::applyRelatedText($q, 'user', 'users.email', $criterion);
+                },
+            ),
+            GridColumn::text(
+                key: 'bank_account',
+                searchable: false,
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applySubqueryText(
+                        $q,
+                        "TRIM(CONCAT_WS(' ', COALESCE(employees.bank_name, ''), COALESCE(employees.account_holder_name, '')))",
+                        $criterion,
+                    );
                 },
             ),
             GridColumn::enum(
@@ -766,7 +809,7 @@ class DepartmentController extends Controller
                 'minWidth' => 200,
                 'flex' => 1.1,
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'text',
             ],
             [
                 'field' => 'status',

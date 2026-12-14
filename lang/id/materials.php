@@ -53,6 +53,7 @@ return [
         'hs_code_matched_automatically' => 'HS Code cocok secara otomatis.',
         'hs_code_must_contain_exactly_eight_digits' => 'HS Code harus berisi tepat delapan digit.',
         'inner_diameter_must_be_smaller_than_outer_diameter' => 'Diameter dalam harus lebih kecil dari diameter luar.',
+        'invalid_unit' => 'Satuan yang dipilih tidak didukung.',
         'kept_inactive_for_reference' => 'Disimpan tidak aktif sebagai referensi.',
         'inactive_alternative_retained_for_audit' => 'Alternatif tidak aktif dipertahankan untuk audit; :selected dipilih.',
         'kg_per_unit_was_calculated_by_the_server' => 'KG per unit dihitung oleh server.',

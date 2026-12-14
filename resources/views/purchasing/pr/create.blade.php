@@ -4,49 +4,135 @@
 @section('page-title', __('purchasing.copy.create_purchase_requisition'))
 
 @section('content')
-<div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        'Purchase Requisition' => \App\Support\PurchasingNavigation::backUrl('purchasing.requisitions.index'),
-        __('purchasing.breadcrumbs.create') => null,
-    ]" />
+@php
+    $isFlush = \App\Support\Ui\Surface::flush();
+    $duplicateSource = $duplicatePr ?? null;
+    $selectedSupplierIds = collect(
+        session()->hasOldInput()
+            ? old('supplier_ids', [])
+            : ($duplicateSource ? $duplicateSource->invitedSuppliers->pluck('id')->all() : [])
+    );
+    if (old('supplier_id')) {
+        $selectedSupplierIds->push(old('supplier_id'));
+    }
 
-    <x-ui.page-header
-        :title="__('purchasing.copy.create_purchase_requisition')"
-        :eyebrow="__('purchasing.copy.purchasing_workflow')"
-        :description="__('purchasing.copy.select_the_procurement_period_designate_supplier_audience_and_specify_material_requirements')"
-    />
+    $initialItems = old('items');
+    if ($initialItems === null && $duplicateSource) {
+        $initialItems = $duplicateSource->items->map(static function ($row): array {
+            $arr = $row->toArray();
+            unset($arr['id']);
+            return $arr;
+        })->all();
+    }
+    $initialItemCount = is_array($initialItems) ? count($initialItems) : 0;
+@endphp
 
-    {{-- Main Sectioned Form --}}
+@if($isFlush)
+<div class="ui-infor-form ui-flush-edge" data-pr-infor-form>
+    <h1 class="tw:sr-only">{{ __('purchasing.copy.create_purchase_requisition') }}</h1>
+
     <form id="prForm" action="{{ route('purchasing.requisitions.store') }}" method="POST">
         @csrf
         <input type="hidden" name="return_url" value="{{ request('return_url') }}">
         <input type="hidden" name="action" id="formAction" value="draft">
+        <input type="hidden" name="save_mode" id="saveMode" value="exit">
+        <input type="hidden" name="supplier_selection_present" value="1">
+
+        @include('purchasing.pr._infor_form_header', [
+            'pr' => null,
+            'duplicatePr' => $duplicateSource,
+            'supplierModalId' => 'createSupplierPickerModal',
+            'selectedSupplierIds' => $selectedSupplierIds,
+        ])
+
+        <div class="ui-infor-form__lines-pane">
+            {{-- Mobile Material Cards & Modal Editor --}}
+            <div class="tw:p-3 tw:md:hidden">
+                @include('purchasing.pr._mobile_item_editor')
+            </div>
+
+            @include('purchasing.pr._infor_line_detail_bar')
+            <div class="ui-infor-form__lines-table-wrap tw:hidden tw:md:block" data-pr-lines-wrap>
+                <button
+                    type="button"
+                    class="ui-ag-corner-filter ui-infor-form__lines-corner-filter ui-focus-ring"
+                    data-pr-line-filter-toggle
+                    aria-pressed="true"
+                    data-ui-tooltip="{{ __('table.toolbar.filter_corner_tooltip') }}"
+                    data-ui-tooltip-placement="left"
+                    aria-label="{{ __('table.toolbar.filter_row') }}"
+                >
+                    <x-ui.icon name="list-filter" size="xs" class="ui-filter-icon-on" aria-hidden="true" />
+                    <x-ui.icon name="list-filter-off" size="xs" class="ui-filter-icon-off" hidden aria-hidden="true" />
+                </button>
+
+                <div id="prTableContainer" class="ui-table-responsive pr-form-table-scroll ui-table-sticky" role="region" tabindex="0" aria-label="{{ __('procurement.tables.pr_items') }}">
+                    <table class="ui-table ui-table--hover ui-table--sm tw:align-middle pr-items-table tw:mb-0 tw:text-ui-xs" id="itemsTable" data-adasi-matrix>
+                        <caption class="tw:sr-only">{{ __('purchasing.copy.required_material_entry_table_with_shape_aware_dimension_columns') }}</caption>
+                        @include('purchasing.pr._infor_lines_thead')
+                        <tbody id="itemsBody">
+                            @if(! empty($initialItems))
+                                @foreach($initialItems as $index => $item)
+                                    @include('purchasing.pr._item_row', ['index' => $index, 'item' => $item])
+                                @endforeach
+                            @endif
+                        </tbody>
+                        @include('purchasing.pr._form_totals')
+                    </table>
+                </div>
+                @include('purchasing.pr._infor_lines_scroll')
+            </div>
+
+            <div class="ui-infor-form__statusbar">
+                <p id="prFormTotalsStatus" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant" role="note" data-default-text="{{ __('procurement.totals.server_calculated_hint') }}">
+                    {{ __('procurement.totals.server_calculated_hint') }}
+                </p>
+                <div class="tw:flex tw:items-center tw:gap-3 ui-tabular-nums">
+                    <span>{{ __('procurement.totals.total_qty') }}: <strong data-pr-summary-qty>0</strong></span>
+                    <span>{{ __('procurement.totals.total_kg') }}: <strong data-pr-summary-kg>0 kg</strong></span>
+                </div>
+            </div>
+
+            @error('items') <div class="tw:text-error tw:text-ui-xs tw:px-4 tw:py-1.5">{{ $message }}</div> @enderror
+            <div id="noItemAlert" class="tw:text-error tw:text-ui-xs tw:px-4 tw:py-1.5 tw:hidden" role="alert" aria-live="assertive">{{ __('purchasing.copy.at_least_1_material_row_is_required_before_saving_or_submitting') }}</div>
+        </div>
+    </form>
+</div>
+@else
+<div class="tw:grid tw:gap-4">
+    <x-ui.page-header
+        :title="__('purchasing.copy.create_purchase_requisition')"
+        :eyebrow="__('purchasing.copy.purchasing_workflow')"
+        :description="__('purchasing.copy.select_the_procurement_period_designate_supplier_audience_and_specify_material_requirements')"
+        :breadcrumbs="[
+            'Purchase Requisition' => \App\Support\PurchasingNavigation::backUrl('purchasing.requisitions.index'),
+            __('purchasing.breadcrumbs.create') => null,
+        ]"
+    />
+
+    <form id="prForm" action="{{ route('purchasing.requisitions.store') }}" method="POST">
+        @csrf
+        <input type="hidden" name="return_url" value="{{ request('return_url') }}">
+        <input type="hidden" name="action" id="formAction" value="draft">
+        <input type="hidden" name="save_mode" id="saveMode" value="exit">
         <input type="hidden" name="supplier_selection_present" value="1">
 
         <div class="tw:grid tw:gap-5">
-            {{-- Section 1: General Information --}}
             <x-ui.form-section
                 :title="__('purchasing.copy.general_information')"
                 :description="__('purchasing.copy.define_the_procurement_context_invitation_scope_and_requisition_remarks')"
             >
-                <div class="{{ \App\Support\Ui\Surface::flush() ? 'ui-field-grid' : 'tw:grid tw:gap-4 tw:sm:grid-cols-2 tw:lg:grid-cols-3' }}">
+                <div class="tw:grid tw:gap-4 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
                     <x-ui.select name="period_id" id="period_id" :label="__('purchasing.copy.quotation_period')" class="pr-period-field" required>
                         <option value="">{{ __('purchasing.copy.select_period') }}</option>
                         @foreach($periods as $period)
-                            <option value="{{ $period->id }}" {{ old('period_id') == $period->id ? 'selected' : '' }}>
+                            <option value="{{ $period->id }}" {{ old('period_id', $duplicateSource?->period_id) == $period->id ? 'selected' : '' }}>
                                 {{ $period->display_label }}
                             </option>
                         @endforeach
                     </x-ui.select>
 
                     <div class="tw:min-w-0">
-                        @php
-                            $selectedSupplierIds = collect(old('supplier_ids', []));
-                            if (old('supplier_id')) {
-                                $selectedSupplierIds->push(old('supplier_id'));
-                            }
-                        @endphp
                         @include('purchasing.pr._supplier_picker_modal', [
                             'modalId' => 'createSupplierPickerModal',
                             'suppliers' => $suppliers,
@@ -59,17 +145,16 @@
                             name="notes"
                             id="notes"
                             :label="__('purchasing.copy.additional_remarks_notes')"
-                            :value="old('notes')"
+                            :value="old('notes', $duplicateSource?->notes)"
                             rows="2"
                             :placeholder="__('purchasing.copy.e_g_required_delivery_cikarang_plant_strict_thickness_tolerance')"
                         />
                     </div>
 
-                    @include('purchasing.pr._logistics_fields', ['pr' => null])
+                    @include('purchasing.pr._logistics_fields', ['pr' => $duplicateSource])
                 </div>
             </x-ui.form-section>
 
-            {{-- Section 2: Material Requirements --}}
             <x-ui.form-section
                 :title="__('purchasing.copy.material_requirements')"
                 :description="__('purchasing.copy.add_materials_from_master_data_specify_dimensional_shapes_and_inspect_auto_computed_weights')"
@@ -85,49 +170,15 @@
                     </div>
                 </x-slot:actions>
 
-                {{-- Mobile Material Cards & Modal Editor --}}
                 @include('purchasing.pr._mobile_item_editor')
 
                 <div id="prTableContainer" class="ui-table-responsive pr-form-table-scroll ui-table-sticky tw:border tw:border-outline-variant tw:rounded-ui-sm tw:hidden tw:md:block" role="region" tabindex="0" aria-label="{{ __('procurement.tables.pr_items') }}">
                     <table class="ui-table ui-table--bordered ui-table--hover ui-table--sm tw:align-middle pr-items-table tw:mb-0 tw:text-ui-xs" id="itemsTable" data-adasi-matrix>
                         <caption class="tw:sr-only">{{ __('purchasing.copy.required_material_entry_table_with_shape_aware_dimension_columns') }}</caption>
-                        <colgroup>
-                            <col style="width: 48px; min-width: 48px;">
-                            <col style="width: 250px; min-width: 250px;">
-                            <col style="width: 165px; min-width: 165px;">
-                            <col style="width: 210px; min-width: 210px;">
-                            <col style="width: 110px; min-width: 110px;">
-                            <col style="width: 78px; min-width: 78px;">
-                            <col style="width: 100px; min-width: 100px;">
-                            <col style="width: 100px; min-width: 100px;">
-                            <col style="width: 100px; min-width: 100px;">
-                            <col style="width: 100px; min-width: 100px;">
-                            <col style="width: 100px; min-width: 100px;">
-                            <col style="width: 160px; min-width: 160px;">
-                            <col style="width: 130px; min-width: 130px;">
-                            <col style="width: 180px; min-width: 180px;">
-                            <col style="width: 88px; min-width: 88px;">
-                        </colgroup>
-                        <thead class="tw:text-center">
-                            <tr class="pr-group-header">
-                                <th scope="col" class="pr-sticky-number" data-matrix-sticky="start" data-matrix-col="number">{{ __('purchasing.copy.no') }}</th>
-                                <th scope="col" class="pr-sticky-material" data-matrix-sticky="start" data-matrix-col="material">{{ __('purchasing.copy.material') }} <span class="tw:text-error">*</span></th>
-                                <th scope="col">HS Code</th>
-                                <th scope="col">{{ __('purchasing.copy.grade') }}</th>
-                                <th scope="col">{{ __('purchasing.copy.shape') }}</th>
-                                <th scope="col">{{ __('purchasing.copy.qty') }} <span class="tw:text-error">*</span></th>
-                                @foreach(\App\Models\PrItem::FIXED_DIMENSION_ORDER as $dimensionField)
-                                    <th scope="col">{{ \App\Models\PrItem::dimensionLabel($dimensionField) }} (mm)</th>
-                                @endforeach
-                                <th scope="col">{{ __('purchasing.copy.weight_unit_kg_e8ab70') }}</th>
-                                <th scope="col">{{ __('procurement.totals.total_kg') }}</th>
-                                <th scope="col">{{ __('purchasing.copy.remark') }}</th>
-                                <th scope="col" class="pr-sticky-action" data-matrix-sticky="end" data-matrix-col="action">{{ __('purchasing.copy.action') }}</th>
-                            </tr>
-                        </thead>
+                        @include('purchasing.pr._infor_lines_thead')
                         <tbody id="itemsBody">
-                            @if(old('items'))
-                                @foreach(old('items') as $index => $item)
+                            @if(! empty($initialItems))
+                                @foreach($initialItems as $index => $item)
                                     @include('purchasing.pr._item_row', ['index' => $index, 'item' => $item])
                                 @endforeach
                             @endif
@@ -144,7 +195,6 @@
             </x-ui.form-section>
         </div>
 
-        {{-- Sticky Action Bar --}}
         <x-ui.action-bar class="tw:mt-6">
             <x-slot:left>
                 <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.requisitions.index')" variant="ghost" size="sm">
@@ -165,10 +215,14 @@
         </x-ui.action-bar>
     </form>
 </div>
+@endif
 
 @include('purchasing.pr._import')
 
-{{-- Template for new row --}}
+@once('adasi-lookup-modal')
+    <x-ui.lookup-modal />
+@endonce
+
 <template id="rowTemplate">
     @include('purchasing.pr._item_row', ['index' => '{INDEX}', 'item' => null])
 </template>
@@ -177,7 +231,7 @@
 
 @push('scripts')
 <script>
-    let itemIndex = {{ old('items') ? count(old('items')) : 0 }};
+    let itemIndex = {{ $initialItemCount }};
 
     @include('purchasing.pr._material_shape_script')
 
@@ -250,7 +304,6 @@
             return;
         }
 
-        // Clean up completely blank unconfigured rows before submission if multiple rows exist
         pruneBlankPrRows();
 
         const form = document.getElementById('prForm');
@@ -281,7 +334,6 @@
             return;
         }
 
-        // Clean up completely blank unconfigured rows before submission if multiple rows exist
         pruneBlankPrRows();
 
         const form = document.getElementById('prForm');
@@ -317,7 +369,6 @@
         function bootPrCreate() {
             document.getElementById('btnAddRow')?.addEventListener('click', () => addRow());
 
-            // Add one empty row initially if old input doesn't exist and on desktop
             if (!document.querySelector('#itemsBody tr')) {
                 if (window.innerWidth >= 768) {
                     addRow();
@@ -327,14 +378,12 @@
             }
             renderMobileMaterialCards();
 
-            // Prevent accidental form submission on Enter in fields
             document.getElementById('prForm')?.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter' && event.target instanceof Element && event.target.matches('input, select')) {
                     event.preventDefault();
                 }
             });
 
-            // Horizontal drag-to-scroll for items table
             const prScroll = document.querySelector('.pr-form-table-scroll');
             if (prScroll) {
                 let isDown = false;

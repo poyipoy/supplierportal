@@ -5,18 +5,16 @@
 
 @section('content')
 <div class="quotation-page tw:grid tw:min-w-0 tw:max-w-full tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('purchasing.breadcrumbs.quotation_periods') => route('supplier.quotations.index'),
-        ($pr->period->display_label ?? __('purchasing.breadcrumbs.requisitions')) => route('supplier.quotations.period', $pr->period_id),
-        ($quotation?->status === 'revision_requested' ? __('purchasing.breadcrumbs.revise_quotation') : __('purchasing.breadcrumbs.submit_quotation')) => null,
-    ]" />
-
     <x-ui.page-header
         :title="$quotation?->status === 'revision_requested' ? __('supplier.audit_ui.revise_quotation') : __('supplier.copy.create_quotation')"
         :eyebrow="__('supplier.copy.supplier_proposal_entry')"
         :description="__($shipmentMtcEnabled ? 'supplier.page.quotation_help_shipment_mtc' : 'supplier.page.quotation_help', ['reference' => $pr->pr_number ?? __('terms.purchase_requisition')])"
+        :breadcrumbs="[
+            __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
+            __('purchasing.breadcrumbs.quotation_periods') => route('supplier.quotations.index'),
+            ($pr->period->display_label ?? __('purchasing.breadcrumbs.requisitions')) => route('supplier.quotations.period', $pr->period_id),
+            ($quotation?->status === 'revision_requested' ? __('purchasing.breadcrumbs.revise_quotation') : __('purchasing.breadcrumbs.submit_quotation')) => null,
+        ]"
     >
         <x-slot:meta>
             @if($quotation?->status === 'revision_requested')

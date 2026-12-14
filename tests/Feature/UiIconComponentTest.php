@@ -61,4 +61,13 @@ class UiIconComponentTest extends TestCase
             $this->assertSame(rtrim(Blade::render($tag)), rtrim($stale), $tag);
         }
     }
+
+    public function test_list_filter_off_renders_slashed_filter_icon(): void
+    {
+        $html = Blade::render('<x-ui.icon name="list-filter-off" size="xs" class="ui-filter-icon-off" hidden />');
+
+        $this->assertStringStartsWith('<svg width="14" height="14" stroke-width="1.75" focusable="false" aria-hidden="true" class="ui-icon ui-filter-icon-off" hidden', $html);
+        $this->assertStringContainsString('d="M8.5 5H22"', $html);
+        $this->assertStringContainsString('d="m2 2 20 20"', $html);
+    }
 }

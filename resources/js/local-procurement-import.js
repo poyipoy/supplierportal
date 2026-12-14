@@ -148,9 +148,11 @@ export function bootLocalProcurementImports(root = document) {
         const announcer = document.createElement('div');
         announcer.className = 'tw:sr-only'; announcer.setAttribute('aria-live', 'polite');
         statusPanel.append(filename, progress, countLabel, meter, helper, retry, announcer);
-        (modal.querySelector('.modal-header') ?? modal.querySelector('.modal-body')).append(statusPanel);
+        const bodyHost = modal.querySelector('.modal-body');
+        (modal.querySelector('[data-import-status-host]') ?? modal.querySelector('.modal-header') ?? bodyHost).append(statusPanel);
         const warnings = document.createElement('ul');
-        modal.querySelector('.modal-body').append(warnings);
+        warnings.className = 'tw:m-0 tw:ps-4 tw:space-y-0.5 tw:text-ui-xs tw:text-warning-container-foreground';
+        (modal.querySelector('[data-import-warnings-host]') ?? bodyHost).append(warnings);
         const controls = document.createElement('div');
         controls.className = 'tw:flex tw:items-center tw:gap-2 tw:py-2';
         const previous = document.createElement('button');
@@ -159,6 +161,10 @@ export function bootLocalProcurementImports(root = document) {
         const reload = document.createElement('button');
         const pageLabel = document.createElement('span');
         [previous, next, cancel, reload].forEach(button => { button.type = 'button'; button.className = 'ui-data-action ui-motion ui-focus-ring'; });
+        const reloadHost = modal.querySelector('[data-import-reload-host]');
+        if (reloadHost && reloadHost !== bodyHost) {
+            reload.className = 'ui-ag-command ui-motion ui-focus-ring tw:font-bold';
+        }
         previous.textContent = config.dataset.previous;
         next.textContent = config.dataset.next;
         cancel.textContent = config.dataset.cancel;
@@ -168,9 +174,9 @@ export function bootLocalProcurementImports(root = document) {
         controls.append(previous, pageLabel, next);
         statusPanel.append(cancel);
         cancel.hidden = true;
-        modal.querySelector('.modal-body').append(controls);
+        (modal.querySelector('[data-import-controls-host]') ?? bodyHost).append(controls);
         // Footer selalu terlihat; ujung body tertutup tabel pratinjau yang panjang.
-        (modal.querySelector('.modal-footer') ?? controls).prepend(reload);
+        (reloadHost ?? modal.querySelector('.modal-footer') ?? controls).prepend(reload);
         controls.hidden = true;
         let statusUrl = null;
         let last = null;
@@ -789,6 +795,8 @@ export function bootLocalProcurementImports(root = document) {
                 if (step.dataset.importStep === '1') step.setAttribute('aria-current', 'step');
                 else step.removeAttribute?.('aria-current');
             });
+            const defaultTab = modal.querySelector('[role="tab"][data-ui-tab]');
+            if (defaultTab && defaultTab !== bodyHost) window.AdasiTabs?.show?.(defaultTab);
             if (!clearFile) return;
             const input = find('File');
             const dropzone = input?.closest('[x-data]');

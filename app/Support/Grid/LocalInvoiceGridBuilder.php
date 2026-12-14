@@ -4,12 +4,12 @@ namespace App\Support\Grid;
 
 use App\Models\LocalInvoice;
 use App\Models\SupplierOverpaymentRefund;
-use App\Models\User;
 use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -291,6 +291,12 @@ final class LocalInvoiceGridBuilder
             ->values()
             ->all();
 
+        PurchasingNavigation::rememberRowWindow(match ($profile) {
+            self::PROFILE_ACCOUNTING => 'accounting.invoices.index',
+            self::PROFILE_LOCAL_SUPPLIER => 'local-supplier.invoices.index',
+            default => 'finance.invoices.index',
+        }, $rows);
+
         return [
             'page' => $page,
             'rows' => $rows,
@@ -300,16 +306,7 @@ final class LocalInvoiceGridBuilder
 
     private function assertValidSupplierHashid(mixed $rawSupplier): void
     {
-        if ($rawSupplier === null || $rawSupplier === '') {
-            return;
-        }
-
-        abort_unless(is_string($rawSupplier) && ! ctype_digit(trim($rawSupplier)), 404);
-        $user = (new User)->resolveRouteBinding(trim($rawSupplier));
-        abort_unless(
-            $user instanceof User && ($user->hasSupplierScope('local') || LocalInvoice::where('supplier_id', $user->id)->exists()),
-            404
-        );
+        InvoiceQuery::resolveSupplierIds($rawSupplier, 404, true);
     }
 
     private function columnMap(string $profile, bool $includePaymentDate, ?string $lockedStatus): GridColumnMap

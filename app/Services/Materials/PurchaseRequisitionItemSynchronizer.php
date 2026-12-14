@@ -91,6 +91,7 @@ final class PurchaseRequisitionItemSynchronizer
             $input = $item->only([
                 'material_master_id',
                 'quantity',
+                'unit',
                 'shape',
                 'thickness',
                 'd_inner',

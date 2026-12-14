@@ -28,6 +28,14 @@
     }
     $isAddOld = $oldModal === 'add';
     $isEditOld = $oldModal === 'edit';
+    $addOldHeadHash = $isAddOld ? (string) old('head_employee_id', '') : '';
+    $addOldHeadLabel = $addOldHeadHash !== ''
+        ? (string) ($headCandidates->firstWhere('hash', $addOldHeadHash)?->name ?? '')
+        : '';
+    $editOldHeadHash = $isEditOld ? (string) old('head_employee_id', '') : '';
+    $editOldHeadLabel = $editOldHeadHash !== ''
+        ? (string) ($headCandidates->firstWhere('hash', $editOldHeadHash)?->name ?? '')
+        : '';
 @endphp
 
 <div class="tw:grid tw:gap-3"@if($reopenModalId) data-reopen-department-modal="{{ $reopenModalId }}"@endif>
@@ -86,22 +94,53 @@
 </div>
 
 {{-- Create Department Modal (outside grid section so shortcuts never fire from inside the dialog) --}}
-<dialog class="ui-native-dialog ui-density-modal" id="addDepartmentModal" aria-labelledby="addDepartmentModalTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="addDepartmentModal" aria-labelledby="addDepartmentModalTitle" closedby="any">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" action="{{ route($resolvedPrefix.'.store') }}">
+        <form method="POST" action="{{ route($resolvedPrefix.'.store') }}" class="modal-content">
             @csrf
             <input type="hidden" name="_department_modal" value="add">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="addDepartmentModalTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('departments.actions.add') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 id="addDepartmentModalTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('departments.actions.add') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+            </div>
+
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <x-ui.icon name="plus" size="xs" aria-hidden="true" />
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('departments.actions.create') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('departments.actions.cancel') }}</span>
+                    </button>
                 </div>
-                <div class="modal-body tw:space-y-4 tw:text-ui-xs">
-                    <div>
-                        <label for="add-department-name" class="ui-label tw:mb-1 tw:font-semibold">
-                            {{ __('departments.fields.name') }}
-                            <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
-                        </label>
+                @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                    <div class="ui-infor-dialog__commands-group">
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.help') }}"
+                            aria-expanded="false"
+                            aria-controls="addDepartmentModalHelp"
+                            data-ui-tooltip="{{ __('table.toolbar.help') }}"
+                            data-infor-help-toggle
+                        >
+                            <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                        </button>
+                    </div>
+                @endif
+            </div>
+
+            @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                <p id="addDepartmentModalHelp" class="ui-infor-dialog__help" hidden>{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
+            @endif
+
+            <div class="modal-body tw:space-y-4">
+                <div class="ui-infor-dialog__fields">
+                    <label for="add-department-name" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __('departments.fields.name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
                         <input
                             id="add-department-name"
                             type="text"
@@ -121,72 +160,109 @@
                         @endif
                     </div>
 
-                    <div>
-                        <x-ui.searchable-select
+                    <label for="add-department-head" class="ui-infor-dialog__label">
+                        {{ __('departments.fields.head') }}:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="employees"
                             name="head_employee_id"
                             id="add-department-head"
-                            :label="__('departments.fields.head')"
+                            mode="select"
+                            context="local"
+                            value-key="hash"
+                            :value="$addOldHeadHash"
+                            :display-value="$addOldHeadLabel"
                             :placeholder="__('departments.fields.head_placeholder')"
-                            :options="$headSelectOptions"
-                            :value="$isAddOld ? old('head_employee_id') : ''"
-                            :error="$isAddOld ? $errors->first('head_employee_id') : null"
                             :clearable="true"
-                            size="sm"
+                            :input-class="$isAddOld && $errors->has('head_employee_id') ? 'is-invalid' : ''"
                         />
+                        @if($isAddOld && $errors->has('head_employee_id'))
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">
+                                {{ $errors->first('head_employee_id') }}
+                            </p>
+                        @endif
                     </div>
+
                     @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
-                        <div>
-                            <label for="add-department-approval-mode" class="ui-label tw:mb-1 tw:font-semibold">
-                                {{ __('departments.fields.dept_head_approval_mode') }}
-                            </label>
-                            <select id="add-department-approval-mode" name="dept_head_approval_mode" class="ui-select ui-select--sm">
+                        <label for="add-department-approval-mode" class="ui-infor-dialog__label">
+                            {{ __('departments.fields.dept_head_approval_mode') }}:
+                        </label>
+                        <div class="ui-infor-dialog__control">
+                            <select id="add-department-approval-mode" name="dept_head_approval_mode" class="ui-select ui-select--sm" aria-describedby="add-department-approval-mode-help">
                                 @foreach(\App\Models\Department::DEPT_HEAD_MODES as $modeOption)
                                     <option value="{{ $modeOption }}" @selected(($isAddOld ? old('dept_head_approval_mode', \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) : \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) === $modeOption)>
                                         {{ __('departments.dept_head_modes.'.$modeOption) }}
                                     </option>
                                 @endforeach
                             </select>
-                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
+                            <p id="add-department-approval-mode-help" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
                         </div>
                     @endif
                 </div>
-                <div class="modal-footer tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                        <span>{{ __('departments.actions.cancel') }}</span>
-                    </x-ui.button>
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <x-ui.icon name="plus" size="sm" />
-                        <span>{{ __('departments.actions.create') }}</span>
-                    </x-ui.button>
-                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('departments.actions.add') }}</span>
+                <span>{{ __('departments.fields.name') }}</span>
             </div>
         </form>
     </div>
 </dialog>
 
 {{-- Reusable Edit Department Modal --}}
-<dialog class="ui-native-dialog ui-density-modal" id="editDepartmentModal" aria-labelledby="editDepartmentModalTitle" closedby="any">
+<dialog class="ui-native-dialog ui-infor-dialog ui-density-modal" id="editDepartmentModal" aria-labelledby="editDepartmentModalTitle" closedby="any">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form id="editDepartmentForm" method="POST" action="{{ $isEditOld ? (string) old('_edit_action', '') : '' }}">
+        <form id="editDepartmentForm" method="POST" action="{{ $isEditOld ? (string) old('_edit_action', '') : '' }}" class="modal-content">
             @csrf
             @method('PUT')
             <input type="hidden" name="_department_modal" value="edit">
             <input type="hidden" name="_edit_action" id="editDepartmentActionInput" value="{{ $isEditOld ? (string) old('_edit_action', '') : '' }}">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2 id="editDepartmentModalTitle" class="modal-title tw:text-ui-lg tw:font-bold">{{ __('departments.actions.edit') }}</h2>
-                    <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
-                </div>
-                <div class="modal-body tw:space-y-4 tw:text-ui-xs">
-                    <div id="editDepartmentInvalidHeadNotice" hidden>
-                        <x-ui.alert tone="warning">{{ __('departments.status.head_inactive_notice') }}</x-ui.alert>
-                    </div>
+            <div class="modal-header tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <h2 id="editDepartmentModalTitle" class="modal-title tw:m-0 tw:truncate tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('departments.actions.edit') }}</h2>
+                <x-ui.icon-button icon="x" variant="ghost" size="sm" :label="__('local_invoice.actions.close')" data-ui-modal-close />
+            </div>
 
-                    <div>
-                        <label for="edit-department-name" class="ui-label tw:mb-1 tw:font-semibold">
-                            {{ __('departments.fields.name') }}
-                            <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>
-                        </label>
+            <div class="ui-infor-dialog__commands" role="toolbar" aria-label="{{ __('table.record_dialog.toolbar_label') }}">
+                <div class="ui-infor-dialog__commands-group">
+                    <button type="submit" class="ui-ag-command ui-motion ui-focus-ring">
+                        <span class="ui-ag-command__label tw:font-bold">{{ __('departments.actions.save') }}</span>
+                    </button>
+                    <button type="button" class="ui-ag-command ui-motion ui-focus-ring" data-ui-modal-close>
+                        <span class="ui-ag-command__label">{{ __('departments.actions.cancel') }}</span>
+                    </button>
+                </div>
+                @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                    <div class="ui-infor-dialog__commands-group">
+                        <button
+                            type="button"
+                            class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
+                            aria-label="{{ __('table.toolbar.help') }}"
+                            aria-expanded="false"
+                            aria-controls="editDepartmentModalHelp"
+                            data-ui-tooltip="{{ __('table.toolbar.help') }}"
+                            data-infor-help-toggle
+                        >
+                            <x-ui.icon name="circle-help" size="sm" aria-hidden="true" />
+                        </button>
+                    </div>
+                @endif
+            </div>
+
+            @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
+                <p id="editDepartmentModalHelp" class="ui-infor-dialog__help" hidden>{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
+            @endif
+
+            <div class="modal-body tw:space-y-4">
+                <div id="editDepartmentInvalidHeadNotice" hidden>
+                    <x-ui.alert tone="warning">{{ __('departments.status.head_inactive_notice') }}</x-ui.alert>
+                </div>
+
+                <div class="ui-infor-dialog__fields">
+                    <label for="edit-department-name" class="ui-infor-dialog__label ui-infor-dialog__label--required">
+                        {{ __('departments.fields.name') }} <span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>:
+                    </label>
+                    <div class="ui-infor-dialog__control">
                         <input
                             id="edit-department-name"
                             type="text"
@@ -205,43 +281,51 @@
                         @endif
                     </div>
 
-                    <div>
-                        <x-ui.searchable-select
+                    <label for="edit-department-head" class="ui-infor-dialog__label">
+                        {{ __('departments.fields.head') }}:
+                    </label>
+                    <div class="ui-infor-dialog__control">
+                        <x-ui.browse-field
+                            entity="employees"
                             name="head_employee_id"
                             id="edit-department-head"
-                            :label="__('departments.fields.head')"
+                            mode="select"
+                            context="local"
+                            value-key="hash"
+                            :value="$editOldHeadHash"
+                            :display-value="$editOldHeadLabel"
                             :placeholder="__('departments.fields.head_placeholder')"
-                            :options="$headSelectOptions"
-                            :value="$isEditOld ? (string) old('head_employee_id', '') : ''"
-                            :error="$isEditOld ? $errors->first('head_employee_id') : null"
                             :clearable="true"
-                            size="sm"
+                            :input-class="$isEditOld && $errors->has('head_employee_id') ? 'is-invalid' : ''"
                         />
+                        @if($isEditOld && $errors->has('head_employee_id'))
+                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">
+                                {{ $errors->first('head_employee_id') }}
+                            </p>
+                        @endif
                     </div>
+
                     @if(auth()->user()?->isFinance() || auth()->user()?->isAdmin())
-                        <div>
-                            <label for="edit-department-approval-mode" class="ui-label tw:mb-1 tw:font-semibold">
-                                {{ __('departments.fields.dept_head_approval_mode') }}
-                            </label>
-                            <select id="edit-department-approval-mode" name="dept_head_approval_mode" class="ui-select ui-select--sm">
+                        <label for="edit-department-approval-mode" class="ui-infor-dialog__label">
+                            {{ __('departments.fields.dept_head_approval_mode') }}:
+                        </label>
+                        <div class="ui-infor-dialog__control">
+                            <select id="edit-department-approval-mode" name="dept_head_approval_mode" class="ui-select ui-select--sm" aria-describedby="edit-department-approval-mode-help">
                                 @foreach(\App\Models\Department::DEPT_HEAD_MODES as $modeOption)
                                     <option value="{{ $modeOption }}" @selected(($isEditOld ? (string) old('dept_head_approval_mode', \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) : \App\Models\Department::DEPT_HEAD_MODE_DEFAULT) === $modeOption)>
                                         {{ __('departments.dept_head_modes.'.$modeOption) }}
                                     </option>
                                 @endforeach
                             </select>
-                            <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
+                            <p id="edit-department-approval-mode-help" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('departments.fields.dept_head_approval_mode_help') }}</p>
                         </div>
                     @endif
                 </div>
-                <div class="modal-footer tw:gap-2">
-                    <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>
-                        <span>{{ __('departments.actions.cancel') }}</span>
-                    </x-ui.button>
-                    <x-ui.button type="submit" variant="primary" size="sm">
-                        <span>{{ __('departments.actions.save') }}</span>
-                    </x-ui.button>
-                </div>
+            </div>
+
+            <div class="ui-infor-dialog__statusbar">
+                <span>{{ __('departments.actions.edit') }}</span>
+                <span>{{ __('departments.fields.name') }}</span>
             </div>
         </form>
     </div>
@@ -284,9 +368,15 @@
                     if (modeSelect) modeSelect.value = dept.dept_head_approval_mode || 'default';
                     if (invalidNotice) invalidNotice.hidden = !dept.has_invalid_head;
 
-                    window.dispatchEvent(new CustomEvent('set-select-value', {
-                        detail: { id: 'edit-department-head', value: dept.head_hash || '', silent: true },
-                    }));
+                    const headValInput = document.getElementById('edit-department-head_value');
+                    const headDisplayInput = document.getElementById('edit-department-head');
+                    const headHash = String(dept.head_hash || '');
+                    if (headValInput) headValInput.value = headHash;
+                    if (headDisplayInput) {
+                        headDisplayInput.value = headHash ? String(dept.head_name || '') : '';
+                        const clearBtn = headDisplayInput.closest('[data-ui-browse-field]')?.querySelector('[data-ui-browse-clear]');
+                        if (clearBtn) clearBtn.hidden = headHash === '';
+                    }
 
                     const dialog = document.getElementById('editDepartmentModal');
                     if (dialog) {

@@ -104,13 +104,21 @@ function resolveDatePickerTrigger(element) {
     return resolveDatePicker(element)?.querySelector?.('[data-calendar-trigger]') || null;
 }
 
+function resolveBrowseFieldTarget(element) {
+    const container = element?.closest?.('[data-ui-browse-field]');
+    if (!container) return null;
+
+    return container.querySelector?.('[data-ui-browse-display], [data-ui-browse-trigger]') || null;
+}
+
 function resolveFocusTarget(element) {
     if (!element) return null;
     const comboboxTrigger = element.closest?.('[x-data^="searchableSelect"], [data-adasi-select]')?.querySelector?.('[role="combobox"]');
     const dateTrigger = resolveDatePickerTrigger(element);
     const fileTrigger = resolveFileUploadFocusTarget(element);
+    const browseTarget = resolveBrowseFieldTarget(element);
 
-    return comboboxTrigger || dateTrigger || fileTrigger || element;
+    return comboboxTrigger || dateTrigger || fileTrigger || browseTarget || element;
 }
 
 function focusResolvedTarget(element) {
@@ -224,28 +232,31 @@ function createErrorSummaryIcon(doc) {
 }
 
 function renderInlineError(field, message) {
-    if (!field || field.type === 'hidden') return;
+    const browseContainer = field?.closest?.('[data-ui-browse-field]');
+    if (!field || (field.type === 'hidden' && !browseContainer)) return;
     // <x-ui.file-upload> dropzones render their own error from `adasi:form-errors`.
     if (field.type === 'file' && field.closest('[x-data^="adasiFileUploadComponent"]')) return;
 
+    const targetField = browseContainer ? (resolveBrowseFieldTarget(field) || field) : field;
     const doc = field.ownerDocument || globalThis.document;
     const note = doc.createElement('p');
-    const errorId = field.id
-        ? `${field.id}-async-error`
+    const errorId = targetField.id
+        ? `${targetField.id}-async-error`
         : `adasi-field-async-error-${++generatedErrorSeq}`;
     note.id = errorId;
     note.className = 'tw:m-0 tw:mt-1 tw:text-ui-xs tw:font-semibold tw:text-error';
     note.setAttribute('data-async-error', '');
     note.textContent = message;
 
-    markFieldInvalid(field, errorId);
+    markFieldInvalid(targetField, errorId);
     const dateTrigger = resolveDatePickerTrigger(field);
-    if (dateTrigger && dateTrigger !== field) {
+    if (dateTrigger && dateTrigger !== targetField) {
         markFieldInvalid(dateTrigger, errorId);
     }
 
     const datePicker = resolveDatePicker(field);
     const anchor = field.closest?.('[data-async-error-anchor]')
+        || browseContainer
         || datePicker
         || field.closest?.('[x-data^="searchableSelect"]')
         || field.closest?.('fieldset')
@@ -566,16 +577,8 @@ function onSummaryClick(event) {
     focusField(field);
 }
 
-function onFilesChanged(event) {
-    const target = event.target;
-    const form = target?.closest?.('form[data-async-submit]');
-    if (!(form instanceof HTMLFormElement) || Number(event.detail?.count ?? 0) <= 0) return;
-
-    const inputId = event.detail?.id;
-    const input = inputId ? form.querySelector(`#${CSS.escape(inputId)}`) : null;
-    const baseName = String(input?.name || '').replace(/\[\]$/, '');
-    if (!baseName) return;
-
+function clearSummaryKeys(form, baseName) {
+    if (!form || !baseName) return;
     const summary = form.querySelector('[data-async-error-summary]');
     if (!summary || summary.hidden) return;
 
@@ -593,6 +596,47 @@ function onFilesChanged(event) {
     }
 }
 
+function onFilesChanged(event) {
+    const target = event.target;
+    const form = target?.closest?.('form[data-async-submit]');
+    if (!(form instanceof HTMLFormElement) || Number(event.detail?.count ?? 0) <= 0) return;
+
+    const inputId = event.detail?.id;
+    const input = inputId ? form.querySelector(`#${CSS.escape(inputId)}`) : null;
+    const baseName = String(input?.name || '').replace(/\[\]$/, '');
+    if (!baseName) return;
+
+    clearSummaryKeys(form, baseName);
+}
+
+function onLookupPicked(event) {
+    const fieldEl = event.target?.closest?.('[data-ui-browse-field]');
+    const form = fieldEl?.closest?.('form[data-async-submit]');
+    if (!(form instanceof HTMLFormElement)) return;
+
+    const valInput = fieldEl.querySelector('[data-ui-browse-value]');
+    const displayTarget = resolveBrowseFieldTarget(valInput || fieldEl);
+    const baseName = String(valInput?.name || '').replace(/\[\]$/, '');
+    const pickedValue = String(event.detail?.value ?? valInput?.value ?? '').trim();
+    const hasValues = pickedValue !== '' || (Array.isArray(event.detail?.values) && event.detail.values.length > 0);
+    if (!hasValues) return;
+
+    if (displayTarget) {
+        const errorId = displayTarget.getAttribute('data-async-error-id');
+        if (errorId) {
+            const described = (displayTarget.getAttribute('aria-describedby') || '').split(/\s+/).filter((id) => id && id !== errorId);
+            if (described.length) displayTarget.setAttribute('aria-describedby', described.join(' '));
+            else displayTarget.removeAttribute('aria-describedby');
+            displayTarget.removeAttribute('data-async-error-id');
+            form.querySelector(`#${CSS.escape(errorId)}[data-async-error]`)?.remove();
+        }
+        displayTarget.removeAttribute('aria-invalid');
+        displayTarget.removeAttribute('data-async-invalid');
+    }
+
+    if (baseName) clearSummaryKeys(form, baseName);
+}
+
 function onDialogClose(event) {
     const dialog = event.target;
     if (!(dialog instanceof HTMLElement) || dialog.tagName !== 'DIALOG') return;
@@ -607,6 +651,7 @@ if (typeof document !== 'undefined') {
     document.addEventListener('submit', onSubmit);
     document.addEventListener('click', onSummaryClick);
     document.addEventListener('adasi:files-changed', onFilesChanged);
+    document.addEventListener('adasi:lookup-picked', onLookupPicked);
     document.addEventListener('close', onDialogClose, true);
 
     window.AdasiAsyncForm = Object.freeze({

@@ -8,6 +8,7 @@ use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -346,6 +347,8 @@ final class AdvanceMonitoringGridBuilder
                 actions: $actions,
             );
         }
+
+        PurchasingNavigation::rememberRowWindow('finance.ga-claims.advances.index', $rows);
 
         return [
             'page' => $page,

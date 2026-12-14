@@ -8,6 +8,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\Filters\PurchaseOrderExportFilters;
 use App\Models\MaterialClaim;
+use App\Models\PrItemAward;
 use App\Models\PurchaseOrder;
 use App\Models\QcInspection;
 use App\Models\Quotation;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Services\MaterialProgressService;
 use App\Services\NotificationService;
 use App\Services\Procurement\PoAcknowledgementService;
+use App\Services\Procurement\PurchaseOrderDeliveryMetricsService;
 use App\Services\Procurement\PurchaseOrderStateEngine;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
@@ -37,6 +39,7 @@ use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use App\Support\StatusHelper;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -89,10 +92,20 @@ class PurchaseOrderController extends Controller
     {
         $chips = [];
         if (! empty($filters['supplier_id'])) {
-            $supplier = $suppliers->firstWhere('id', (int) $filters['supplier_id'])
-                ?? User::query()->find((int) $filters['supplier_id']);
-            if ($supplier instanceof User) {
-                $chips[] = ['name' => 'supplier_id', 'value' => (string) $supplier->getRouteKey(), 'label' => __('purchasing.copy.supplier'), 'valueLabel' => (string) $supplier->name];
+            $supplierIds = is_array($filters['supplier_id'])
+                ? array_map('intval', $filters['supplier_id'])
+                : [(int) $filters['supplier_id']];
+            $matchedSuppliers = collect($supplierIds)
+                ->map(static fn (int $sid) => $suppliers->firstWhere('id', $sid) ?? User::query()->find($sid))
+                ->filter(static fn ($u): bool => $u instanceof User)
+                ->values();
+            if ($matchedSuppliers->isNotEmpty()) {
+                $first = $matchedSuppliers->first();
+                $valueLabel = $matchedSuppliers->count() === 1
+                    ? (string) $first->name
+                    : __('table.lookup.selected_summary_more', ['first' => (string) $first->name, 'count' => $matchedSuppliers->count() - 1]);
+                $valueStr = $matchedSuppliers->map(static fn (User $u): string => (string) $u->getRouteKey())->implode(',');
+                $chips[] = ['name' => 'supplier_id', 'value' => $valueStr, 'label' => __('purchasing.copy.supplier'), 'valueLabel' => $valueLabel];
             }
         }
         foreach (['start_date', 'end_date'] as $key) {
@@ -311,11 +324,11 @@ class PurchaseOrderController extends Controller
         }
 
         $query->with([
-                'supplier:id,name',
-                'quotations:id,pr_id',
-                'quotations.purchaseRequisition:id,period_id,pr_number',
-                'quotations.purchaseRequisition.period:id,name,month,year',
-            ])
+            'supplier:id,name',
+            'quotations:id,pr_id',
+            'quotations.purchaseRequisition:id,period_id,pr_number',
+            'quotations.purchaseRequisition.period:id,name,month,year',
+        ])
             ->selectSub(
                 MaterialClaim::query()
                     ->select('material_claims.id')
@@ -979,7 +992,8 @@ class PurchaseOrderController extends Controller
             'awards.quotationItem',
             'shipmentItems.shipment.documents.latestAttachment.fileInspection',
             'shipmentItems.shipment.items.purchaseOrder:id,po_number',
-            'shipmentItems.shipment.mtcAttachments',
+            'shipmentItems.shipment.mtcAttachments.fileInspection',
+            'shipmentItems.shipment.mtcAttachments.uploader',
             'referencePriceSnapshots.award.prItem',
             'referencePriceSnapshots.referencePrice',
             'referencePriceSnapshots.mainCalculationSnapshot.rule',
@@ -1004,15 +1018,12 @@ class PurchaseOrderController extends Controller
         // documents on read; po_documents is refreshed by every write path.
         $customsSummary = $po->customsDocumentationSummary();
         $customsProgress = $po->customsDocumentationProgress();
-
-        // Compute document completion based on synchronized effective status
-        $completedStatuses = ['received', 'verified', 'done'];
-        $completedDocs = collect($customsSummary)->filter(function ($item) use ($completedStatuses) {
-            return in_array($item['status'], $completedStatuses, true);
-        })->count();
-        $totalDocs = max(count($customsSummary), 4);
-        $allDocsComplete = ($completedDocs >= 4);
-        $docProgress = StatusHelper::documentProgressMeta($completedDocs, $totalDocs);
+        $completionMeta = app(PurchaseOrderDeliveryMetricsService::class)
+            ->customsCompletionMeta($customsSummary);
+        $completedDocs = $completionMeta['completedDocs'];
+        $totalDocs = $completionMeta['totalDocs'];
+        $allDocsComplete = $completionMeta['allDocsComplete'];
+        $docProgress = $completionMeta['docProgress'];
         $recordNav = PurchasingNavigation::recordWindowNavigation(
             'purchasing.purchase-orders.index',
             'purchasing.purchase-orders.show',
@@ -1020,6 +1031,53 @@ class PurchaseOrderController extends Controller
         );
 
         return view('purchasing.po.show', compact('po', 'quotationRates', 'completedDocs', 'totalDocs', 'allDocsComplete', 'docProgress', 'itemProjections', 'poProgressSummary', 'customsSummary', 'customsProgress', 'recordNav'));
+    }
+
+    public function showLine(
+        Request $request,
+        int $po_id,
+        int $award_id,
+        MaterialProgressService $progressService,
+    ): View {
+        $po = PurchaseOrder::with([
+            'supplier.supplier',
+            'awards' => static fn ($q) => $q->select(['id', 'purchase_order_id'])->orderBy('id'),
+        ])->findOrFail($po_id);
+
+        Gate::authorize('view', $po);
+
+        $award = PrItemAward::with([
+            'prItem',
+            'quotation.supplier.supplier',
+            'quotationItem',
+            'latestProgressUpdate.updatedByUser',
+        ])->where('purchase_order_id', $po->id)->findOrFail($award_id);
+
+        $projection = $progressService->projectionForAward($award);
+        $history = $progressService->historyForAward($award);
+
+        $orderedKeys = $po->awards
+            ->map(static fn (PrItemAward $row): string => (string) $row->getRouteKey())
+            ->all();
+
+        $recordNav = PurchasingNavigation::siblingLineNavigation(
+            $orderedKeys,
+            (string) $award->getRouteKey(),
+            static fn (string|int $hash): string => PortalPath::routePath(
+                'purchasing.purchase-orders.lines.show',
+                ['po_id' => $po, 'award_id' => $hash],
+                $request,
+            ),
+        );
+
+        return view('purchasing.po.line-show', [
+            'po' => $po,
+            'award' => $award,
+            'projection' => $projection,
+            'history' => $history,
+            'poUrl' => PortalPath::routePath('purchasing.purchase-orders.show', $po, $request),
+            'recordNav' => $recordNav,
+        ]);
     }
 
     /**

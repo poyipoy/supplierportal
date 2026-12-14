@@ -12,6 +12,7 @@ use App\Services\Payment\VoucherPdfRenderer;
 use App\Support\Grid\DeptHeadApprovalGridBuilder;
 use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -122,6 +123,7 @@ class DeptHeadApprovalController extends Controller
             'isEscalated' => $isEscalated,
             'makerCheckerBlocked' => $makerCheckerBlocked,
             'canAdminOverride' => $canAdminOverride,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('dept-head.approvals.index', 'dept-head.approvals.show', $claim->getRouteKey()),
         ]);
     }
 

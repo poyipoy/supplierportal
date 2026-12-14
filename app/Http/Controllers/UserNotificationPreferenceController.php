@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UpdateNotificationPreferenceRequest;
 use App\Services\NotificationPreferenceService;
 use App\Services\UserPreferenceService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -27,6 +28,34 @@ class UserNotificationPreferenceController extends Controller
             'events' => $events,
             'effectivePreferences' => $notifications->effectivePreferences($user),
             'deliveryPreferences' => $deliveryPreferences,
+        ]);
+    }
+
+    /** "Don't show again" from a popup: keep the notification in the center, stop its popup. */
+    public function silence(
+        Request $request,
+        NotificationPreferenceService $notifications,
+        UserPreferenceService $preferences,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'event' => ['required', 'string', 'max:100'],
+        ]);
+        $user = $request->user();
+        $key = $notifications->keyForSourceEvent($user, $validated['event']);
+        if ($key === null) {
+            return response()->json([
+                'success' => false,
+                'message' => __('common.notification.silence_failed'),
+            ], 422);
+        }
+
+        if ($notifications->deliveryFor($user, $key) === 'normal') {
+            $preferences->saveNotificationPreferences($user, [$key => true], [$key => 'silent']);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => __('notifications.feedback.silenced'),
         ]);
     }
 

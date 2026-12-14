@@ -244,7 +244,9 @@ class ImportSupplierContactTest extends TestCase
         // The work queue (awaiting review) is the default tab; rows load via the Tier 1 AG Grid endpoint.
         $this->actingAs($purchasing)->get(route('purchasing.import-suppliers.index'))
             ->assertOk()
+            ->assertDontSee('ui-page-header', false)
             ->assertSee('data-adasi-ag-grid', false)
+            ->assertSee('data-adasi-grid-create', false)
             ->assertSee('purchasing.import_suppliers', false);
 
         $pendingIds = collect(
@@ -281,6 +283,7 @@ class ImportSupplierContactTest extends TestCase
             ->assertJsonPath('tab', 'missing');
 
         $this->assertStringContainsString('data-adasi-ag-grid', $response->json('html'));
+        $this->assertStringContainsString('data-adasi-grid-create', $response->json('html'));
         $this->assertStringContainsString('name="contact" value="missing"', $response->json('html'));
         $this->assertStringNotContainsString('<html', $response->json('html'));
         $this->assertStringContainsString('aria-current="page"', $response->json('nav'));

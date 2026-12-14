@@ -306,6 +306,16 @@ function normalizedPathnameAndSearch(rawUrl, origin = 'http://localhost') {
     }
 }
 
+function normalizedNavigationSignature(rawUrl, origin = 'http://localhost') {
+    try {
+        const parsed = new URL(stripEmbedParam(rawUrl, origin), origin);
+        parsed.searchParams.delete('return_url');
+        return `${parsed.pathname.replace(/\/+$/, '') || '/'}${parsed.search}`;
+    } catch {
+        return '';
+    }
+}
+
 /**
  * Classify an internal link click inside an active iframe frame so the workspace shell
  * knows whether to keep navigation in-place, join as a child tab, focus the parent frame,
@@ -333,9 +343,7 @@ export function classifyInternalNavigation({
     }
 
     const effectiveTargetKey = targetModuleKey || currentModuleKey;
-    if (currentModuleKey && effectiveTargetKey && effectiveTargetKey !== currentModuleKey) {
-        return 'new-workspace';
-    }
+    const isCrossModule = Boolean(currentModuleKey && effectiveTargetKey && effectiveTargetKey !== currentModuleKey);
 
     const currentPath = normalizePathname(currentUrl, origin);
     const targetParsed = new URL(stripEmbedParam(targetUrl, origin), origin);
@@ -347,9 +355,10 @@ export function classifyInternalNavigation({
 
     if (sourceRole === 'child' && parentUrl) {
         const parentPath = normalizePathname(parentUrl, origin);
+        const targetSig = normalizedNavigationSignature(targetUrl, origin);
         if (
             targetPath === parentPath
-            && (!targetParsed.search || normalizedPathnameAndSearch(targetUrl, origin) === normalizedPathnameAndSearch(parentUrl, origin))
+            && (!targetSig.includes('?') || targetSig === normalizedNavigationSignature(parentUrl, origin))
         ) {
             return 'focus-parent';
         }
@@ -364,7 +373,7 @@ export function classifyInternalNavigation({
     );
 
     if (indexPathSet.has(targetPath)) {
-        return 'in-place';
+        return isCrossModule ? 'join-child' : 'in-place';
     }
 
     // Fallback for sibling static overview routes (same directory depth, hyphenated view slug, non-record).
@@ -377,7 +386,8 @@ export function classifyInternalNavigation({
     const isChildActionSlug = ['create', 'edit', 'new'].includes(lastTargetSeg);
 
     if (
-        indexPathSet.has(currentPath)
+        !isCrossModule
+        && indexPathSet.has(currentPath)
         && relativeDepth >= 3
         && targetSegs.length === currentSegs.length
         && currentSegs.slice(0, -1).join('/') === targetSegs.slice(0, -1).join('/')
@@ -933,6 +943,7 @@ export class WorkspaceSessionStore {
         stageOnly = false,
         showSessionWhileStaged = null,
         showTabWhileStaged = false,
+        replaceAtChildDepth = false,
     }) {
         const showWhileStaged = showSessionWhileStaged ?? showTabWhileStaged;
         const targetGroup = groupId
@@ -950,10 +961,10 @@ export class WorkspaceSessionStore {
         }
 
         const cleanUrl = canonicalizeUrl(url);
-        const signature = normalizedPathnameAndSearch(cleanUrl);
+        const signature = normalizedNavigationSignature(cleanUrl);
         const existing = targetGroup.frames.find(
             (frame) => (!frame.stagedNew || frame.loading || frame.queued)
-                && normalizedPathnameAndSearch(frame.url) === signature,
+                && normalizedNavigationSignature(frame.url) === signature,
         );
 
         if (existing) {
@@ -974,6 +985,23 @@ export class WorkspaceSessionStore {
 
         const closedGroupIds = [];
         const closedFrameIds = [];
+        if (replaceAtChildDepth && sourceFrameId) {
+            const srcIdx = targetGroup.frames.findIndex((frame) => frame.frameId === sourceFrameId);
+            if (srcIdx !== -1 && targetGroup.frames.length > srcIdx + 1) {
+                const trailing = targetGroup.frames.slice(srcIdx + 1);
+                const hasDirtyTrailing = trailing.some((frame) => Boolean(frame.isDirty));
+                if (!hasDirtyTrailing) {
+                    targetGroup.frames.splice(srcIdx + 1);
+                    for (const staleChild of trailing) {
+                        closedFrameIds.push(staleChild.frameId);
+                    }
+                    if (closedFrameIds.includes(targetGroup.activeFrameId)) {
+                        targetGroup.activeFrameId = sourceFrameId;
+                    }
+                }
+            }
+        }
+
         while (this.totalFrames() >= this.maxSessions) {
             const evicted = this._evictOldestCleanSlotForCapacity(targetGroup.groupId);
             if (!evicted) {

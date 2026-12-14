@@ -109,7 +109,8 @@ class RegionalGaClaimDisplayTest extends TestCase
             $this->assertSame(['28 Sep 23:35'], $this->historyTimes($baseline));
             $this->assertSame(['2026-09-29 06:35 WIB'], $this->historyTimes($regional));
             $this->assertStringContainsString('Original event', $regional);
-            $this->assertStringContainsString(route('ga-claim-documents.show', $this->claim->documents->first()), $regional);
+            // The documents grid carries root-relative URLs, like every grid payload.
+            $this->assertStringContainsString(route('ga-claim-documents.show', $this->claim->documents->first(), false), $regional);
             $this->assertSame($beforeAttributes, $this->claim->fresh()->getAttributes());
             if ($user->role === 'finance') {
                 $this->assertStringContainsString(route('ga.claims.receipt', $this->claim), $regional);

@@ -101,6 +101,8 @@ class PortalUpdateNovember2026Test extends TestCase
 
     public function test_r1_inter_supplier_benchmarks_show_best_and_average_and_honor_year_month_and_all_years(): void
     {
+        // data-indicator cells are the card table; Flush carries the same benchmarks in interSupplierBenchmarkGrid.
+        config(['ui.flush_layout.enabled' => false]);
         // Historical PO in 2025-03 at USD 10/kg (= 155,000 IDR at 2025 annual rate), thickness 10mm (rule 1-15)
         $this->createHistoryPo('SKD11', 'Flat', ['thickness' => 10, 'width' => 100, 'length' => 200], 10, 'USD', '2025-03-10 08:00:00', $this->skd11->id);
         // Historical PO in 2026-03 at USD 12/kg (= 192,000 IDR at 2026 annual rate), thickness 12mm (rule 1-15)
@@ -572,27 +574,47 @@ class PortalUpdateNovember2026Test extends TestCase
         // PO 4 (2026-10): P20 Flat 85mm (51-100), IDR 150,000/kg (-> 0% vs PO3)
         $po4 = $this->createHistoryPo('P20', 'Flat', ['thickness' => 85, 'width' => 100, 'length' => 200], 150000, 'IDR', '2026-10-20 08:00:00');
 
-        // 1. HTML page renders Filter button, modal, active count badge, chips, and anti-trap recovery controls
+        // 1. HTML page renders Supporting Data grid with inline Filter Row (QBE), source currency column, and no legacy filter modal
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.comparison.historical', [
                 'materials' => ['P20|Flat'],
-                'categories' => ['16-50'],
-                'source_currencies' => ['USD', 'IDR'],
                 'currency' => 'IDR',
             ]))
             ->assertOk()
-            ->assertSee('id="historicalSupportingFilterBtn"', false)
-            ->assertSee('id="historicalSupportingFilterModal"', false)
-            ->assertSee('id="historicalSupportingFilterChips"', false)
-            ->assertSee('id="historicalNoDataAdjustFiltersBtn"', false)
-            ->assertSee('data-supporting-chip-remove="categories"', false)
-            ->assertSee('data-supporting-chip-remove="source_currencies"', false)
-            ->assertSee('<caption class="tw:sr-only">', false)
+            ->assertDontSee('id="historicalSupportingFilterBtn"', false)
+            ->assertDontSee('id="historicalSupportingFilterModal"', false)
+            ->assertDontSee('id="historicalSupportingFilterChips"', false)
+            ->assertDontSee('id="historicalNoDataAdjustFiltersBtn"', false)
+            // Supporting data is a records AG Grid with Filter Row open; the PO-date order lives on a toolbar command.
             ->assertSee('id="historicalSupportingTable"', false)
+            ->assertSee('"drillAction":"detail"', false)
+            ->assertSee('"demotePrimaryLink":true', false)
+            ->assertSee('data-qbe-open="true"', false)
+            ->assertSee('source_currency', false)
+            ->assertSee('data-historical-supporting-grid', false)
+            ->assertSee('data-adasi-ag-grid', false)
             ->assertSee('id="historicalSortPoDateBtn"', false)
             ->assertSee('commandfor="historicalSupportingTable"', false)
             ->assertSee('command="--sort-po-date"', false)
-            ->assertSee('aria-sort="descending"', false);
+            ->assertSee('data-sort-dir="desc"', false)
+            ->assertSee(e(__('purchasing.comparison_analytics.sort_po_date_command', ['direction' => __('purchasing.comparison_analytics.sort_po_date_desc')])), false)
+            // Company-Wide Reference: hidden grid columns behind a toggle, details in a dialog from the References menu.
+            ->assertSee('id="historicalCompanyRefToggle"', false)
+            ->assertSee('aria-pressed="false"', false)
+            ->assertSee('id="historicalCompanyReferenceDialog"', false)
+            ->assertSee('data-ui-modal-open="#historicalCompanyReferenceDialog"', false);
+
+        // 1a. Supporting Data grid-data emits a matching GET detail action so the drill arrow opens the PR and pr_number demotes to plain text
+        $supportingGridJson = $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.comparison.historical.grid-data', [
+                'materials' => ['P20|Flat'],
+                'currency' => 'IDR',
+            ]))
+            ->assertOk()
+            ->json();
+        $firstSupportingRow = $supportingGridJson['data'][0] ?? [];
+        $this->assertSame('detail', $firstSupportingRow['actions'][0]['key'] ?? null);
+        $this->assertSame($firstSupportingRow['cells']['pr_number']['href'] ?? null, $firstSupportingRow['actions'][0]['url'] ?? null);
 
         // 1b. Unfiltered Monthly Supporting Data defaults to newest PO first while preserving chronological % change
         $newestFirstPayload = $this->actingAs($this->purchasing)
@@ -614,7 +636,7 @@ class PortalUpdateNovember2026Test extends TestCase
         $this->assertEqualsWithDelta(23.87, (float) $newestFirstPayload['tableData'][2]['change_pct'], 0.01);
         $this->assertNull($newestFirstPayload['tableData'][3]['change_pct']);
 
-        // 1c. Explicit sort_dir=asc sorts oldest PO first, preserves chronological % change, reflects aria-sort="ascending" in SSR, and syncs Monthly Export
+        // 1c. Explicit sort_dir=asc sorts oldest PO first, preserves chronological % change, names "Oldest first" on the SSR sort command, and syncs Monthly Export
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.comparison.historical', [
                 'materials' => ['P20|Flat'],
@@ -622,7 +644,8 @@ class PortalUpdateNovember2026Test extends TestCase
                 'currency' => 'IDR',
             ]))
             ->assertOk()
-            ->assertSee('aria-sort="ascending"', false);
+            ->assertSee('data-sort-dir="asc"', false)
+            ->assertSee(e(__('purchasing.comparison_analytics.sort_po_date_command', ['direction' => __('purchasing.comparison_analytics.sort_po_date_asc')])), false);
 
         $oldestFirstPayload = $this->actingAs($this->purchasing)
             ->getJson(route('purchasing.comparison.historical', [

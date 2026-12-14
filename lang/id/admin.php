@@ -422,4 +422,8 @@ return [
         'scope_import' => 'Akses: Permintaan Material (PR), Penawaran, PO, dan Inspeksi QC.',
         'material_count' => '{1} Kebutuhan Material (:count item)|[0,*] Kebutuhan Material (:count item)',
     ],
+    'record' => [
+        'status' => 'Status',
+        'access' => 'Akses',
+    ],
 ];

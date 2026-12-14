@@ -168,7 +168,7 @@
 
     <div class="title-block">
         <div class="title-main">DAFTAR NOMINATIF BIAYA ENTERTAINMENT DAN SEJENISNYA</div>
-        <div class="title-sub">TAHUN PAJAK</div>
+        <div class="title-sub">{{ $doc['tax_year'] !== '' ? 'TAHUN PAJAK '.$doc['tax_year'] : 'TAHUN PAJAK' }}</div>
     </div>
 
     @if($editedGaWatermark)

@@ -108,6 +108,13 @@
                         <td class="field-colon">:</td>
                         <td class="field-value">{{ $deptNameEn }}</td>
                     </tr>
+                    @if($gaClaim && filled($gaClaim->claim_type))
+                        <tr>
+                            <td class="field-label">{{ $label('ga.labels.claim_type') }}</td>
+                            <td class="field-colon">:</td>
+                            <td class="field-value">{{ $gaClaim->typeDisplay('en') }}</td>
+                        </tr>
+                    @endif
                     <tr>
                         <td class="field-label">{{ $label('documents.voucher.voucher_date') }}</td>
                         <td class="field-colon">:</td>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Supplier;
 
 use App\Exceptions\BusinessRuleViolation;
+use App\Http\Controllers\Concerns\ShowsShipmentLine;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\Filters\ShipmentExportFilters;
 use App\Http\Requests\Supplier\BatchUploadShipmentDocumentsRequest;
@@ -13,6 +14,7 @@ use App\Models\Attachment;
 use App\Models\PurchaseOrder;
 use App\Models\Shipment;
 use App\Models\ShipmentDocument;
+use App\Models\ShipmentItem;
 use App\Models\SupplierPreshipmentProfile;
 use App\Services\Procurement\PreshipmentInspectionService;
 use App\Services\RegionalDisplayFormatter;
@@ -33,7 +35,9 @@ use App\Support\Money;
 use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\Procurement\ProcurementFeatures;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +46,8 @@ use Illuminate\Validation\ValidationException;
 
 class SupplierShipmentController extends Controller
 {
+    use ShowsShipmentLine;
+
     /** Q6B: MTC files ('mtc' inspection profile, private disk). */
     private const MTC_RULES = [
         'mtc_files' => 'nullable|array|max:10',
@@ -255,6 +261,8 @@ class SupplierShipmentController extends Controller
             );
         })->values()->all();
 
+        PurchasingNavigation::rememberRowWindow('supplier.shipments.index', $rows);
+
         return new GridResponse(
             page: $page,
             rows: $rows,
@@ -336,6 +344,15 @@ class SupplierShipmentController extends Controller
                 dbColumn: 'shipments.estimated_arrival_date',
                 sortable: true,
                 filterable: true,
+            ),
+            GridColumn::enum(
+                key: 'missing_documents',
+                allowedValues: ['complete', 'missing'],
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applyShipmentMissingDocuments($q, $criterion);
+                },
             ),
             GridColumn::enum(
                 key: 'status',
@@ -443,7 +460,11 @@ class SupplierShipmentController extends Controller
                 'headerName' => __('shipments.copy.missing_documents'),
                 'type' => 'badge_list',
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'complete', 'label' => __('shipments.copy.all_documents_complete')],
+                    ['value' => 'missing', 'label' => __('shipments.copy.missing_documents')],
+                ],
                 'flex' => 1.2,
                 'minWidth' => 196,
             ],
@@ -829,7 +850,17 @@ class SupplierShipmentController extends Controller
             ? $this->preshipmentPrefill($shipment)
             : null;
 
-        return view('supplier.shipments.show', compact('shipment', 'preshipment'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.shipments.index', 'supplier.shipments.show', $shipment->getRouteKey());
+
+        return view('supplier.shipments.show', compact('shipment', 'preshipment', 'recordNav'));
+    }
+
+    public function showLine(
+        Request $request,
+        Shipment $shipment,
+        ShipmentItem $shipmentItem,
+    ): View {
+        return $this->renderShipmentLine($shipment, $shipmentItem, $request, isSupplier: true);
     }
 
     /**

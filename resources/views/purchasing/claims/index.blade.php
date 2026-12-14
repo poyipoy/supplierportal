@@ -29,6 +29,7 @@
                     id="actionTable"
                     variant="index"
                     table-key="purchasing.claims.action_needed"
+                    drill-action="detail"
                     :title="__('claims.copy.action_required')"
                     :data-url="route('purchasing.claims.action-needed.grid-data')"
                     :views-endpoint="$actionTableViewPayload['views_endpoint']"

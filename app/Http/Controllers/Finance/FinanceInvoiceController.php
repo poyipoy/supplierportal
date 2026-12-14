@@ -13,19 +13,24 @@ use App\Models\User;
 use App\Services\LocalInvoice\InvoicePhysicalReceiptService;
 use App\Services\LocalInvoice\InvoiceQuery;
 use App\Services\LocalInvoice\InvoiceVerificationService;
+use App\Services\LocalInvoice\InvoiceWorkbenchSummaryService;
 use App\Support\ExportConfirmation;
 use App\Support\ExportDispatcher;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\LocalInvoiceGridBuilder;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class FinanceInvoiceController extends Controller
 {
-    public function index(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder)
-    {
+    public function index(
+        InvoiceFilterRequest $request,
+        LocalInvoiceGridBuilder $gridBuilder,
+        InvoiceWorkbenchSummaryService $summaryService,
+    ) {
         $filters = $request->validated();
         $gridData = $gridBuilder->ssrData(
             request: $request,
@@ -37,9 +42,18 @@ class FinanceInvoiceController extends Controller
 
         return view('finance.invoices.index', $gridData + [
             'filters' => $filters,
+            'workbenchSummary' => $summaryService->summarize($filters),
+            'workbenchSummaryUrl' => PortalPath::routePath('finance.invoices.summary', [], $request),
             'suppliers' => User::localEligible()->with('supplier')->orderBy('name')->get(),
             'title' => __('local_invoice.list.title'),
         ]);
+    }
+
+    public function summary(
+        InvoiceFilterRequest $request,
+        InvoiceWorkbenchSummaryService $summaryService,
+    ) {
+        return response()->json($summaryService->summarize($request->validated()));
     }
 
     public function gridData(InvoiceFilterRequest $request, LocalInvoiceGridBuilder $gridBuilder): GridResponse
@@ -71,6 +85,7 @@ class FinanceInvoiceController extends Controller
         return view('finance.invoices.show', [
             'invoice' => $invoice,
             'verification' => $invoice->currentVerification?->revision_number === $invoice->revision_number ? $invoice->currentVerification : null,
+            'recordNav' => PurchasingNavigation::recordWindowNavigation('finance.invoices.index', 'finance.invoices.show', $invoice->getRouteKey()),
         ]);
     }
 

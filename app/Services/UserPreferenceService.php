@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\UserPreference;
 use App\Services\Dashboard\DashboardWidgetService;
+use App\Support\Grid\PrintDefaults;
 use App\Support\PortalContext;
 use DateTimeZone;
 use Illuminate\Support\Facades\Cache;
@@ -581,7 +582,7 @@ class UserPreferenceService
                 $normalizedDashboard[self::WORKSPACE_SHORTCUTS_STORAGE_KEY] = $existingAll;
             }
 
-            $preference->dashboard_preferences = $normalizedDashboard;
+            $preference->dashboard_preferences = $this->withPreservedPrintDefaults($normalizedDashboard, $savedLayouts);
             $preference->revision = ($stored?->revision ?? 0) + 1;
             $lockedUser->preference()->save($preference);
             self::forgetForUser((int) $lockedUser->getKey());
@@ -608,7 +609,81 @@ class UserPreferenceService
             $normalizedDashboardLayouts[self::WORKSPACE_SHORTCUTS_STORAGE_KEY] = $shortcuts;
         }
 
+        return $this->withPreservedPrintDefaults($normalizedDashboardLayouts, $rawStoredDashboard);
+    }
+
+    /**
+     * Dashboard normalization drops underscore keys, so every dashboard write re-attaches these.
+     *
+     * @param  array<string, mixed>  $normalizedDashboardLayouts
+     * @param  array<string, mixed>  $rawStoredDashboard
+     * @return array<string, mixed>
+     */
+    private function withPreservedPrintDefaults(array $normalizedDashboardLayouts, array $rawStoredDashboard): array
+    {
+        $printDefaults = PrintDefaults::sanitizeAll($rawStoredDashboard[PrintDefaults::STORAGE_KEY] ?? []);
+        if ($printDefaults !== []) {
+            $normalizedDashboardLayouts[PrintDefaults::STORAGE_KEY] = $printDefaults;
+        }
+
         return $normalizedDashboardLayouts;
+    }
+
+    /**
+     * @return array<string, string|bool>|null
+     */
+    public function printDefaults(User $user, string $key): ?array
+    {
+        $stored = $user->preference()->first()?->dashboard_preferences;
+        $all = PrintDefaults::sanitizeAll(is_array($stored) ? ($stored[PrintDefaults::STORAGE_KEY] ?? []) : []);
+
+        return $all[$key] ?? null;
+    }
+
+    /**
+     * Saves (array) or clears (null) the print defaults of one grid without touching other preferences.
+     *
+     * @param  array<string, mixed>|null  $values
+     * @return array<string, string|bool>|null
+     */
+    public function savePrintDefaults(User $user, string $key, ?array $values): ?array
+    {
+        return DB::transaction(function () use ($user, $key, $values): ?array {
+            $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $stored = $lockedUser->preference()->first();
+            if ($stored === null && $values === null) {
+                return null;
+            }
+            $preference = $stored ?? new UserPreference;
+
+            if ($stored === null) {
+                $preference->fill(config('user_preferences.defaults'));
+                $preference->sidebar_revision = 1;
+            }
+
+            $dashboard = is_array($stored?->dashboard_preferences) ? $stored->dashboard_preferences : [];
+            $all = PrintDefaults::sanitizeAll($dashboard[PrintDefaults::STORAGE_KEY] ?? []);
+            unset($all[$key]);
+            if ($values !== null) {
+                if (count($all) >= PrintDefaults::MAX_KEYS) {
+                    array_shift($all);
+                }
+                $all[$key] = PrintDefaults::sanitize($values);
+            }
+
+            if ($all === []) {
+                unset($dashboard[PrintDefaults::STORAGE_KEY]);
+            } else {
+                $dashboard[PrintDefaults::STORAGE_KEY] = $all;
+            }
+
+            $preference->dashboard_preferences = $dashboard;
+            $preference->revision = ($stored?->revision ?? 0) + 1;
+            $lockedUser->preference()->save($preference);
+            self::forgetForUser((int) $lockedUser->getKey());
+
+            return $all[$key] ?? null;
+        }, 3);
     }
 
     /**

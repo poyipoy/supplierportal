@@ -125,4 +125,16 @@ return [
         'detail_help' => 'Klaim material untuk :po dari :supplier.',
         'breadcrumb' => 'Klaim: :number',
     ],
+    'record' => [
+        'tab_response' => 'Tanggapan Supplier',
+        'col_material' => 'Material',
+        'col_notes' => 'Catatan QC',
+        'no_ng_items' => 'Tidak ada item NG yang tercatat pada inspeksi ini.',
+        'step_submitted' => 'Klaim diajukan',
+        'step_response' => 'Tanggapan supplier',
+        'step_resolution' => 'Penyelesaian',
+        'awaiting_response' => 'Menunggu tanggapan supplier',
+        'awaiting_resolution' => 'Menunggu penyelesaian oleh Purchasing',
+        'resolved_detail' => 'Ditandai selesai oleh Purchasing',
+    ],
 ];

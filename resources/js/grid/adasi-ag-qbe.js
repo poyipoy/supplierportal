@@ -123,23 +123,7 @@ const DEFAULT_OP_BY_FILTER_TYPE = Object.freeze({
     select: 'eq',
 });
 
-/** Exact `GridFilterCriterion` -> AG Grid SimpleFilter operator mapping. */
-export const GRID_TO_AG_OP = Object.freeze({
-    contains: 'contains',
-    not_contains: 'notContains',
-    eq: 'equals',
-    neq: 'notEqual',
-    starts: 'startsWith',
-    ends: 'endsWith',
-    gt: 'greaterThan',
-    gte: 'greaterThanOrEqual',
-    lt: 'lessThan',
-    lte: 'lessThanOrEqual',
-    between: 'inRange',
-    in: 'in',
-    empty: 'blank',
-    not_empty: 'notBlank',
-});
+export { GRID_TO_AG_OP, gridCriterionToAgModel, gridFiltersToAgFilterModel } from './adasi-ag-filter-model.js';
 
 const COLUMN_OPERATORS_BY_TYPE = Object.freeze({
     text: Object.freeze(['contains', 'not_contains', 'eq', 'neq', 'starts', 'ends', 'empty', 'not_empty']),
@@ -149,7 +133,13 @@ const COLUMN_OPERATORS_BY_TYPE = Object.freeze({
 
 export function resolveColumnOperators(colMeta = {}) {
     const filterType = resolveColumnFilterType(colMeta);
-    return filterType && COLUMN_OPERATORS_BY_TYPE[filterType] ? COLUMN_OPERATORS_BY_TYPE[filterType] : [];
+    const defaults = filterType && COLUMN_OPERATORS_BY_TYPE[filterType] ? COLUMN_OPERATORS_BY_TYPE[filterType] : [];
+    if (!Array.isArray(colMeta?.operators) || colMeta.operators.length === 0 || defaults.length === 0) {
+        return defaults;
+    }
+    const allowed = new Set(defaults);
+    const restricted = colMeta.operators.filter((op) => allowed.has(op));
+    return restricted.length > 0 ? restricted : defaults;
 }
 
 export function resolvePendingOperator(pendingOperators, colId) {
@@ -453,9 +443,10 @@ export function ensureFloatingFilterLabels(gridRootEl, columnLabels = {}, templa
         const colFilterType = columnMetaMap ? resolveColumnFilterType(columnMetaMap[colId]) : null;
         if (columnMetaMap) {
             placeOperatorButtonBeforeInput(cell, cell.ownerDocument || null);
+            const colOps = columnMetaMap[colId] ? resolveColumnOperators(columnMetaMap[colId]) : [];
             const activeOp = activeFilters?.[colId]?.op;
             const pendingOp = resolvePendingOperator(pendingOperators, colId);
-            const fallbackOp = colFilterType ? DEFAULT_OP_BY_FILTER_TYPE[colFilterType] || null : null;
+            const fallbackOp = colOps[0] || (colFilterType ? DEFAULT_OP_BY_FILTER_TYPE[colFilterType] || null : null);
             op = QBE_OPERATOR_SYMBOLS[activeOp] ? activeOp : (pendingOp || fallbackOp);
             const button = cell.querySelector('.ag-floating-filter-button-button');
             if (button) {

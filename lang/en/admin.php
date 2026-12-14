@@ -422,4 +422,8 @@ return [
         'scope_import' => 'Access: Material Requisitions (PR), Quotations, Purchase Orders (PO), and QC Inspections.',
         'material_count' => '{1} Material Requirements (:count item)|[0,*] Material Requirements (:count items)',
     ],
+    'record' => [
+        'status' => 'Status',
+        'access' => 'Access',
+    ],
 ];

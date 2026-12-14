@@ -24,8 +24,31 @@ const clearChildren = (node) => {
     }
 };
 
+const resolveBrowseField = (el) => {
+    const host = el?.closest?.('[data-ui-browse-field]');
+    if (!host) return null;
+    const hiddenBag = host.querySelector?.('[data-ui-browse-hidden-bag]') || null;
+    return {
+        host,
+        hiddenBag,
+        valueEl: host.querySelector?.('[data-ui-browse-value]') || (hiddenBag ? null : el),
+        displayEl: host.querySelector?.('[data-ui-browse-display]') || el,
+        clearBtn: host.querySelector?.('[data-ui-browse-clear]') || null,
+    };
+};
+
 const normalizeFieldValue = (field, el) => {
     if (!el) return '';
+    const browse = resolveBrowseField(el);
+    if (browse) {
+        if (browse.hiddenBag) {
+            return [...(browse.hiddenBag.querySelectorAll?.('input[data-ui-browse-value]') || [])]
+                .map((n) => String(n.value ?? '').trim())
+                .filter(Boolean)
+                .join('|');
+        }
+        return String(browse.valueEl?.value ?? '').trim();
+    }
     if (field.type === 'checkbox') {
         return el.checked ? (el.value || '1') : '';
     }
@@ -38,6 +61,10 @@ const normalizeFieldValue = (field, el) => {
 const formatSingleValue = (field, el, rawValue) => {
     if (typeof field.formatValue === 'function') {
         return String(field.formatValue(rawValue, el) ?? '');
+    }
+    const browse = resolveBrowseField(el);
+    if (browse) {
+        return String(browse.displayEl?.value || rawValue).trim();
     }
     if (field.type === 'select' && el.options && typeof el.selectedIndex === 'number' && el.selectedIndex >= 0) {
         return String(el.options[el.selectedIndex]?.textContent ?? rawValue).trim();
@@ -132,7 +159,22 @@ export function bindLive(containerOrSelector, options = {}) {
             signature: rawValue,
             clear: () => {
                 if (!el) return;
-                if (field.type === 'checkbox') {
+                const browse = resolveBrowseField(el);
+                if (browse) {
+                    if (browse.hiddenBag) {
+                        browse.hiddenBag.replaceChildren?.();
+                        if (browse.host?.dataset) {
+                            browse.host.dataset.lookupMultiValues = '[]';
+                            browse.host.dataset.lookupMultiLabels = '{}';
+                        }
+                    } else if (browse.valueEl) {
+                        browse.valueEl.value = defaultValue;
+                    }
+                    if (browse.displayEl && (browse.hiddenBag || browse.displayEl !== browse.valueEl)) browse.displayEl.value = '';
+                    browse.displayEl?.removeAttribute?.('title');
+                    browse.displayEl?.removeAttribute?.('data-ui-tooltip');
+                    if (browse.clearBtn) browse.clearBtn.hidden = true;
+                } else if (field.type === 'checkbox') {
                     el.checked = false;
                 } else {
                     el.value = defaultValue;
@@ -310,6 +352,15 @@ export function bindLive(containerOrSelector, options = {}) {
 
         const el = queryWithin(container, field.selector);
         if (!el) continue;
+
+        const browse = resolveBrowseField(el);
+        if (browse && (browse.hiddenBag || (browse.valueEl && browse.valueEl !== el))) {
+            const listenTarget = browse.hiddenBag ? (browse.displayEl || el) : browse.valueEl;
+            listenTarget.addEventListener('change', () => {
+                emitChange('change', field.key);
+            });
+            continue;
+        }
 
         if (field.type === 'search' || field.type === 'text') {
             el.addEventListener('input', () => {

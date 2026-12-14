@@ -109,6 +109,24 @@ class Icon extends Component implements Htmlable
     </svg>
 ';
 
+    private const LIST_FILTER_OFF_BODY = '
+        <path d="M8.5 5H22"/>
+        <path d="M6 12h2.5"/>
+        <path d="M15.5 12H18"/>
+        <path d="M9 19h5.5"/>
+        <path d="m2 2 20 20"/>
+    </svg>
+';
+
+    private const SAVE_X_BODY = '
+        <path d="M12.5 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10.2a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V12"/>
+        <path d="M16 13H8a1 1 0 0 0-1 1v7"/>
+        <path d="M7 3v4a1 1 0 0 0 1 1h7"/>
+        <path d="m16.5 16.5 5 5"/>
+        <path d="m21.5 16.5-5 5"/>
+    </svg>
+';
+
     /** @var array<string, string> Candidate name => resolved Lucide name, per process. */
     private static array $resolved = [];
 
@@ -145,6 +163,16 @@ class Icon extends Component implements Htmlable
             return '<svg viewBox="0 0 24 24" width="'.e($pixels).'" height="'.e($pixels).'" fill="none" xmlns="http://www.w3.org/2000/svg" '
                 .e($attributes->merge(['class' => $iconClass])).' '.($isDecorative ? 'aria-hidden="true"' : '').' focusable="false">'
                 .self::WHATSAPP_BODY;
+        }
+
+        if ($candidateName === 'list-filter-off' || $candidateName === 'save-x') {
+            $body = $candidateName === 'save-x' ? self::SAVE_X_BODY : self::LIST_FILTER_OFF_BODY;
+
+            return '<svg width="'.e($pixels).'" height="'.e($pixels).'" stroke-width="1.75" focusable="false"'
+                .($isDecorative ? ' aria-hidden="true"' : '')
+                .' '.e($attributes->except('class')->merge(['class' => $iconClass]))
+                .' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">'
+                .$body;
         }
 
         $iconAttributes = $attributes->except('class')->getAttributes();

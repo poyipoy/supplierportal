@@ -450,3 +450,66 @@ test('buildChartSummaryModel computes overall highest/lowest and omits chronolog
     assert.equal(periodSummary.seriesRows[0].latestValue, 'IDR 110000');
     assert.equal(periodSummary.seriesRows[0].latestLabel, '2025');
 });
+
+test('Flush Historical workbench opens chart strictly in #historicalChartDialog with localized axis labels while Card retains inline chart switch', () => {
+    const flushStart = contentView.indexOf('@if($isFlushHistorical)');
+    const cardStart = contentView.indexOf('@else', flushStart);
+    assert.ok(flushStart > 0 && cardStart > flushStart, 'Flush and Card branches must both exist');
+
+    const flushBranch = contentView.slice(flushStart, cardStart);
+    const cardBranch = contentView.slice(cardStart);
+
+    assert.doesNotMatch(flushBranch, /\{\!\!\s*\$historicalChartFrame\s*\!\!\}/, 'Flush branch omits inline chart frame');
+    assert.doesNotMatch(flushBranch, /\{\!\!\s*\$historicalChartControls\s*\!\!\}/, 'Flush branch omits inline chart switch controls');
+    assert.match(flushBranch, /id="historicalChartDialog"|<x-ui\.chart-dialog\s+id="historicalChartDialog"/, 'Flush branch mounts historicalChartDialog');
+    assert.match(flushBranch, /data-comparison-open-chart/, 'Flush branch exposes Show Chart modal triggers');
+    assert.match(flushBranch, /entity="historical_suppliers"/, 'Flush supplier zoom uses historical_suppliers lookup entity');
+
+    assert.match(cardBranch, /\{\!\!\s*\$historicalChartFrame\s*\!\!\}/, 'Card branch retains inline chart frame');
+    assert.match(cardBranch, /\{\!\!\s*\$historicalChartControls\s*\!\!\}/, 'Card branch retains inline chart controls');
+
+    assert.match(view, /axisLabels\s*=\s*\{[\s\S]*?chart_axis_period[\s\S]*?chart_axis_material/, 'modal provider resolves axis labels from localization instead of DOM query');
+    assert.doesNotMatch(view, /querySelector\(`#historicalChartAxisSwitch/, 'modal provider no longer depends on inline #historicalChartAxisSwitch');
+    assert.match(view, /syncChartDialogTriggers/, 'scripts sync modal trigger disabled state across data and empty states');
+});
+
+test('Flush compact Historical CSS wraps filter actions full-width, keeps uniform button height, aligns controls edge-to-edge, and styles empty state', async () => {
+    const css = await readFile(new URL('../../resources/css/flush/comparison.css', import.meta.url), 'utf8');
+
+    assert.match(css, /\.ui-comparison-filter--compact\s*\{[\s\S]*?align-items:\s*start;/, 'compact filter aligns grid rows at the top label baseline');
+    assert.match(css, /\.ui-comparison-workbench\s+\.ui-comparison-filter--compact\s+\.ui-workbench360__control--md,[\s\S]*?inline-size:\s*100%;[\s\S]*?max-inline-size:\s*none;/, 'compact filter controls span 100% of their grid tracks');
+    assert.match(css, /\.ui-comparison-workbench\s+\.ui-comparison-filter--compact\s+\[role="combobox"\]\s*>\s*div\s*>\s*div\s*\{[\s\S]*?flex-wrap:\s*nowrap;/, 'compact combobox triggers keep selection badge and text on one line');
+    assert.match(css, /\.ui-comparison-filter--compact\s+\.ui-workbench360__filter-actions[\s\S]*?flex-wrap:\s*wrap/, 'filter actions wrap cleanly at intermediate widths');
+    assert.match(css, /@media\s*\(min-width:\s*960px\)[\s\S]*?\.ui-comparison-filter__field--key\s*\{\s*grid-column:\s*1\s*\/\s*-1;[\s\S]*?\.ui-workbench360__filter-actions\s*\{[\s\S]*?grid-column:\s*1\s*\/\s*-1;[\s\S]*?flex-wrap:\s*wrap;/, 'key dimension and filter actions occupy full rows on desktop so buttons never clip');
+    assert.doesNotMatch(css, /\.ui-comparison-filter--compact[\s\S]*?grid-column:\s*5\s*\/\s*7;\s*flex-wrap:\s*nowrap;/, 'no narrow 2-col nowrap button trap');
+    assert.match(css, /\.ui-comparison-filter--compact\s+\.ui-workbench360__filter-actions\s*>\s*\.ui-button\s*\{[\s\S]*?min-height:\s*var\(--ui-control-height-sm/, 'desktop compact filter buttons align to --ui-control-height-sm');
+    assert.match(css, /\.ui-comparison-workbench--historical-compact\s+#historicalEmptyState/, 'compact Historical empty state has dedicated flush styling');
+    assert.match(css, /dialog\.ui-comparison-multi-summary-dialog:modal[\s\S]*?overscroll-behavior:\s*contain/, 'multi-material summary dialog contains overscroll');
+    assert.match(contentView, /\$formatAnalyticMoney\s*=\s*fn\s*\(\$value\)/, 'SSR KPI tiles share $formatAnalyticMoney currency helper with JS');
+});
+
+test('Flush Historical workbench moves Summary by Material into #historicalMultiSummaryDialog while Card retains inline grid', () => {
+    const flushStart = contentView.indexOf('@if($isFlushHistorical)');
+    const cardStart = contentView.indexOf('@else', flushStart);
+    assert.ok(flushStart > 0 && cardStart > flushStart, 'Flush and Card branches must both exist');
+
+    const flushBranch = contentView.slice(flushStart, cardStart);
+    const cardBranch = contentView.slice(cardStart);
+
+    const flushOverviewEnd = flushBranch.indexOf('</x-slot:overview>');
+    assert.ok(flushOverviewEnd > 0, 'Flush overview slot must close');
+    const flushOverview = flushBranch.slice(0, flushOverviewEnd);
+
+    assert.doesNotMatch(flushOverview, /id="historicalMultiSummaryGrid"/, 'Flush inline overview must not embed Summary by Material AG Grid');
+    assert.match(flushOverview, /id="historicalMultiOverview"/, 'Flush inline overview renders compact multi-material KPI tiles');
+    assert.match(flushOverview, /data-comparison-open-multi-summary/, 'Flush overview exposes modal trigger for Summary by Material');
+
+    const dialogStart = flushBranch.indexOf('id="historicalMultiSummaryDialog"');
+    assert.ok(dialogStart > flushOverviewEnd, 'Flush branch mounts native #historicalMultiSummaryDialog outside the workbench overview');
+    const flushDialog = flushBranch.slice(dialogStart);
+    assert.match(flushDialog, /id="historicalMultiSummaryGrid"/, 'Summary by Material AG Grid renders inside #historicalMultiSummaryDialog');
+    assert.doesNotMatch(flushDialog, /\brole="dialog"|\baria-modal=/, 'native <dialog> omits redundant role="dialog" and aria-modal');
+
+    assert.match(cardBranch, /id="historicalMultiSummary"[\s\S]*?id="historicalMultiSummaryGrid"/, 'Card branch retains inline Summary by Material grid');
+    assert.match(view, /syncMultiSummaryTriggers/, 'scripts synchronize Summary by Material dialog trigger state');
+});

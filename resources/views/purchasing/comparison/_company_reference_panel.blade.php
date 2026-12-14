@@ -4,27 +4,90 @@
     'currency' => 'IDR',
     'regionalFormatter' => null,
     'prMode' => false,
+    // Rendered inside <dialog id="historicalCompanyReferenceDialog">, opened from the grid References menu.
+    'dialog' => false,
 ])
 
 @php
     $itemsList = $singleBenchmark !== null
         ? [$singleBenchmark]
         : (is_array($benchmarks['items'] ?? null) ? $benchmarks['items'] : []);
-    $decimals = strtoupper((string) $currency) === 'IDR' ? 2 : 4;
-    $fmtNum = static fn ($value, int $d = 2): string => $value === null
-        ? '—'
-        : ($regionalFormatter ? $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($value, $d), 'decimal') : \App\Support\NumberFormat::maxDecimals($value, $d));
-    $fmtPrice = static fn ($value, int $d = 2): string => $value === null
-        ? '—'
-        : ($regionalFormatter ? $regionalFormatter->groupedDecimal($value, $d) : \App\Support\NumberFormat::maxDecimals($value, $d));
+    // Flush: the dialog is an Infor LN zoom session (lookup-modal chrome); the card branch keeps the Bootstrap-style modal.
+    $zoomDialog = $dialog && \App\Support\Ui\Surface::flush();
 @endphp
 
+@if($zoomDialog)
+<dialog
+    id="historicalCompanyReferenceDialog"
+    class="ui-native-dialog ui-lookup-modal ui-comparison-zoom-dialog"
+    aria-labelledby="historicalCompanyRefHeading"
+    aria-describedby="historicalCompanyRefDialogDesc"
+    closedby="any"
+>
+    <div class="ui-lookup-modal__shell">
+        <header class="ui-lookup-modal__header">
+            <div class="tw:min-w-0">
+                <h2 id="historicalCompanyRefHeading" class="ui-lookup-modal__title" tabindex="-1">{{ __('materials.reference_prices.historical.company_wide_title') }}</h2>
+                <p id="historicalCompanyRefDialogDesc" class="ui-comparison-zoom-dialog__desc">
+                    {{ __('materials.reference_prices.historical.company_wide_subtitle') }}
+                    {{ __('purchasing.comparison_analytics.company_ref_dialog_description') }}
+                </p>
+            </div>
+            <button type="button" class="ui-lookup-modal__close ui-focus-ring" data-ui-modal-close aria-label="{{ __('common.actions.close') }}">
+                <x-ui.icon name="x" size="sm" aria-hidden="true" />
+            </button>
+        </header>
+        <div class="ui-lookup-modal__toolbar" role="group" aria-label="{{ __('table.lookup.toolbar_label') }}">
+            <div class="ui-lookup-modal__toolbar-left">
+                <button type="button" class="ui-ag-command ui-motion ui-lookup-modal__cmd--strong ui-focus-ring" data-ui-modal-close>{{ __('common.actions.close') }}</button>
+            </div>
+            <div class="ui-lookup-modal__toolbar-right">
+                <span class="ui-status-chip ui-status-chip--info">{{ __('materials.reference_prices.historical.all_suppliers_scope') }}</span>
+            </div>
+        </div>
+        <div class="ui-comparison-zoom-dialog__body">
+            <p id="historicalCompanyReferenceEmpty" class="ui-comparison-zoom-dialog__empty" @if($itemsList !== []) hidden @endif>
+                {{ __('materials.reference_prices.historical.no_data') }}
+            </p>
+@elseif($dialog)
+<dialog
+    id="historicalCompanyReferenceDialog"
+    class="ui-native-dialog"
+    aria-labelledby="historicalCompanyRefHeading"
+    aria-describedby="historicalCompanyRefDialogDesc"
+    closedby="any"
+>
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content tw:border-outline tw:bg-surface tw:text-on-surface">
+            <div class="modal-header">
+                <div class="tw:min-w-0">
+                    <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                        <h2 id="historicalCompanyRefHeading" class="modal-title tw:m-0 tw:text-ui-lg tw:font-semibold tw:text-on-surface" tabindex="-1">
+                            {{ __('materials.reference_prices.historical.company_wide_title') }}
+                        </h2>
+                        <span class="ui-status-chip ui-status-chip--info">
+                            {{ __('materials.reference_prices.historical.all_suppliers_scope') }}
+                        </span>
+                    </div>
+                    <p id="historicalCompanyRefDialogDesc" class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">
+                        {{ __('materials.reference_prices.historical.company_wide_subtitle') }}
+                        {{ __('purchasing.comparison_analytics.company_ref_dialog_description') }}
+                    </p>
+                </div>
+                <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('common.actions.close') }}"></button>
+            </div>
+            <div class="modal-body tw:grid tw:gap-3">
+                <p id="historicalCompanyReferenceEmpty" class="tw:m-0 tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface-variant" @if($itemsList !== []) hidden @endif>
+                    {{ __('materials.reference_prices.historical.no_data') }}
+                </p>
+@endif
 <section
     id="historicalCompanyReferencePanel"
-    class="tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4 {{ $itemsList === [] ? 'tw:hidden' : '' }}"
-    aria-labelledby="historicalCompanyRefHeading"
+    class="{{ $dialog ? ($zoomDialog ? 'ui-comparison-zoom-dialog__panel' : '') : 'tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface tw:shadow-ui-surface tw:p-4' }} {{ $itemsList === [] ? 'tw:hidden' : '' }}"
+    @if($dialog) aria-label="{{ __('materials.reference_prices.historical.company_wide_title') }}" @else aria-labelledby="historicalCompanyRefHeading" @endif
     data-company-reference-panel
 >
+    @unless($dialog)
     <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:pb-3 tw:mb-3">
         <div class="tw:min-w-0">
             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
@@ -40,162 +103,24 @@
             </p>
         </div>
     </div>
+    @endunless
 
     <div id="historicalCompanyReferenceBody" class="tw:space-y-4">
-        @foreach($itemsList as $itemIdx => $refItem)
-            @php
-                $ytd = $refItem['ytd_summary'] ?? null;
-                $ytdMatched = is_array($ytd) && ! empty($ytd['matched']);
-                $yearlyRows = $refItem['yearly_summaries'] ?? [];
-                $availableRules = $refItem['available_rules'] ?? [];
-                $selectedRuleHash = $refItem['selected_rule_hash'] ?? null;
-                $sourceLines = $refItem['source_lines'] ?? [];
-            @endphp
-            <article class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container-low/40 tw:p-3.5 tw:space-y-3" data-company-ref-item>
-                <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-                    <div class="tw:min-w-0">
-                        <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $refItem['material_label'] ?? '-' }}</div>
-                        <div class="tw:text-ui-xs tw:text-on-surface-variant">
-                            @if(! empty($refItem['category_key']))
-                                {{ $refItem['category_name'] ?? $refItem['category_key'] }}@if(! empty($refItem['dimension_range'])) ({{ $refItem['dimension_range'] }})@endif
-                            @else
-                                {{ __('materials.reference_prices.reasons.'.($refItem['reason'] ?? 'no_rule')) }}
-                            @endif
-                        </div>
-                    </div>
-
-                    @if(! $prMode && count($availableRules) > 1)
-                        <div class="tw:flex tw:items-center tw:gap-2">
-                            <label for="historicalCompanyRefRuleSelect_{{ $itemIdx }}" class="ui-label tw:mb-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">
-                                {{ __('materials.reference_prices.rules.category_name') }}
-                            </label>
-                            <select
-                                id="historicalCompanyRefRuleSelect_{{ $itemIdx }}"
-                                data-company-ref-rule-select
-                                class="ui-input ui-input--sm tw:min-h-8 tw:w-auto ui-focus-ring"
-                            >
-                                @foreach($availableRules as $ruleOpt)
-                                    <option value="{{ $ruleOpt['hash'] }}" @selected($ruleOpt['hash'] === $selectedRuleHash)>
-                                        {{ $ruleOpt['category_name'] }} ({{ $ruleOpt['dimension_range'] }})
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @endif
-                </div>
-
-                @if($ytdMatched)
-                    <div class="tw:grid tw:grid-cols-2 sm:tw:grid-cols-4 tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:p-3">
-                        <div>
-                            <div class="tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">
-                                {{ __('materials.reference_prices.historical.ytd_weighted_avg_label', ['year' => $refItem['ytd_year'] ?? '']) }}
-                            </div>
-                            <div class="ui-tabular-nums tw:mt-0.5 tw:text-ui-lg tw:font-bold tw:text-primary">
-                                {{ $currency }} {{ $fmtPrice($ytd['weighted_average'], $decimals) }}
-                            </div>
-                            <div class="tw:text-ui-2xs tw:text-on-surface-variant ui-tabular-nums">
-                                {{ __('materials.reference_prices.historical.basis_short', ['pos' => $ytd['po_count'] ?? 0, 'kg' => $fmtNum($ytd['total_kg'] ?? '0')]) }}
-                            </div>
-                        </div>
-                        <div>
-                            <div class="tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('purchasing.comparison_analytics.best_price') }}</div>
-                            <div class="ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-success">
-                                {{ $currency }} {{ $fmtPrice($ytd['lowest'], $decimals) }}
-                            </div>
-                        </div>
-                        <div>
-                            <div class="tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('purchasing.copy.highest_price') }}</div>
-                            <div class="ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-on-surface">
-                                {{ $currency }} {{ $fmtPrice($ytd['highest'], $decimals) }}
-                            </div>
-                        </div>
-                        <div>
-                            <div class="tw:text-ui-2xs tw:font-semibold tw:uppercase tw:tracking-wider tw:text-on-surface-variant">{{ __('materials.reference_prices.historical.last_purchase_label') }}</div>
-                            <div class="ui-tabular-nums tw:mt-0.5 tw:text-ui-base tw:font-semibold tw:text-on-surface">
-                                {{ $currency }} {{ $fmtPrice($ytd['last_purchase'], $decimals) }}
-                            </div>
-                        </div>
-                    </div>
-                @else
-                    <div class="tw:rounded-ui-sm tw:border tw:border-dashed tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-xs tw:text-on-surface-variant">
-                        {{ __('materials.reference_prices.historical.no_ytd_for_year', ['year' => $refItem['ytd_year'] ?? '']) }}
-                    </div>
-                @endif
-
-                @if(count($yearlyRows) > 0)
-                    <div class="tw:overflow-x-auto tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface">
-                        <table class="ui-table ui-table--sm ui-table--hover tw:align-middle tw:m-0 tw:text-ui-xs">
-                            <caption class="tw:sr-only">{{ __('materials.reference_prices.historical.yearly_breakdown_caption', ['material' => $refItem['material_label'] ?? '-']) }}</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col" class="tw:text-start">{{ __('annual_rates.year') }}</th>
-                                    <th scope="col" class="tw:text-end">{{ __('purchasing.comparison_analytics.weighted_average') }}</th>
-                                    <th scope="col" class="tw:text-end">{{ __('purchasing.comparison_analytics.best_price') }}</th>
-                                    <th scope="col" class="tw:text-end">{{ __('purchasing.copy.highest_price') }}</th>
-                                    <th scope="col" class="tw:text-end">{{ __('materials.reference_prices.historical.last_purchase_label') }}</th>
-                                    <th scope="col" class="tw:text-end">{{ __('purchasing.comparison_analytics.volume') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($yearlyRows as $yrRow)
-                                    <tr>
-                                        <th scope="row" class="tw:text-start tw:font-semibold tw:whitespace-nowrap">
-                                            {{ $yrRow['year'] }}
-                                            @if(! empty($yrRow['is_ytd']))
-                                                <span class="ui-status-chip ui-status-chip--info tw:ms-1">YTD</span>
-                                            @endif
-                                        </th>
-                                        <td class="tw:text-end tw:font-semibold tw:text-primary ui-tabular-nums tw:whitespace-nowrap">
-                                            {{ ($yrRow['weighted_average'] ?? null) !== null ? $currency.' '.$fmtPrice($yrRow['weighted_average'], $decimals) : '—' }}
-                                        </td>
-                                        <td class="tw:text-end tw:text-success ui-tabular-nums tw:whitespace-nowrap">
-                                            {{ ($yrRow['lowest'] ?? null) !== null ? $currency.' '.$fmtPrice($yrRow['lowest'], $decimals) : '—' }}
-                                        </td>
-                                        <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">
-                                            {{ ($yrRow['highest'] ?? null) !== null ? $currency.' '.$fmtPrice($yrRow['highest'], $decimals) : '—' }}
-                                        </td>
-                                        <td class="tw:text-end ui-tabular-nums tw:whitespace-nowrap">
-                                            {{ ($yrRow['last_purchase'] ?? null) !== null ? $currency.' '.$fmtPrice($yrRow['last_purchase'], $decimals) : '—' }}
-                                        </td>
-                                        <td class="tw:text-end tw:text-on-surface-variant ui-tabular-nums tw:whitespace-nowrap">
-                                            {{ __('materials.reference_prices.historical.basis_short', ['pos' => $yrRow['po_count'] ?? 0, 'kg' => $fmtNum($yrRow['total_kg'] ?? '0')]) }}
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-
-                @include('procurement._reference_source_list', [
-                    'mainSources' => $sourceLines,
-                    'currencyLabel' => $currency,
-                    'fmt' => $fmtNum,
-                    'fmtPrice' => $fmtPrice,
-                ])
-            </article>
-        @endforeach
+        @include('purchasing.comparison._company_reference_items', [
+            'itemsList' => $itemsList,
+            'currency' => $currency,
+            'regionalFormatter' => $regionalFormatter,
+            'prMode' => $prMode,
+        ])
     </div>
-
-    @php
-        $companyRefI18n = [
-            'prMode' => (bool) $prMode,
-            'year' => __('annual_rates.year'),
-            'weightedAverage' => __('purchasing.comparison_analytics.weighted_average'),
-            'bestPrice' => __('purchasing.comparison_analytics.best_price'),
-            'highestPrice' => __('purchasing.copy.highest_price'),
-            'lastPurchase' => __('materials.reference_prices.historical.last_purchase_label'),
-            'volume' => __('purchasing.comparison_analytics.volume'),
-            'categoryLabel' => __('materials.reference_prices.rules.category_name'),
-            'ytdAvgTemplate' => __('materials.reference_prices.historical.ytd_weighted_avg_label', ['year' => ':year']),
-            'noYtdTemplate' => __('materials.reference_prices.historical.no_ytd_for_year', ['year' => ':year']),
-            'basisTemplate' => __('materials.reference_prices.historical.basis_short', ['pos' => ':pos', 'kg' => ':kg']),
-            'captionTemplate' => __('materials.reference_prices.historical.yearly_breakdown_caption', ['material' => ':material']),
-            'viewSourcesTemplate' => __('materials.reference_prices.historical.view_sources_count', ['count' => ':count']),
-            'importedShort' => __('materials.reference_prices.historical.imported_source_short'),
-            'rateUnavailable' => __('materials.reference_prices.reasons.exchange_rate_missing'),
-            'reasons' => __('materials.reference_prices.reasons'),
-        ];
-    @endphp
-    <script id="companyReferenceI18n" type="application/json">@json($companyRefI18n)</script>
 </section>
+@if($zoomDialog)
+        </div>
+    </div>
+</dialog>
+@elseif($dialog)
+            </div>
+        </div>
+    </div>
+</dialog>
+@endif

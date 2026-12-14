@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Purchasing;
 
 use App\Exceptions\PoShipmentDocumentBatchRefused;
+use App\Http\Controllers\Concerns\ShowsShipmentLine;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\Filters\ShipmentExportFilters;
 use App\Http\Requests\Purchasing\BatchUpdateShipmentDocumentStatusRequest;
 use App\Models\Shipment;
 use App\Models\ShipmentDocument;
+use App\Models\ShipmentItem;
 use App\Models\User;
 use App\Services\PoShipmentDocumentStatusService;
 use App\Services\RegionalDisplayFormatter;
@@ -29,6 +31,7 @@ use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -38,6 +41,8 @@ use Illuminate\Validation\Rule;
 
 class ShipmentController extends Controller
 {
+    use ShowsShipmentLine;
+
     public function __construct(
         protected ShipmentService $shipmentService
     ) {}
@@ -327,6 +332,15 @@ class ShipmentController extends Controller
                 filterable: true,
             ),
             GridColumn::enum(
+                key: 'missing_documents',
+                allowedValues: ['complete', 'missing'],
+                sortable: false,
+                filterable: true,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applyShipmentMissingDocuments($q, $criterion);
+                },
+            ),
+            GridColumn::enum(
                 key: 'status',
                 dbColumn: 'shipments.status',
                 allowedValues: ['draft', 'submitted', 'arrived', 'cancelled'],
@@ -441,7 +455,11 @@ class ShipmentController extends Controller
                 'headerName' => __('shipments.copy.missing_documents'),
                 'type' => 'badge_list',
                 'sortable' => false,
-                'filter' => false,
+                'filter' => 'select',
+                'filterOptions' => [
+                    ['value' => 'complete', 'label' => __('shipments.copy.all_documents_complete')],
+                    ['value' => 'missing', 'label' => __('shipments.copy.missing_documents')],
+                ],
                 'flex' => 1.2,
                 'minWidth' => 196,
             ],
@@ -569,6 +587,14 @@ class ShipmentController extends Controller
         );
 
         return view('purchasing.shipments.show', compact('shipment', 'recordNav'));
+    }
+
+    public function showLine(
+        Request $request,
+        Shipment $shipment,
+        ShipmentItem $shipmentItem,
+    ): View {
+        return $this->renderShipmentLine($shipment, $shipmentItem, $request, isSupplier: false);
     }
 
     /**

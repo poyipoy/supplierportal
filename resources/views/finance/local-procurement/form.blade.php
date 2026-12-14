@@ -94,18 +94,24 @@
                                 <input id="pr_number" name="pr_number" value="{{ $purchaseOrder->pr_number }}" readonly maxlength="100" class="ui-input ui-input--sm ui-tabular-nums tw:bg-surface-container">
                                 <div class="ui-field-help tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.pr.manual_locked') }}</div>
                             @else
-                                <x-ui.searchable-select
+                                <div class="tw:flex tw:items-center tw:justify-between tw:min-h-6 tw:mb-1">
+                                    <label for="pr_number" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-0">{{ __('local_procurement.pr.number_label') }}</label>
+                                </div>
+                                <x-ui.browse-field
+                                    entity="local_prs"
                                     name="pr_number"
                                     id="pr_number"
-                                    :label="__('local_procurement.pr.number_label')"
+                                    mode="text"
+                                    value-key="code"
+                                    :value="old('pr_number', $purchaseOrder->pr_number ?? '')"
                                     :placeholder="__('local_procurement.pr.choose_placeholder')"
-                                    :search-placeholder="__('local_procurement.pr.search')"
-                                    :options="$prOptions ?? []"
-                                    :value="old('pr_number', $purchaseOrder->pr_number)"
-                                    :allow-custom="true"
-                                    :suggestions-url="\App\Support\PortalPath::routePath($routePrefix.'.pr-suggestions')"
-                                    :helper="__('local_procurement.pr.manual_hint')"
+                                    :maxlength="100"
+                                    input-class="ui-tabular-nums"
                                 />
+                                @error('pr_number')
+                                    <div class="ui-field-error tw:text-ui-xs">{{ $message }}</div>
+                                @enderror
+                                <div class="ui-field-help tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.pr.manual_hint') }}</div>
                             @endif
                         </div>
 
@@ -134,25 +140,28 @@
                                 </select>
                                 <div class="ui-field-help tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.surface.supplier_locked') }}</div>
                             @else
-                                <select
+                                @php
+                                    $selectedPoSupplierId = (string) old('supplier_id', $purchaseOrder->supplier_id ?? '');
+                                    $selectedPoSupplierObj = $selectedPoSupplierId !== ''
+                                        ? collect($suppliers ?? [])->first(fn ($s) => (string) $s->id === $selectedPoSupplierId)
+                                        : null;
+                                    $selectedPoSupplierLabel = $selectedPoSupplierObj
+                                        ? (string) ($selectedPoSupplierObj->supplier?->company_name ?: $selectedPoSupplierObj->name)
+                                        : '';
+                                @endphp
+                                <x-ui.browse-field
+                                    entity="suppliers"
                                     name="supplier_id"
                                     id="supplier_id"
-                                    class="ui-select ui-select--sm @error('supplier_id') is-invalid @enderror"
-                                    required
-                                >
-                                    <option value="">{{ __('local_procurement.surface.choose_supplier') }}</option>
-                                    @foreach($suppliers as $supplier)
-                                        <option
-                                            value="{{ $supplier->id }}"
-                                            @selected((string)old('supplier_id', $purchaseOrder->supplier_id) === (string)$supplier->id)
-                                        >
-                                            {{ $supplier->supplier?->company_name ?: $supplier->name }}
-                                            @if($supplier->supplier?->vendor_category)
-                                                ({{ \App\Support\StatusHelper::vendorCategoryLabel($supplier->supplier->vendor_category) }})
-                                            @endif
-                                        </option>
-                                    @endforeach
-                                </select>
+                                    mode="select"
+                                    context="local"
+                                    value-key="id"
+                                    :value="$selectedPoSupplierId"
+                                    :display-value="$selectedPoSupplierLabel"
+                                    :placeholder="__('local_procurement.surface.choose_supplier')"
+                                    :required="true"
+                                    :input-class="$errors->has('supplier_id') ? 'is-invalid' : ''"
+                                />
                                 @error('supplier_id')
                                     <div class="ui-field-error tw:text-ui-xs">{{ $message }}</div>
                                 @enderror

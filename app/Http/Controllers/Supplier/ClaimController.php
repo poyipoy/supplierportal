@@ -28,6 +28,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\NotificationCategory;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -74,7 +75,7 @@ class ClaimController extends Controller
             },
         );
 
-        return GridResponse::fromPage(
+        $response = GridResponse::fromPage(
             page: $page,
             rowMapper: function (MaterialClaim $claim) use ($request, $regionalFormatter): array {
                 $detailUrl = PortalPath::routePath('supplier.claims.show', $claim, $request);
@@ -106,7 +107,7 @@ class ClaimController extends Controller
                     ],
                     actions: [
                         GridAction::make(
-                            key: $needsResponse ? 'give_response' : 'detail',
+                            key: 'detail',
                             label: $needsResponse ? __('claims.copy.give_response') : __('common.actions.details'),
                             url: $detailUrl,
                             method: 'GET',
@@ -118,6 +119,10 @@ class ClaimController extends Controller
                 );
             },
         );
+
+        PurchasingNavigation::rememberRowWindow('supplier.claims.index', $response->rows);
+
+        return $response;
     }
 
     /**
@@ -253,7 +258,9 @@ class ClaimController extends Controller
             abort(403, __('claims.copy.access_denied'));
         }
 
-        return view('supplier.claims.show', compact('claim'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.claims.index', 'supplier.claims.show', $claim->getRouteKey());
+
+        return view('supplier.claims.show', compact('claim', 'recordNav'));
     }
 
     public function respond(Request $request, $id)

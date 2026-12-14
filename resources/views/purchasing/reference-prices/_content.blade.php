@@ -110,7 +110,7 @@
                 />
             </x-slot:create>
             <x-slot:commands>
-                <x-ui.grid-command-item icon="upload" data-open-ui-dialog="referencePriceImportDialog">
+                <x-ui.grid-command-item icon="upload" modal="#referencePriceImportDialog">
                     {{ __($rp.'.rules.import_excel_command') }}
                 </x-ui.grid-command-item>
             </x-slot:commands>
@@ -317,6 +317,7 @@
 
         <x-ui.ag-grid
             id="referencePriceBenchmarkGrid"
+            drill-action="detail"
             :title="__($rp.'.historical.title')"
             variant="index"
             table-key="purchasing.reference_prices.benchmark"

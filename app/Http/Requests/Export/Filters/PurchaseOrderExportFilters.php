@@ -19,8 +19,23 @@ final class PurchaseOrderExportFilters
             $data['search'] = $data['search']['value'] ?? null;
         }
         $dateRule = $index || $request->input('options') !== null ? 'date_format:Y-m-d' : 'date';
-        $filters = validator($data, [
-            'supplier_id' => $supplier ? ['exclude'] : ['nullable', 'string', 'max:255'],
+        $rawSupplier = $data['supplier_id'] ?? null;
+        if (! $supplier && is_string($rawSupplier) && str_contains($rawSupplier, ',')) {
+            $data['supplier_id'] = explode(',', $rawSupplier);
+        }
+
+        $isSupplierArray = ! $supplier && is_array($data['supplier_id'] ?? null);
+        if ($isSupplierArray) {
+            $data['supplier_id'] = array_values(array_filter(
+                $data['supplier_id'],
+                static fn (mixed $v): bool => is_string($v) && trim($v) !== ''
+            ));
+        }
+
+        $rules = [
+            'supplier_id' => $supplier
+                ? ['exclude']
+                : ($isSupplierArray ? ['nullable', 'array', 'max:50'] : ['nullable', 'string', 'max:255']),
             'start_date' => ['nullable', $dateRule],
             'end_date' => ['nullable', $dateRule],
             'po_number' => ['nullable', 'string', 'max:100'],
@@ -29,7 +44,12 @@ final class PurchaseOrderExportFilters
             'date_range' => ['sometimes', 'array:mode,days'],
             'date_range.mode' => ['required_with:date_range', Rule::in(['relative', 'absolute'])],
             'date_range.days' => ['required_if:date_range.mode,relative', 'integer', 'min:1', 'max:3650'],
-        ])->validate();
+        ];
+        if ($isSupplierArray) {
+            $rules['supplier_id.*'] = ['string', 'max:255'];
+        }
+
+        $filters = validator($data, $rules)->validate();
         if (($filters['date_range']['mode'] ?? null) === 'relative') {
             $filters['end_date'] = BusinessTime::today()->toDateString();
             $filters['start_date'] = BusinessTime::today()->subDays($filters['date_range']['days'] - 1)->toDateString();
@@ -39,11 +59,24 @@ final class PurchaseOrderExportFilters
             throw ValidationException::withMessages(['end_date' => __($supplier ? 'supplier.copy.end_date_cannot_be_before_start_date' : 'purchasing.copy.end_date_cannot_be_before_start_date')]);
         }
         if (! $supplier && ! empty($filters['supplier_id'])) {
-            $id = $filters['supplier_id'];
-            abort_unless(! ctype_digit($id), 404);
-            $owner = (new User)->resolveRouteBinding($id);
-            abort_unless($owner instanceof User && $owner->role === 'supplier', 404);
-            $filters['supplier_id'] = (int) $owner->id;
+            $entries = is_array($filters['supplier_id']) ? $filters['supplier_id'] : [$filters['supplier_id']];
+            $resolvedIds = [];
+            foreach ($entries as $entry) {
+                $id = trim((string) $entry);
+                abort_unless($id !== '' && ! ctype_digit($id), 404);
+                $owner = (new User)->resolveRouteBinding($id);
+                abort_unless($owner instanceof User && $owner->role === 'supplier', 404);
+                $resolvedIds[(int) $owner->id] = (int) $owner->id;
+            }
+            if ($isSupplierArray) {
+                if ($resolvedIds === []) {
+                    unset($filters['supplier_id']);
+                } else {
+                    $filters['supplier_id'] = array_values($resolvedIds);
+                }
+            } else {
+                $filters['supplier_id'] = array_values($resolvedIds)[0];
+            }
         }
 
         return $filters;
@@ -51,11 +84,16 @@ final class PurchaseOrderExportFilters
 
     public static function apply(Builder $query, array $filters): void
     {
-        foreach (['supplier_id', 'po_number'] as $field) {
-            if (! empty($filters[$field])) {
-                $column = $query->qualifyColumn($field);
-                $field === 'supplier_id' ? $query->where($column, $filters[$field]) : $query->where($column, 'like', '%'.trim($filters[$field]).'%');
+        if (! empty($filters['supplier_id'])) {
+            $col = $query->qualifyColumn('supplier_id');
+            if (is_array($filters['supplier_id'])) {
+                $query->whereIn($col, array_map('intval', $filters['supplier_id']));
+            } else {
+                $query->where($col, (int) $filters['supplier_id']);
             }
+        }
+        if (! empty($filters['po_number'])) {
+            $query->where($query->qualifyColumn('po_number'), 'like', '%'.trim((string) $filters['po_number']).'%');
         }
         if (($filters['status'] ?? null) === 'overdue') {
             // Gate 2 PUR-08: the single SQL twin of PurchaseOrder::is_overdue.

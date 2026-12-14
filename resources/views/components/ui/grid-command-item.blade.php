@@ -41,6 +41,8 @@
             >
                 @if($isCheckbox)
                     <x-ui.icon name="check" size="xs" class="ui-ag-command-item__check" aria-hidden="true" />
+                @elseif(isset($leadingIcon))
+                    {{ $leadingIcon }}
                 @elseif($icon)
                     <x-ui.icon :name="$icon" size="xs" aria-hidden="true" />
                 @endif

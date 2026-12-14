@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\AuthAuditLog;
 use App\Models\ExchangeRate;
+use App\Models\HistoricalBenchmarkLine;
 use App\Models\HsCodeRule;
 use App\Models\LocalGoodsReceipt;
 use App\Models\LocalPurchaseOrder;
@@ -693,6 +694,8 @@ class Wave1BGridEndpointsTest extends TestCase
             ->get(route('purchasing.comparison.vs-best'))
             ->assertOk()
             ->assertSee('id="vsBestTable"', false)
+            ->assertSee('"drillAction":"detail"', false)
+            ->assertSee('"demotePrimaryLink":true', false)
             ->assertSee('data-grid-table-key="purchasing.comparison.vs_best"', false)
             ->assertSee('data-grid-mode="records"', false)
             ->assertDontSee('cdn.datatables.net/3.1.5', false);
@@ -729,9 +732,14 @@ class Wave1BGridEndpointsTest extends TestCase
                 ],
             ]);
         $this->assertZeroRawHtmlInGridCells($unfiltered->json());
+        $firstVsBestRow = $unfiltered->json('data.0');
+        $firstDetailAction = collect($firstVsBestRow['actions'] ?? [])->firstWhere('key', 'detail');
+        $this->assertIsArray($firstDetailAction);
+        $this->assertSame($firstVsBestRow['cells']['material_name']['href'] ?? null, $firstDetailAction['url'] ?? null);
         $this->assertGreaterThanOrEqual(2, (int) $unfiltered->json('meta.summary.total_rows'));
-        $cacheKey = 'purchasing:vs_best_summary_unfiltered:v3:'.BusinessTime::today()->toDateString().':USD';
-        $this->assertTrue(Cache::has($cacheKey), 'Unfiltered vs-best grid-data must warm the v3 summary cache.');
+        $cacheKey = 'purchasing:vs_best_summary_unfiltered:v5:'.BusinessTime::today()->toDateString().':USD:'.HistoricalBenchmarkLine::cacheVersion()
+            .':'.PurchaseOrder::totalsCacheVersion();
+        $this->assertTrue(Cache::has($cacheKey), 'Unfiltered vs-best grid-data must warm the v5 summary cache.');
 
         // QBE filter on computed column `status = above_history` syncs live meta.summary
         $aboveOnly = $this->actingAs($this->purchasing)

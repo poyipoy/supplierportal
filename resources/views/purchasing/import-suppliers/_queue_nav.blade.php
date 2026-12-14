@@ -15,7 +15,7 @@
             ? 'tw:bg-warning-container tw:text-warning-container-foreground'
             : 'tw:bg-surface-high tw:text-on-surface';
         $countSelected = \App\Support\Ui\Surface::flush()
-            ? \App\Support\Ui\ServerTabNav::FLUSH_COUNT_SELECTED
+            ? ''
             : 'tw:group-aria-[current=page]:bg-surface tw:group-aria-[current=page]:text-primary';
     @endphp
     <a
@@ -26,6 +26,6 @@
     >
         <x-ui.icon :name="$tab['icon']" size="xs" />
         <span>{{ $tab['label'] }}</span>
-        <span class="ui-tabular-nums tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-bold {{ $countTone }} {{ $countSelected }}">{{ $queueCounts[$key] }}</span>
+        <span class="{{ \App\Support\Ui\ServerTabNav::countClass('ui-tabular-nums tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-bold '.$countTone.' '.$countSelected) }}">{{ $queueCounts[$key] }}</span>
     </a>
 @endforeach

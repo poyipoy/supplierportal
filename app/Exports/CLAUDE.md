@@ -8,6 +8,8 @@ Operational exports never render inline. Before adding or changing a list export
 - A new export class must be added to `SUPPORTED_EXPORT_CLASSES` in `ExportDispatcher`. List exports also go in `LIST_EXPORT_CLASSES`, which enforces the `config/exports.php` limits (`max_rows`, `max_concurrent_per_user`).
 - Constructor arguments must be scalar or JSON-serializable IDs and filters, never Eloquent models or closures. Don't add constructor args to existing exports; options flow through `App\Contracts\AcceptsExportOptions::applyOptions()`.
 - Jobs carry the requester's locale and set it in the worker, so export text follows the user's language.
+- Retries: the export jobs use `RetriesWithBackoff` (no `$backoff` property), `failOnTimeout`, and `ClassifyJobFailure`. Contract violations throw `PermanentJobFailure` with the exact old message (`safeFailureMessage()` matches substrings) and fail once without retry. `FinalizeExportJob` has its own `failed()`, because it also runs outside the Excel chain. `TrackExportChunkProgress` skips a redelivered chunk whose stable key (query page, or payload uuid) is already recorded; content-hash keys are never skipped.
+- A failed export is replayed with `dlq:replay` as a new `ExportJob` for its owner (`ExportDispatcher::dispatchAs()`), never by `queue:retry`.
 
 ## Advanced Export (column picker, presets, XLSX/CSV)
 - Implement `Advanced\ExportDefinition` (catalog via `Advanced\Concerns\UsesColumnCatalog`), put it in `Advanced/Definitions/`, and register its key in `App\Support\Export\ExportDefinitions`.

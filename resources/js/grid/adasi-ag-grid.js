@@ -9,7 +9,7 @@
 
 import { agCreateGrid, registerAdasiAgGridModules, themeQuartz } from './adasi-ag-modules.js';
 
-import { applyViewportHeight, createGridUiController, formatTemplate, queryGridContainerRefs } from './adasi-ag-dom.js';
+import { applyViewportHeight, createGridUiController, formatTemplate, queryGridContainerRefs, syncFilterToggleIcons } from './adasi-ag-dom.js';
 import {
     createAdasiAgTheme, extractStyleNonce, isCoarsePointer, normalizeGridVariant,
     observeRootThemeAndDensity, resolveDensityKey, resolveDensityMetrics, syncGridDensity,
@@ -17,39 +17,40 @@ import {
 import { createAdasiAgPager } from './adasi-ag-pager.js';
 import { createAdasiAgDateInputClass } from './adasi-ag-date-input.js';
 import {
-    MAX_SORT_COLUMNS, bindOperatorIconDecorator, bindQbeCommitOnBlur, ensureFloatingFilterLabels,
-    syncQbeFilterChips, withOperatorSymbols,
+    MAX_SORT_COLUMNS, bindOperatorIconDecorator, bindQbeCommitOnBlur, withOperatorSymbols,
 } from './adasi-ag-qbe.js';
 import { createOperatorMenuController } from './adasi-ag-operator-menu.js';
 import {
     buildColumnDefs, buildColumnDictionaries, buildPinnedTotalsRow,
-    readExternalFilterBarState, readGridConfig, readGridI18n, suppressGridHeaderKeyboardEvent, suppressGridTabTrap,
+    readExternalFilterBarState, readGridConfig, readGridI18n, stripDefaultPinnedColumns,
+    suppressGridHeaderKeyboardEvent, suppressGridTabTrap,
 } from './adasi-ag-columns.js';
-import {
-    MAX_NON_VIRTUAL_COLUMNS,
-    buildAutoSizeStrategy,
-    createAutoSizeScheduler,
-} from './adasi-ag-autosize.js';
-import { syncHeaderFilterIndicators } from './adasi-ag-qbe-indicators.js';
+import { MAX_NON_VIRTUAL_COLUMNS, bindEdgeToEdgeColumns, buildAutoSizeStrategy, clearUserSizedFlags, createAutoSizeScheduler, createViewportWidthResizeObserver, reapplyLeadOrderPreservingUserWidths } from './adasi-ag-autosize.js';
 import { createGridTransport } from './adasi-ag-transport.js';
-import { createLocalGridTransport } from './adasi-ag-local.js';
-import { buildBulkRowSelectionConfig, createGridBulkController } from './adasi-ag-bulk.js';
+import { createLocalGridTransport, replaceLocalRows, setGridColumnsVisible } from './adasi-ag-local.js';
+import { buildBulkRowSelectionConfig, buildSelectionColumnDef, createGridBulkController } from './adasi-ag-bulk.js';
 import {
     autoBindDeclarativeBulkActions, bindBulkFormSubmission,
     bindDrpTransferExport, openDynamicMarkPaidModal,
 } from './adasi-ag-bulk-actions.js';
 import {
     bindExternalFilterBar, bindGlobalGridShortcuts, bootGridPersonalization,
-    clearGridQbeFilters, createInitialLoadScheduler, createMmtSatelliteLoader,
+    createInitialLoadScheduler, createMmtSatelliteLoader,
     createShortcutsDialogController, isContainerInHiddenTabPanel, observeExternalFilterChips,
-    openSmartPanelForGrid, removeGridQbeFilter, resetExternalFilterBarFields,
+    openSmartPanelForGrid, resetExternalFilterBarFields,
     resolveVisiblePrimaryGridId, shouldIgnoreGridShortcut, wireMmtWorkspaceSplitter,
 } from './adasi-ag-interactions.js';
 import { bindGridCommands, chipFiltersFor } from './adasi-ag-commands.js';
 import { applyInitialGridFilters, sanitizeInitialFilters } from './adasi-ag-deeplink.js';
 import { createRecordsController, resolveGridMode } from './adasi-ag-records.js';
-import { createSortFilterHandlers } from './adasi-ag-grid-events.js';
-import { createActionsColumnSync, sanitizeDrillKey, withDrillColumn, withoutDrillColumnState } from './adasi-ag-drill.js';
+import { createViewportScrollbar } from './adasi-ag-scrollbar.js';
+import { createGridQbeUiSync, createSortFilterHandlers } from './adasi-ag-grid-events.js';
+import { buildSelectionDrillOverrides, createActionsColumnSync, sanitizeDrillKey, setRecordDetailHandler, withDrillColumn, withLeadColumnsFirst, withoutDrillColumnState } from './adasi-ag-drill.js';
+import { createRecordDetailLauncher, serverWindowFromLoaded } from './adasi-ag-record-dialog.js';
+import { applyGridColumnSearchFilter, clearGridAllFiltersAndSearch } from './adasi-ag-search-dialog.js';
+import { createCornerFilterController } from './adasi-ag-corner-filter.js';
+import { createRowCommandsController } from './adasi-ag-row-commands.js';
+import { showMmtDialog } from './adasi-ag-mmt-dialog.js';
 import { areSingleKeyShortcutsEnabled, createGridToolbar } from './adasi-ag-toolbar.js';
 
 export {
@@ -63,7 +64,7 @@ export {
 };
 
 const GRID_SELECTOR = '[data-adasi-ag-grid]';
-const INTERACTIVE_CLICK_SELECTOR = 'a, button, input, select, textarea, label, [role="button"], [data-ui-dropdown-trigger], [data-ui-modal-open], [popovertarget], [data-mmt-ignore]';
+const INTERACTIVE_CLICK_SELECTOR = 'a, button, input, select, textarea, label, [role="button"], [data-ui-dropdown-trigger], [data-ui-modal-open], [popovertarget], [data-mmt-ignore], [col-id="ag-Grid-SelectionColumn"], .ag-selection-checkbox, .ag-checkbox-input-wrapper, [col-id="__drill"], [data-ag-drill]';
 
 const instancesByElement = new WeakMap();
 const instancesById = new Map();
@@ -99,8 +100,13 @@ export function createAdasiAgGrid(container, options = {}) {
     const variant = normalizeGridVariant(config.variant || container.dataset?.gridVariant || 'index');
     const mode = resolveGridMode({ container, config, doc }); // auto -> records for a sole index grid
     const dataUrl = String(config.dataUrl || container.dataset?.gridUrl || '').trim();
-    const columns = Array.isArray(config.columns) ? config.columns : [];
-    const selectable = Boolean(config.selectable) && mode === 'paginated';
+    const rawColumns = Array.isArray(config.columns) ? config.columns : [];
+    const columns = config.unpinDataColumns ? stripDefaultPinnedColumns(rawColumns) : rawColumns;
+    const selectable = Boolean(config.selectable) && mode !== 'infinite';
+    const enforceRowSelectable = config.enforceRowSelectable !== undefined ? Boolean(config.enforceRowSelectable) : true;
+    const hideActionsColumn = Boolean(config.hideActionsColumn);
+    const demotePrimaryLink = Boolean(config.demotePrimaryLink);
+    const useCornerFilter = Boolean(config.cornerFilter) && config.qbe !== false;
     const qbeEnabled = config.qbe !== false;
     const pageSizes = Array.isArray(config.pageSizes) && config.pageSizes.length > 0 ? config.pageSizes : [10, 25, 50, 100];
 
@@ -108,7 +114,7 @@ export function createAdasiAgGrid(container, options = {}) {
         viewportEl, footerEl, liveRegionEl, progressEl, errorEl, errorMsgEl, retryBtnEl,
         emptyEl, emptyTitleEl, emptyDescEl, clearFiltersBtnEl, qbeToggleBtnEl, refreshBtnEl,
         shortcutsBtnEl, shortcutsDialogEl, bulkBarEl, bulkCountEl, bulkTotalEl, bulkClearBtnEl,
-        filterBarEl, externalChipsEl, chipsHostEl, mmtWorkspaceEl,
+        statusSelectionEl, filterBarEl, externalChipsEl, chipsHostEl, mmtWorkspaceEl,
     } = queryGridContainerRefs(container, config, doc);
 
     const { columnLabels, columnMetaMap, columnValueLabels } = buildColumnDictionaries(columns);
@@ -126,6 +132,7 @@ export function createAdasiAgGrid(container, options = {}) {
         extraParams: config.initialExtraParams && typeof config.initialExtraParams === 'object' ? { ...config.initialExtraParams } : {},
         // Filter row is open by default; a grid opts out with :qbe-open="false".
         qbeVisible: Boolean((config.qbeOpen ?? true) && qbeEnabled),
+        hasCornerFilter: useCornerFilter,
         hasStackedCells: columns.some((col) => col?.stacked === true),
         userResizedCols: new Set(),
         loading: false,
@@ -144,7 +151,6 @@ export function createAdasiAgGrid(container, options = {}) {
     let gridApi = null;
     const pendingOperators = new Map();
     let suppressFilterChanged = false;
-    let syncingQbeChips = false;
     let applyingViewState = false;
     let personalization = null;
     const persistViewLayout = () => {
@@ -161,6 +167,7 @@ export function createAdasiAgGrid(container, options = {}) {
 
     const bulk = createGridBulkController({
         container, viewportEl, gridId, bulkBarEl, bulkCountEl, bulkTotalEl,
+        statusSelectionEl, persistAcrossWindows: mode === 'records', enforceRowSelectable,
         getGridApi: () => gridApi, i18n, win,
     });
     const syncBulkBar = (opts) => bulk.sync(opts);
@@ -210,6 +217,7 @@ export function createAdasiAgGrid(container, options = {}) {
         container, gridId, mode, state, i18n, win, getGridApi: () => gridApi,
         setLoadingState, showErrorState, clearErrorState, syncEmptyState, syncBulkBar,
         onDataReset: () => bulk.resetOnDataReload(),
+        onWindowRowsApplied: () => bulk.rehydrateSelection(),
         announce,
         onDataLoaded: (rows) => {
             if (!mmtWorkspaceEl || !state.activeMmtRowId) return;
@@ -232,30 +240,6 @@ export function createAdasiAgGrid(container, options = {}) {
         ? createLocalGridTransport({ ...transportShared, columns, columnMetaMap, config, footerEl, doc })
         : createGridTransport({ ...transportShared, dataUrl, pager, fetchFn, fetchTimeoutMs: options.fetchTimeoutMs });
 
-    const clearAllQbeFilters = () => { pendingOperators.clear(); return clearGridQbeFilters({ gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState }); };
-
-    // Floating-filter aria-labels, Infor 3-bar active markers, and collapsed header filter icons.
-    const decorateFloatingFilters = () => {
-        if (state.destroyed) return;
-        syncHeaderFilterIndicators(viewportEl, {
-            qbeVisible: state.qbeVisible,
-            activeFilters: state.filters,
-            hostEl: container,
-            i18n,
-            doc,
-        });
-        if (state.qbeVisible) {
-            ensureFloatingFilterLabels(viewportEl, columnLabels, i18n?.qbe?.filter_column || 'Filter :column', {
-                activeFilters: state.filters,
-                pendingOperators,
-                columnMetaMap,
-                i18n,
-                hostEl: container,
-                qbeVisible: true,
-            });
-        }
-    };
-
     const autoSizer = createAutoSizeScheduler({
         getGridApi: () => gridApi,
         getColumns: () => columns,
@@ -264,63 +248,31 @@ export function createAdasiAgGrid(container, options = {}) {
         win,
     });
 
-    const syncQbeChips = () => {
-        decorateFloatingFilters();
-        if (!chipsHostEl || syncingQbeChips) return;
-        syncingQbeChips = true;
-        try {
-            syncQbeFilterChips({
-                chipsHostEl, activeFilters: chipFiltersFor({ container, state, gridApi }), columnLabels, columnValueLabels, i18n, doc,
-                onRemoveFilter: (colKey) => { pendingOperators.delete(colKey); removeGridQbeFilter({ colKey, gridApi, state, mode, syncQbeChips, persistViewLayout, transport, syncEmptyState }); },
-                onClearAllQbe: () => clearAllQbeFilters(),
-            });
-        } finally {
-            syncingQbeChips = false;
-        }
-    };
+    let cornerFilter = null;
+    const qbeUi = createGridQbeUiSync({
+        container, viewportEl, chipsHostEl, state, i18n, doc, pendingOperators,
+        columnLabels, columnValueLabels, columnMetaMap, mode, persistViewLayout,
+        transport, syncEmptyState, chipFiltersFor,
+        getGridApi: () => gridApi,
+        getCornerFilter: () => cornerFilter,
+    });
+    const { decorateFloatingFilters, syncQbeChips } = qbeUi;
 
-    const clearAllFilters = () => {
-        if (state.qbeTimer) {
-            clearTimeout(state.qbeTimer);
-            state.qbeTimer = null;
-        }
-        if (filterBarEl) {
-            state.resettingExternal = true;
-            try {
-                resetExternalFilterBarFields(filterBarEl, win);
-            } finally {
-                state.resettingExternal = false;
-            }
-            const preservedState = readExternalFilterBarState(filterBarEl);
-            state.search = preservedState.search;
-            state.extraParams = preservedState.extraParams;
-        }
-
-        const hadAgFilters = Boolean(gridApi && Object.keys(gridApi.getFilterModel?.() || {}).length > 0);
-        pendingOperators.clear();
-        state.filters = {};
-        state.page = 1;
-        syncQbeChips();
-
-        if (mode === 'infinite') {
-            syncEmptyState(false);
-            if (hadAgFilters) {
-                transport.abortInfiniteGeneration();
-                gridApi?.setFilterModel?.(null);
-            } else {
-                void transport.reload({ resetPage: true });
-            }
-            return;
-        }
-
-        suppressFilterChanged = true;
-        try {
-            gridApi?.setFilterModel?.(null);
-        } finally {
-            suppressFilterChanged = false;
-        }
-        void transport.reload({ resetPage: true });
-    };
+    const clearAllFilters = () => clearGridAllFiltersAndSearch({
+        container,
+        filterBarEl,
+        state,
+        pendingOperators,
+        gridApi,
+        mode,
+        transport,
+        win,
+        resetExternalFilterBarFields,
+        readExternalFilterBarState,
+        syncQbeChips,
+        syncEmptyState,
+        setSuppressFilterChanged: (flag) => { suppressFilterChanged = Boolean(flag); },
+    });
 
     // Column widths never depend on whether the filter row is shown: a grid that has one always reserves
     // the QBE input width floors, so toggling the row (`defaultColDef.floatingFilter`) moves no column.
@@ -332,30 +284,39 @@ export function createAdasiAgGrid(container, options = {}) {
         ...(Array.isArray(children) ? { children: toInitialWidths(children) } : {}),
     }));
     const drillKey = sanitizeDrillKey(config.drillAction);
-    const syncActionsColumn = createActionsColumnSync({ drillKey, columns, container });
-    const buildCurrentColumnDefs = () => toInitialWidths(withDrillColumn(buildColumnDefs(columns, {
-        variant,
-        mode,
-        qbeVisible: qbeEnabled,
-        initialSort: state.sort,
-        hostEl: container,
-        gridId,
-        i18n,
-        onActionComplete: () => void transport.reload({ resetPage: false }),
-        onOpenSmartPanel: openSmartPanel,
-        doc,
+    let recordDetailWindow = null;
+    const openRecordDetailForNode = createRecordDetailLauncher({
+        config,
         win,
-        fetchImpl: fetchFn,
-        skipActionKeys: drillKey ? [drillKey] : [],
-    }), { drillKey, hostEl: container, i18n, doc, win }));
+        getGridApi: () => gridApi,
+        getRowCommands: () => rowCommands,
+        getRecordDetailWindow: () => recordDetailWindow,
+    });
+    const hasRecordDetailArrow = Boolean(config.recordDetailDrill && !drillKey);
+    if (hasRecordDetailArrow) {
+        setRecordDetailHandler(container, openRecordDetailForNode);
+    }
+    const syncActionsColumn = hideActionsColumn ? () => {} : createActionsColumnSync({ drillKey, columns, container });
+    const buildCurrentColumnDefs = () => toInitialWidths(withDrillColumn(buildColumnDefs(columns, {
+        variant, mode, qbeVisible: qbeEnabled, initialSort: state.sort, hostEl: container, gridId, i18n,
+        onActionComplete: () => void transport.reload({ resetPage: false }), onOpenSmartPanel: openSmartPanel,
+        doc, win, fetchImpl: fetchFn, skipActionKeys: drillKey ? [drillKey] : [], hideActionsColumn, demotePrimaryLink, drillKey,
+    }), { drillKey, hostEl: container, i18n, doc, win, inSelectionColumn: selectable }));
 
     const setQbeVisible = (visible, { silent = false } = {}) => {
         if (!qbeEnabled) return;
         const next = Boolean(visible);
         state.qbeVisible = next;
         container.dataset.qbeOpen = next ? 'true' : 'false';
-        if (qbeToggleBtnEl) {
-            qbeToggleBtnEl.setAttribute(qbeToggleBtnEl.getAttribute('role') === 'menuitemcheckbox' ? 'aria-checked' : 'aria-pressed', next ? 'true' : 'false');
+        const qbeToggles = container.querySelectorAll?.('[data-adasi-grid-qbe-toggle]');
+        const syncToggle = (btn) => {
+            btn.setAttribute(btn.getAttribute('role') === 'menuitemcheckbox' ? 'aria-checked' : 'aria-pressed', next ? 'true' : 'false');
+            syncFilterToggleIcons(btn, next);
+        };
+        if (qbeToggles?.forEach) {
+            qbeToggles.forEach(syncToggle);
+        } else if (qbeToggleBtnEl) {
+            syncToggle(qbeToggleBtnEl);
         }
         syncQbeChips();
         if (gridApi) {
@@ -374,18 +335,16 @@ export function createAdasiAgGrid(container, options = {}) {
                 suppressFilterChanged = false;
             }
             decorateFloatingFilters();
-            if (state.isEmpty) {
-                // Re-evaluate the empty state: an open filter row keeps the header visible.
-                syncEmptyState(true);
-            }
-            if (next) {
-                const applyLabels = () => {
-                    decorateFloatingFilters();
-                    if (state.isEmpty) syncEmptyState(true);
-                };
-                if (typeof win?.requestAnimationFrame === 'function') win.requestAnimationFrame(() => setTimeout(applyLabels, 0));
-                else setTimeout(applyLabels, 0);
-            }
+            cornerFilter?.sync?.();
+            if (state.isEmpty) syncEmptyState(true);
+            const afterQbeLayout = () => {
+                if (state.destroyed) return;
+                if (next) decorateFloatingFilters();
+                cornerFilter?.sync?.();
+                if (state.isEmpty) syncEmptyState(true);
+            };
+            if (typeof win?.requestAnimationFrame === 'function') win.requestAnimationFrame(() => setTimeout(afterQbeLayout, 0));
+            else setTimeout(afterQbeLayout, 0);
         }
         if (!silent) {
             announce(next
@@ -444,6 +403,7 @@ export function createAdasiAgGrid(container, options = {}) {
         headerHeight: densityMetrics.headerHeight,
         floatingFiltersHeight: densityMetrics.floatingFiltersHeight,
         domLayout: config.height === 'auto' && (mode === 'paginated' || mode === 'local') ? 'autoHeight' : 'normal',
+        alwaysShowHorizontalScroll: mode === 'records' || rootEl?.dataset?.surface === 'flush' || container.classList?.contains?.('ui-ag-grid--flush'),
         animateRows: false,
         alwaysMultiSort: false,
         suppressCellFocus: false,
@@ -456,7 +416,7 @@ export function createAdasiAgGrid(container, options = {}) {
             if (state.activeMmtRowId && params?.data?.id === state.activeMmtRowId) return 'ui-ag-row--mmt-active';
             return undefined;
         },
-        ...(selectable ? { rowSelection: buildBulkRowSelectionConfig() } : {}),
+        ...(selectable ? { rowSelection: buildBulkRowSelectionConfig({ enforceRowSelectable }), selectionColumnDef: buildSelectionColumnDef(buildSelectionDrillOverrides({ drillKey, hostEl: container, i18n, doc, win })) } : {}),
         ...(mode === 'infinite'
             ? {
                 cacheBlockSize: state.perPage,
@@ -469,7 +429,9 @@ export function createAdasiAgGrid(container, options = {}) {
                 rowData: Array.isArray(config.initialRows) ? config.initialRows : [],
                 pinnedBottomRowData: buildPinnedTotalsRow(config.initialTotals),
             }),
-        onGridReady: () => {
+        onGridReady: (event) => {
+            const readyApi = event?.api || gridApi;
+            if (selectable) reapplyLeadOrderPreservingUserWidths(readyApi, state.userResizedCols);
             decorateFloatingFilters();
             if (mode === 'infinite') autoSizer.schedule();
         },
@@ -505,11 +467,14 @@ export function createAdasiAgGrid(container, options = {}) {
         },
         onColumnVisible: () => persistViewLayout(),
         onColumnPinned: () => persistViewLayout(),
-        onRowClicked: (event) => { if (!mmtWorkspaceEl || event?.node?.rowPinned || event?.event?.target?.closest?.(INTERACTIVE_CLICK_SELECTOR)) return; loadMmtSatelliteForRow(event.data); },
-        onCellFocused: (event) => {
-            if (!mmtWorkspaceEl || event?.rowPinned || typeof event?.rowIndex !== 'number') return;
-            const node = event.api?.getDisplayedRowAtIndex?.(event.rowIndex);
-            if (node?.data) loadMmtSatelliteForRow(node.data);
+        // MMT opens as a dialog: Infor Unified grids use the toolbar's Record Details (one checked row);
+        // the card surface (no command bar) keeps opening it from a row click.
+        onRowClicked: (event) => {
+            const colId = String(event?.column?.getColId?.() || event?.column?.colId || '');
+            if (hideActionsColumn || colId === 'ag-Grid-SelectionColumn' || colId === '__drill') return;
+            if (!mmtWorkspaceEl || event?.node?.rowPinned || event?.event?.target?.closest?.(INTERACTIVE_CLICK_SELECTOR) || !event?.data?.meta?.mmt_url) return;
+            showMmtDialog(mmtWorkspaceEl.querySelector('[data-mmt-dialog]'), win);
+            loadMmtSatelliteForRow(event.data);
         },
     };
 
@@ -535,6 +500,7 @@ export function createAdasiAgGrid(container, options = {}) {
 
     const cleanups = [
         () => autoSizer.cancel(),
+        bindEdgeToEdgeColumns({ api: gridApi, rootEl: viewportEl, win }),
         disconnectThemeObserver,
         () => bulk.destroy(),
         () => mmtSplitter?.destroy?.(),
@@ -543,7 +509,7 @@ export function createAdasiAgGrid(container, options = {}) {
             externalChipsEl,
             state,
             win,
-            isSyncing: () => syncingQbeChips,
+            isSyncing: qbeUi.isSyncing,
             onResync: () => syncQbeChips(),
         }),
     ];
@@ -558,12 +524,18 @@ export function createAdasiAgGrid(container, options = {}) {
     listen(doc, 'adasi:tab-shown', () => {
         if (!state.destroyed && !isContainerInHiddenTabPanel(container)) autoSizer.schedule();
     });
+    if (mode === 'infinite') {
+        cleanups.push(createViewportWidthResizeObserver({ viewportEl, win, state, shouldRun: () => !isContainerInHiddenTabPanel(container), onWidthChange: () => autoSizer.schedule() }));
+    }
     const operatorMenu = createOperatorMenuController({
         container, viewportEl, doc, win, i18n, columnMetaMap, pendingOperators,
         getGridApi: () => gridApi, listen, onPendingChange: () => decorateFloatingFilters(),
     });
     cleanups.push(() => operatorMenu.destroy(), bindOperatorIconDecorator({ popupParent, win }));
-    listen(qbeToggleBtnEl, 'click', () => toggleQbe());
+    container.querySelectorAll?.('[data-adasi-grid-qbe-toggle]')?.forEach?.((btn) => {
+        syncFilterToggleIcons(btn, state.qbeVisible);
+        listen(btn, 'click', () => toggleQbe());
+    });
     listen(refreshBtnEl, 'click', () => void transport.reload({ resetPage: false }));
     listen(retryBtnEl, 'click', () => void transport.reload({ resetPage: false }));
     listen(clearFiltersBtnEl, 'click', () => clearAllFilters());
@@ -600,9 +572,47 @@ export function createAdasiAgGrid(container, options = {}) {
         reload: reloadIfReady,
     });
 
-    const records = mode === 'records' ? createRecordsController({ container, viewportEl, config, state, i18n, doc, win, getGridApi: () => gridApi, transport, listen }) : null;
+    const records = mode === 'records' ? createRecordsController({ container, viewportEl, config, state, i18n, doc, win, getGridApi: () => gridApi, transport, listen, onWindowRowsApplied: () => bulk.rehydrateSelection() }) : null;
     cleanups.push(() => records?.destroy());
-    const toolbar = createGridToolbar({ container, viewportEl, doc, win, i18n, mode, state, transport, records, getGridApi: () => gridApi, setQbeVisible, toggleQbe, reload: reloadIfReady, shortcutsDialog, announce, listen });
+    if (useCornerFilter) {
+        cornerFilter = createCornerFilterController({
+            container, viewportEl, state, i18n, doc, win, toggleQbe, clearAllFilters,
+            hasActiveFilters: () => Boolean(state.search || Object.keys(state.filters || {}).length > 0),
+            onHeaderResize: () => { if (!state.destroyed && state.isEmpty) syncEmptyState(true); },
+            listen,
+        });
+        cleanups.push(() => cornerFilter?.destroy?.());
+    }
+    if (container?.addEventListener) {
+        listen(container, 'adasi:ag-grid:loaded', (event) => {
+            recordDetailWindow = serverWindowFromLoaded(event?.detail);
+        });
+        listen(container, 'adasi:ag-grid:records-sync', (event) => {
+            const offset = event?.detail?.offset;
+            if (recordDetailWindow && event?.detail?.pending !== true && Number.isInteger(offset) && offset >= 0) {
+                recordDetailWindow = { ...recordDetailWindow, offset };
+            }
+        });
+    }
+    const rowCommands = hideActionsColumn
+        ? createRowCommandsController({ container, viewportEl, gridId, drillKey, i18n, doc, win, fetchImpl: fetchFn, getGridApi: () => gridApi, onActionComplete: () => void transport.reload({ resetPage: false }), onOpenSmartPanel: openSmartPanel, printConfig: config.print, mmtWorkspaceEl, loadMmtSatellite: mmtWorkspaceEl ? loadMmtSatelliteForRow : null, recordDialog: config.recordDialog === true, announce, listen })
+        : null;
+    if (rowCommands) {
+        if (Array.isArray(config.initialRows) && config.initialRows.length > 0) rowCommands.syncCapabilities(config.initialRows);
+        cleanups.push(() => rowCommands.destroy());
+    }
+    const toolbar = createGridToolbar({
+        container, viewportEl, doc, win, i18n, mode, state, transport, records, getGridApi: () => gridApi,
+        setQbeVisible, toggleQbe, reload: reloadIfReady, shortcutsDialog, announce, listen,
+        rowCommandsActions: rowCommands?.actions,
+        onAutofit: () => { state.userResizedCols.clear(); clearUserSizedFlags(gridApi, state.userResizedCols); autoSizer.schedule(); },
+        onResetCols: () => { state.userResizedCols.clear(); gridApi?.resetColumnState?.(); reapplyLeadOrderPreservingUserWidths(gridApi, state.userResizedCols); autoSizer.schedule(); },
+        onClearSelection: () => bulk.resetOnDataReload(),
+    });
+    const viewportScrollbar = (mode !== 'records' && config.unpinDataColumns)
+        ? createViewportScrollbar({ container, viewportEl, mode, state, navigator: toolbar.navigator, getGridApi: () => gridApi, getRowHeight: () => densityMetrics.rowHeight, i18n, doc, win, listen })
+        : null;
+    cleanups.push(() => viewportScrollbar?.destroy?.());
     bindGlobalGridShortcuts({
         doc, container, gridId, state, qbeEnabled, filterBarEl, shortcutsDialogEl, shortcutsDialog, actions: toolbar.actions, isSingleKeyEnabled: () => areSingleKeyShortcutsEnabled(win),
         getPrimaryGridId: () => resolveVisiblePrimaryGridId(instancesById), listen, toggleQbe, reload: reloadIfReady,
@@ -613,6 +623,7 @@ export function createAdasiAgGrid(container, options = {}) {
             container, gridId, mode, config, columns, columnMetaMap, i18n, doc, win, fetchFn, state,
             getGridApi: () => gridApi, mmtSplitter, setApplyingView,
             syncQbeChips, setQbeVisible, reload: reloadIfReady, announce,
+            onLayoutApplied: () => { if (!state.destroyed && !isContainerInHiddenTabPanel(container)) autoSizer.schedule(); },
             onReady: (instance) => { personalization = instance; },
         }).catch(() => null).then(applyDeepLink).catch(() => null).finally(() => initialLoader.schedule());
     } else if (deepLinkFilters) {
@@ -635,15 +646,32 @@ export function createAdasiAgGrid(container, options = {}) {
         },
         setSearch(nextSearch = '', { reload = true } = {}) {
             state.search = String(nextSearch ?? '').trim();
+            const findInput = container?.querySelector?.('[data-adasi-grid-find-input]');
+            if (findInput) findInput.value = state.search;
             if (reload) void reloadIfReady({ resetPage: true });
         },
+        setColumnSearchFilter: (colKey, criterion = null) => applyGridColumnSearchFilter({
+            colKey,
+            criterion,
+            gridApi,
+            columnMetaMap,
+            pendingOperators,
+            state,
+            syncQbeChips,
+            persistViewLayout,
+            reloadIfReady,
+        }),
+        getSearchMeta: () => ({ columns, columnMetaMap, dataUrl: config.dataUrl || '', fetchFn, state }),
+        // Local mode only: replace the SSR source rows with a fresh zero-HTML payload ({ rows }) from the page.
+        setLocalRows: (payload) => replaceLocalRows({ mode, destroyed: state.destroyed, transport }, payload),
+        setColumnsVisible: (fields, visible) => setGridColumnsVisible(gridApi, fields, visible),
         toggleQbe,
         setQbeVisible,
         clearFilters: clearAllFilters,
         getColumnState: () => withoutDrillColumnState(gridApi?.getColumnState?.(), container),
-        applyColumnState: (params) => gridApi?.applyColumnState?.(params) ?? false,
+        applyColumnState: (params) => gridApi?.applyColumnState?.(withLeadColumnsFirst(params, gridApi)) ?? false,
         resetColumnState: () => gridApi?.resetColumnState?.(),
-        getSelectedRows: () => gridApi?.getSelectedRows?.() || [],
+        getSelectedRows: () => bulk.getSelectionSummary().selectedRows,
         getSelectionSummary: () => bulk.getSelectionSummary(),
         setBulkBusy: (busy, extraControls) => bulk.setBulkBusy(busy, extraControls),
         isBulkBusy: () => bulk.isBulkBusy(),

@@ -576,4 +576,11 @@ return [
         'saving' => 'Menyimpan...',
         'quotation_opportunities' => '{1} :count PR aktif menunggu harga penawaran Anda. Ajukan sebelum periode ditutup.|[0,*] :count PR aktif menunggu harga penawaran Anda. Ajukan sebelum periode ditutup.',
     ],
+    'record' => [
+        'title' => 'Judul',
+        'published_at' => 'Dipublikasikan',
+        'status' => 'Status',
+        'status_published' => 'Dipublikasikan',
+        'content' => 'Isi',
+    ],
 ];

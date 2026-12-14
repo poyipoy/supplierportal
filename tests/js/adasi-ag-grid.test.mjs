@@ -30,10 +30,15 @@ import {
     LONG_TEXT_AUTO_SIZE_MAX_WIDTH,
     buildAutoSizeColumnLimits,
     buildAutoSizeStrategy,
+    clearUserSizedFlags,
+    createViewportWidthResizeObserver,
     isLongTextColumn,
+    preserveUserResizedWidthsInColumnState,
+    reapplyLeadOrderPreservingUserWidths,
     refreshColumnDefsPreservingUserWidths,
     runManualAutoSize,
 } from '../../resources/js/grid/adasi-ag-autosize.js';
+import { readFileSync } from 'node:fs';
 import {
     placeOperatorButtonBeforeInput,
     syncFloatingFilterActiveIndicator,
@@ -683,11 +688,13 @@ test('createAdasiAgGrid debounces QBE filters, aborts stale in-flight requests, 
     assert.equal(startedUrls.length, beforeQbeCount + 1);
     assert.match(startedUrls.at(-1), /filters%5Bpo_number%5D%5Bval%5D=PO%2F123/);
 
-    // MMT keyboard focus sync debounces 180ms and loads satellite URL
-    capturedOpts.onCellFocused({
-        rowIndex: 0,
-        rowPinned: null,
-        api: { getDisplayedRowAtIndex: () => ({ data: { id: 'po-99', meta: { mmt_url: '/po/99/satellite', mmt_ref: 'PO/2026/0099' } } }) },
+    // MMT opens as a dialog: cell focus no longer loads the satellite; a row click (card surface) does.
+    assert.equal(capturedOpts.onCellFocused, undefined);
+    capturedOpts.onRowClicked({
+        column: { getColId: () => 'po_number' },
+        node: { rowPinned: null },
+        event: { target: { closest: () => null } },
+        data: { id: 'po-99', meta: { mmt_url: '/po/99/satellite', mmt_ref: 'PO/2026/0099' } },
     });
     await new Promise((r) => setTimeout(r, 220));
     assert.equal(activeRef.textContent, 'PO/2026/0099');
@@ -1856,6 +1863,14 @@ test('regression: an empty filtered result keeps the QBE filter row visible inst
     ui.syncEmptyState(true);
     assert.equal(viewportEl.hidden, true);
     assert.equal(container.dataset.gridEmpty, undefined);
+
+    // Corner-filter Flush grids: closing QBE on 0 rows keeps the column header + corner button visible.
+    state.hasCornerFilter = true;
+    header.offsetHeight = 32;
+    ui.syncEmptyState(true);
+    assert.equal(viewportEl.hidden, false);
+    assert.equal(container.dataset.gridEmpty, 'true');
+    assert.equal(props.get('--ui-ag-grid-empty-height'), '34px');
 });
 
 test('QBE filter polish: v36 suppressFloatingFilterButton on select, conditional QBE date/input minWidth floor, localized placeholders, midnight datetime normalization, and agDateInput registration', async () => {
@@ -2371,6 +2386,20 @@ test('direct QBE operator menu: pending operators, immediate scalar/blank apply,
     assert.deepEqual(qbe.resolveColumnOperators({ type: 'number', filter: 'number' }), ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'empty', 'not_empty']);
     assert.deepEqual(qbe.resolveColumnOperators({ type: 'date', filter: 'date' }), ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'between', 'empty', 'not_empty']);
     assert.deepEqual(qbe.resolveColumnOperators({ type: 'select', filter: 'select' }), []);
+    assert.deepEqual(
+        qbe.resolveColumnOperators({ type: 'text', filter: 'text', operators: ['contains', 'bogus'] }),
+        ['contains'],
+    );
+    assert.deepEqual(
+        qbe.resolveColumnOperators({ type: 'number', filter: 'number', operators: ['eq', 'gte', 'lte', 'between'] }),
+        ['eq', 'gte', 'lte', 'between'],
+    );
+    const restrictedDefs = buildColumnDefs([
+        { field: 'pr_number', headerName: 'PR', type: 'link', filter: 'text', operators: ['contains'] },
+        { field: 'price_kg', headerName: 'Price/kg', type: 'number', filter: 'number', operators: ['eq', 'gte', 'lte', 'between'] },
+    ], { doc });
+    assert.deepEqual(restrictedDefs[0].filterParams.filterOptions, ['contains']);
+    assert.deepEqual(restrictedDefs[1].filterParams.filterOptions, ['equals', 'greaterThanOrEqual', 'lessThanOrEqual', 'inRange']);
     assert.equal(
         qbe.operatorWordLabel('lt', { locale: { lessThan: 'Less than', before: 'Before' } }, { filterType: 'date' }),
         'Before',
@@ -3498,4 +3527,64 @@ test('PR-5 regressions: preserved scope inputs, date gte/lte operators, and no d
     scheduler.schedule();
     assert.equal(appliedCount, 1);
     assert.equal(fetchedCount, 0);
+});
+
+test('column auto-size preservation avoids marking initial widths userSized on startup/reset and aligns corner-filter header gutter', () => {
+    const initialState = [
+        { colId: '__drill', width: 36, pinned: 'left', hide: false, sort: null, sortIndex: null },
+        { colId: 'ag-Grid-SelectionColumn', width: 38, pinned: 'left', hide: false, sort: null, sortIndex: null },
+        { colId: 'company_name', width: 255, pinned: null, hide: false, sort: null, sortIndex: null },
+        { colId: 'payment_term', width: 150, pinned: null, hide: false, sort: null, sortIndex: null },
+    ];
+    const preserved = preserveUserResizedWidthsInColumnState(initialState, new Set(['payment_term']));
+    assert.equal('width' in preserved.find((c) => c.colId === 'company_name'), false, 'non-resized column must omit width so applyColumnState keeps isUserSized false');
+    assert.equal(preserved.find((c) => c.colId === 'payment_term').width, 150, 'explicitly resized column keeps width');
+
+    const appliedBatches = [];
+    const userSizedFlags = new Map([['company_name', true], ['payment_term', true]]);
+    const mockApi = {
+        getColumn: (id) => (['ag-Grid-SelectionColumn', '__drill', 'company_name', 'payment_term'].includes(id) ? { getColId: () => id } : null),
+        getColumnState: () => initialState,
+        applyColumnState: (params) => appliedBatches.push(params),
+        getAllDisplayedColumns: () => ['ag-Grid-SelectionColumn', '__drill', 'company_name', 'payment_term'].map((id) => ({
+            getColId: () => id,
+            setUserSized: (flag) => userSizedFlags.set(id, flag),
+            isUserSized: () => Boolean(userSizedFlags.get(id)),
+        })),
+    };
+
+    assert.equal(reapplyLeadOrderPreservingUserWidths(mockApi, new Set()), true);
+    assert.deepEqual(appliedBatches[0].state.map((c) => c.colId), ['ag-Grid-SelectionColumn', '__drill', 'company_name', 'payment_term']);
+    assert.equal(appliedBatches[0].state.every((c) => !('width' in c)), true, 'reapplyLeadOrderPreservingUserWidths must never freeze unresized column widths');
+
+    clearUserSizedFlags(mockApi, new Set(['payment_term']));
+    assert.equal(userSizedFlags.get('company_name'), false);
+    assert.equal(userSizedFlags.get('payment_term'), true);
+
+    const widthEvents = [];
+    const callbacks = [];
+    const viewportEl = { clientWidth: 1024 };
+    class MockResizeObserver {
+        constructor(cb) { this.cb = cb; callbacks.push(cb); }
+        observe() {}
+        disconnect() {}
+    }
+    const disconnect = createViewportWidthResizeObserver({
+        viewportEl,
+        win: { ResizeObserver: MockResizeObserver },
+        state: { destroyed: false },
+        shouldRun: () => true,
+        onWidthChange: (w) => widthEvents.push(w),
+    });
+    callbacks[0]();
+    assert.deepEqual(widthEvents, [], 'vertical-only or unchanged width resize must not trigger re-fit');
+    viewportEl.clientWidth = 1280;
+    callbacks[0]();
+    assert.deepEqual(widthEvents, [1280], 'viewport width expansion triggers infinite mode re-fit');
+    disconnect();
+
+    const appCss = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const flushGridCss = readFileSync(new URL('../../resources/css/flush/grid.css', import.meta.url), 'utf8');
+    assert.match(appCss, /\.ui-ag-grid\[data-records-scrollable\]\s+\.ui-ag-grid__viewport--records\.ui-ag-grid__viewport--corner-filter\s+\.ag-header\s*\{[^}]*padding-inline-end:\s*0;/);
+    assert.match(flushGridCss, /html\[data-surface="flush"\]\s+\.ui-ag-grid\[data-records-scrollable\]\s+\.ui-ag-grid__viewport--custom-scroll\.ui-ag-grid__viewport--corner-filter\s+\.ag-header\s*\{[^}]*padding-inline-end:\s*0;/);
 });

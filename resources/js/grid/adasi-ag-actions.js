@@ -9,7 +9,7 @@
  *   for idempotency, and delegate 401/419 to `window.AdasiSessionSync.handleActionResponse()`.
  */
 
-import { cloneGridIcon, formatTemplate, isSafeGridUrl } from './adasi-ag-dom.js';
+import { cloneGridIcon, formatTemplate, isSafeGridUrl, isSameOriginGridUrl } from './adasi-ag-dom.js';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const ACTION_TONE_CLASSES = Object.freeze({
@@ -255,13 +255,13 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, iconOnly 
         if (action.target === '_blank') {
             el.setAttribute('target', '_blank');
             el.setAttribute('rel', 'noopener noreferrer');
-        } else if (typeof win?.AdasiNavigateUrl === 'function' && action.url.startsWith('/')) {
+        } else if (typeof win?.AdasiNavigateUrl === 'function' && isSameOriginGridUrl(action.url, win)) {
             el.addEventListener('click', (event) => {
                 if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                     return;
                 }
                 event.preventDefault();
-                win.AdasiNavigateUrl(action.url);
+                win.AdasiNavigateUrl(action.url, { label: rowContext || visibleLabel });
             });
         }
     }

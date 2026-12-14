@@ -198,6 +198,8 @@ export function buildAdasiThemeParams({
         headerHeight: metrics.headerHeight,
         spacing: metrics.spacing,
         cellHorizontalPaddingScale: 1,
+        // autoHeight grids wrap their rows; the empty and no-match states live outside AG (adasi-ag-dom.js).
+        autoHeightMinBodyHeight: 0,
     };
 }
 

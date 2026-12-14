@@ -37,17 +37,15 @@
 
 @section('content')
 <div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('qc.dashboard'),
-        __('purchasing.breadcrumbs.qc_inspections') => route('qc.inspections.index'),
-        (__('qc.closure.inspect_title', ['number' => $po->po_number])) => null,
-    ]" />
-
     <x-ui.page-header
         :title="__('qc.closure.inspect_title', ['number' => $po->po_number])"
         :eyebrow="__('qc.copy.quality_control_inspection')"
         :description="__('qc.copy.verify_dimensions_weight_and_visual_appearance_against_purchase_specifications_mark_ok_or_ng_per_ite')"
+        :breadcrumbs="[
+            __('purchasing.breadcrumbs.dashboard') => route('qc.dashboard'),
+            __('purchasing.breadcrumbs.qc_inspections') => route('qc.inspections.index'),
+            (__('qc.closure.inspect_title', ['number' => $po->po_number])) => null,
+        ]"
     >
         <x-slot:actions>
             <x-ui.button :href="route('qc.inspections.index')" variant="outline" size="sm">

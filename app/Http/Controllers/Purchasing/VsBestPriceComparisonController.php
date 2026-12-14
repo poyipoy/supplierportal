@@ -4,7 +4,13 @@ namespace App\Http\Controllers\Purchasing;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Purchasing\Concerns\PriceComparisonSharedTrait;
+use App\Models\HistoricalBenchmarkLine;
 use App\Models\PrItem;
+use App\Models\PurchaseOrder;
+use App\Models\QuotationItem;
+use App\Services\Pricing\HistoricalReferencePriceService;
+use App\Services\Pricing\ReferencePriceBenchmarkResolver;
+use App\Services\Pricing\ReferencePriceRuleResolver;
 use App\Services\Pricing\VsBestPriceQueryService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
@@ -26,8 +32,10 @@ use App\Support\ServerTabsResponse;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\View\View;
 
 class VsBestPriceComparisonController extends Controller
@@ -129,7 +137,7 @@ class VsBestPriceComparisonController extends Controller
                 fn () => $this->queryService->buildVsBestSummary(clone $filteredPreview['query'], $competitiveThreshold)
             );
         } elseif (! $hasQbeFilters) {
-            $summaryKey = 'purchasing:vs_best_summary_filtered:v3:'.sha1(json_encode([
+            $summaryKey = 'purchasing:vs_best_summary_filtered:v5:'.sha1(json_encode([
                 'date' => $context->dateString(),
                 'currency' => $currency,
                 'threshold' => $competitiveThreshold,
@@ -137,6 +145,8 @@ class VsBestPriceComparisonController extends Controller
                 'date_to' => $dateTo?->toIso8601String(),
                 'material' => $material,
                 'keyword' => $keyword,
+                'bench_v' => HistoricalBenchmarkLine::cacheVersion(),
+                'po_v' => PurchaseOrder::totalsCacheVersion(),
             ], JSON_THROW_ON_ERROR));
 
             $summary = Cache::remember(
@@ -145,7 +155,7 @@ class VsBestPriceComparisonController extends Controller
                 fn () => $this->queryService->buildVsBestSummary(clone $filteredPreview['query'], $competitiveThreshold)
             );
         } else {
-            $qbeSummaryKey = 'purchasing:vs_best_summary_qbe:v2:'.sha1(json_encode([
+            $qbeSummaryKey = 'purchasing:vs_best_summary_qbe:v4:'.sha1(json_encode([
                 'date' => $context->dateString(),
                 'currency' => $currency,
                 'threshold' => $competitiveThreshold,
@@ -154,6 +164,8 @@ class VsBestPriceComparisonController extends Controller
                 'material' => $material,
                 'keyword' => $keyword,
                 'filters' => $appliedFilters,
+                'bench_v' => HistoricalBenchmarkLine::cacheVersion(),
+                'po_v' => PurchaseOrder::totalsCacheVersion(),
             ], JSON_THROW_ON_ERROR));
 
             $summary = Cache::remember(
@@ -178,10 +190,11 @@ class VsBestPriceComparisonController extends Controller
         );
 
         $scale = $currency === 'IDR' ? 2 : 4;
+        $references = $this->benchmarkReferences($page->rows, $currency);
 
         return GridResponse::fromPage(
             page: $page,
-            rowMapper: function (object $row) use ($request, $returnUrl, $currency, $competitiveThreshold, $scale): array {
+            rowMapper: function (object $row) use ($request, $returnUrl, $currency, $competitiveThreshold, $scale, $references): array {
                 $prUrl = PortalPath::routePath(
                     'purchasing.requisitions.show',
                     [
@@ -200,6 +213,13 @@ class VsBestPriceComparisonController extends Controller
                 );
 
                 $actions = [
+                    GridAction::make(
+                        key: 'detail',
+                        label: __('common.actions.details'),
+                        url: $prUrl,
+                        method: 'GET',
+                        icon: 'file-text',
+                    ),
                     GridAction::make(
                         key: 'current_quotation',
                         label: __('purchasing.copy.current'),
@@ -246,6 +266,10 @@ class VsBestPriceComparisonController extends Controller
                     $row->current_supplier ?: null,
                 ]));
 
+                $isImportedBest = (string) ($row->best_source_type ?? 'portal_po') === 'imported';
+                $bestSourceLabel = $isImportedBest ? __('purchasing.comparison_analytics.source_imported_benchmark') : null;
+                $bestDocRef = $row->best_pr_number ?: ($isImportedBest ? ($row->best_po_number ?: null) : null);
+
                 $bestOrigText = $row->best_price !== null
                     ? $this->formatPrice($row->best_price, 4).' '.($row->best_currency ?: '').'/kg'
                     : null;
@@ -253,7 +277,8 @@ class VsBestPriceComparisonController extends Controller
                 $bestSub = implode(' · ', array_filter([
                     $bestOrigText,
                     $row->best_supplier ?: null,
-                    $row->best_pr_number ?: null,
+                    $bestDocRef,
+                    $bestSourceLabel,
                 ]));
 
                 $diffVal = $row->diff_idr_per_kg !== null ? (float) $row->diff_idr_per_kg : null;
@@ -308,11 +333,12 @@ class VsBestPriceComparisonController extends Controller
                             tooltip: $bestSub !== '' ? implode(' · ', array_filter([$bestSub, $bestDateText])) : null,
                             subtitle: $bestSub !== '' ? $bestSub : null,
                         ),
+                        ...$this->referenceCells($references[(int) $row->current_item_id] ?? null, $currency, $scale),
                         'best_supplier' => GridCells::text(
                             raw: $row->best_supplier ?: null,
-                            formatted: $row->best_supplier ?: '—',
-                            tooltip: implode(' · ', array_filter([$row->best_supplier ?: null, $row->best_pr_number ?: null, $bestDateText])) ?: null,
-                            subtitle: implode(' · ', array_filter([$row->best_pr_number ?: null, $bestDateText])) ?: null,
+                            formatted: $row->best_supplier ?: '-',
+                            tooltip: implode(' · ', array_filter([$row->best_supplier ?: null, $bestDocRef, $bestDateText, $bestSourceLabel])) ?: null,
+                            subtitle: implode(' · ', array_filter([$bestDocRef, $bestDateText, $bestSourceLabel])) ?: null,
                         ),
                         'current_orig_price' => GridCells::text(
                             raw: $row->current_price !== null ? Money::normalize((string) $row->current_price, 4) : null,
@@ -374,7 +400,7 @@ class VsBestPriceComparisonController extends Controller
                 'field' => 'dimensions',
                 'headerName' => __('purchasing.copy.dimensions'),
                 'type' => 'text',
-                'filter' => false,
+                'filter' => 'text',
                 'sortable' => true,
                 'stacked' => true,
                 'width' => 185,
@@ -411,6 +437,29 @@ class VsBestPriceComparisonController extends Controller
                 'align' => 'right',
                 'width' => 190,
                 'minWidth' => 150,
+            ],
+            // Historical Benchmark reference (all suppliers, portal POs and imported history): computed per page
+            // row after the SQL scan, so it can be shown but not sorted or filtered.
+            [
+                'field' => 'reference_price',
+                'headerName' => __('purchasing.comparison_analytics.company_ref_column', ['currency' => $currency]),
+                'type' => 'text',
+                'filter' => false,
+                'sortable' => false,
+                'stacked' => true,
+                'align' => 'right',
+                'width' => 190,
+                'minWidth' => 150,
+            ],
+            [
+                'field' => 'ref_delta',
+                'headerName' => __('purchasing.comparison_analytics.company_ref_delta_column'),
+                'type' => 'text',
+                'filter' => false,
+                'sortable' => false,
+                'align' => 'right',
+                'width' => 130,
+                'minWidth' => 110,
             ],
             [
                 'field' => 'best_supplier',
@@ -517,6 +566,7 @@ class VsBestPriceComparisonController extends Controller
                             ->whereRaw("CAST(vs_best_rows.d_inner AS CHAR) LIKE ? ESCAPE '!'", [$pattern], 'or');
                         GridQueryApplier::applyLike($sub, 'vs_best_rows.current_pr_number', $term, boolean: 'or');
                         GridQueryApplier::applyLike($sub, 'vs_best_rows.best_pr_number', $term, boolean: 'or');
+                        GridQueryApplier::applyLike($sub, 'vs_best_rows.best_po_number', $term, boolean: 'or');
                         GridQueryApplier::applyLike($sub, 'vs_best_rows.current_supplier', $term, boolean: 'or');
                         GridQueryApplier::applyLike($sub, 'vs_best_rows.best_supplier', $term, boolean: 'or');
                     });
@@ -526,8 +576,44 @@ class VsBestPriceComparisonController extends Controller
                 key: 'dimensions',
                 dbColumn: null,
                 searchable: false,
-                filterable: false,
+                filterable: true,
                 sortable: true,
+                filterUsing: static function (QueryBuilder $q, GridFilterCriterion $criterion): void {
+                    $dimExpr = "TRIM(CONCAT_WS(' ', COALESCE(vs_best_rows.shape, ''), COALESCE(CAST(vs_best_rows.thickness AS CHAR), ''), COALESCE(CAST(vs_best_rows.width AS CHAR), ''), COALESCE(CAST(vs_best_rows.length AS CHAR), ''), COALESCE(CAST(vs_best_rows.d_outer AS CHAR), ''), COALESCE(CAST(vs_best_rows.d_inner AS CHAR), '')))";
+                    $op = $criterion->op;
+                    if ($op === GridFilterCriterion::OP_EMPTY) {
+                        $q->whereRaw("({$dimExpr}) = ''");
+
+                        return;
+                    }
+                    if ($op === GridFilterCriterion::OP_NOT_EMPTY) {
+                        $q->whereRaw("({$dimExpr}) != ''");
+
+                        return;
+                    }
+                    $val = $criterion->val;
+                    if ($val === null || $val === '') {
+                        return;
+                    }
+                    if ($op === GridFilterCriterion::OP_EQ) {
+                        $q->whereRaw("({$dimExpr}) = ?", [$val]);
+
+                        return;
+                    }
+                    if ($op === GridFilterCriterion::OP_NEQ) {
+                        $q->whereRaw("({$dimExpr}) != ?", [$val]);
+
+                        return;
+                    }
+                    $escaped = GridQueryApplier::escapeLike((string) $val, '!');
+                    $pattern = match ($op) {
+                        GridFilterCriterion::OP_STARTS => $escaped.'%',
+                        GridFilterCriterion::OP_ENDS => '%'.$escaped,
+                        default => '%'.$escaped.'%',
+                    };
+                    $sqlOp = $op === GridFilterCriterion::OP_NOT_CONTAINS ? 'NOT LIKE' : 'LIKE';
+                    $q->whereRaw("({$dimExpr}) {$sqlOp} ? ESCAPE '!'", [$pattern]);
+                },
                 sortUsing: static function (QueryBuilder $q, string $dir): void {
                     $direction = strtolower($dir) === 'desc' ? 'DESC' : 'ASC';
                     $q->orderByRaw("COALESCE(vs_best_rows.shape, '') {$direction}")
@@ -583,6 +669,100 @@ class VsBestPriceComparisonController extends Controller
                 },
             ),
         ]);
+    }
+
+    /**
+     * Historical Benchmark reference per current quotation item on this page: the same resolver as the
+     * Inter-Supplier matrix (PR rule category, all business years, annual rates), with the benchmark lines
+     * batch-loaded so a page costs a fixed number of queries instead of two per row.
+     *
+     * @param  Collection<int, object>  $rows
+     * @return array<int, array{price: ?string, category: ?string, delta_pct: ?float, reason: ?string}>
+     */
+    private function benchmarkReferences(Collection $rows, string $currency): array
+    {
+        $itemIds = $rows->pluck('current_item_id')->filter()->map(static fn ($id): int => (int) $id)->unique()->values();
+        if ($itemIds->isEmpty()) {
+            return [];
+        }
+
+        $quotationItems = QuotationItem::query()
+            ->with(['quotation', 'prItem'])
+            ->whereIn('id', $itemIds->all())
+            ->get()
+            ->filter(static fn (QuotationItem $item): bool => $item->prItem !== null && $item->quotation !== null);
+        if ($quotationItems->isEmpty()) {
+            return [];
+        }
+
+        $historical = app(HistoricalReferencePriceService::class);
+        $historical->clearMemo();
+        app(ReferencePriceRuleResolver::class)->preload();
+        $historical->preloadForBenchmarkPairs($quotationItems->pluck('prItem')->unique('id')->values(), $quotationItems->values());
+        $resolver = app(ReferencePriceBenchmarkResolver::class);
+
+        $references = [];
+        foreach ($quotationItems as $quotationItem) {
+            $benchmark = $resolver->resolve(
+                prItem: $quotationItem->prItem,
+                quotationItem: $quotationItem,
+                targetCurrency: $currency,
+                allYears: true,
+            );
+            $main = $benchmark->main;
+            $references[(int) $quotationItem->id] = [
+                'price' => $main->isMatched() ? $main->weightedAveragePricePerKg : null,
+                'category' => $main->rule?->category_name,
+                'delta_pct' => $benchmark->mainDeltaPercent,
+                'reason' => $main->isMatched() ? null : $main->reasonCode,
+            ];
+        }
+
+        return $references;
+    }
+
+    /**
+     * @param  array{price: ?string, category: ?string, delta_pct: ?float, reason: ?string}|null  $reference
+     * @return array<string, array<string, mixed>>
+     */
+    private function referenceCells(?array $reference, string $currency, int $scale): array
+    {
+        $price = $reference['price'] ?? null;
+        if ($price === null) {
+            $reason = $reference['reason'] ?? null;
+
+            return [
+                'reference_price' => GridCells::text(
+                    raw: null,
+                    formatted: __('purchasing.comparison_analytics.company_ref_unavailable'),
+                    tooltip: is_string($reason) && Lang::has('materials.reference_prices.reasons.'.$reason) ? __('materials.reference_prices.reasons.'.$reason) : null,
+                    subtitle: $reference['category'] ?? null,
+                ),
+                'ref_delta' => GridCells::text(null, '—'),
+            ];
+        }
+
+        $delta = $reference['delta_pct'] ?? null;
+
+        return [
+            'reference_price' => GridCells::text(
+                raw: Money::normalize($price, $scale),
+                formatted: $this->formatAnalyticAmount($price, $currency),
+                tooltip: __('materials.reference_prices.historical.company_wide_subtitle'),
+                subtitle: $reference['category'] ?? null,
+            ),
+            'ref_delta' => $delta === null
+                ? GridCells::text(null, '—')
+                : GridCells::status(
+                    raw: Money::normalize((string) $delta, 2),
+                    label: $this->formatPercent($delta),
+                    tone: match (true) {
+                        $delta > 0 => 'error',
+                        $delta < 0 => 'success',
+                        default => 'neutral',
+                    },
+                ),
+        ];
     }
 
     private function competitivenessStatusKey(?float $diffPercent, float $competitiveThreshold): string

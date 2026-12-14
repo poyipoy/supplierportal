@@ -3,425 +3,357 @@
 @section('title', __('shipments.titles.detail', ['number' => $shipment->shipment_number]))
 @section('page-title', __('shipments.copy.shipment_details'))
 
-@push('styles')
-<style>
-    .shipment-tracking-strip {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 0.75rem;
-    }
-
-    .shipment-tracking-step {
-        padding: 0.75rem 1rem;
-        background: var(--md-surface);
-        border: 1px solid var(--md-outline-variant);
-        border-radius: var(--md-shape-sm);
-        position: relative;
-    }
-
-    .shipment-tracking-step.is-completed {
-        border-color: var(--md-success);
-        background: var(--md-surface-container-low);
-    }
-
-    .shipment-tracking-step.is-active {
-        border-color: var(--md-primary);
-        background: var(--md-primary-container);
-    }
-
-    .shipment-tracking-step.is-cancelled {
-        border-color: var(--md-error);
-        background: var(--md-error-container);
-    }
-</style>
-@endpush
-
 @section('content')
-<div class="tw:grid tw:gap-4">
-    {{-- 1. Breadcrumb & Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
-        __('purchasing.breadcrumbs.shipments') => route('purchasing.shipments.index'),
-        $shipment->shipment_number => null,
-    ]" />
+@php
+    $pos = $shipment->purchaseOrders();
+    $totalQty = (int) $shipment->items->sum('shipped_qty');
+    $totalWeight = (float) $shipment->items->sum('actual_weight_kg');
+    $hasQc = $shipment->qcInspections->isNotEmpty();
+    $isCancelled = $shipment->status === 'cancelled';
+    $isArrived = $shipment->status === 'arrived';
+    $isSubmitted = $shipment->status === 'submitted';
+    $isDraft = $shipment->status === 'draft';
+    $isActiveShipment = in_array($shipment->status, \App\Support\Procurement\CustomsDocumentationProgressCalculator::ACTIVE_SHIPMENT_STATUSES, true);
+    $showMtc = \App\Support\Procurement\ProcurementFeatures::shipmentMtcEnabled() || $shipment->mtcAttachments->isNotEmpty();
+    $shipmentItemsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::purchasingShipmentItems($shipment->items, $regionalFormatter, request(), $shipment);
 
-    @php
-        $pos = $shipment->purchaseOrders();
-        $totalQty = (int) $shipment->items->sum('shipped_qty');
-        $totalWeight = (float) $shipment->items->sum('actual_weight_kg');
-        $hasQc = $shipment->qcInspections->isNotEmpty();
-        $isCancelled = $shipment->status === 'cancelled';
-        $isArrived = $shipment->status === 'arrived';
-        $isSubmitted = $shipment->status === 'submitted';
-        $isDraft = $shipment->status === 'draft';
-    @endphp
+    // Bottom pane: one satellite tab per 1:N collection of the shipment (Infor LN record pattern).
+    $bottomTabs = [
+        ['id' => 'shipment-lines', 'label' => __('shipments.record.tab_lines'), 'count' => $shipment->items->count()],
+        ['id' => 'shipment-documents', 'label' => __('common.record_workspace.tab_documents'), 'count' => $shipment->documents->count()],
+    ];
+    if ($isArrived) {
+        $bottomTabs[] = ['id' => 'shipment-qc', 'label' => __('shipments.record.tab_qc'), 'count' => $shipment->qcInspections->count()];
+    }
+    if ($showMtc) {
+        $bottomTabs[] = ['id' => 'shipment-mtc', 'label' => __('shipments.record.tab_mtc'), 'count' => $shipment->mtcAttachments->count()];
+    }
+    $bottomTabs[] = ['id' => 'shipment-psi', 'label' => __('shipments.record.tab_psi')];
+    $bottomTabs[] = ['id' => 'shipment-timeline', 'label' => __('common.record_workspace.tab_timeline')];
 
-    <x-ui.page-header
-        :title="__('shipments.closure.title', ['number' => $shipment->shipment_number])"
-        :eyebrow="__('shipments.copy.consignment_logistics_receiving')"
-        :description="__('shipments.copy.physical_delivery_verification_consolidated_shipping_documents_and_receiving_status')"
-        :record-nav="$recordNav ?? null"
-    >
-        <x-slot:status>
-            <x-ui.status-chip :tone="\App\Support\StatusHelper::shipmentTone($shipment->status)" size="md">
-                {{ \App\Support\StatusHelper::shipmentLabel($shipment->status) }}
-            </x-ui.status-chip>
-        </x-slot:status>
-        <x-slot:actions>
-            @if($isSubmitted)
-                <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#confirmArrivalModal">
-                    <x-ui.icon name="check-circle" size="sm" />
-                    <span>{{ __('shipments.copy.confirm_physical_arrival') }}</span>
-                </x-ui.button>
-            @endif
-        </x-slot:actions>
-    </x-ui.page-header>
+    // Timeline: the former step cards, as label/value rows with a state.
+    $stepState = fn (bool $done, bool $current) => $done
+        ? ['tone' => 'success', 'label' => __('common.record_workspace.step_done')]
+        : ($current
+            ? ['tone' => 'info', 'label' => __('common.record_workspace.step_current')]
+            : ['tone' => 'neutral', 'label' => __('common.record_workspace.step_pending')]);
+    $allQcOk = $hasQc && $shipment->qcInspections->every(fn ($i) => $i->status === 'ok');
+    $timeline = $isCancelled ? [] : [
+        [
+            'label' => __('shipments.copy.draft_allocation'),
+            'detail' => $regionalFormatter->timestamp($shipment->created_at, 'date'),
+            'state' => $stepState(! $isDraft, $isDraft),
+        ],
+        [
+            'label' => __('shipments.copy.in_transit'),
+            'detail' => $shipment->shipment_date
+                ? __('shipments.audit_ui.dispatched_on', ['date' => $regionalFormatter->date($shipment->shipment_date, 'human')])
+                : __('shipments.audit_ui.awaiting_dispatch'),
+            'state' => $stepState($isArrived, $isSubmitted),
+        ],
+        [
+            'label' => __('shipments.copy.arrived_at_plant'),
+            'detail' => $shipment->actual_arrival_date
+                ? __('common.final_copy.arrived').' '.$regionalFormatter->date($shipment->actual_arrival_date, 'human')
+                : ($shipment->estimated_arrival_date
+                    ? __('purchasing.copy.estimated_arrival').': '.$regionalFormatter->date($shipment->estimated_arrival_date, 'human')
+                    : __('shipments.audit_ui.eta_pending')),
+            'state' => $stepState($isArrived && $hasQc, $isArrived && ! $hasQc),
+        ],
+        [
+            'label' => __('shipments.copy.qc_inspection'),
+            'detail' => $hasQc
+                ? trans_choice('shipments.audit_ui.inspection_reports', $shipment->qcInspections->count(), ['count' => $shipment->qcInspections->count()])
+                : ($isArrived ? __('shipments.audit_ui.pending_qc') : __('shipments.audit_ui.awaiting_delivery')),
+            'state' => $hasQc
+                ? ($allQcOk ? $stepState(true, false) : ['tone' => 'error', 'label' => \App\Support\StatusHelper::qcLabel('ng')])
+                : $stepState(false, false),
+        ],
+    ];
+@endphp
 
-    {{-- 2. Visual Lifecycle Tracking Stepper --}}
-    <div class="shipment-tracking-strip" aria-label="{{ __('shipments.copy.shipment_fulfillment_progress') }}">
-        @if($isCancelled)
-            <div class="shipment-tracking-step is-cancelled">
-                <div class="tw:text-ui-xs tw:font-semibold tw:text-error">{{ __('shipments.copy.status') }}</div>
-                <div class="tw:font-bold tw:text-ui-base tw:text-error">{{ __('shipments.copy.cancelled') }}</div>
-                <div class="tw:text-ui-xs tw:text-error tw:mt-1">{{ __('shipments.copy.delivery_batch_was_revoked') }}</div>
-            </div>
-        @else
-            {{-- Step 1: Draft --}}
-            <div class="shipment-tracking-step {{ $isDraft ? 'is-active' : 'is-completed' }}">
-                <div class="tw:flex tw:items-center tw:justify-between">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('shipments.copy.step_1') }}</span>
-                    <x-ui.icon :name="$isDraft ? 'circle-dot' : 'check'" size="sm" :class="$isDraft ? 'tw:text-primary' : 'tw:text-success'" />
-                </div>
-                <div class="tw:font-bold tw:text-ui-base tw:text-on-surface">{{ __('shipments.copy.draft_allocation') }}</div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
-                    {{ $regionalFormatter->timestamp($shipment->created_at, 'date') }}
-                </div>
-            </div>
-
-            {{-- Step 2: Dispatched / In Transit --}}
-            <div class="shipment-tracking-step {{ $isSubmitted ? 'is-active' : ($isArrived ? 'is-completed' : '') }}">
-                <div class="tw:flex tw:items-center tw:justify-between">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('shipments.copy.step_2') }}</span>
-                    @if($isArrived)
-                        <x-ui.icon name="check" size="sm" class="tw:text-success" />
-                    @elseif($isSubmitted)
-                        <x-ui.icon name="truck" size="sm" class="tw:text-primary" />
-                    @else
-                        <x-ui.icon name="circle" size="sm" class="tw:text-on-surface-variant" />
-                    @endif
-                </div>
-                <div class="tw:font-bold tw:text-ui-base tw:text-on-surface">{{ __('shipments.copy.in_transit') }}</div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
-                    @if($shipment->shipment_date)
-                        {{ __('shipments.audit_ui.dispatched_on', ['date' => $regionalFormatter->date($shipment->shipment_date, 'human')]) }}
-                    @else
-                        {{ __('shipments.audit_ui.awaiting_dispatch') }}
-                    @endif
-                </div>
-            </div>
-
-            {{-- Step 3: Arrived at Plant --}}
-            <div class="shipment-tracking-step {{ $isArrived && !$hasQc ? 'is-active' : ($isArrived && $hasQc ? 'is-completed' : '') }}">
-                <div class="tw:flex tw:items-center tw:justify-between">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('shipments.copy.step_3') }}</span>
-                    @if($isArrived && $hasQc)
-                        <x-ui.icon name="check" size="sm" class="tw:text-success" />
-                    @elseif($isArrived)
-                        <x-ui.icon name="package-check" size="sm" class="tw:text-primary" />
-                    @else
-                        <x-ui.icon name="circle" size="sm" class="tw:text-on-surface-variant" />
-                    @endif
-                </div>
-                <div class="tw:font-bold tw:text-ui-base tw:text-on-surface">{{ __('shipments.copy.arrived_at_plant') }}</div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
-                    @if($shipment->actual_arrival_date)
-                        {{ __('common.final_copy.arrived') }} {{ $regionalFormatter->date($shipment->actual_arrival_date, 'human') }}
-                    @elseif($shipment->estimated_arrival_date)
-                        {{ __('purchasing.copy.estimated_arrival') }}: {{ $regionalFormatter->date($shipment->estimated_arrival_date, 'human') }}
-                    @else
-                        {{ __('shipments.audit_ui.eta_pending') }}
-                    @endif
-                </div>
-            </div>
-
-            {{-- Step 4: Quality Control --}}
-            <div class="shipment-tracking-step {{ $hasQc ? 'is-completed' : '' }}">
-                <div class="tw:flex tw:items-center tw:justify-between">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('shipments.copy.step_4') }}</span>
-                    @if($hasQc)
-                        @php $allOk = $shipment->qcInspections->every(fn($i) => $i->status === 'ok'); @endphp
-                        <x-ui.icon :name="$allOk ? 'check-circle' : 'alert-circle'" size="sm" :class="$allOk ? 'tw:text-success' : 'tw:text-error'" />
-                    @else
-                        <x-ui.icon name="circle" size="sm" class="tw:text-on-surface-variant" />
-                    @endif
-                </div>
-                <div class="tw:font-bold tw:text-ui-base tw:text-on-surface">{{ __('shipments.copy.qc_inspection') }}</div>
-                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
-                    @if($hasQc)
-                        {{ trans_choice('shipments.audit_ui.inspection_reports', $shipment->qcInspections->count(), ['count' => $shipment->qcInspections->count()]) }}
-                    @elseif($isArrived)
-                        {{ __('shipments.audit_ui.pending_qc') }}
-                    @else
-                        {{ __('shipments.audit_ui.awaiting_delivery') }}
-                    @endif
-                </div>
-            </div>
-        @endif
-    </div>
-
-    {{-- 3. Delivery Package Overview Card --}}
-    <x-ui.card :title="__('shipments.copy.delivery_package_overview')">
-        <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-5">
-            <div class="tw:p-3 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('shipments.copy.supplier') }}</div>
-                <div class="tw:font-bold tw:text-on-surface tw:text-ui-base tw:mt-1">
-                    {{ $shipment->supplier->company_name ?? $shipment->supplier->name }}
-                </div>
-            </div>
-            <div class="tw:p-3 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('shipments.copy.consolidated_pos') }}</div>
-                <div class="tw:font-bold tw:text-on-surface tw:text-ui-base tw:mt-1 tw:flex tw:flex-wrap tw:gap-1">
-                    @forelse($pos as $po)
-                        <a href="{{ route('purchasing.purchase-orders.show', $po) }}" class="tw:text-primary tw:no-underline">
-                            <span class="ui-status-chip ui-status-chip--neutral">{{ $po->po_number }}</span>
-                        </a>
-                    @empty
-                        <span class="tw:text-on-surface-variant">-</span>
-                    @endforelse
-                </div>
-            </div>
-            <div class="tw:p-3 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('shipments.copy.total_consignment_qty') }}</div>
-                <div class="tw:font-bold tw:text-primary tw:text-ui-base tw:mt-1 ui-tabular-nums">
-                    {{ $regionalFormatter->number(number_format($totalQty), 'international') }} pcs
-                </div>
-            </div>
-            <div class="tw:p-3 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('shipments.copy.actual_weight') }}</div>
-                <div class="tw:font-semibold tw:text-on-surface tw:text-ui-base tw:mt-1 ui-tabular-nums">
-                    {{ $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalWeight), 'decimal') }} Kg
-                </div>
-            </div>
-            <div class="tw:p-3 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('shipments.copy.logistics_timeline') }}</div>
-                <div class="tw:font-semibold tw:text-on-surface tw:text-ui-base tw:mt-1">
-                    @if($shipment->actual_arrival_date)
-                        <span class="tw:text-success tw:font-bold">{{ __('common.final_copy.arrived') }} {{ $regionalFormatter->date($shipment->actual_arrival_date, 'human') }}</span>
-                    @elseif($shipment->estimated_arrival_date)
-                        <span>{{ __('purchasing.copy.estimated_arrival') }}: {{ $regionalFormatter->date($shipment->estimated_arrival_date, 'human') }}</span>
-                    @else
-                        <span>{{ __('common.final_copy.departed') }} {{ $shipment->shipment_date ? $regionalFormatter->date($shipment->shipment_date, 'human') : '-' }}</span>
-                    @endif
-                </div>
-            </div>
-        </div>
-
-        @if($shipment->notes)
-            <div class="tw:mt-3 tw:p-3 tw:bg-surface-container tw:border tw:border-outline-variant tw:rounded-ui-sm tw:text-ui-xs">
-                <strong>{{ __('shipments.copy.logistics_notes') }}</strong> {{ $shipment->notes }}
-            </div>
-        @endif
-
-        <dl class="tw:mt-3 tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:text-ui-xs tw:m-0">
-            <div>
-                <dt class="tw:text-on-surface-variant tw:font-semibold">{{ __('shipments.copy.invoice_number') }}</dt>
-                <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $shipment->invoice_number ?: '-' }}</dd>
-            </div>
-            <div>
-                <dt class="tw:text-on-surface-variant tw:font-semibold">{{ __('shipments.copy.supplier_reference') }}</dt>
-                <dd class="tw:m-0 tw:font-semibold tw:text-on-surface">{{ $shipment->supplier_reference ?: '-' }}</dd>
-            </div>
-        </dl>
-    </x-ui.card>
-
-    {{-- 4. Shared Shipping Documents Hub --}}
-    <x-ui.card
-        :title="__('shipments.copy.shipping_import_documents')"
-        :description="__('shipments.copy.verify_and_update_shipping_documentation_commercial_invoice_packing_list_bill_of_lading_form_e_for_t')"
-    >
-        @if(in_array($shipment->status, \App\Support\Procurement\CustomsDocumentationProgressCalculator::ACTIVE_SHIPMENT_STATUSES, true))
-            <x-slot:actions>
-                <div class="tw:flex tw:items-center tw:gap-2">
-                    @php
-                        $canVerifyAll = $shipment->documents->contains(fn ($d) => ! in_array($d->status, ['verified', 'done'], true) && $d->latestAttachment !== null);
-                    @endphp
-                    @if($canVerifyAll)
-                        <x-ui.button type="button" variant="primary" size="sm" id="btnVerifyAllDocs">
-                            <x-ui.icon name="check-check" size="sm" class="tw:me-1" />
-                            <span>{{ __('shipments.copy.verify_all_documents') }}</span>
-                        </x-ui.button>
-                    @endif
-                    <x-ui.button type="button" variant="outline" size="sm" id="btnSaveAllDocStatuses" disabled>
-                        <x-ui.icon name="save" size="sm" class="tw:me-1" />
-                        <span>{{ __('shipments.copy.save_all_statuses') }}</span>
-                    </x-ui.button>
-                </div>
-            </x-slot:actions>
-        @endif
-
-        <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-4">
-            @foreach($shipment->documents as $doc)
-                @php
-                    $attachment = $doc->latestAttachment;
-                    $docLabel = match($doc->doc_type) {
-                        'invoice' => __('shipments.copy.commercial_invoice'),
-                        'packing_list' => __('shipments.copy.packing_list'),
-                        'bl' => __('shipments.copy.bill_of_lading_bl'),
-                        'form_e' => 'Form E / COO',
-                        default => strtoupper($doc->doc_type),
-                    };
-                @endphp
-                <div class="tw:p-3 tw:border tw:border-outline-variant tw:rounded-ui-sm tw:bg-surface-low tw:flex tw:flex-col tw:justify-between tw:gap-2" data-purchasing-doc-card="{{ $doc->doc_type }}">
-                    <div>
-                        <div class="tw:flex tw:items-center tw:justify-between tw:gap-1">
-                            <span class="tw:font-bold tw:text-ui-xs tw:text-on-surface">{{ $docLabel }}</span>
-                            <x-ui.status-chip :tone="\App\Support\StatusHelper::shipmentDocTone($doc->status)" size="sm">
-                                {{ \App\Support\StatusHelper::shipmentDocLabel($doc->status) }}
-                            </x-ui.status-chip>
-                        </div>
-
-                        <div class="tw:mt-2 tw:text-ui-xs">
-                            @if($doc->document_number)
-                                <div class="tw:text-on-surface-variant tw:mb-1">
-                                    <span class="tw:font-semibold">{{ __('common.labels_review.reference') }}</span> {{ $doc->document_number }}
-                                </div>
-                            @endif
-
-                            @if($attachment)
-                                <a href="{{ route('attachments.show', $attachment) }}" target="_blank" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $attachment->file_name }}" data-ui-tooltip-when="overflow">
-                                    <x-ui.icon name="paperclip" size="sm" />
-                                    <span class="tw:truncate" style="max-width: 170px;" data-ui-tooltip-measure>
-                                        {{ $attachment->file_name }}
-                                    </span>
-                                </a>
-                            @else
-                                <span class="tw:text-on-surface-variant tw:italic">{{ __('shipments.copy.no_file_uploaded_yet') }}</span>
-                            @endif
-
-                            @include('shipments._document_revision', ['doc' => $doc])
-                        </div>
-                    </div>
-
-                    {{-- Status Update Form: same rules as the PO page dialog --}}
-                    @if(in_array($shipment->status, \App\Support\Procurement\CustomsDocumentationProgressCalculator::ACTIVE_SHIPMENT_STATUSES, true))
-                        <form method="POST" action="{{ route('purchasing.shipments.documents.status', ['id' => $shipment, 'document_id' => $doc->id]) }}" class="tw:pt-2 tw:border-t tw:border-outline-variant" data-shipment-doc-status-form data-doc-id="{{ $doc->id }}" data-doc-type="{{ $doc->doc_type }}">
-                            @csrf
-                            @method('PUT')
-                            <input type="hidden" name="expected_status" value="{{ $doc->status }}">
-                            <input type="hidden" name="expected_attachment" value="{{ $attachment?->hash }}">
-                            <div class="ui-input-group ui-input-group--sm">
-                                <select name="status" class="ui-select ui-select--sm" aria-label="{{ __('documents.a11y.change_status', ['document' => $docLabel]) }}">
-                                    @php
-                                        $docTargets = \App\Support\Procurement\CustomsDocumentationProgressCalculator::ALLOWED_TARGETS[$doc->doc_type] ?? [];
-                                    @endphp
-                                    @unless(in_array($doc->status, $docTargets, true))
-                                        {{-- Historical status outside the current workflow: shown, never resubmitted. --}}
-                                        <option value="" disabled selected>{{ \App\Support\StatusHelper::shipmentDocLabel($doc->status) }}</option>
-                                    @endunless
-                                    @foreach($docTargets as $st)
-                                        <option value="{{ $st }}" @selected($doc->status === $st)>
-                                            {{ \App\Support\StatusHelper::shipmentDocLabel($st) }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                <button type="submit" class="ui-button ui-button--outline ui-button--sm" title="{{ __('shipments.copy.save_status') }}">
-                                    {{ __('shipments.copy.update') }}
-                                </button>
-                            </div>
-                            <label for="doc-reason-{{ $doc->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mt-2 tw:mb-1">{{ __('documents.sync.reason_label') }}</label>
-                            <textarea id="doc-reason-{{ $doc->id }}" name="reason" rows="2" maxlength="1000" class="ui-textarea" placeholder="{{ __('documents.sync.reason_placeholder') }}" aria-describedby="doc-reason-hint-{{ $doc->id }}"></textarea>
-                            <p id="doc-reason-hint-{{ $doc->id }}" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('documents.sync.reason_required_hint') }}</p>
-                        </form>
-                    @else
-                        <p class="tw:pt-2 tw:border-t tw:border-outline-variant tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
-                            {{ __('documents.sync.reasons.invalid_shipment_status') }}
-                        </p>
-                    @endif
-                </div>
-            @endforeach
-        </div>
-    </x-ui.card>
-
-    {{-- 5. Consignment Line Items Table --}}
-    @php
-        $shipmentItemsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::purchasingShipmentItems($shipment->items, $regionalFormatter, request());
-    @endphp
-    <x-ui.card
-        :title="__('shipments.copy.consignment_line_items')"
-        :description="__('shipments.copy.material_batches_delivered_in_this_physical_consignment')"
-        padding="none"
-    >
-        <x-ui.ag-grid
-            id="purchasingShipmentItemsGrid"
-            variant="detail"
-            mode="local"
-            :columns="$shipmentItemsLocal['columns']"
-            :initial-rows="$shipmentItemsLocal['rows']"
-            :local-total="$shipmentItemsLocal['total']"
-            :local-truncated="$shipmentItemsLocal['truncated']"
-            :aria-label="__('shipments.copy.consignment_line_items')"
-        />
-    </x-ui.card>
-
-    {{-- 6. Quality Control (QC) Status --}}
-    @if($isArrived)
-        <x-ui.card
-            :title="__('shipments.copy.quality_control_qc_inspections')"
-            :description="__('shipments.copy.incoming_quality_inspection_events_recorded_for_this_shipment_consignment')"
+<x-ui.record-workspace
+    id="shipment-ws"
+    storage-key="purchasing.shipment"
+    :bottom-tabs="$bottomTabs"
+    bottom-active="shipment-lines"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="__('shipments.closure.title', ['number' => $shipment->shipment_number])"
+            :eyebrow="__('shipments.copy.consignment_logistics_receiving')"
+            :description="__('shipments.copy.physical_delivery_verification_consolidated_shipping_documents_and_receiving_status')"
+            :breadcrumbs="[
+                __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
+                __('purchasing.breadcrumbs.shipments') => route('purchasing.shipments.index'),
+                $shipment->shipment_number => null,
+            ]"
+            :record-nav="$recordNav ?? null"
         >
-            @if($shipment->qcInspections->isEmpty())
-                <div class="tw:rounded-ui-sm tw:border tw:border-warning/40 tw:bg-warning-container tw:text-warning-container-foreground tw:px-3 tw:py-2.5 tw:flex tw:items-center tw:gap-2 tw:mb-0 tw:text-ui-xs" role="alert">
-                    <x-ui.icon name="triangle-alert" size="sm" />
-                    <div>
-                        {{ __('shipments.copy.material_arrival_has_been_confirmed_inspection_is_currently_queued_and_awaiting_action_from_the_qual') }}
+            <x-slot:status>
+                <x-ui.status-chip :tone="\App\Support\StatusHelper::shipmentTone($shipment->status)" size="md">
+                    {{ \App\Support\StatusHelper::shipmentLabel($shipment->status) }}
+                </x-ui.status-chip>
+            </x-slot:status>
+            <x-slot:actions>
+                @if($isSubmitted)
+                    <x-ui.button type="button" variant="primary" size="sm" data-ui-modal-open="#confirmArrivalModal">
+                        <x-ui.icon name="check-circle" size="sm" />
+                        <span>{{ __('shipments.copy.confirm_physical_arrival') }}</span>
+                    </x-ui.button>
+                @endif
+            </x-slot:actions>
+        </x-ui.page-header>
+    </x-slot:header>
+
+    {{-- Top pane: the shipment's own fields (General | Control). --}}
+    <x-ui.record-columns :count="2">
+        <x-ui.record-fields :title="__('common.record_workspace.group_general')">
+            <x-ui.record-field :label="__('shipments.copy.supplier')" :value="$shipment->supplier->company_name ?? $shipment->supplier->name" />
+            <x-ui.record-field :label="__('shipments.copy.consolidated_pos')">
+                @if($pos->isNotEmpty())
+                    <span class="tw:inline-flex tw:flex-wrap tw:gap-x-3 tw:gap-y-1">
+                        @foreach($pos as $po)
+                            <a href="{{ route('purchasing.purchase-orders.show', $po) }}" class="tw:text-primary tw:underline tw:underline-offset-2">{{ $po->po_number }}</a>
+                        @endforeach
+                    </span>
+                @endif
+            </x-ui.record-field>
+            <x-ui.record-field :label="__('shipments.copy.invoice_number')" :value="$shipment->invoice_number" />
+            <x-ui.record-field :label="__('shipments.copy.supplier_reference')" :value="$shipment->supplier_reference" />
+            <x-ui.record-field :label="__('common.record_workspace.notes')" :value="$shipment->notes" :wide="true" />
+        </x-ui.record-fields>
+
+        <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+            <x-ui.record-field :label="__('shipments.copy.status')">
+                <x-ui.status-chip :tone="\App\Support\StatusHelper::shipmentTone($shipment->status)" size="sm">
+                    {{ \App\Support\StatusHelper::shipmentLabel($shipment->status) }}
+                </x-ui.status-chip>
+                @if($isCancelled)
+                    <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant">{{ __('shipments.copy.delivery_batch_was_revoked') }}</span>
+                @endif
+            </x-ui.record-field>
+            <x-ui.record-field :label="__('common.record_workspace.created')" :value="$regionalFormatter->timestamp($shipment->created_at, 'date')" :numeric="true" />
+            <x-ui.record-field :label="__('shipments.copy.shipment_date')" :value="$shipment->shipment_date ? $regionalFormatter->date($shipment->shipment_date, 'human') : null" :numeric="true" />
+            <x-ui.record-field :label="__('purchasing.copy.estimated_arrival')" :value="$shipment->estimated_arrival_date ? $regionalFormatter->date($shipment->estimated_arrival_date, 'human') : null" :numeric="true" />
+            <x-ui.record-field :label="__('shipments.copy.actual_arrival')" :value="$shipment->actual_arrival_date ? $regionalFormatter->date($shipment->actual_arrival_date, 'human') : null" :numeric="true" />
+            <x-ui.record-field :label="__('shipments.copy.total_consignment_qty')" :value="$regionalFormatter->number(number_format($totalQty), 'international').' pcs'" :numeric="true" />
+            <x-ui.record-field :label="__('shipments.copy.actual_weight')" :value="$regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($totalWeight), 'decimal').' Kg'" :numeric="true" />
+        </x-ui.record-fields>
+    </x-ui.record-columns>
+
+    <x-slot:bottom>
+        {{-- Consignment line items --}}
+        <x-ui.record-pane id="shipment-lines" :active="true" :fill="true">
+            <x-ui.ag-grid
+                id="purchasingShipmentItemsGrid"
+                variant="detail"
+                mode="local"
+                drill-action="detail"
+                height="var(--ui-record-grid-height, 24rem)"
+                :columns="$shipmentItemsLocal['columns']"
+                :initial-rows="$shipmentItemsLocal['rows']"
+                :local-total="$shipmentItemsLocal['total']"
+                :local-truncated="$shipmentItemsLocal['truncated']"
+                :aria-label="__('shipments.copy.consignment_line_items')"
+            />
+        </x-ui.record-pane>
+
+        {{-- Shipping & import documents: per-document status forms + batch actions (selectors kept for the page script). --}}
+        <x-ui.record-pane id="shipment-documents">
+            <div class="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
+                <div class="tw:min-w-0">
+                    <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('shipments.copy.shipping_import_documents') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('shipments.copy.verify_and_update_shipping_documentation_commercial_invoice_packing_list_bill_of_lading_form_e_for_t') }}</p>
+                </div>
+                @if($isActiveShipment)
+                    <div class="tw:flex tw:items-center tw:gap-2">
+                        @php
+                            $canVerifyAll = $shipment->documents->contains(fn ($d) => ! in_array($d->status, ['verified', 'done'], true) && $d->latestAttachment !== null);
+                        @endphp
+                        @if($canVerifyAll)
+                            <x-ui.button type="button" variant="primary" size="sm" id="btnVerifyAllDocs">
+                                <x-ui.icon name="check-check" size="sm" class="tw:me-1" />
+                                <span>{{ __('shipments.copy.verify_all_documents') }}</span>
+                            </x-ui.button>
+                        @endif
+                        <x-ui.button type="button" variant="outline" size="sm" id="btnSaveAllDocStatuses" disabled>
+                            <x-ui.icon name="save" size="sm" class="tw:me-1" />
+                            <span>{{ __('shipments.copy.save_all_statuses') }}</span>
+                        </x-ui.button>
                     </div>
+                @endif
+            </div>
+
+            <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-4">
+                @foreach($shipment->documents as $doc)
+                    @php
+                        $attachment = $doc->latestAttachment;
+                        $docLabel = match($doc->doc_type) {
+                            'invoice' => __('shipments.copy.commercial_invoice'),
+                            'packing_list' => __('shipments.copy.packing_list'),
+                            'bl' => __('shipments.copy.bill_of_lading_bl'),
+                            'form_e' => 'Form E / COO',
+                            default => strtoupper($doc->doc_type),
+                        };
+                    @endphp
+                    <div class="tw:p-3 tw:border tw:border-outline-variant tw:rounded-ui-sm tw:bg-surface-low tw:flex tw:flex-col tw:justify-between tw:gap-2" data-purchasing-doc-card="{{ $doc->doc_type }}">
+                        <div>
+                            <div class="tw:flex tw:items-center tw:justify-between tw:gap-1">
+                                <span class="tw:font-bold tw:text-ui-xs tw:text-on-surface">{{ $docLabel }}</span>
+                                <x-ui.status-chip :tone="\App\Support\StatusHelper::shipmentDocTone($doc->status)" size="sm">
+                                    {{ \App\Support\StatusHelper::shipmentDocLabel($doc->status) }}
+                                </x-ui.status-chip>
+                            </div>
+
+                            <div class="tw:mt-2 tw:text-ui-xs">
+                                @if($doc->document_number)
+                                    <div class="tw:text-on-surface-variant tw:mb-1">
+                                        <span class="tw:font-semibold">{{ __('common.labels_review.reference') }}</span> {{ $doc->document_number }}
+                                    </div>
+                                @endif
+
+                                @if($attachment)
+                                    <a href="{{ route('attachments.show', $attachment) }}" target="_blank" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $attachment->file_name }}" data-ui-tooltip-when="overflow">
+                                        <x-ui.icon name="paperclip" size="sm" />
+                                        <span class="tw:truncate" style="max-width: 170px;" data-ui-tooltip-measure>
+                                            {{ $attachment->file_name }}
+                                        </span>
+                                    </a>
+                                @else
+                                    <span class="tw:text-on-surface-variant tw:italic">{{ __('shipments.copy.no_file_uploaded_yet') }}</span>
+                                @endif
+
+                                @include('shipments._document_revision', ['doc' => $doc])
+                            </div>
+                        </div>
+
+                        {{-- Status Update Form: same rules as the PO page dialog --}}
+                        @if(in_array($shipment->status, \App\Support\Procurement\CustomsDocumentationProgressCalculator::ACTIVE_SHIPMENT_STATUSES, true))
+                            <form method="POST" action="{{ route('purchasing.shipments.documents.status', ['id' => $shipment, 'document_id' => $doc->id]) }}" class="tw:pt-2 tw:border-t tw:border-outline-variant" data-shipment-doc-status-form data-doc-id="{{ $doc->id }}" data-doc-type="{{ $doc->doc_type }}">
+                                @csrf
+                                @method('PUT')
+                                <input type="hidden" name="expected_status" value="{{ $doc->status }}">
+                                <input type="hidden" name="expected_attachment" value="{{ $attachment?->hash }}">
+                                <div class="ui-input-group ui-input-group--sm">
+                                    <select name="status" class="ui-select ui-select--sm" aria-label="{{ __('documents.a11y.change_status', ['document' => $docLabel]) }}">
+                                        @php
+                                            $docTargets = \App\Support\Procurement\CustomsDocumentationProgressCalculator::ALLOWED_TARGETS[$doc->doc_type] ?? [];
+                                        @endphp
+                                        @unless(in_array($doc->status, $docTargets, true))
+                                            {{-- Historical status outside the current workflow: shown, never resubmitted. --}}
+                                            <option value="" disabled selected>{{ \App\Support\StatusHelper::shipmentDocLabel($doc->status) }}</option>
+                                        @endunless
+                                        @foreach($docTargets as $st)
+                                            <option value="{{ $st }}" @selected($doc->status === $st)>
+                                                {{ \App\Support\StatusHelper::shipmentDocLabel($st) }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="ui-button ui-button--outline ui-button--sm" title="{{ __('shipments.copy.save_status') }}">
+                                        {{ __('shipments.copy.update') }}
+                                    </button>
+                                </div>
+                                <label for="doc-reason-{{ $doc->id }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mt-2 tw:mb-1">{{ __('documents.sync.reason_label') }}</label>
+                                <textarea id="doc-reason-{{ $doc->id }}" name="reason" rows="2" maxlength="1000" class="ui-textarea" placeholder="{{ __('documents.sync.reason_placeholder') }}" aria-describedby="doc-reason-hint-{{ $doc->id }}"></textarea>
+                                <p id="doc-reason-hint-{{ $doc->id }}" class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('documents.sync.reason_required_hint') }}</p>
+                            </form>
+                        @else
+                            <p class="tw:pt-2 tw:border-t tw:border-outline-variant tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
+                                {{ __('documents.sync.reasons.invalid_shipment_status') }}
+                            </p>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </x-ui.record-pane>
+
+        {{-- QC inspections recorded for this consignment --}}
+        @if($isArrived)
+            <x-ui.record-pane id="shipment-qc">
+                <div>
+                    <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ __('shipments.copy.quality_control_qc_inspections') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('shipments.copy.incoming_quality_inspection_events_recorded_for_this_shipment_consignment') }}</p>
                 </div>
-            @else
-                <div class="ui-table-responsive">
-                    <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ __('shipments.copy.inspection_date') }}</th>
-                                <th scope="col">{{ __('shipments.copy.inspector') }}</th>
-                                <th scope="col" class="tw:text-center">{{ __('shipments.copy.qc_result') }}</th>
-                                <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($shipment->qcInspections as $insp)
+                @if($shipment->qcInspections->isEmpty())
+                    <div class="tw:rounded-ui-sm tw:border tw:border-warning/40 tw:bg-warning-container tw:text-warning-container-foreground tw:px-3 tw:py-2.5 tw:flex tw:items-center tw:gap-2 tw:mb-0 tw:text-ui-xs" role="alert">
+                        <x-ui.icon name="triangle-alert" size="sm" />
+                        <div>
+                            {{ __('shipments.copy.material_arrival_has_been_confirmed_inspection_is_currently_queued_and_awaiting_action_from_the_qual') }}
+                        </div>
+                    </div>
+                @else
+                    <div class="ui-table-responsive">
+                        <table class="ui-table ui-table--hover tw:align-middle tw:mb-0 tw:text-ui-xs">
+                            <thead>
                                 <tr>
-                                    <td class="ui-tabular-nums">
-                                        {{ $insp->inspected_at ? $regionalFormatter->timestamp($insp->inspected_at, 'datetime_comma') : '-' }}
-                                    </td>
-                                    <td class="tw:font-semibold ui-col-data-name">
-                                        {{ $insp->inspector->name ?? '-' }}
-                                    </td>
-                                    <td class="tw:text-center">
-                                        <x-ui.status-chip :tone="$insp->status === 'ok' ? 'success' : 'error'">
-                                            {{ \App\Support\StatusHelper::qcLabel($insp->status) }}
-                                        </x-ui.status-chip>
-                                    </td>
-                                    <td class="tw:text-end">
-                                        <x-ui.row-action
-                                            :href="route('qc.inspections.show', $insp)"
-                                            :context="$insp->inspected_at ? $regionalFormatter->timestamp($insp->inspected_at, 'datetime_comma') : $shipment->shipment_number"
-                                        />
-                                    </td>
+                                    <th scope="col">{{ __('shipments.copy.inspection_date') }}</th>
+                                    <th scope="col">{{ __('shipments.copy.inspector') }}</th>
+                                    <th scope="col" class="tw:text-center">{{ __('shipments.copy.qc_result') }}</th>
+                                    <th scope="col" class="tw:text-end">{{ __('common.table.action') }}</th>
                                 </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
-        </x-ui.card>
-    @endif
+                            </thead>
+                            <tbody>
+                                @foreach($shipment->qcInspections as $insp)
+                                    <tr>
+                                        <td class="ui-tabular-nums">
+                                            {{ $insp->inspected_at ? $regionalFormatter->timestamp($insp->inspected_at, 'datetime_comma') : '-' }}
+                                        </td>
+                                        <td class="tw:font-semibold ui-col-data-name">
+                                            {{ $insp->inspector->name ?? '-' }}
+                                        </td>
+                                        <td class="tw:text-center">
+                                            <x-ui.status-chip :tone="$insp->status === 'ok' ? 'success' : 'error'">
+                                                {{ \App\Support\StatusHelper::qcLabel($insp->status) }}
+                                            </x-ui.status-chip>
+                                        </td>
+                                        <td class="tw:text-end">
+                                            <x-ui.row-action
+                                                :href="route('qc.inspections.show', $insp)"
+                                                :context="$insp->inspected_at ? $regionalFormatter->timestamp($insp->inspected_at, 'datetime_comma') : $shipment->shipment_number"
+                                            />
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </x-ui.record-pane>
+        @endif
 
-    @if(\App\Support\Procurement\ProcurementFeatures::shipmentMtcEnabled() || $shipment->mtcAttachments->isNotEmpty())
-        @include('shipments._mtc_section', ['shipment' => $shipment, 'manageable' => false])
-    @endif
+        @if($showMtc)
+            <x-ui.record-pane id="shipment-mtc">
+                @include('shipments._mtc_section', ['shipment' => $shipment, 'manageable' => false])
+            </x-ui.record-pane>
+        @endif
 
-    @include('shipments._preshipment_detail', ['shipment' => $shipment])
-</div>
+        <x-ui.record-pane id="shipment-psi">
+            @include('shipments._preshipment_detail', ['shipment' => $shipment])
+        </x-ui.record-pane>
+
+        {{-- Timeline: lifecycle progress (replaces the former step cards). --}}
+        <x-ui.record-pane id="shipment-timeline">
+            <x-ui.record-fields :title="__('shipments.copy.shipment_fulfillment_progress')">
+                @if($isCancelled)
+                    <x-ui.record-field :label="__('shipments.copy.status')">
+                        <x-ui.status-chip tone="error" size="sm">{{ __('shipments.copy.cancelled') }}</x-ui.status-chip>
+                        <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant">{{ __('shipments.copy.delivery_batch_was_revoked') }}</span>
+                    </x-ui.record-field>
+                @else
+                    @foreach($timeline as $step)
+                        <x-ui.record-field :label="$step['label']">
+                            <x-ui.status-chip :tone="$step['state']['tone']" size="sm">{{ $step['state']['label'] }}</x-ui.status-chip>
+                            <span class="tw:ms-2 tw:font-normal tw:text-on-surface-variant ui-tabular-nums">{{ $step['detail'] }}</span>
+                        </x-ui.record-field>
+                    @endforeach
+                @endif
+            </x-ui.record-fields>
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
+
 
 {{-- Confirm Arrival Modal --}}
 @if($isSubmitted)

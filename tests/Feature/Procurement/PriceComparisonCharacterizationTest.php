@@ -3,6 +3,7 @@
 namespace Tests\Feature\Procurement;
 
 use App\Models\ExchangeRate;
+use App\Models\PurchaseRequisition;
 use App\Models\User;
 use App\Services\PrItemAwardService;
 use App\Services\PurchaseOrderGenerationService;
@@ -94,6 +95,15 @@ class PriceComparisonCharacterizationTest extends TestCase
         $this->createQuotation($pr);
         $this->createQuotation($pr, supplier: $this->secondSupplier);
 
+        // Flush (side-by-side matrix + PO dialog) and card (matrix) post the exact same fields and radio data attributes.
+        $this->assertAwardForm($pr, self::AWARD_RADIO_DATA_ATTRIBUTES);
+        config(['ui.flush_layout.enabled' => false]);
+        $this->assertAwardForm($pr, self::AWARD_RADIO_DATA_ATTRIBUTES);
+    }
+
+    /** @param  list<string>  $radioDataAttributes */
+    private function assertAwardForm(PurchaseRequisition $pr, array $radioDataAttributes): void
+    {
         $html = $this->actingAs($this->purchasing)
             ->get(route('purchasing.comparison.inter-supplier', ['pr_id' => $pr->getRouteKey()]))
             ->assertOk()
@@ -115,7 +125,7 @@ class PriceComparisonCharacterizationTest extends TestCase
         $this->assertSame(4, $radios->length, 'Two PR items x two selectable offers.');
         $attributes = collect(iterator_to_array($radios->item(0)->attributes))
             ->keys()->filter(fn (string $name) => str_starts_with($name, 'data-'))->sort()->values()->all();
-        $this->assertSame(self::AWARD_RADIO_DATA_ATTRIBUTES, $attributes);
+        $this->assertSame($radioDataAttributes, $attributes);
     }
 
     private const AWARD_FORM_INPUTS = ['_token', 'action', 'awards[{id}]', 'confirm_port_of_discharge', 'estimated_arrival', 'notes', 'port_of_discharge', 'pr_id'];

@@ -22,12 +22,14 @@
             <form action="{{ route('purchasing.export.requisitions') }}" method="GET" data-async-export data-export-source-singular="{{ __('exports.sources.requisition') }}" data-export-source-plural="{{ __('exports.sources.requisitions') }}" data-export-row-label="{{ __('purchasing.copy.material_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_material_item_will_be_written_as_a_separate_excel_row') }}" class="tw:grid tw:gap-4">
                 <div>
                     <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="pr-report-period">{{ __('purchasing.copy.procurement_period') }}</label>
-                    <select name="period_id" id="pr-report-period" class="ui-select ui-select--sm">
-                        <option value="">{{ __('purchasing.copy.all_periods') }}</option>
-                        @foreach($periods as $period)
-                            <option value="{{ $period->id }}">{{ $period->display_label }}</option>
-                        @endforeach
-                    </select>
+                    <x-ui.browse-field
+                        entity="periods"
+                        name="period_id"
+                        id="pr-report-period"
+                        mode="multi"
+                        value-key="id"
+                        :placeholder="__('purchasing.copy.all_periods')"
+                    />
                 </div>
 
                 <div>
@@ -60,12 +62,15 @@
             <form action="{{ route('purchasing.export.purchase-orders') }}" method="GET" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-row-label="{{ __('purchasing.copy.purchase_order_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_purchase_order_will_be_written_as_one_excel_row') }}" class="tw:grid tw:gap-4">
                 <div>
                     <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface" for="po-report-supplier">{{ __('purchasing.copy.supplier') }}</label>
-                    <select name="supplier_id" id="po-report-supplier" class="ui-select ui-select--sm">
-                        <option value="">{{ __('purchasing.copy.all_suppliers_3a7a53') }}</option>
-                        @foreach($suppliers as $supplier)
-                            <option value="{{ $supplier->getRouteKey() }}">{{ $supplier->name }}</option>
-                        @endforeach
-                    </select>
+                    <x-ui.browse-field
+                        entity="suppliers"
+                        name="supplier_id"
+                        id="po-report-supplier"
+                        mode="multi"
+                        context="import"
+                        value-key="hash"
+                        :placeholder="__('purchasing.copy.all_suppliers_3a7a53')"
+                    />
                 </div>
 
                 <x-ui.date-range-picker

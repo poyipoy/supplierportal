@@ -70,6 +70,7 @@
             :title="__('common.final_review.pending_vendor_changes')"
             variant="index"
             table-key="purchasing.local_vendor_change_requests"
+            drill-action="detail"
             :data-url="route('purchasing.local-vendors.change-requests.grid-data')"
             :columns="$changeRequestColumns"
             :page-size="$changeRequestPageSize"

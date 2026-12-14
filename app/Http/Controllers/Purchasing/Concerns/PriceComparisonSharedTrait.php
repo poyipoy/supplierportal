@@ -6,10 +6,12 @@ use App\Models\ExchangeRate;
 use App\Models\User;
 use App\Services\Pricing\AnnualExchangeRateResolver;
 use App\Services\Pricing\ExchangeRateResolver;
+use App\Services\Pricing\HistoricalPriceQueryService;
 use App\Services\RegionalDisplayFormatter;
 use App\Support\Money;
 use App\Support\NumberFormat;
 use App\Support\Pricing\EvaluationContext;
+use App\Support\Pricing\HistoricalSupplierFilter;
 use App\Support\PurchasingNavigation;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -168,6 +170,26 @@ trait PriceComparisonSharedTrait
         abort_unless($supplier instanceof User && $supplier->role === 'supplier', 404);
 
         return $supplier;
+    }
+
+    protected function resolveHistoricalSupplierQuery(mixed $value): ?HistoricalSupplierFilter
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        abort_unless(is_string($value), 404);
+
+        if (HistoricalSupplierFilter::isExternalToken($value)) {
+            $supplierName = app(HistoricalPriceQueryService::class)->resolveExternalBenchmarkSupplierByToken($value);
+            abort_if($supplierName === null, 404);
+
+            return HistoricalSupplierFilter::external($supplierName);
+        }
+
+        $supplier = $this->resolveSupplierQuery($value);
+
+        return $supplier instanceof User ? HistoricalSupplierFilter::portal($supplier) : null;
     }
 
     protected function routeWithReturn(string $routeName, mixed $parameters, string $returnUrl): string

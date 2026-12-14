@@ -16,9 +16,17 @@ class TrackExportChunkProgress
 
     public function handle(object $job, Closure $next): void
     {
-        $next($job);
+        [$chunkKey, $processedRows, $stableKey] = $this->chunkDetails($job);
 
-        [$chunkKey, $processedRows] = $this->chunkDetails($job);
+        // A chunk appends rows to the shared temporary workbook. If a worker died
+        // after the write but before the ack, the redelivered chunk must not append
+        // the same rows again. Only stable keys are trusted here: a content-hash
+        // key could match a different chunk that happens to hold equal data.
+        if ($stableKey && $chunkKey !== null && $this->alreadyRecorded($chunkKey)) {
+            return;
+        }
+
+        $next($job);
 
         if ($chunkKey === null || $processedRows < 1) {
             return;
@@ -40,13 +48,14 @@ class TrackExportChunkProgress
         }
     }
 
-    /** @return array{0: string|null, 1: int} */
+    /** @return array{0: string|null, 1: int, 2: bool} key, rows, whether the key identifies one delivery stream */
     private function chunkDetails(object $job): array
     {
         if ($job instanceof AppendQueryToSheet) {
             return [
                 'query:'.$job->sheetIndex.':'.$job->page,
                 max(0, (int) $job->chunkSize),
+                true,
             ];
         }
 
@@ -54,22 +63,40 @@ class TrackExportChunkProgress
             return [
                 'query:'.$job->sheetIndex.':'.$job->page,
                 max(0, (int) $job->perPage),
+                true,
             ];
         }
 
         if ($job instanceof AppendDataToSheet) {
+            // The payload uuid survives a release; the database job id does not
+            // (a released job is re-inserted under a new id).
             $queueJob = $job->job ?? null;
-            $queueJobId = is_object($queueJob) && method_exists($queueJob, 'getJobId')
-                ? $queueJob->getJobId()
-                : null;
+            $deliveryKey = null;
+            if (is_object($queueJob) && method_exists($queueJob, 'uuid')) {
+                $deliveryKey = $queueJob->uuid() ?: null;
+            }
+            if ($deliveryKey === null && is_object($queueJob) && method_exists($queueJob, 'getJobId')) {
+                $deliveryKey = $queueJob->getJobId() ?: null;
+            }
             $fallbackKey = hash('sha256', serialize($job->data));
 
             return [
-                'data:'.$job->sheetIndex.':'.($queueJobId ?: $fallbackKey),
+                'data:'.$job->sheetIndex.':'.($deliveryKey ?: $fallbackKey),
                 count($job->data),
+                $queueJob !== null && is_object($queueJob) && method_exists($queueJob, 'uuid') && $queueJob->uuid(),
             ];
         }
 
-        return [null, 0];
+        return [null, 0, false];
+    }
+
+    private function alreadyRecorded(string $chunkKey): bool
+    {
+        try {
+            return app(ExportProgressService::class)->hasRecordedChunk($this->exportJobId, $chunkKey);
+        } catch (Throwable) {
+            // Unknown: run the chunk rather than silently drop its rows.
+            return false;
+        }
     }
 }

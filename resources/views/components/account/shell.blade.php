@@ -51,10 +51,10 @@
                 @foreach($accountNavItems as $key => $item)
                     <a
                         href="{{ route($item['route']) }}"
-                        class="ui-focus-ring tw:flex tw:min-h-11 tw:shrink-0 tw:items-center tw:gap-1.5 tw:border-b-2 tw:px-3 tw:py-2.5 tw:text-ui-sm tw:font-semibold tw:no-underline tw:transition-colors {{ $active === $key ? 'tw:border-primary tw:text-primary' : 'tw:border-transparent tw:text-on-surface-variant tw:hover:border-outline tw:hover:text-on-surface' }}"
+                        class="ui-focus-ring tw:flex tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:gap-2 tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:px-[0.9375rem] tw:py-[0.4375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold tw:no-underline tw:transition-colors {{ $active === $key ? 'tw:border-primary tw:text-primary' : 'tw:border-transparent tw:text-on-surface-variant tw:hover:border-outline tw:hover:text-on-surface' }}"
                         @if($active === $key) aria-current="page" @endif
                     >
-                        <x-ui.icon :name="$item['icon']" size="xs" />
+                        <x-ui.icon :name="$item['icon']" size="md" />
                         <span>{{ $item['label'] }}</span>
                     </a>
                 @endforeach

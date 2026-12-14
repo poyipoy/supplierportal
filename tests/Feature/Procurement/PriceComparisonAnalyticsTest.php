@@ -55,6 +55,8 @@ class PriceComparisonAnalyticsTest extends TestCase
 
     public function test_inter_supplier_indicators_switch_currency_and_report_unavailable_rates(): void
     {
+        // data-price-indicators is the card table; Flush carries the same benchmarks in interSupplierBenchmarkGrid.
+        config(['ui.flush_layout.enabled' => false]);
         $pr = $this->openPr();
 
         $this->actingAs($this->purchasing)

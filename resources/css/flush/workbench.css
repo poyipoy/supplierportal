@@ -1,0 +1,1406 @@
+/*
+ * Infor LN Flush 360 Workbench (cisli3600m000) and PR Form Session (tdpur2600m000).
+ *
+ * Rules enforced by tests/js/flush-surface-css.test.mjs:
+ *  - Every rule sits inside @media screen.
+ *  - Every selector begins with html[data-surface="flush"].
+ *  - Zero !important, zero raw hex, zero .tw\: outside :where().
+ */
+@media screen {
+    /* =====================================================================
+       Phase 5: Infor LN 360 Two-Section Workbench (.ui-workbench360)
+       ===================================================================== */
+    html[data-surface="flush"] .ui-workbench360 {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background-color: var(--md-surface);
+        border-top: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__top {
+        display: flex;
+        flex-direction: column;
+        gap: 0.625rem;
+        padding: 0.625rem var(--ui-flush-gutter, 1rem) 0.75rem;
+        background-color: var(--md-surface);
+        overflow-y: auto;
+        min-height: 0;
+    }
+
+    @media (min-width: 768px) {
+        html[data-surface="flush"] .ui-workbench360__top {
+            max-height: var(--ui-workbench-top-max, clamp(8.75rem, var(--ui-workbench-top-ratio, 38vh), 58vh));
+        }
+
+        html[data-surface="flush"] .ui-workbench360[data-workbench-resizing="true"] .ui-workbench360__top {
+            scroll-behavior: auto;
+        }
+    }
+
+    html[data-surface="flush"] .ui-workbench360__company-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface-variant);
+        border-bottom: 1px solid var(--md-outline-variant);
+        padding-bottom: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__company-code {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.125rem 0.5rem;
+        border: 1px solid var(--md-outline);
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background-color: var(--md-surface-container-low);
+        color: var(--md-on-surface);
+        font-weight: 600;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__company-name {
+        font-weight: 700;
+        color: var(--md-on-surface);
+        letter-spacing: 0.01em;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__company-extra {
+        margin-inline-start: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__overview {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.875rem;
+        align-items: start;
+    }
+
+    @media (min-width: 1120px) {
+        html[data-surface="flush"] .ui-workbench360__overview {
+            grid-template-columns: minmax(0, 1.45fr) minmax(22rem, 1fr);
+        }
+    }
+
+    html[data-surface="flush"] .ui-workbench360__left {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__section-heading {
+        margin: 0;
+        font-size: var(--ui-font-size-xl, 1.125rem);
+        font-weight: 700;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__filter-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.375rem 0.75rem;
+        align-items: start;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__filter-fields {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__field {
+        display: grid;
+        grid-template-columns: minmax(7.5rem, 9.75rem) minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: center;
+        min-height: 1.75rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__field-label {
+        font-size: var(--ui-font-size-xs);
+        font-weight: 400;
+        line-height: 1.25;
+        color: var(--md-on-surface);
+        text-align: end;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__field-label::after {
+        content: ":";
+    }
+
+    html[data-surface="flush"] .ui-workbench360__field-control {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.625rem;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__control--md {
+        inline-size: min(100%, 16rem);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__control--range {
+        inline-size: min(100%, 14.5rem);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__filter-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 6.25rem;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__filter-chips:empty {
+        display: none;
+    }
+
+    @media (max-width: 639px) {
+        html[data-surface="flush"] .ui-workbench360__filter-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        html[data-surface="flush"] .ui-workbench360__field {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.1875rem;
+        }
+
+        html[data-surface="flush"] .ui-workbench360__field-label {
+            text-align: start;
+        }
+
+        html[data-surface="flush"] .ui-workbench360__filter-actions {
+            flex-direction: row;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+    }
+
+    @media (pointer: fine) and (min-width: 992px) {
+        html[data-surface="flush"] .ui-workbench360__filter-grid .ui-browse-field__input {
+            min-height: 1.75rem;
+            height: 1.75rem;
+            padding-block: 0.125rem;
+            padding-inline-start: 0.5rem;
+            padding-inline-end: 2.75rem;
+            border-radius: var(--ui-radius-xs, 2px);
+            font-size: var(--ui-font-size-xs);
+        }
+
+        html[data-surface="flush"] .ui-workbench360__filter-grid .ui-browse-field__btn {
+            width: 1.375rem;
+            height: 1.375rem;
+        }
+
+        html[data-surface="flush"] .ui-workbench360__filter-grid .ui-date-range-picker--single-line .ui-date-range-trigger {
+            min-height: 1.75rem;
+            height: 1.75rem;
+            padding: 1px;
+            border-radius: var(--ui-radius-xs, 2px);
+            border-color: var(--ui-input-border);
+        }
+
+        html[data-surface="flush"] .ui-workbench360__filter-grid .ui-date-range-picker--single-line .ui-date-range-trigger__field {
+            padding: 0.125rem 0.375rem;
+            gap: 0.25rem;
+        }
+
+        html[data-surface="flush"] .ui-workbench360__filter-grid .ui-date-range-picker--single-line .ui-date-range-trigger__value {
+            font-size: var(--ui-font-size-xs);
+        }
+
+        html[data-surface="flush"] .ui-workbench360__filter-actions .ui-button {
+            min-height: 1.75rem;
+            padding-block: 0.1875rem;
+            padding-inline: 0.75rem;
+            border-radius: var(--ui-radius-xs, 2px);
+        }
+    }
+
+    html[data-surface="flush"] .ui-workbench360__kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+        gap: 0.375rem;
+    }
+
+    @media (min-width: 640px) {
+        html[data-surface="flush"] .ui-workbench360__kpis {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            max-width: 39rem;
+        }
+    }
+
+    html[data-surface="flush"] .ui-workbench360__kpi-tile {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.0625rem;
+        padding: 0.375rem 0.5rem;
+        border: 1px solid var(--md-outline-variant);
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background-color: var(--md-surface-container-low);
+        text-align: start;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] button.ui-workbench360__kpi-tile {
+        cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    html[data-surface="flush"] button.ui-workbench360__kpi-tile:hover {
+        border-color: var(--md-primary);
+        background-color: var(--md-surface-container);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__kpi-tile.is-active {
+        border-color: var(--md-error);
+        background-color: var(--md-error-container);
+        color: var(--md-on-error-container);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__kpi-value {
+        font-size: 0.8125rem;
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--md-on-surface);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__kpi-tile--danger .ui-workbench360__kpi-value {
+        color: var(--md-error);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__kpi-label {
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__kpi-sub {
+        font-size: 0.6875rem;
+        color: var(--md-on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__charts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
+    @media (max-width: 639px) {
+        html[data-surface="flush"] .ui-workbench360__charts {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    html[data-surface="flush"] .ui-workbench360__donut-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        padding: 0.25rem 0;
+        background-color: var(--md-surface);
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__donut-title {
+        margin: 0;
+        font-size: var(--ui-font-size-lg, 1.0625rem);
+        font-weight: 700;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__donut-center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        text-align: center;
+        padding: 0.5rem;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__donut-center-value {
+        font-size: var(--ui-font-size-xs);
+        font-weight: 700;
+        color: var(--md-on-surface);
+        line-height: 1.2;
+        max-width: 90%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__donut-center-sub {
+        font-size: 0.6875rem;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.5rem;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3125rem;
+        padding: 0.125rem 0.375rem;
+        border: 1px solid transparent;
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background: transparent;
+        color: var(--md-on-surface-variant);
+        font-size: 0.6875rem;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__legend-item:hover {
+        background-color: var(--md-surface-container);
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__legend-item.is-active {
+        border-color: var(--md-primary);
+        background-color: var(--md-primary-container);
+        color: var(--md-on-primary-container);
+        font-weight: 600;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__legend-swatch {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 2px;
+        flex-shrink: 0;
+    }
+
+    /* Horizontal section splitter: full-width hairline with centred horizontal pill grip.
+       Selectors carry `.ui-splitter` to override the vertical sidebar splitter in app.css. */
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 100%;
+        height: 0.75rem;
+        cursor: ns-resize;
+        touch-action: none;
+        border-radius: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        inset-block: -0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter .ui-splitter__line {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 1px;
+        opacity: 1;
+        background-color: var(--md-outline-variant);
+        transition: background-color 150ms cubic-bezier(.2, 0, 0, 1),
+            height 150ms cubic-bezier(.2, 0, 0, 1);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter .ui-splitter__grip {
+        position: static;
+        display: block;
+        flex: none;
+        width: 3rem;
+        height: 0.25rem;
+        transform: none;
+        opacity: 0;
+        border-radius: var(--md-shape-full, 9999px);
+        background-color: var(--md-outline-strong);
+        transition: opacity 150ms cubic-bezier(.2, 0, 0, 1),
+            background-color 150ms cubic-bezier(.2, 0, 0, 1),
+            width 150ms cubic-bezier(.2, 0, 0, 1);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:hover .ui-splitter__line,
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:focus-visible .ui-splitter__line,
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter.is-dragging .ui-splitter__line {
+        height: 2px;
+        background-color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:hover .ui-splitter__grip,
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:focus-visible .ui-splitter__grip,
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter.is-dragging .ui-splitter__grip {
+        opacity: 1;
+        width: 3.5rem;
+        height: 0.25rem;
+        background-color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:focus-visible {
+        outline: 2px solid var(--md-primary);
+        outline-offset: -2px;
+    }
+
+    html[data-surface="flush"][data-theme="dark"] .ui-workbench360__splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) :is(.ui-splitter__line, .ui-splitter__grip) {
+        background-color: var(--ui-primary-text);
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter {
+            height: 1.5rem;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter .ui-splitter__line,
+        html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter .ui-splitter__grip {
+            transition: none;
+        }
+    }
+
+    html[data-surface="flush"] .ui-workbench360__bottom {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__tabs {
+        display: flex;
+        align-items: center;
+        gap: 0.1875rem;
+        padding: 0 var(--ui-flush-gutter, 1rem);
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+        overflow-x: auto;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4375rem;
+        min-height: 2.625rem;
+        padding: 0.4375rem 0.9375rem;
+        border: 0;
+        border-bottom: 2.5px solid transparent;
+        background: transparent;
+        color: var(--md-on-surface-variant);
+        font-size: 0.9375rem;
+        line-height: 1.25;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-workbench360__tab:hover {
+        color: var(--md-on-surface);
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__tab.is-active {
+        color: var(--md-primary);
+        border-bottom-color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__tab-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.5625rem;
+        padding: 0.125rem 0.4375rem;
+        border-radius: 9999px;
+        background-color: var(--md-surface-container);
+        color: var(--md-on-surface-variant);
+        font-size: 0.875rem;
+        line-height: 1;
+        font-weight: 600;
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-workbench360__tab {
+            min-height: 3.125rem;
+        }
+    }
+
+    html[data-surface="flush"] .ui-workbench360__tab.is-active .ui-workbench360__tab-count {
+        background-color: var(--md-primary-container);
+        color: var(--md-on-primary-container);
+    }
+
+    html[data-surface="flush"] .ui-workbench360__grid-pane {
+        min-width: 0;
+    }
+
+    /* =====================================================================
+       Phase 6: Infor LN PR Form Session (tdpur2600m000) (.ui-infor-form)
+       ===================================================================== */
+    html[data-surface="flush"] .ui-infor-form {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__command-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.375rem var(--ui-flush-gutter, 1rem);
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+        min-height: 2.75rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__command-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.125rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__command-sep {
+        width: 1px;
+        height: 1.5rem;
+        background-color: var(--md-outline-variant);
+        margin-inline: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__command-spacer {
+        flex: 1 1 auto;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__cmd-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.3125rem;
+        min-width: 2rem;
+        min-height: 2rem;
+        padding: 0.25rem 0.4375rem;
+        border: 1px solid transparent;
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background: transparent;
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-sm);
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__cmd-btn:hover {
+        background-color: var(--md-surface-container);
+        border-color: var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__cmd-btn[aria-pressed="true"] {
+        border-color: var(--md-primary);
+        background-color: var(--md-primary-container);
+        color: var(--md-on-primary-container);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__cmd-btn[aria-disabled="true"],
+    html[data-surface="flush"] .ui-infor-form__cmd-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__cmd-btn--primary {
+        background-color: var(--md-primary);
+        color: var(--md-on-primary);
+        border-color: var(--md-primary);
+        padding-inline: 0.75rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__cmd-btn--primary:hover {
+        background-color: var(--md-primary);
+        opacity: 0.92;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__cmd-btn--danger:hover {
+        background-color: var(--md-error-container);
+        color: var(--md-on-error-container);
+        border-color: var(--md-error);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__tabs {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        padding: 0.25rem var(--ui-flush-gutter, 1rem);
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+        overflow-x: auto;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4375rem;
+        min-height: 2.75rem;
+        padding: 0.3125rem 0.9375rem;
+        border: 1px solid transparent;
+        border-bottom-width: 2.5px;
+        border-radius: 2px;
+        background: transparent;
+        color: var(--md-on-surface);
+        font-size: 0.9375rem;
+        line-height: 1.25;
+        font-weight: 400;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-infor-form__tab {
+            min-height: 3.125rem;
+        }
+    }
+
+    /* Infor LN tab states: hover and the active tab show only an underline; the thin box is the focus
+       indicator, so it shows while the tab holds focus (mouse or keyboard) and leaves on the next click elsewhere. */
+    html[data-surface="flush"] .ui-infor-form__tab:hover,
+    html[data-surface="flush"] .ui-infor-form__tab.is-active {
+        border-bottom-color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__tab.is-active {
+        color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__tab:focus,
+    html[data-surface="flush"] .ui-infor-form__tab:focus-visible {
+        border-color: var(--md-primary);
+        outline: 2px solid transparent;
+        box-shadow: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__tab-errors {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.375rem;
+        height: 1.375rem;
+        padding: 0 0.3125rem;
+        border-radius: 9999px;
+        background-color: var(--md-error);
+        color: var(--md-on-error);
+        font-size: 0.875rem;
+        font-weight: 700;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__header-pane {
+        padding: 1rem var(--ui-flush-gutter, 1rem) 1.25rem;
+        overflow-y: auto;
+        background-color: var(--md-surface);
+    }
+
+    @media (min-width: 768px) {
+        html[data-surface="flush"] .ui-infor-form__header-pane {
+            max-height: clamp(11rem, var(--ui-pr-header-ratio, 36vh), 58vh);
+        }
+    }
+
+    html[data-surface="flush"] .ui-infor-form__columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem 2rem;
+    }
+
+    @media (min-width: 960px) {
+        html[data-surface="flush"] .ui-infor-form__columns {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+    }
+
+    html[data-surface="flush"] .ui-infor-form__group-title {
+        margin: 0 0 0.625rem;
+        font-size: var(--ui-font-size-xl);
+        font-weight: 700;
+        line-height: 1.3;
+        color: var(--md-on-surface);
+        text-transform: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__field-rows {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    /* Infor field row: right-aligned "Label:" column, then the control and its description. */
+    html[data-surface="flush"] .ui-infor-form__field-row {
+        display: grid;
+        grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr);
+        gap: 0.625rem;
+        align-items: center;
+        min-height: 1.9375rem;
+    }
+
+    @media (max-width: 639px) {
+        html[data-surface="flush"] .ui-infor-form__field-row {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.25rem;
+        }
+    }
+
+    html[data-surface="flush"] .ui-infor-form__field-label {
+        font-size: var(--ui-font-size-sm);
+        font-weight: 400;
+        color: var(--md-on-surface);
+        text-align: end;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__field-label:not(.ui-infor-form__field-label--bare)::after {
+        content: ":";
+    }
+
+    @media (max-width: 639px) {
+        html[data-surface="flush"] .ui-infor-form__field-label {
+            text-align: start;
+        }
+    }
+
+    html[data-surface="flush"] .ui-infor-form__control-pair {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__readonly-box {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.375rem;
+        min-height: 1.75rem;
+        padding: 0.125rem 0.375rem;
+        border: 1px solid var(--ui-input-border, var(--md-outline));
+        border-radius: 2px;
+        background-color: var(--md-surface-container-high);
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-sm);
+        font-weight: 400;
+        white-space: nowrap;
+    }
+
+    /* Fixed Infor control widths: code (sm), time (xs), reference/number (md). */
+    html[data-surface="flush"] .ui-infor-form__control--xs { inline-size: 6.5rem; }
+    html[data-surface="flush"] .ui-infor-form__control--sm { inline-size: 8.5rem; }
+    html[data-surface="flush"] .ui-infor-form__control--md { inline-size: 12.5rem; }
+    html[data-surface="flush"] select.ui-infor-form__control--md { inline-size: min(100%, 17rem); }
+
+    html[data-surface="flush"] .ui-infor-form__control {
+        min-height: 1.75rem;
+        height: 1.75rem;
+        border-radius: 2px;
+        font-size: var(--ui-font-size-sm);
+    }
+
+    html[data-surface="flush"] .ui-custom-select:has(> select.ui-infor-form__control--md) {
+        inline-size: min(100%, 17rem);
+    }
+
+    html[data-surface="flush"] .ui-custom-select:has(> select.ui-infor-form__control) > .ui-custom-select__trigger {
+        min-height: 1.75rem;
+        padding-block: 0.125rem;
+        border-radius: 2px;
+        font-size: var(--ui-font-size-sm);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lookup {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.375rem;
+        inline-size: 8.5rem;
+        min-height: 1.75rem;
+        padding: 0.125rem 0.375rem;
+        border: 1px solid var(--ui-input-border, var(--md-outline));
+        border-radius: 2px;
+        background-color: var(--md-surface);
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-sm);
+        text-align: start;
+        cursor: pointer;
+    }
+
+    /* Zoom hover as on every zoom field: a small rounded box around the icon only, no coloured border. */
+    html[data-surface="flush"] .ui-infor-form__lookup > .ui-infor-form__lookup-icon {
+        box-sizing: content-box;
+        padding: 0.25rem;
+        margin-block: -0.25rem;
+        margin-inline-end: -0.125rem;
+        border-radius: var(--ui-radius-control, 0.25rem);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lookup:hover > .ui-infor-form__lookup-icon {
+        background-color: var(--md-surface-container-high);
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lookup-icon {
+        flex: none;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__description {
+        min-width: 0;
+        font-size: var(--ui-font-size-sm);
+        color: var(--md-on-surface);
+        overflow-wrap: anywhere;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__text-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 1.75rem;
+        padding: 0 0.25rem;
+        border: 0;
+        border-radius: 2px;
+        background: transparent;
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-sm);
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__text-toggle:hover {
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__text-dot {
+        width: 1.125rem;
+        height: 1.125rem;
+        border-radius: 9999px;
+        background-color: var(--md-outline);
+        display: inline-block;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__text-dot.is-filled {
+        background-color: var(--md-primary);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-pane {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-tab-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0 var(--ui-flush-gutter, 1rem);
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4375rem;
+        min-height: 2.625rem;
+        padding: 0.5625rem 0.9375rem;
+        border-bottom: 2.5px solid var(--md-primary);
+        color: var(--md-primary);
+        font-size: 0.9375rem;
+        line-height: 1.25;
+        font-weight: 400;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.375rem var(--ui-flush-gutter, 1rem);
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+        min-height: 2.75rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__line-chips {
+        padding: 0.25rem var(--ui-flush-gutter, 1rem);
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__line-chips[hidden] {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap {
+        position: relative;
+        overflow-x: auto;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-filter-row th {
+        padding: 0.125rem 0.375rem 0.375rem;
+        background-color: var(--md-surface);
+        border-top: 0;
+        border-bottom: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-filter-input {
+        width: 100%;
+        min-width: 3.5rem;
+        height: 1.625rem;
+        padding: 0 0.375rem;
+        border: 1px solid var(--md-outline);
+        border-radius: var(--ui-radius-control, 0.25rem);
+        background-color: var(--md-surface);
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-xs);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-filter-cell {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-filter-op {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.75rem;
+        height: 1.625rem;
+        padding: 0 0.25rem;
+        border: 1px solid var(--md-outline-variant);
+        border-radius: 2px;
+        background-color: var(--md-surface-container-low);
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+    }
+
+    /* Filter-row selects stay as compact as the text filters next to them. */
+    html[data-surface="flush"] .ui-infor-form__lines-filter-cell > .ui-custom-select {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-filter-cell .ui-custom-select__trigger {
+        min-height: 1.625rem;
+        height: 1.625rem;
+        padding-block: 0;
+        border-radius: 2px;
+        font-size: var(--ui-font-size-xs);
+    }
+
+    /* Infor grid: sentence-case bold headers aligned start, horizontal rules only. */
+    html[data-surface="flush"] #itemsTable.pr-items-table > thead > tr.pr-group-header > th {
+        text-align: start;
+        text-transform: none;
+        letter-spacing: normal;
+        font-size: var(--ui-font-size-sm);
+        font-weight: 700;
+        color: var(--md-on-surface);
+        background-color: var(--md-surface);
+        border-inline: 0;
+        border-bottom: 0;
+        vertical-align: top;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table thead .pr-sticky-select {
+        background-color: var(--md-surface);
+    }
+
+    /* Totals live in the status bar (Infor has no totals row); the cells stay for the totals script. */
+    html[data-surface="flush"] #itemsTable.pr-items-table > tfoot#prFormTotals {
+        display: none;
+    }
+
+    /* Infor display mode: a line reads as plain text; the control chrome appears on hover and while
+       the cell has focus, so clicking a cell edits it. The inputs stay real, so the form submits as before. */
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody > tr > td {
+        padding-block: 0.1875rem;
+        vertical-align: middle;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody > tr > td :is(.ui-input, .ui-select, .ui-textarea, .ui-browse-field, .ui-input-group, .ui-input-group-text, .ui-custom-select__trigger) {
+        min-height: 1.75rem;
+        border-color: transparent;
+        background-color: transparent;
+        box-shadow: none;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody > tr > td:is(:hover, :focus-within) :is(.ui-input, .ui-select, .ui-textarea, .ui-browse-field, .ui-input-group, .ui-custom-select__trigger) {
+        border-color: var(--ui-input-border, var(--md-outline));
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody > tr > td:not(:hover, :focus-within) :is(.ui-browse-field__controls, .ui-custom-select__chevron, .ui-custom-select__icon) {
+        visibility: hidden;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody > tr > td:not(:focus-within) :is(input, textarea)::placeholder {
+        color: transparent;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody > tr > td:not(:hover, :focus-within) .pr-dimension-na {
+        visibility: hidden;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table .material-quantity {
+        text-align: end;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-qty-cell {
+        padding-inline-end: 0.25rem;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-unit-cell {
+        padding-inline-start: 0.25rem;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-unit-browse .ui-browse-field__input {
+        padding-inline-end: 0.375rem;
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody > tr > td.pr-unit-cell:is(:hover, :focus-within) .pr-unit-browse .ui-browse-field__input {
+        padding-inline-end: 1.875rem;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > :is(tbody, tfoot) > tr > td,
+    html[data-surface="flush"] #itemsTable.pr-items-table > thead > tr > th,
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-sticky-material {
+        border-inline-start-width: 0;
+        border-inline-end-width: 0;
+        border-left-width: 0;
+        border-right-width: 0;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table > thead :is(.pr-sticky-number, .pr-sticky-material) {
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-required-mark {
+        margin-inline-end: 0.125rem;
+    }
+
+    /* Corner filter sits on top of the rail gutter and spans the full header block (header + filter
+       row, height set by pr-infor-form.js), like the Infor corner above the scrollbar. */
+    html[data-surface="flush"] .ui-infor-form__lines-corner-filter {
+        top: 0;
+        inset-inline-end: 0;
+        z-index: 14;
+        align-items: flex-start;
+        padding-block-start: 0.5rem;
+        border-inline-start: 0;
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-sticky-select {
+        position: sticky;
+        left: var(--ui-sticky-col-left, 0px);
+        min-width: 2.25rem;
+        width: 2.25rem;
+        background-color: var(--md-surface);
+        z-index: 11;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table thead .pr-sticky-select {
+        background-color: var(--md-surface);
+        z-index: 12;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table tbody tr:hover > .pr-sticky-select {
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table tfoot#prFormTotals .pr-sticky-select {
+        background-color: var(--md-surface-container-low);
+        z-index: 8;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__statusbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.375rem var(--ui-flush-gutter, 1rem);
+        border-top: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface-container-low);
+        font-size: var(--ui-font-size-xs);
+        color: var(--md-on-surface-variant);
+    }
+
+    /* Requisition Lines: Infor LN 6-button rail (pr-infor-form.js). The native vertical scrollbar is
+       clipped out by the wrap so only the rail shows, while the horizontal scrollbar stays native. */
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-lines-rail] {
+        --ui-ag-records-gutter: 1.125rem;
+        overflow: hidden;
+        padding-inline-end: var(--ui-ag-records-gutter);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-lines-rail] > #prTableContainer {
+        overflow-y: scroll;
+        width: calc(100% + var(--pr-lines-native-sbw, 0px));
+        max-width: none;
+        margin-inline-end: calc(-1 * var(--pr-lines-native-sbw, 0px));
+        border: 0;
+        border-radius: 0;
+    }
+
+    /* Fill the space down to the status bar, like the Infor lines satellite. */
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-lines-fill] > #prTableContainer {
+        height: var(--pr-lines-fill-height);
+        max-height: none;
+        min-height: 18rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-scroll.is-compact :is(.ui-ag-records-scroll__arrow--prev-page, .ui-ag-records-scroll__arrow--next-page) {
+        display: none;
+    }
+
+    /* Only the selection checkbox and drill arrow stay pinned; No and Material scroll with the data columns. */
+    html[data-surface="flush"] #itemsTable.pr-items-table > tbody :is(.pr-sticky-number, .pr-sticky-material) {
+        position: static;
+        z-index: auto;
+    }
+
+    /* Their header cells still stick to the top on vertical scroll, just not to the left. */
+    html[data-surface="flush"] #itemsTable.pr-items-table > thead :is(.pr-sticky-number, .pr-sticky-material) {
+        left: auto;
+    }
+
+    /* Line drill arrow (opens the line detail form). */
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-sticky-drill {
+        position: sticky;
+        left: var(--ui-sticky-col-left, 2.25rem);
+        width: 2rem;
+        min-width: 2rem;
+        padding: 0;
+        background-color: var(--md-surface);
+        z-index: 11;
+    }
+
+    html[data-surface="flush"] #itemsTable.pr-items-table thead .pr-sticky-drill {
+        z-index: 12;
+    }
+
+    html[data-surface="flush"] .pr-line-drill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        min-width: 24px;
+        min-height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 2px;
+        background: transparent;
+        color: var(--md-on-surface);
+        cursor: pointer;
+    }
+
+    html[data-surface="flush"] .pr-line-drill:hover {
+        background-color: var(--md-surface-container-high);
+        color: var(--md-primary);
+    }
+
+    /* Line detail (Infor tdpur2502m000 pattern): the selected <tr> is laid out as a tabbed form;
+       the other lines, header rows, rail, and corner filter step aside until the user goes back. */
+    html[data-surface="flush"] .ui-infor-form__line-detail-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        padding: 0.5rem var(--ui-flush-gutter, 1rem) 0;
+        border-bottom: 1px solid var(--md-outline-variant);
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__line-detail-bar[hidden] {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__line-detail-head {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__line-detail-head .ui-infor-form__cmd-btn {
+        gap: 0.375rem;
+        margin-inline-end: 1rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__line-detail-tabs {
+        padding-inline: 0;
+        border-bottom: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] {
+        padding-inline-end: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] :is(.ui-infor-form__lines-corner-filter, [data-pr-lines-scroll]) {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] > #prTableContainer {
+        overflow-y: auto;
+        width: 100%;
+        margin-inline-end: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table,
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody {
+        display: block;
+        width: auto;
+        min-width: 0;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > :is(thead, tfoot, colgroup),
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr:not(.is-detail-row),
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td {
+        display: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 1rem var(--ui-flush-gutter, 1rem);
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail][data-pr-line-detail="item"] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td[data-pr-detail-tab="item"],
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail][data-pr-line-detail="quantity"] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td[data-pr-detail-tab="quantity"]:not(.is-disabled),
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail][data-pr-line-detail="remark"] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td[data-pr-detail-tab="remark"] {
+        position: static;
+        display: grid;
+        grid-template-columns: minmax(8rem, 11rem) minmax(0, 28rem);
+        column-gap: 0.625rem;
+        row-gap: 0.25rem;
+        align-items: center;
+        width: auto;
+        min-height: 1.9375rem;
+        padding: 0;
+        border: 0;
+        background-color: transparent;
+        text-align: start;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td::before {
+        content: attr(data-pr-detail-label) ":";
+        grid-column: 1;
+        font-size: var(--ui-font-size-sm);
+        font-weight: 400;
+        color: var(--md-on-surface);
+        text-align: end;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td > :not(input[type="hidden"]) {
+        grid-column: 2;
+    }
+
+    /* Remark (Infor LN long-description pattern): one line in the grid, a full text box in the line detail. */
+    html[data-surface="flush"] #itemsTable.pr-items-table .pr-remark-field {
+        height: 1.75rem;
+        min-height: 1.75rem;
+        padding: 0 0.5rem;
+        overflow: hidden;
+        font-size: var(--ui-font-size-xs);
+        line-height: 1.625rem;
+        white-space: nowrap;
+        resize: none;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail][data-pr-line-detail="remark"] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td[data-pr-detail-tab="remark"] {
+        grid-template-columns: minmax(8rem, 11rem) minmax(0, 44rem);
+        align-items: start;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td[data-pr-detail-tab="remark"]::before {
+        padding-block-start: 0.3125rem;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row .pr-remark-field {
+        height: auto;
+        min-height: 10rem;
+        padding: 0.375rem 0.75rem;
+        overflow: auto;
+        font-size: var(--ui-font-size-sm);
+        line-height: 1.5;
+        white-space: pre-wrap;
+        resize: vertical;
+    }
+
+    /* In the detail form every field shows its editable chrome, like an Infor session. */
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td :is(.ui-input, .ui-select, .ui-textarea, .ui-browse-field, .ui-input-group, .ui-custom-select__trigger) {
+        border-color: var(--ui-input-border, var(--md-outline));
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td :is(.ui-browse-field__controls, .ui-custom-select__chevron, .ui-custom-select__icon) {
+        visibility: visible;
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td :is(input, textarea)::placeholder {
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-line-detail] #itemsTable.pr-items-table > tbody > tr.is-detail-row > td.pr-unit-cell .pr-unit-browse .ui-browse-field__input {
+        padding-inline-end: 1.875rem;
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-infor-form__lines-table-wrap[data-pr-lines-rail] {
+            --ui-ag-records-gutter: 2.75rem;
+        }
+    }
+
+    @media (forced-colors: active) {
+        html[data-surface="flush"] .ui-workbench360__tab.is-active,
+        html[data-surface="flush"] .ui-infor-form__tab.is-active {
+            border-bottom-color: Highlight;
+        }
+        html[data-surface="flush"] .ui-workbench360__kpi-tile.is-active {
+            border-color: Highlight;
+        }
+        html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter .ui-splitter__line,
+        html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter .ui-splitter__grip {
+            forced-color-adjust: none;
+            background-color: CanvasText;
+        }
+        html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__line,
+        html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) .ui-splitter__grip {
+            background-color: Highlight;
+        }
+    }
+}

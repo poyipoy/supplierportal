@@ -17,14 +17,13 @@
     $hasCompanyDetails = filled($profile?->address) && filled($profile?->phone);
 @endphp
 <div class="tw:grid tw:gap-4">
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
-        __('supplier_contact.profile.title') => null,
-    ]" />
-
     <x-ui.page-header
         :title="__('supplier_contact.profile.title')"
         :description="__('supplier_contact.profile.description')"
+        :breadcrumbs="[
+            __('purchasing.breadcrumbs.dashboard') => route('supplier.dashboard'),
+            __('supplier_contact.profile.title') => null,
+        ]"
     />
 
     @if($pendingRequest)

@@ -5,6 +5,7 @@ namespace App\Support\Grid;
 use App\Models\MaterialClaim;
 use App\Models\PurchaseOrder;
 use App\Models\Shipment;
+use App\Models\ShipmentDocument;
 use App\Support\HashidCodec;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
@@ -407,6 +408,33 @@ final class GridEloquentFilters
         }
 
         return GridCells::badgeList($badges);
+    }
+
+    /**
+     * Filter shipments by document completeness (`complete` = all 4 required doc types uploaded/done,
+     * `missing` = fewer than 4), matching Shipment::missingDocumentsSummary().
+     */
+    public static function applyShipmentMissingDocuments(Builder $query, GridFilterCriterion $criterion): void
+    {
+        $requiredTypes = [
+            ShipmentDocument::DOC_TYPE_INVOICE,
+            ShipmentDocument::DOC_TYPE_PACKING_LIST,
+            ShipmentDocument::DOC_TYPE_BL,
+            ShipmentDocument::DOC_TYPE_FORM_E,
+        ];
+        $doneStatuses = ['received', 'verified', 'issued', 'processing', 'done'];
+        $typePlaceholders = implode(', ', array_fill(0, count($requiredTypes), '?'));
+        $statusPlaceholders = implode(', ', array_fill(0, count($doneStatuses), '?'));
+
+        $caseSql = 'CASE WHEN (SELECT COUNT(DISTINCT sd.doc_type) FROM shipment_documents AS sd '
+            ."WHERE sd.shipment_id = shipments.id AND sd.doc_type IN ({$typePlaceholders}) "
+            ."AND (sd.status IN ({$statusPlaceholders}) OR EXISTS ("
+            .'SELECT 1 FROM attachments AS att WHERE att.attachable_type = ? AND att.attachable_id = sd.id'
+            ."))) >= 4 THEN 'complete' ELSE 'missing' END";
+
+        $bindings = array_merge($requiredTypes, $doneStatuses, [ShipmentDocument::class]);
+
+        self::applySubqueryEnum($query, $caseSql, $criterion, $bindings);
     }
 
     /**

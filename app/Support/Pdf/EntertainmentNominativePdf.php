@@ -2,10 +2,12 @@
 
 namespace App\Support\Pdf;
 
+use App\Models\GaClaim;
 use App\Models\GaEntertainmentDetail;
 use App\Models\PaymentVoucher;
 use App\Support\BusinessTime;
 use App\Support\Money;
+use Illuminate\Support\Collection;
 
 /**
  * Presenter and measured geometry for the fixed Indonesian A4 Landscape
@@ -67,6 +69,8 @@ final class EntertainmentNominativePdf
      *     total_formatted: string,
      *     filler_height_mm: float,
      *     voided_at: string,
+     *     is_edited_by_ga: bool,
+     *     tax_year: string,
      *     columns: array<string, float>
      * }
      */
@@ -166,8 +170,38 @@ final class EntertainmentNominativePdf
             'filler_height_mm' => $fillerHeightMm,
             'voided_at' => $voidedAt,
             'is_edited_by_ga' => $isEditedByGa,
+            'tax_year' => self::resolveTaxYear($voucher, $claim, $details),
             'columns' => self::COLUMN_WIDTHS_MM,
         ];
+    }
+
+    /**
+     * Resolve the tax year from the earliest entertainment date, falling back
+     * to the voucher date and then the claim date.
+     *
+     * @param  Collection<int, GaEntertainmentDetail>  $details
+     */
+    private static function resolveTaxYear(PaymentVoucher $voucher, ?GaClaim $claim, Collection $details): string
+    {
+        $earliestGivenOn = $details
+            ->pluck('given_on')
+            ->filter()
+            ->sortBy(fn ($date): int => $date->getTimestamp())
+            ->first();
+
+        if ($earliestGivenOn !== null) {
+            return $earliestGivenOn->format('Y');
+        }
+
+        if ($voucher->voucher_date !== null) {
+            return $voucher->voucher_date->format('Y');
+        }
+
+        if ($claim?->claim_date !== null) {
+            return $claim->claim_date->format('Y');
+        }
+
+        return '';
     }
 
     /**

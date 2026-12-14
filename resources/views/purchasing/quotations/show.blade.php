@@ -27,298 +27,321 @@
         $errors->hasAny(['estimated_arrival', 'notes', 'port_of_discharge', 'confirm_port_of_discharge'])
         || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'order_qty.') || str_starts_with($key, 'accept_spec.'))
     );
+
+    // Review state. The same server-side rules as before decide which decision controls render.
+    $reviewStatus = $quotation->status;
+    $isExpired = $quotation->isExpired();
+    $inReviewState = in_array($reviewStatus, ['submitted', 'all_unavailable'], true)
+        && $quotation->purchaseOrders->isEmpty()
+        && ! $isExpired;
+    $reviewOpen = $inReviewState && ! $reviewLocked;
+    $canAccept = $reviewOpen && $hasAvailableItems && $reviewStatus === 'submitted';
+    $canReviseNow = $reviewOpen && $canRequestRevision;
+    $canReject = $reviewOpen && $hasAvailableItems;
+    $poBranch = match (true) {
+        (bool) $canCreatePo => 'create',
+        ! $hasAvailableItems
+            && in_array($reviewStatus, ['submitted', 'accepted'], true)
+            && $quotation->purchaseOrders->isEmpty()
+            && $reviewStatus === 'accepted' => 'none_available',
+        $reviewStatus === 'submitted' && $isExpired => 'expired',
+        $reviewStatus === 'revision_requested' => 'revision_pending',
+        (bool) $quotation->first_purchase_order => 'po_created',
+        default => null,
+    };
+    $validityUpdate = $poBranch === 'expired' && $canRequestRevision;
+    $revisionDialog = $canReviseNow || $validityUpdate;
+
+    // Bottom pane: satellite tabs (the item table, the supplier profile and attachments).
+    $bottomTabs = [
+        ['id' => 'quotation-items', 'label' => __('procurement.quotation.detail_title'), 'count' => $quotation->items->count()],
+        ['id' => 'quotation-supplier', 'label' => __('purchasing.copy.supplier_profile')],
+    ];
+    if ($quotation->attachments->count() > 0) {
+        $bottomTabs[] = ['id' => 'quotation-documents', 'label' => __('common.record_workspace.tab_documents'), 'count' => $quotation->attachments->count()];
+    }
 @endphp
 
-<div class="tw:grid tw:gap-4">
-    {{-- Breadcrumb & Compact Page Header --}}
-    <x-ui.breadcrumb :items="[
-        __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
-        __('purchasing.breadcrumbs.quotation_list') => route('purchasing.quotations.index'),
-        __('purchasing.breadcrumbs.quotation_details') => null,
-    ]" />
-
-    <x-ui.page-header
-        :title="__('purchasing.closure.quotation_title', ['number' => $quotation->purchaseRequisition->pr_number ?? '-'])"
-        :eyebrow="__('purchasing.copy.commercial_evaluation')"
-        :description="__('purchasing.page.quotation_help', ['reference' => $quotation->purchaseRequisition->pr_number ?? __('purchasing.copy.quotation'), 'supplier' => $supplierDisplayName])"
-        :record-nav="$recordNav ?? null"
-    >
-        <x-slot:status>
-            <x-status-badge type="quotation" :status="$quotation->status" size="lg" />
-        </x-slot:status>
-        <x-slot:actions>
-            <x-ui.button :href="\App\Support\PurchasingNavigation::backUrl('purchasing.quotations.index')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" />
-                <span>{{ __('purchasing.copy.back_to_quotations') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('purchasing.export.quotations.detail', $quotation)" variant="outline" size="sm" data-async-export data-export-source-singular="{{ __('exports.sources.quotation') }}" data-export-source-plural="{{ __('exports.sources.quotations') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('purchasing.copy.quotation_item_rows') }}" data-export-row-explanation="{{ __('purchasing.copy.each_quotation_item_will_be_written_as_a_separate_excel_row') }}">
-                <x-ui.icon name="file-spreadsheet" />
-                <span>{{ __('purchasing.copy.export_excel') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
-
-    <div class="tw:grid tw:items-start tw:gap-4 tw:xl:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)]">
-        {{-- Main Column --}}
-        <div class="tw:grid tw:min-w-0 tw:gap-4">
-            {{-- Decision 24 / 14: same order as the Supplier form, read-only. --}}
-            {{-- 1. Procurement Context --}}
-            <x-ui.card :title="__('procurement.quotation.procurement_context')" data-quotation-section="context">
-                <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
-                    <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.pr_number') }}</div>
-                        <div class="tw:font-bold tw:text-primary tw:text-ui-sm tw:mt-0.5">{{ $quotation->purchaseRequisition->pr_number ?? '-' }}</div>
-                    </div>
-                    <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.procurement_period') }}</div>
-                        <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $quotation->purchaseRequisition->period->display_label ?? $quotation->purchaseRequisition->period->name ?? '-' }}</div>
-                    </div>
-                    <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.currency') }}</div>
-                        <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm tw:mt-0.5"><span class="ui-status-chip ui-status-chip--neutral">{{ $quotation->currency }}</span></div>
-                    </div>
-                </div>
-                <div class="tw:mt-3">
-                    @include('partials.procurement-logistics', ['port' => $quotation->purchaseRequisition->port_of_discharge, 'incoterm' => $quotation->purchaseRequisition->incoterm])
-                </div>
-            </x-ui.card>
-
-            {{-- 2. Commercial Terms & Logistics --}}
-            <x-ui.card :title="__('procurement.quotation.commercial_terms')" data-quotation-section="terms">
-                <div class="tw:grid tw:gap-3 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
-                    <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.date_submitted') }}</div>
-                        <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $quotation->submitted_at ? $regionalFormatter->timestamp($quotation->submitted_at, 'datetime_comma') : '-' }}</div>
-                    </div>
-                    <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.supplier_estimate_delivery') }}</div>
-                        <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $quotation->estimated_delivery ? $regionalFormatter->date($quotation->estimated_delivery) : '-' }}</div>
-                    </div>
-                    <div class="tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.quotation_valid_until') }}</div>
-                        <div class="tw:font-semibold tw:text-on-surface tw:text-ui-sm tw:mt-0.5">
-                            @if($quotation->validity_period)
-                                {{ $regionalFormatter->date($quotation->validity_period) }}
-                                {!! \App\Support\StatusHelper::badgeWithTooltip($validityMeta['class'] . ' ms-1', $validityMeta['label'], $validityMeta['description']) !!}
-                            @else
-                                {!! \App\Support\StatusHelper::badgeWithTooltip($validityMeta['class'], $validityMeta['label'], $validityMeta['description']) !!}
-                            @endif
-                        </div>
-                    </div>
-                    <div class="tw:sm:col-span-2 tw:lg:col-span-3 tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ __('purchasing.copy.payment_terms_conditions') }}</div>
-                        <div class="tw:text-on-surface tw:text-ui-sm tw:mt-0.5">{{ $quotation->payment_terms ?? '-' }}</div>
-                    </div>
-                    @if($quotation->general_notes)
-                        <div class="tw:sm:col-span-2 tw:lg:col-span-3 tw:p-2.5 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm tw:text-ui-xs tw:text-on-surface">
-                            <span class="tw:font-bold tw:block tw:mb-0.5">{{ __('purchasing.copy.supplier_notes') }}</span>
-                            {{ $quotation->general_notes }}
-                        </div>
-                    @endif
-                </div>
-            </x-ui.card>
-
-            {{-- 3. Status & Follow-up --}}
-            <x-ui.card :title="__('procurement.quotation.status_follow_up')" data-quotation-section="status">
-                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                    <span class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:text-on-surface-variant">{{ __('procurement.quotation.current_status') }}</span>
-                    <x-status-badge type="quotation" :status="$quotation->status" />
-                </div>
-                @if($quotation->status === 'revision_requested')
-                    <x-ui.alert tone="warning" :title="__('purchasing.copy.revision_requested')" class="tw:mt-3">{{ __('purchasing.copy.the_supplier_must_resubmit_the_quotation_with_updated_pricing_and_validity') }}</x-ui.alert>
-                @elseif($quotation->isExpired())
-                    <x-ui.alert tone="error" :title="__('purchasing.copy.quotation_expired')" class="tw:mt-3">{{ __('purchasing.copy.the_supplier_must_resubmit_a_valid_offer_before_a_po_can_be_created') }}</x-ui.alert>
-                @endif
-                @if($quotation->reviewer_notes)
-                    <div class="tw:mt-3 tw:p-2.5 tw:bg-warning-container tw:border tw:border-warning/40 tw:rounded-ui-sm tw:text-ui-xs tw:text-warning-container-foreground">
-                        <span class="tw:font-bold tw:block tw:mb-0.5"><x-ui.icon name="square-pen" size="sm" class="tw:me-1" />{{ __('purchasing.copy.purchasing_reviewer_notes') }}</span>
-                        {{ $quotation->reviewer_notes }}
-                    </div>
-                @endif
-            </x-ui.card>
-
-            {{-- 4. Detail Quotation (read-only, no form) --}}
-            <div class="tw:min-w-0" data-quotation-section="detail">
-                @include('quotations._items_readonly_table', ['quotation' => $quotation, 'referencePrices' => $referencePrices])
-            </div>
-        </div>
-
-        {{-- Sidebar Column --}}
-        <aside class="tw:grid tw:gap-4">
-            {{-- Supplier Details Card --}}
-            <x-ui.card :title="__('purchasing.copy.supplier_profile')">
-                <div class="tw:font-bold tw:text-on-surface tw:text-ui-sm">{{ $supplierDisplayName }}</div>
-                <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5">{{ $quotation->supplier->email }}</div>
-                @if($quotation->supplier->supplier)
-                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-2 tw:pt-2 tw:border-t tw:border-outline-variant">
-                        <div class="tw:mb-1"><x-ui.icon name="map-pin" size="sm" class="tw:me-1 tw:text-on-surface-variant" />{{ $quotation->supplier->supplier->address ?? '-' }}</div>
-                        <div><x-ui.icon name="phone" size="sm" class="tw:me-1 tw:text-on-surface-variant" />{{ $quotation->supplier->supplier->phone ?? '-' }}</div>
-                    </div>
-                @endif
-                {{-- Decision 10: Supplier PIC ("–" when absent). --}}
-                @include('quotations._supplier_pic', ['profile' => $quotation->supplier->supplier])
-            </x-ui.card>
-
-            {{-- Chat Action Card --}}
-            <x-ui.card :title="__('purchasing.copy.direct_negotiation')">
+<x-ui.record-workspace
+    id="quotation-ws"
+    storage-key="purchasing.quotation"
+    :bottom-tabs="$bottomTabs"
+    bottom-active="quotation-items"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            menu-id="purchasing-quotation-menu"
+            :title="__('purchasing.closure.quotation_title', ['number' => $quotation->purchaseRequisition->pr_number ?? '-'])"
+            :eyebrow="__('purchasing.copy.commercial_evaluation')"
+            :description="__('purchasing.page.quotation_help', ['reference' => $quotation->purchaseRequisition->pr_number ?? __('purchasing.copy.quotation'), 'supplier' => $supplierDisplayName])"
+            :breadcrumbs="[
+                __('purchasing.breadcrumbs.dashboard') => route('purchasing.dashboard'),
+                __('purchasing.breadcrumbs.quotation_list') => route('purchasing.quotations.index'),
+                __('purchasing.breadcrumbs.quotation_details') => null,
+            ]"
+            :record-nav="$recordNav ?? null"
+        >
+            <x-slot:status>
+                <x-status-badge type="quotation" :status="$quotation->status" size="lg" />
+            </x-slot:status>
+            <x-slot:actions>
                 @if($chatAvailable)
                     <form action="{{ route('purchasing.conversations.start.pr', ['pr_id' => $quotation->purchaseRequisition, 'supplier_id' => $quotation->supplier]) }}" method="POST" data-chat-start-form data-managed-submit>
                         @csrf
                         <input type="hidden" name="return_url" value="{{ \App\Support\PurchasingNavigation::currentUrlForReturn() }}">
-                        <x-ui.button type="submit" variant="outline" size="sm" class="tw:w-full tw:justify-between">
-                            <span class="tw:inline-flex tw:items-center tw:gap-2">
-                                <x-ui.icon name="message-square" size="sm" />
-                                <span class="tw:font-semibold">{{ __('purchasing.copy.chat_with_supplier') }}</span>
-                            </span>
-                            <x-ui.icon name="chevron-right" size="sm" />
+                        <x-ui.button type="submit" variant="outline" size="sm">
+                            <x-ui.icon name="message-square" size="sm" />
+                            <span>{{ __('purchasing.copy.chat_with_supplier') }}</span>
                         </x-ui.button>
                     </form>
-                    <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-2">
-                        {{ __('purchasing.copy.clarify_specifications_lead_times_mtc_certificates_or_price_before_creating_a_po') }}
-                    </div>
-                @else
-                    <div class="tw:text-on-surface-variant tw:text-ui-xs">
-                        {{ __('purchasing.copy.chat_is_accessible_once_quotation_is_submitted_by_supplier') }}
-                    </div>
                 @endif
-            </x-ui.card>
-
-            {{-- Conversion Rate Snapshot --}}
-            <x-ui.card :title="__('purchasing.copy.conversion_rate_snapshot')" :description="__('purchasing.copy.applied_quotation_exchange_rate_snapshot')">
-                @if($quotationRate)
-                    <div class="tw:p-3 tw:bg-surface-low tw:border tw:border-outline-variant tw:rounded-ui-sm tw:text-center">
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:font-semibold tw:uppercase">{{ $quotation->currency }} → IDR</div>
-                        <div class="tw:font-bold tw:text-primary tw:text-ui-lg tw:mt-1">Rp {{ $regionalFormatter->groupedDecimal($quotationRate->rate_to_idr) }}</div>
-                        <div class="tw:text-on-surface-variant tw:text-ui-xs tw:mt-0.5">{{ __('common.final_review.snapshot_date', ['date' => $regionalFormatter->date($quotationRate->valid_from)]) }}</div>
-                    </div>
-                @else
-                    <x-ui.alert tone="warning" :title="__('purchasing.copy.exchange_rate_unavailable')">{{ __('common.final_review.missing_snapshot', ['currency' => $quotation->currency]) }}</x-ui.alert>
-                @endif
-            </x-ui.card>
-
-            {{-- Review Actions Card --}}
-            <x-ui.card :title="__('purchasing.copy.commercial_review_actions')" :description="__('purchasing.copy.actions_based_on_quotation_state')">
-                @if(in_array($quotation->status, ['submitted', 'all_unavailable'], true) && $quotation->purchaseOrders->isEmpty() && !$quotation->isExpired())
-                    @if($reviewLocked)
-                        <x-ui.alert tone="info" class="tw:mb-2.5">{{ __('notifications.conversation.quotation_in_use') }}</x-ui.alert>
-                    @else
-                    @if($hasAvailableItems && $quotation->status === 'submitted')
-                        <form action="{{ route('purchasing.quotations.accept', $quotation) }}" method="POST" class="tw:mb-2.5">
-                            @csrf
-                            <x-ui.button type="submit" size="sm" class="tw:w-full">
-                                <x-slot:leading><x-ui.icon name="circle-check" /></x-slot:leading>
-                                {{ __('purchasing.copy.accept_quotation') }}
-                            </x-ui.button>
-                        </form>
-                    @else
-                        <x-ui.alert tone="warning" :title="__('purchasing.copy.no_available_materials')" class="tw:mb-2.5">
-                            {{ __('purchasing.copy.all_requested_materials_in_this_quotation_are_marked_as_not_available') }}
-                        </x-ui.alert>
-                    @endif
-
-                    @if($canRequestRevision)
-                    <form action="{{ route('purchasing.quotations.request-revision', $quotation) }}" method="POST" class="tw:mb-2.5" id="requestRevisionForm" data-managed-submit>
+                @if($canAccept)
+                    <form action="{{ route('purchasing.quotations.accept', $quotation) }}" method="POST">
                         @csrf
-                        <input type="hidden" name="return_url" value="{{ request('return_url') }}">
-                        <div class="tw:mb-2">
-                            <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="revisionNote">{{ __('purchasing.copy.revision_notes') }}</label>
-                            <textarea name="revision_note" id="revisionNote" class="ui-textarea" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.specify_what_needs_to_be_revised_price_validity_lead_time') }}"></textarea>
-                        </div>
-                        <x-ui.button type="submit" variant="outline" size="sm" class="tw:w-full">
-                            <x-slot:leading><x-ui.icon name="rotate-ccw" /></x-slot:leading>
-                            {{ __('purchasing.copy.request_revision') }}
+                        <x-ui.button type="submit" size="sm">
+                            <x-ui.icon name="circle-check" size="sm" />
+                            <span>{{ __('purchasing.copy.accept_quotation') }}</span>
                         </x-ui.button>
                     </form>
-                    @endif
-
-                    @if($hasAvailableItems)
-                        <form action="{{ route('purchasing.quotations.reject', $quotation) }}" method="POST" class="tw:mb-2.5">
-                            @csrf
-                            <div class="tw:mb-2">
-                                <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="reviewerNotes">{{ __('purchasing.copy.rejection_reason') }}</label>
-                                <textarea name="reviewer_notes" id="reviewerNotes" class="ui-textarea" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.state_reason_for_rejecting_offer') }}"></textarea>
-                            </div>
-                            <x-ui.button type="submit" variant="danger" size="sm" class="tw:w-full">
-                                <x-slot:leading><x-ui.icon name="circle-x" /></x-slot:leading>
-                                {{ __('purchasing.copy.reject_quotation') }}
-                            </x-ui.button>
-                        </form>
-                    @endif
-                    @endif
                 @endif
-
-                @if($canCreatePo)
-                    @unless($poGenerationEnabled)
-                        <x-ui.alert tone="warning" class="tw:mb-2">{{ __('procurement.po_generation.disabled_notice') }}</x-ui.alert>
-                    @endunless
-                    <x-ui.button type="button" size="sm" class="tw:w-full tw:mb-2" data-ui-modal-open="#generatePoModal" :disabled="! $poGenerationEnabled">
-                        <x-slot:leading><x-ui.icon name="receipt" /></x-slot:leading>
-                        {{ __('purchasing.copy.generate_purchase_order') }}
+                @if($poBranch === 'create')
+                    <x-ui.button type="button" size="sm" data-ui-modal-open="#generatePoModal" :disabled="! $poGenerationEnabled">
+                        <x-ui.icon name="receipt" size="sm" />
+                        <span>{{ __('purchasing.copy.generate_purchase_order') }}</span>
                     </x-ui.button>
-                    <x-ui.button :href="\App\Support\PurchasingNavigation::toRoute('purchasing.comparison.inter-supplier', ['pr_id' => $quotation->purchaseRequisition])" variant="outline" size="sm" class="tw:w-full tw:mb-2.5">
-                        <x-ui.icon name="chart-column" size="sm" />
-                        <span>{{ __('purchasing.copy.open_inter_supplier_comparison') }}</span>
+                @elseif($poBranch === 'none_available')
+                    <x-ui.button variant="secondary" size="sm" disabled :title="__('purchasing.copy.supplier_marked_all_items_as_not_available')">
+                        <x-ui.icon name="ban" size="sm" />
+                        <span>{{ __('purchasing.copy.cannot_create_po_not_available') }}</span>
                     </x-ui.button>
-                @elseif(! $hasAvailableItems && in_array($quotation->status, ['submitted', 'accepted'], true) && $quotation->purchaseOrders->isEmpty() && $quotation->status === 'accepted')
-                    <x-ui.alert tone="warning" :title="__('purchasing.copy.no_available_materials')" class="tw:mb-2.5">
-                        {{ __('purchasing.copy.all_requested_materials_in_this_quotation_are_marked_as_not_available_a_purchase_order_cannot_be_cre') }}
-                    </x-ui.alert>
-                    <x-ui.button variant="secondary" size="sm" class="tw:mb-2.5 tw:w-full" disabled :title="__('purchasing.copy.supplier_marked_all_items_as_not_available')">
-                        <x-slot:leading><x-ui.icon name="ban" /></x-slot:leading>
-                        {{ __('purchasing.copy.cannot_create_po_not_available') }}
-                    </x-ui.button>
-                @elseif($quotation->status === 'submitted' && $quotation->isExpired())
-                    @if($canRequestRevision)
-                        <form action="{{ route('purchasing.quotations.request-revision', $quotation) }}" method="POST" class="tw:mb-2.5" id="requestRevisionForm" data-managed-submit>
-                            @csrf
-                            <input type="hidden" name="return_url" value="{{ request('return_url') }}">
-                            <x-ui.alert tone="warning" :title="__('purchasing.copy.validity_update_required')" class="tw:mb-2">{{ __('purchasing.copy.request_the_supplier_to_extend_the_expired_offer') }}</x-ui.alert>
-                            <div class="tw:mb-2">
-                                <label for="revisionNote" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1">{{ __('purchasing.copy.revision_notes') }}</label>
-                                <textarea name="revision_note" id="revisionNote" class="ui-textarea" rows="2" maxlength="1000" required placeholder="{{ __('purchasing.copy.please_update_validity_date_and_re_confirm_pricing') }}"></textarea>
-                            </div>
-                            <x-ui.button type="submit" variant="outline" size="sm" class="tw:w-full">
-                                <x-slot:leading><x-ui.icon name="rotate-ccw" /></x-slot:leading>
-                                {{ __('purchasing.copy.request_validity_update') }}
-                            </x-ui.button>
-                        </form>
+                @elseif($poBranch === 'expired')
+                    @if($validityUpdate)
+                        <x-ui.button type="button" variant="outline" size="sm" data-ui-modal-open="#requestRevisionModal">
+                            <x-ui.icon name="rotate-ccw" size="sm" />
+                            <span>{{ __('purchasing.copy.request_validity_update') }}</span>
+                        </x-ui.button>
                     @else
-                        @if($reviewLocked)
-                            <x-ui.alert tone="info" class="tw:mb-2.5">{{ __('notifications.conversation.quotation_in_use') }}</x-ui.alert>
-                        @endif
-                        <x-ui.button variant="danger" size="sm" class="tw:mb-2.5 tw:w-full" disabled>
-                            <x-slot:leading><x-ui.icon name="lock" /></x-slot:leading>
-                            {{ __('purchasing.copy.quotation_expired') }}
+                        <x-ui.button variant="danger" size="sm" disabled>
+                            <x-ui.icon name="lock" size="sm" />
+                            <span>{{ __('purchasing.copy.quotation_expired') }}</span>
                         </x-ui.button>
                     @endif
-                @elseif($quotation->status === 'revision_requested')
-                    <x-ui.alert tone="warning" :title="__('purchasing.copy.revised_quotation_pending')" class="tw:mb-2.5">{{ __('purchasing.copy.waiting_for_the_supplier_to_resubmit') }}</x-ui.alert>
-                @elseif($quotation->first_purchase_order)
-                    <x-ui.alert tone="success" :title="__('purchasing.copy.po_created_ba9049')" class="tw:mb-2.5"><a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $quotation->first_purchase_order) }}" class="tw:font-semibold tw:underline">{{ $quotation->first_purchase_order->po_number }}</a></x-ui.alert>
                 @endif
+            </x-slot:actions>
+            <x-slot:references>
+                <x-ui.grid-command-item
+                    icon="clipboard-list"
+                    :href="$relatedPrUrl"
+                >{{ __('purchasing.copy.view_related_pr') }}</x-ui.grid-command-item>
+                @if($poBranch === 'create')
+                    <x-ui.grid-command-item
+                        icon="chart-column"
+                        :href="\App\Support\PurchasingNavigation::toRoute('purchasing.comparison.inter-supplier', ['pr_id' => $quotation->purchaseRequisition])"
+                    >{{ __('purchasing.copy.open_inter_supplier_comparison') }}</x-ui.grid-command-item>
+                @endif
+            </x-slot:references>
+            <x-slot:menu>
+                @if($canReviseNow)
+                    <x-ui.grid-command-item icon="rotate-ccw" modal="#requestRevisionModal">{{ __('purchasing.copy.request_revision') }}</x-ui.grid-command-item>
+                @endif
+                @if($canReject)
+                    <x-ui.grid-command-item icon="circle-x" modal="#rejectQuotationModal">{{ __('purchasing.copy.reject_quotation') }}</x-ui.grid-command-item>
+                @endif
+                @if($canReviseNow || $canReject)
+                    <x-ui.grid-command-item :separator="true" />
+                @endif
+                <x-ui.grid-command-item
+                    icon="file-spreadsheet"
+                    :href="route('purchasing.export.quotations.detail', $quotation)"
+                    data-async-export
+                    data-export-source-singular="{{ __('exports.sources.quotation') }}"
+                    data-export-source-plural="{{ __('exports.sources.quotations') }}"
+                    data-export-source-count="1"
+                    data-export-filtered="false"
+                    data-export-row-label="{{ __('purchasing.copy.quotation_item_rows') }}"
+                    data-export-row-explanation="{{ __('purchasing.copy.each_quotation_item_will_be_written_as_a_separate_excel_row') }}"
+                >{{ __('purchasing.copy.export_excel') }}</x-ui.grid-command-item>
+            </x-slot:menu>
+        </x-ui.page-header>
+    </x-slot:header>
 
-                <x-ui.button :href="$relatedPrUrl" variant="outline" size="sm" class="tw:w-full">
-                    <x-ui.icon name="clipboard-list" size="sm" />
-                    <span>{{ __('purchasing.copy.view_related_pr') }}</span>
-                </x-ui.button>
-            </x-ui.card>
+    {{-- Top pane: the quotation's own fields (General | Control | Text), same order as the Supplier form. --}}
+    <x-ui.record-columns :count="3">
+        <x-ui.record-fields :title="__('common.record_workspace.group_general')" data-quotation-section="context">
+            <x-ui.record-field :label="__('purchasing.copy.pr_number')" :value="$quotation->purchaseRequisition->pr_number" />
+            <x-ui.record-field :label="__('purchasing.copy.procurement_period')" :value="$quotation->purchaseRequisition->period->display_label ?? $quotation->purchaseRequisition->period->name ?? null" />
+            <x-ui.record-field :label="__('purchasing.copy.supplier')" :value="$supplierDisplayName" />
+            <x-ui.record-field :label="__('purchasing.copy.currency')">
+                <span class="ui-status-chip ui-status-chip--neutral">{{ $quotation->currency }}</span>
+            </x-ui.record-field>
+            <x-ui.record-field :label="__('procurement.logistics.port_of_discharge')" :value="\App\Support\Procurement\LogisticsTerms::portLabel($quotation->purchaseRequisition->port_of_discharge)" />
+            <x-ui.record-field :label="__('procurement.logistics.incoterm')" :value="\App\Support\Procurement\LogisticsTerms::incotermLabel($quotation->purchaseRequisition->incoterm)" />
+        </x-ui.record-fields>
 
-            {{-- Attachments List --}}
-            @if($quotation->attachments->count() > 0)
-                <x-ui.card :title="trans_choice('common.closure.attachment_count', $quotation->attachments->count())" padding="none">
-                    <div class="tw:divide-y tw:divide-outline-variant">
-                        @foreach($quotation->attachments as $att)
-                            <a href="{{ route('attachments.show', $att) }}" class="tw:py-2 tw:px-3 tw:text-ui-xs tw:flex tw:justify-between tw:items-center tw:bg-surface tw:transition-colors tw:hover:bg-surface-container tw:no-underline tw:text-on-surface" target="_blank">
-                                <span class="tw:truncate"><x-ui.icon name="paperclip" size="sm" class="tw:me-1.5 tw:text-on-surface-variant" />{{ $att->file_name }}</span>
-                                <x-ui.icon name="download" size="sm" class="tw:text-on-surface-variant" />
-                            </a>
-                        @endforeach
-                    </div>
-                </x-ui.card>
+        <x-ui.record-fields :title="__('common.record_workspace.group_control')" data-quotation-section="terms">
+            <x-ui.record-field :label="__('common.fields.status')" data-quotation-section="status">
+                <x-status-badge type="quotation" :status="$quotation->status" />
+            </x-ui.record-field>
+            <x-ui.record-field :label="__('purchasing.copy.date_submitted')" :value="$quotation->submitted_at ? $regionalFormatter->timestamp($quotation->submitted_at, 'datetime_comma') : null" :numeric="true" />
+            <x-ui.record-field :label="__('purchasing.copy.supplier_estimate_delivery')" :value="$quotation->estimated_delivery ? $regionalFormatter->date($quotation->estimated_delivery) : null" :numeric="true" />
+            <x-ui.record-field :label="__('purchasing.copy.quotation_valid_until')" :numeric="true">
+                @if($quotation->validity_period)
+                    {{ $regionalFormatter->date($quotation->validity_period) }}
+                    {!! \App\Support\StatusHelper::badgeWithTooltip($validityMeta['class'] . ' ms-1', $validityMeta['label'], $validityMeta['description']) !!}
+                @else
+                    {!! \App\Support\StatusHelper::badgeWithTooltip($validityMeta['class'], $validityMeta['label'], $validityMeta['description']) !!}
+                @endif
+            </x-ui.record-field>
+            <x-ui.record-field :label="__('purchasing.copy.conversion_rate_snapshot')" :numeric="true">
+                @if($quotationRate)
+                    1 {{ $quotation->currency }} = Rp {{ $regionalFormatter->groupedDecimal($quotationRate->rate_to_idr) }}
+                    <span class="tw:font-normal tw:text-on-surface-variant">{{ __('common.final_review.snapshot_date', ['date' => $regionalFormatter->date($quotationRate->valid_from)]) }}</span>
+                @else
+                    <x-ui.status-chip tone="warning" size="sm">{{ __('purchasing.copy.exchange_rate_unavailable') }}</x-ui.status-chip>
+                    <span class="tw:font-normal tw:text-on-surface-variant">{{ __('common.final_review.missing_snapshot', ['currency' => $quotation->currency]) }}</span>
+                @endif
+            </x-ui.record-field>
+        </x-ui.record-fields>
+
+        <div class="tw:grid tw:min-w-0 tw:content-start tw:gap-3">
+            <x-ui.record-fields :title="__('common.record_workspace.group_text')">
+                <x-ui.record-field :label="__('purchasing.copy.payment_terms_conditions')" :value="$quotation->payment_terms" :wide="true" />
+                @if($quotation->general_notes)
+                    <x-ui.record-field :label="__('purchasing.copy.supplier_notes')" :value="$quotation->general_notes" :wide="true" />
+                @endif
+                @if($quotation->reviewer_notes)
+                    <x-ui.record-field :label="__('purchasing.copy.purchasing_reviewer_notes')" :value="$quotation->reviewer_notes" :wide="true" />
+                @endif
+            </x-ui.record-fields>
+
+            {{-- Follow-up: the state notices that used to sit in the review cards. --}}
+            @if($quotation->status === 'revision_requested')
+                <x-ui.alert tone="warning" :title="__('purchasing.copy.revision_requested')">{{ __('purchasing.copy.the_supplier_must_resubmit_the_quotation_with_updated_pricing_and_validity') }}</x-ui.alert>
+            @elseif($isExpired)
+                <x-ui.alert tone="error" :title="__('purchasing.copy.quotation_expired')">{{ __('purchasing.copy.the_supplier_must_resubmit_a_valid_offer_before_a_po_can_be_created') }}</x-ui.alert>
             @endif
-        </aside>
-    </div>
-</div>
+            @if($inReviewState)
+                @if($reviewLocked)
+                    <x-ui.alert tone="info">{{ __('notifications.conversation.quotation_in_use') }}</x-ui.alert>
+                @elseif(! ($hasAvailableItems && $quotation->status === 'submitted'))
+                    <x-ui.alert tone="warning" :title="__('purchasing.copy.no_available_materials')">
+                        {{ __('purchasing.copy.all_requested_materials_in_this_quotation_are_marked_as_not_available') }}
+                    </x-ui.alert>
+                @endif
+            @endif
+            @if($poBranch === 'create' && ! $poGenerationEnabled)
+                <x-ui.alert tone="warning">{{ __('procurement.po_generation.disabled_notice') }}</x-ui.alert>
+            @elseif($poBranch === 'none_available')
+                <x-ui.alert tone="warning" :title="__('purchasing.copy.no_available_materials')">
+                    {{ __('purchasing.copy.all_requested_materials_in_this_quotation_are_marked_as_not_available_a_purchase_order_cannot_be_cre') }}
+                </x-ui.alert>
+            @elseif($poBranch === 'expired' && ! $canRequestRevision && $reviewLocked)
+                <x-ui.alert tone="info">{{ __('notifications.conversation.quotation_in_use') }}</x-ui.alert>
+            @elseif($poBranch === 'revision_pending')
+                <x-ui.alert tone="warning" :title="__('purchasing.copy.revised_quotation_pending')">{{ __('purchasing.copy.waiting_for_the_supplier_to_resubmit') }}</x-ui.alert>
+            @elseif($poBranch === 'po_created')
+                <x-ui.alert tone="success" :title="__('purchasing.copy.po_created_ba9049')"><a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $quotation->first_purchase_order) }}" class="tw:font-semibold tw:underline">{{ $quotation->first_purchase_order->po_number }}</a></x-ui.alert>
+            @endif
+        </div>
+    </x-ui.record-columns>
+
+    <x-slot:bottom>
+        {{-- Item table: requested vs offer, read-only (shared partial, semantic paired rows). --}}
+        <x-ui.record-pane id="quotation-items" :active="true">
+            <div class="tw:min-w-0" data-quotation-section="detail">
+                @include('quotations._items_readonly_table', ['quotation' => $quotation, 'referencePrices' => $referencePrices])
+            </div>
+        </x-ui.record-pane>
+
+        <x-ui.record-pane id="quotation-supplier">
+            <x-ui.record-columns :count="2">
+                <x-ui.record-fields :title="__('purchasing.copy.supplier_profile')">
+                    <x-ui.record-field :label="__('purchasing.copy.supplier')" :value="$supplierDisplayName" />
+                    <x-ui.record-field :label="__('common.fields.email')" :value="$quotation->supplier->email" />
+                    <x-ui.record-field :label="__('supplier_contact.profile.address')" :value="$quotation->supplier->supplier?->address" />
+                    <x-ui.record-field :label="__('supplier_contact.profile.phone')" :value="$quotation->supplier->supplier?->phone" />
+                </x-ui.record-fields>
+                {{-- Decision 10: Supplier PIC ("–" when absent). --}}
+                <div class="tw:min-w-0">
+                    @include('quotations._supplier_pic', ['profile' => $quotation->supplier->supplier])
+                </div>
+            </x-ui.record-columns>
+        </x-ui.record-pane>
+
+        @if($quotation->attachments->count() > 0)
+            <x-ui.record-pane id="quotation-documents">
+                <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ trans_choice('common.closure.attachment_count', $quotation->attachments->count()) }}</h2>
+                <div class="tw:divide-y tw:divide-outline-variant tw:border tw:border-outline-variant">
+                    @foreach($quotation->attachments as $att)
+                        <a href="{{ route('attachments.show', $att) }}" class="tw:py-2 tw:px-3 tw:text-ui-xs tw:flex tw:justify-between tw:items-center tw:bg-surface tw:transition-colors tw:hover:bg-surface-container tw:no-underline tw:text-on-surface" target="_blank">
+                            <span class="tw:truncate"><x-ui.icon name="paperclip" size="sm" class="tw:me-1.5 tw:text-on-surface-variant" />{{ $att->file_name }}</span>
+                            <x-ui.icon name="download" size="sm" class="tw:text-on-surface-variant" />
+                        </a>
+                    @endforeach
+                </div>
+            </x-ui.record-pane>
+        @endif
+    </x-slot:bottom>
+</x-ui.record-workspace>
+
+@if($revisionDialog)
+    <dialog class="ui-native-dialog" id="requestRevisionModal" aria-labelledby="requestRevisionModalTitle" closedby="any">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form action="{{ route('purchasing.quotations.request-revision', $quotation) }}" method="POST" id="requestRevisionForm" data-managed-submit>
+                    @csrf
+                    <input type="hidden" name="return_url" value="{{ request('return_url') }}">
+                    <div class="modal-header">
+                        <h2 class="modal-title tw:text-ui-base tw:font-bold" id="requestRevisionModalTitle">{{ $validityUpdate ? __('purchasing.copy.request_validity_update') : __('purchasing.copy.request_revision') }}</h2>
+                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if($validityUpdate)
+                            <x-ui.alert tone="warning" :title="__('purchasing.copy.validity_update_required')" class="tw:mb-2">{{ __('purchasing.copy.request_the_supplier_to_extend_the_expired_offer') }}</x-ui.alert>
+                        @endif
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="revisionNote">{{ __('purchasing.copy.revision_notes') }}</label>
+                        <textarea name="revision_note" id="revisionNote" class="ui-textarea" rows="3" maxlength="1000" required placeholder="{{ $validityUpdate ? __('purchasing.copy.please_update_validity_date_and_re_confirm_pricing') : __('purchasing.copy.specify_what_needs_to_be_revised_price_validity_lead_time') }}"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
+                        <x-ui.button type="submit" variant="outline" size="sm">
+                            <x-ui.icon name="rotate-ccw" size="sm" />
+                            <span>{{ $validityUpdate ? __('purchasing.copy.request_validity_update') : __('purchasing.copy.request_revision') }}</span>
+                        </x-ui.button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </dialog>
+@endif
+
+@if($canReject)
+    <dialog class="ui-native-dialog" id="rejectQuotationModal" aria-labelledby="rejectQuotationModalTitle" closedby="any">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form action="{{ route('purchasing.quotations.reject', $quotation) }}" method="POST">
+                    @csrf
+                    <div class="modal-header">
+                        <h2 class="modal-title tw:text-ui-base tw:font-bold" id="rejectQuotationModalTitle">{{ __('purchasing.copy.reject_quotation') }}</h2>
+                        <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:mb-1" for="reviewerNotes">{{ __('purchasing.copy.rejection_reason') }}</label>
+                        <textarea name="reviewer_notes" id="reviewerNotes" class="ui-textarea" rows="3" maxlength="1000" required placeholder="{{ __('purchasing.copy.state_reason_for_rejecting_offer') }}"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <x-ui.button type="button" variant="ghost" size="sm" data-ui-modal-close>{{ __('purchasing.copy.cancel') }}</x-ui.button>
+                        <x-ui.button type="submit" variant="danger" size="sm">
+                            <x-ui.icon name="circle-x" size="sm" />
+                            <span>{{ __('purchasing.copy.reject_quotation') }}</span>
+                        </x-ui.button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </dialog>
+@endif
 
 @if($canCreatePo)
     <dialog class="ui-native-dialog" id="generatePoModal" aria-labelledby="generatePoModalTitle" closedby="any">

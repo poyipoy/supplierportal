@@ -203,9 +203,9 @@ Earlier versions of this guide said `default` carried password-reset and new-dev
 One worker per queue, each with its own lock file and log. A long export (up to 600 s) or import (up to 300 s) then never delays a realtime push.
 
 ```cron
-* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/async-export-worker.lock <PHP_BINARY> artisan queue:work database --queue=exports --sleep=1 --max-time=50 --tries=3 --timeout=600 >> <APPLICATION_PATH>/storage/logs/queue-worker.log 2>&1
-* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <PHP_BINARY> artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
-* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/default-worker.lock <PHP_BINARY> artisan queue:work database --queue=default --sleep=1 --max-time=50 --tries=3 --timeout=60 >> <APPLICATION_PATH>/storage/logs/default-worker.log 2>&1
+* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/async-export-worker.lock <PHP_BINARY> artisan queue:work database --queue=exports --sleep=1 --max-time=50 --tries=3 --timeout=600 --backoff=30,120 >> <APPLICATION_PATH>/storage/logs/queue-worker.log 2>&1
+* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <PHP_BINARY> artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --backoff=30,120 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
+* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/default-worker.lock <PHP_BINARY> artisan queue:work database --queue=default --sleep=1 --max-time=50 --tries=2 --backoff=5 --timeout=60 >> <APPLICATION_PATH>/storage/logs/default-worker.log 2>&1
 ```
 
 Plus the scheduler entry from §4. That is four Cron entries.
@@ -215,8 +215,8 @@ Keep the existing lock name `async-export-worker.lock` for the export worker. A 
 **Fallback when the host does not allow a third resident process:** two workers.
 
 ```cron
-* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/async-export-worker.lock <PHP_BINARY> artisan queue:work database --queue=default,exports --sleep=1 --max-time=50 --tries=3 --timeout=600 >> <APPLICATION_PATH>/storage/logs/queue-worker.log 2>&1
-* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <PHP_BINARY> artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
+* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/async-export-worker.lock <PHP_BINARY> artisan queue:work database --queue=default,exports --sleep=1 --max-time=50 --tries=3 --timeout=600 --backoff=30,120 >> <APPLICATION_PATH>/storage/logs/queue-worker.log 2>&1
+* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <PHP_BINARY> artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --backoff=30,120 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
 ```
 
 `default,exports` takes pushes before *queued* exports, but a push still waits while that process is *running* an export (up to 600 s). Choose this only when the three-worker layout exceeds the account's process or memory limit.
@@ -238,7 +238,14 @@ default worker        60 s
 DB_QUEUE_RETRY_AFTER  660 s   (connection-wide; must stay above every job timeout)
 ```
 
-If `retry_after` were shorter than a running job, another worker could take the same job while it is still running. Re-measure before changing any of these values. Jobs are retried up to three times. An import whose confirm transaction exceeds the 60 s budget is rolled back, marked `FAILED` once, and recorded in `failed_jobs` without further retries.
+If `retry_after` were shorter than a running job, another worker could take the same job while it is still running. Re-measure before changing any of these values.
+
+Retries (since 14 December 2026):
+
+- Export and import jobs retry at most three times with exponential backoff and jitter, about 30 s then 120 s (`config/queue.php` → `reliability.backoff`, `App\Jobs\Concerns\RetriesWithBackoff`). The worker `--backoff=30,120` only applies to jobs without their own backoff: the Maatwebsite Excel chunk jobs.
+- A permanent error is not retried: the job fails once and goes to `failed_jobs` (`App\Support\Queue\FailureClassifier`: validation, authorization, business rule, missing model, integrity/contract SQL errors, contract violations such as an unsupported export class, a checksum mismatch, or an import that exceeds its time budget). Deadlocks, lock waits and lost connections are always transient.
+- Export and import jobs set `failOnTimeout`: a job that hits its timeout fails at once instead of occupying the worker for another attempt.
+- The `default` worker uses `--tries=2 --backoff=5`: a realtime push that is late is worth little, and the notification is stored and polled anyway.
 
 Timeouts need the PCNTL extension in the CLI PHP. Check `<PHP_BINARY> -m | grep pcntl` on the host; without it `--timeout` cannot interrupt a stuck job.
 
@@ -253,18 +260,34 @@ Timeouts need the PCNTL extension in the CLI PHP. Check `<PHP_BINARY> -m | grep 
 ### 5.6 Verification and monitoring
 
 ```sh
-<PHP_BINARY> artisan queue:failed
+<PHP_BINARY> artisan dlq:inspect --stats
+<PHP_BINARY> artisan dlq:inspect --health
 <PHP_BINARY> artisan schedule:list
 ps -u <ACCOUNT_USER> -o pid,etime,args | grep '[a]rtisan queue:work'
 ```
 
 On staging, check one small export (`queued → processing → completed`, private download works), one PO and one GR import, and one realtime notification push while a long export is running. Record the push latency. Confirm that each queue returns to its previous depth and that no new failed job appears. Do not use production as a stress-test target.
 
-Monitor at minimum: oldest pending job age per queue, pending count per queue, failed jobs by exception class, export and import duration, and log growth. Log rotation is provider-specific; do not let the worker logs grow without a rotation or retention policy.
+Monitor at minimum: oldest pending job age per queue, pending count per queue, failed jobs by exception class, export and import duration, and log growth. `dlq:inspect --health` runs every five minutes from the scheduler and writes `queue.health_alert` (ERROR) to `storage/logs/queue-*.log` when the oldest ready job is older than 900 s, a reservation is older than `retry_after` (a worker died or hung), or more than 20 jobs failed in the last hour (`QUEUE_HEALTH_*`). Point the host's log alerting at that line. Log rotation is provider-specific; do not let the worker logs grow without a rotation or retention policy.
 
 Status: this topology was prepared from the repository only. The live Cron lines, `flock` path, PCNTL and the account's process and memory limits are **not verified**.
 
-### 5.7 Alternative: long-lived workers (VPS only)
+### 5.7 Dead letter queue (failed jobs)
+
+`failed_jobs` is the dead letter queue. There is no separate broker queue: the database queue is the broker by design (§5.1).
+
+- **Metadata.** Migration `2026_12_14_000001` adds `job_class`, `failure_kind` (`permanent`, `exhausted`, `timeout`, `cancelled`), `failure_reason`, `exception_class`, `fingerprint`, `entity_type`/`entity_id` (the export or import record) and replay columns. `App\Queue\ClassifyingFailedJobProvider` fills them after Laravel writes the row; a failure there never loses the row.
+- **Retention.** `queue:prune-failed --hours=336` runs daily at 02:25 business time (`QUEUE_FAILED_RETENTION_HOURS`, default 14 days). Failed rows hold payloads and traces, so do not keep them longer than needed.
+- **Logs.** `storage/logs/queue-*.log` (JSON, one object per line, `QUEUE_LOG_DAYS=14`): `queue.job_exception`, `queue.job_failed`, `queue.health_alert`, `dlq.replayed`, `dlq.replay_skipped`. No payload and no SQL text is logged.
+- **Inspect.** `dlq:inspect` lists recent rows with their replay verdict; `dlq:inspect <uuid>` shows one row (`--full` for the whole trace); `dlq:inspect --stats --since=24h` groups by kind, class and fingerprint (one fingerprint repeated many times is a poison pill) and shows pending depth per queue. `--json` on every form.
+- **Replay.** `dlq:replay <uuid>...` (or `--class`, `--kind`, `--since`) is a dry run. Add `--execute --reason="..." --operator="..."` to act. Each row is locked, re-checked and marked replayed in one transaction, so a row is never replayed twice:
+  - an export whose record failed is re-run as a **new** export for its owner, with the owner's current access, row limit and concurrency cap;
+  - an import is only **re-previewed** for its owner (`revalidate`); confirming stays the owner's decision;
+  - a job whose record is still in the state its guard expects is pushed again with a new uuid;
+  - realtime pushes, cancelled exports, completed records, PO document batches (`po-documents:reconcile` owns them) and unknown job classes are refused.
+- **Do not use `queue:retry`.** It re-pushes the old payload with the old uuid and skips every check above.
+
+### 5.8 Alternative: long-lived workers (VPS only)
 
 Where permanent daemons are supported (Supervisor/systemd on a VPS), run one long-lived program per queue with the same `--queue`, `--timeout` and `--tries` values as §5.2, without `--max-time`. Set the Supervisor `stopwaitsecs` above the longest job timeout (at least 660 s for exports) so a deployment restart does not kill a running export. Run `php artisan queue:restart` on every deployment, and keep the scheduler Cron entry.
 

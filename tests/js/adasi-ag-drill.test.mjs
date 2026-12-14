@@ -10,6 +10,13 @@ import {
     withDrillColumn,
     withoutDrillColumnState,
 } from '../../resources/js/grid/adasi-ag-drill.js';
+import {
+    isSameOriginGridUrl,
+    toSameOriginGridPath,
+} from '../../resources/js/grid/adasi-ag-dom.js';
+import {
+    executeRowGridAction,
+} from '../../resources/js/grid/adasi-ag-row-commands.js';
 import { renderTypedCellElement } from '../../resources/js/grid/adasi-ag-renderers.js';
 
 class El {
@@ -167,4 +174,52 @@ test('the actions column auto-hides while only drill actions exist, and that hid
     data = [row([detail])];
     noDrill(api);
     assert.equal(calls.length, before, 'grids without drill-action never touch the actions column');
+});
+
+test('absolute same-origin URLs use shell navigation while cross-origin and protocol-relative URLs are blocked', () => {
+    const ORIGIN = 'http://adasi_portal_supplier.test';
+    const drillCalls = [];
+    const navCalls = [];
+    const assigned = [];
+    const win = {
+        location: {
+            origin: ORIGIN,
+            href: `${ORIGIN}/finance/drp/supplier`,
+            assign: (u) => assigned.push(u),
+        },
+        AdasiDrillNavigate: (url, opts) => drillCalls.push({ url, opts }),
+        AdasiNavigateUrl: (url, opts) => navCalls.push({ url, opts }),
+    };
+
+    const absDetail = {
+        key: 'detail',
+        label: 'Details',
+        url: `${ORIGIN}/finance/drp/abc111`,
+        method: 'GET',
+        primary: true,
+    };
+    const absLink = createDrillCellElement({ rowData: row([absDetail]), drillKey: 'detail', i18n, doc, win });
+    const evt = absLink.dispatch('click');
+    assert.equal(evt.defaultPrevented, true);
+    assert.equal(drillCalls.length, 1);
+    assert.equal(drillCalls[0].url, absDetail.url);
+
+    // executeRowGridAction also routes absolute same-origin Laravel route() URLs through AdasiNavigateUrl / AdasiDrillNavigate.
+    assert.equal(executeRowGridAction({ action: absDetail, rowData: row([absDetail]), doc, win }), true);
+    assert.equal(navCalls.length, 1);
+    assert.equal(navCalls[0].url, absDetail.url);
+    assert.equal(navCalls[0].opts.label, 'PO/11/2026/025');
+    assert.equal(assigned.length, 0);
+
+    // Cross-origin and protocol-relative URLs are never intercepted as same-origin shell routes.
+    assert.equal(isSameOriginGridUrl('https://evil.example/finance/drp/abc', win), false);
+    assert.equal(isSameOriginGridUrl('//evil.example/finance/drp/abc', win), false);
+    assert.equal(toSameOriginGridPath(`${ORIGIN}/finance/drp/abc?tab=lines`, win), '/finance/drp/abc?tab=lines');
+    assert.equal(toSameOriginGridPath('https://evil.example/x', win), null);
+
+    const crossOriginDetail = { ...detail, url: 'https://evil.example/x' };
+    const crossLink = createDrillCellElement({ rowData: row([crossOriginDetail]), drillKey: 'detail', i18n, doc, win });
+    const crossEvt = crossLink.dispatch('click');
+    assert.equal(crossEvt.defaultPrevented, false);
+    assert.equal(drillCalls.length, 1);
 });

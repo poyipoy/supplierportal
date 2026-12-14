@@ -60,8 +60,8 @@
         <x-slot:help>{{ __('payment_voucher.list.description') }}</x-slot:help>
     </x-ui.ag-grid>
 @else
-    {{-- Grid-First Workspace: the grid command bar carries New, Find and Export; the Status and
-         Department filter cells and the scope chips replace the former filter bar. --}}
+    {{-- Grid-First Workspace: the grid command bar carries New, Find and Export; the Status,
+         Department and Claim Type filter cells and the scope chips replace the former filter bar. --}}
     <x-ui.ag-grid
         id="paymentVouchersGrid"
         :title="__('payment_voucher.list.table_title')"
@@ -107,6 +107,6 @@
         :action="route($routePrefix.'.export')"
         triggers="external"
         grid-source="#paymentVouchersGrid"
-        :grid-map="['status' => 'status', 'source_department' => 'department', '@search' => 'q', '@param:tab' => false]"
+        :grid-map="['status' => 'status', 'source_department' => 'department', 'claim_type' => 'claim_type', '@search' => 'q', '@param:tab' => false]"
     />
 @endif

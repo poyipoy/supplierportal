@@ -253,8 +253,9 @@ test('quotation offer length parsing is unchanged by the module move', () => {
 });
 
 test('matrix pages opt in through markup and keep sticky columns measured, not hardcoded', () => {
-    const prCreate = read('resources/views/purchasing/pr/create.blade.php');
-    const prEdit = read('resources/views/purchasing/pr/edit.blade.php');
+    const prThead = read('resources/views/purchasing/pr/_infor_lines_thead.blade.php');
+    const prCreate = read('resources/views/purchasing/pr/create.blade.php') + prThead;
+    const prEdit = read('resources/views/purchasing/pr/edit.blade.php') + prThead;
     const quotation = read('resources/views/supplier/quotations/create.blade.php');
     const annual = read('resources/views/admin/exchange-rates/_annual_matrix.blade.php');
     const css = read('resources/css/app.css');

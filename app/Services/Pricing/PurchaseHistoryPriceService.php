@@ -3,12 +3,16 @@
 namespace App\Services\Pricing;
 
 use App\Models\ExchangeRate;
+use App\Models\HistoricalBenchmarkLine;
 use App\Models\MaterialReferencePrice;
 use App\Models\PrItem;
 use App\Models\ReferencePriceRule;
+use App\Models\User;
 use App\Support\BusinessTime;
+use App\Support\Grid\GridQueryApplier;
 use App\Support\Money;
 use App\Support\Pricing\EvaluationContext;
+use App\Support\Pricing\HistoricalSupplierFilter;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -70,25 +74,47 @@ class PurchaseHistoryPriceService
             return $this->summarizeWithPriceBounds($filter, $currency, $context, $period, $annualRates, $priceMin, $priceMax);
         }
 
-        $periodExpression = $this->periodExpression($period);
-        $rateYearExpression = $annualRates ? $this->periodExpression('year') : 'NULL';
+        $supplierFilter = $this->resolveSupplierFilter($filter);
+        $portalPeriodExpr = $this->periodExpression($period, 'po.created_at');
+        $portalRateYearExpr = $annualRates ? $this->periodExpression('year', 'po.created_at') : 'NULL';
 
-        $rows = $this->eligibleLines($filter)
-            ->selectRaw("{$periodExpression} as period_key")
-            ->selectRaw('q.currency as currency')
-            ->selectRaw($rateYearExpression.' as rate_year')
-            ->selectRaw('SUM(('.self::PRICE.') * ('.self::KG.')) as s')
-            ->selectRaw('SUM('.self::KG.') as k')
+        $portalRows = $supplierFilter?->isExternal()
+            ? collect()
+            : $this->eligibleLines($filter)
+                ->selectRaw("{$portalPeriodExpr} as period_key")
+                ->selectRaw('q.currency as currency')
+                ->selectRaw($portalRateYearExpr.' as rate_year')
+                ->selectRaw('SUM(('.self::PRICE.') * ('.self::KG.')) as s')
+                ->selectRaw('SUM('.self::KG.') as k')
+                ->selectRaw('COUNT(*) as n')
+                ->selectRaw('COUNT(DISTINCT po.id) as pos')
+                ->selectRaw('MIN('.self::PRICE.') as mn')
+                ->selectRaw('MAX('.self::PRICE.') as mx')
+                ->groupByRaw("{$portalPeriodExpr}, q.currency, {$portalRateYearExpr}")
+                ->orderByRaw($portalPeriodExpr)
+                ->get();
+
+        $benchPeriodExpr = $this->periodExpression($period, 'hbl.po_datetime_utc');
+        $benchRateYearExpr = $annualRates ? $this->periodExpression('year', 'hbl.po_datetime_utc') : 'NULL';
+
+        $benchmarkRows = $this->eligibleBenchmarkLines($filter)
+            ->selectRaw("{$benchPeriodExpr} as period_key")
+            ->selectRaw('hbl.currency as currency')
+            ->selectRaw($benchRateYearExpr.' as rate_year')
+            ->selectRaw('SUM(hbl.price_per_kg * hbl.ordered_weight_kg) as s')
+            ->selectRaw('SUM(hbl.ordered_weight_kg) as k')
             ->selectRaw('COUNT(*) as n')
-            ->selectRaw('COUNT(DISTINCT po.id) as pos')
-            ->selectRaw('MIN('.self::PRICE.') as mn')
-            ->selectRaw('MAX('.self::PRICE.') as mx')
-            ->groupByRaw("{$periodExpression}, q.currency, {$rateYearExpression}")
-            ->orderByRaw($periodExpression)
+            ->selectRaw('COUNT(DISTINCT hbl.po_number_normalized) as pos')
+            ->selectRaw('MIN(hbl.price_per_kg) as mn')
+            ->selectRaw('MAX(hbl.price_per_kg) as mx')
+            ->groupByRaw("{$benchPeriodExpr}, hbl.currency, {$benchRateYearExpr}")
+            ->orderByRaw($benchPeriodExpr)
             ->get();
 
+        $rows = $portalRows->concat($benchmarkRows);
+
         $periods = [];
-        foreach ($rows->groupBy('period_key') as $key => $group) {
+        foreach ($rows->groupBy('period_key')->sortKeys() as $key => $group) {
             $periods[] = ['period' => (string) $key, ...$this->combine($group->all(), $currency, $context)];
         }
 
@@ -136,6 +162,7 @@ class PurchaseHistoryPriceService
         EvaluationContext $context,
         ?int $year = null,
         ?int $month = null,
+        ?HistoricalReferencePriceService $shareBenchmarkWith = null,
     ): array {
         $currency = $this->currency($currency);
         if ($prItems->isEmpty()) {
@@ -218,12 +245,95 @@ class PurchaseHistoryPriceService
             ->selectRaw('COALESCE(qi.available_d_outer, pi.d_outer) as spec_d_outer')
             ->selectRaw(self::PRICE.' as price_per_kg')
             ->selectRaw(self::KG.' as kg')
-            ->get();
+            ->get()
+            ->map(static function (object $row): object {
+                $row->source_type = 'portal_po';
+                $row->po_key = 'portal:'.(int) $row->po_id;
+
+                return $row;
+            });
+
+        $benchDateFilter = $shareBenchmarkWith === null
+            ? ['year' => $year, 'month' => $month]
+            : [];
+        $benchQuery = $this->eligibleBenchmarkLines($benchDateFilter);
+
+        $masterIds = array_values(array_unique(array_filter(array_column($specs, 'master_id'))));
+        $lowerNames = array_values(array_unique(array_filter(array_map(
+            static fn (array $s): string => mb_strtolower($s['name']),
+            $specs
+        ))));
+        if (! $hasUnrestrictedSpec) {
+            $benchQuery->where(function (Builder $outer) use ($masterIds, $lowerNames): void {
+                if ($masterIds !== []) {
+                    $outer->orWhereIn('hbl.material_master_id', $masterIds);
+                }
+                if ($lowerNames !== []) {
+                    $outer->orWhereIn(DB::raw('LOWER(mm.material_code)'), $lowerNames);
+                }
+            });
+        }
+
+        $benchRows = $benchQuery
+            ->selectRaw("'imported' as source_type")
+            ->addSelect([
+                'hbl.id as benchmark_line_id',
+                'hbl.po_number_normalized',
+                'hbl.po_number',
+                'hbl.po_datetime_utc as po_created_at',
+                'hbl.po_year',
+                'hbl.currency',
+                'hbl.pr_number',
+                'hbl.material_master_id',
+                'mm.material_code as material_name',
+                'hbl.shape',
+                'hbl.price_per_kg',
+                'hbl.ordered_weight_kg as kg',
+                'hbl.key_dimension as raw_dimension',
+                'hbl.rounded_dimension',
+            ])
+            ->selectRaw('NULL as quotation_item_id')
+            ->selectRaw('NULL as po_id')
+            ->selectRaw('NULL as pr_id')
+            ->selectRaw("COALESCE(NULLIF(TRIM(supplier_profile.company_name), ''), supplier.name, hbl.supplier_name) as supplier_name")
+            ->selectRaw("CASE WHEN hbl.shape = 'Flat' THEN hbl.key_dimension ELSE NULL END as spec_thickness")
+            ->selectRaw("CASE WHEN hbl.shape IN ('Round', 'Hollow') THEN hbl.key_dimension ELSE NULL END as spec_d_outer")
+            ->get()
+            ->map(static function (object $row): object {
+                $row->po_key = 'import:'.(string) $row->po_number_normalized;
+
+                return $row;
+            });
+
+        if ($shareBenchmarkWith !== null) {
+            $shareBenchmarkWith->seedSharedImportedBenchmarkLines($benchRows, $masterIds);
+        }
+
+        if ($shareBenchmarkWith !== null && ($year !== null || $month !== null)) {
+            $benchRows = $benchRows->filter(static function (object $row) use ($year, $month): bool {
+                $localAt = $row->po_created_at
+                    ? BusinessTime::toBusiness(Carbon::parse((string) $row->po_created_at, 'UTC'))
+                    : null;
+                if ($localAt === null) {
+                    return false;
+                }
+                if ($year !== null && (int) $localAt->year !== $year) {
+                    return false;
+                }
+                if ($month !== null && (int) $localAt->month !== $month) {
+                    return false;
+                }
+
+                return true;
+            })->values();
+        }
+
+        $allRows = $rows->concat($benchRows);
 
         $results = [];
         foreach ($specs as $memoKey => $spec) {
             $byCurrency = [];
-            foreach ($rows as $row) {
+            foreach ($allRows as $row) {
                 if ($spec['master_id'] !== null || $spec['name'] !== '') {
                     $matchedMaterial = ($spec['master_id'] !== null && (int) ($row->material_master_id ?? 0) === $spec['master_id'])
                         || ($spec['name'] !== '' && mb_strtolower((string) ($row->material_name ?? '')) === mb_strtolower($spec['name']));
@@ -264,7 +374,7 @@ class PurchaseHistoryPriceService
                 $byCurrency[$curr]['s'] = bcadd($byCurrency[$curr]['s'], $lineSum, self::WORK);
                 $byCurrency[$curr]['k'] = bcadd($byCurrency[$curr]['k'], $kg, self::WORK);
                 $byCurrency[$curr]['n']++;
-                $byCurrency[$curr]['po_ids'][(int) $row->po_id] = true;
+                $byCurrency[$curr]['po_ids'][(string) $row->po_key] = true;
                 $byCurrency[$curr]['mn'] = $byCurrency[$curr]['mn'] === null || bccomp($price, $byCurrency[$curr]['mn'], self::WORK) < 0
                     ? $price
                     : $byCurrency[$curr]['mn'];
@@ -307,18 +417,38 @@ class PurchaseHistoryPriceService
         ?string $priceMin,
         ?string $priceMax
     ): array {
-        $periodExpression = $this->periodExpression($period);
-        $rateYearExpression = $annualRates ? $this->periodExpression('year') : 'NULL';
+        $supplierFilter = $this->resolveSupplierFilter($filter);
+        $portalPeriodExpr = $this->periodExpression($period, 'po.created_at');
+        $portalRateYearExpr = $annualRates ? $this->periodExpression('year', 'po.created_at') : 'NULL';
 
-        $rows = $this->eligibleLines($filter)
-            ->selectRaw("{$periodExpression} as period_key")
-            ->selectRaw('q.currency as currency')
-            ->selectRaw($rateYearExpression.' as rate_year')
-            ->selectRaw('po.id as po_id')
-            ->selectRaw(self::PRICE.' as price_per_kg')
-            ->selectRaw(self::KG.' as kg')
-            ->orderByRaw($periodExpression)
+        $portalRows = $supplierFilter?->isExternal()
+            ? collect()
+            : $this->eligibleLines($filter)
+                ->selectRaw("{$portalPeriodExpr} as period_key")
+                ->selectRaw('q.currency as currency')
+                ->selectRaw($portalRateYearExpr.' as rate_year')
+                ->selectRaw('po.id as po_key')
+                ->selectRaw("'portal' as po_source")
+                ->selectRaw(self::PRICE.' as price_per_kg')
+                ->selectRaw(self::KG.' as kg')
+                ->orderByRaw($portalPeriodExpr)
+                ->get();
+
+        $benchPeriodExpr = $this->periodExpression($period, 'hbl.po_datetime_utc');
+        $benchRateYearExpr = $annualRates ? $this->periodExpression('year', 'hbl.po_datetime_utc') : 'NULL';
+
+        $benchmarkRows = $this->eligibleBenchmarkLines($filter)
+            ->selectRaw("{$benchPeriodExpr} as period_key")
+            ->selectRaw('hbl.currency as currency')
+            ->selectRaw($benchRateYearExpr.' as rate_year')
+            ->selectRaw('hbl.po_number_normalized as po_key')
+            ->selectRaw("'import' as po_source")
+            ->selectRaw('hbl.price_per_kg as price_per_kg')
+            ->selectRaw('hbl.ordered_weight_kg as kg')
+            ->orderByRaw($benchPeriodExpr)
             ->get();
+
+        $rows = $portalRows->concat($benchmarkRows);
 
         $newBucket = static fn (): array => [
             'sum' => '0',
@@ -377,14 +507,14 @@ class PurchaseHistoryPriceService
             }
 
             $lineSum = bcmul($converted, $kg, self::WORK);
-            $poId = (int) $row->po_id;
+            $poKey = ((string) $row->po_source).':'.((string) $row->po_key);
 
             $periodBuckets[$pKey] ??= $newBucket();
             foreach ([&$periodBuckets[$pKey], &$totalBucket] as &$bucket) {
                 $bucket['sum'] = bcadd($bucket['sum'], $lineSum, self::WORK);
                 $bucket['kg'] = bcadd($bucket['kg'], $kg, self::WORK);
                 $bucket['lines']++;
-                $bucket['po_ids'][$poId] = true;
+                $bucket['po_ids'][$poKey] = true;
                 $bucket['best'] = $bucket['best'] === null || bccomp($converted, $bucket['best'], self::WORK) < 0 ? $converted : $bucket['best'];
                 $bucket['highest'] = $bucket['highest'] === null || bccomp($converted, $bucket['highest'], self::WORK) > 0 ? $converted : $bucket['highest'];
             }
@@ -424,16 +554,25 @@ class PurchaseHistoryPriceService
         $sortDirection = strtolower(trim((string) ($filter['sort_direction'] ?? 'asc'))) === 'desc' ? 'desc' : 'asc';
         $requiresFullScan = $priceMin !== null || $priceMax !== null || $direction !== null || $sortDirection === 'desc';
 
-        $base = $this->eligibleLines($filter);
-        $offset = (max(1, $page) - 1) * $perPage;
+        $supplierFilter = $this->resolveSupplierFilter($filter);
 
-        $query = $base
+        $portalQuery = $this->eligibleLines($filter)
             ->leftJoin('users as supplier', 'supplier.id', '=', 'po.supplier_id')
             ->leftJoin('suppliers as supplier_profile', 'supplier_profile.user_id', '=', 'supplier.id')
             ->leftJoin('purchase_requisitions as pr', 'pr.id', '=', 'pi.pr_id')
-            ->select([
-                'qi.id as quotation_item_id', 'po.id as po_id', 'po.po_number', 'po.status as po_status', 'po.created_at as po_created_at',
-                'q.currency', 'pr.id as pr_id', 'pr.pr_number', 'pi.material_name', 'pi.shape',
+            ->selectRaw("'portal_po' as source_type")
+            ->selectRaw('qi.id as quotation_item_id')
+            ->selectRaw('NULL as benchmark_line_id')
+            ->selectRaw('po.id as po_id')
+            ->addSelect([
+                'po.po_number',
+                'po.status as po_status',
+                'po.created_at as po_created_at',
+                'q.currency',
+                'pr.id as pr_id',
+                'pr.pr_number',
+                'pi.material_name',
+                'pi.shape',
             ])
             ->selectRaw('COALESCE(qi.available_thickness, pi.thickness) as effective_thickness')
             ->selectRaw('COALESCE(qi.available_d_outer, pi.d_outer) as effective_d_outer')
@@ -441,8 +580,40 @@ class PurchaseHistoryPriceService
             ->selectRaw("COALESCE(NULLIF(TRIM(supplier_profile.company_name), ''), supplier.name) as supplier_name")
             ->selectRaw(self::PRICE.' as price_per_kg')
             ->selectRaw(self::KG.' as kg')
-            ->orderBy('po.created_at')->orderBy('po.id')->orderBy('qi.id');
+            ->selectRaw('qi.id as tie_id');
 
+        $benchmarkQuery = $this->eligibleBenchmarkLines($filter)
+            ->selectRaw("'imported' as source_type")
+            ->selectRaw('NULL as quotation_item_id')
+            ->selectRaw('hbl.id as benchmark_line_id')
+            ->selectRaw('NULL as po_id')
+            ->selectRaw('hbl.po_number as po_number')
+            ->selectRaw('NULL as po_status')
+            ->selectRaw('hbl.po_datetime_utc as po_created_at')
+            ->selectRaw('hbl.currency as currency')
+            ->selectRaw('NULL as pr_id')
+            ->selectRaw('hbl.pr_number as pr_number')
+            ->selectRaw('mm.material_code as material_name')
+            ->selectRaw('hbl.shape as shape')
+            ->selectRaw("CASE WHEN hbl.shape = 'Flat' THEN hbl.key_dimension ELSE NULL END as effective_thickness")
+            ->selectRaw("CASE WHEN hbl.shape IN ('Round', 'Hollow') THEN hbl.key_dimension ELSE NULL END as effective_d_outer")
+            ->selectRaw("COALESCE(NULLIF(TRIM(supplier_profile.company_name), ''), supplier.name, hbl.supplier_name) as supplier_name")
+            ->selectRaw('hbl.price_per_kg as price_per_kg')
+            ->selectRaw('hbl.ordered_weight_kg as kg')
+            ->selectRaw('hbl.id as tie_id');
+
+        $sourceUnion = $supplierFilter?->isExternal()
+            ? $benchmarkQuery
+            : $portalQuery->unionAll($benchmarkQuery);
+
+        $baseUnion = DB::query()->fromSub($sourceUnion, 'combined_history_lines');
+        $orderedQuery = (clone $baseUnion)
+            ->orderBy('po_created_at')
+            ->orderByRaw("CASE WHEN source_type = 'portal_po' THEN 0 ELSE 1 END")
+            ->orderBy('po_id')
+            ->orderBy('tie_id');
+
+        $offset = (max(1, $page) - 1) * $perPage;
         $activeRules = ReferencePriceRule::query()
             ->active()
             ->orderBy('sort_order')
@@ -450,7 +621,7 @@ class PurchaseHistoryPriceService
             ->get();
 
         if ($requiresFullScan) {
-            $rows = $query->get();
+            $rows = $orderedQuery->get();
             $previousByMaterial = [];
             $mapped = [];
 
@@ -484,11 +655,11 @@ class PurchaseHistoryPriceService
             ];
         }
 
-        $total = (clone $base)->count();
+        $total = (clone $baseUnion)->count();
         // One extra preceding row lets the first row of a page report its
         // change against the previous line across the page boundary.
         $start = max(0, $offset - 1);
-        $rows = $query
+        $rows = $orderedQuery
             ->offset($start)
             ->limit($perPage + ($offset - $start))
             ->get();
@@ -589,9 +760,18 @@ class PurchaseHistoryPriceService
             $activeRules
         );
 
+        $sourceType = (string) ($row->source_type ?? 'portal_po');
+        $isImported = $sourceType === 'imported';
+        $poId = $row->po_id === null ? null : (int) $row->po_id;
+        $quotationItemId = $row->quotation_item_id === null ? null : (int) $row->quotation_item_id;
+        $benchmarkLineId = ($row->benchmark_line_id ?? null) === null ? null : (int) $row->benchmark_line_id;
+
         return [
-            'quotation_item_id' => (int) $row->quotation_item_id,
-            'po_id' => (int) $row->po_id,
+            'source_type' => $sourceType,
+            'row_key' => $isImported ? 'imp-'.((int) $benchmarkLineId) : 'po-'.((int) $poId).'-'.((int) $quotationItemId),
+            'quotation_item_id' => $quotationItemId,
+            'benchmark_line_id' => $benchmarkLineId,
+            'po_id' => $poId,
             'po_number' => $row->po_number,
             'po_status' => $row->po_status ?? null,
             'po_created_at' => $row->po_created_at,
@@ -788,7 +968,28 @@ class PurchaseHistoryPriceService
             }
         }
 
-        if (! empty($filter['supplier_id'])) {
+        // Column-scoped document filters (Supporting Data Filter Row): PO number and PR number separately.
+        $rawPoSearch = trim((string) ($filter['po_search'] ?? ''));
+        if ($rawPoSearch !== '') {
+            $query->where('po.po_number', 'like', '%'.addcslashes($rawPoSearch, '\\%_').'%');
+        }
+        $rawPrSearch = trim((string) ($filter['pr_search'] ?? ''));
+        if ($rawPrSearch !== '') {
+            $prLike = '%'.addcslashes($rawPrSearch, '\\%_').'%';
+            $query->whereExists(function ($prExists) use ($prLike): void {
+                $prExists->selectRaw('1')
+                    ->from('purchase_requisitions as pr_col_search')
+                    ->whereColumn('pr_col_search.id', 'pi.pr_id')
+                    ->where('pr_col_search.pr_number', 'like', $prLike);
+            });
+        }
+
+        $supplierFilter = $this->resolveSupplierFilter($filter);
+        if ($supplierFilter?->isPortal()) {
+            $query->where('po.supplier_id', $supplierFilter->userId);
+        } elseif ($supplierFilter?->isExternal()) {
+            $query->whereRaw('1 = 0');
+        } elseif (! empty($filter['supplier_id'])) {
             $query->where('po.supplier_id', (int) $filter['supplier_id']);
         }
         if (! empty($filter['po_status']) && $filter['po_status'] !== 'all') {
@@ -801,11 +1002,204 @@ class PurchaseHistoryPriceService
                     ->orWhere('po.po_number', 'like', $term);
             });
         }
+        $this->applyDateWindowFilters($query, $filter, 'po.created_at');
+
+        return $query;
+    }
+
+    public function eligibleBenchmarkLines(array $filter): Builder
+    {
+        $poNumberExpr = HistoricalBenchmarkLine::sqlNormalizedPoNumberExpression('active_po.po_number');
+
+        $query = DB::table('historical_benchmark_lines as hbl')
+            ->join('material_masters as mm', 'mm.id', '=', 'hbl.material_master_id')
+            ->leftJoin('users as supplier', 'supplier.id', '=', 'hbl.supplier_id')
+            ->leftJoin('suppliers as supplier_profile', 'supplier_profile.user_id', '=', 'supplier.id')
+            ->where('hbl.price_per_kg', '>', 0)
+            ->where('hbl.ordered_weight_kg', '>', 0)
+            ->whereNotExists(function (Builder $poExists) use ($poNumberExpr): void {
+                $poExists->selectRaw('1')
+                    ->from('purchase_orders as active_po')
+                    ->whereNull('active_po.deleted_at')
+                    ->where('active_po.status', '<>', 'cancelled')
+                    ->whereRaw("{$poNumberExpr} = hbl.po_number_normalized");
+            });
+
+        if (! empty($filter['materials']) && is_array($filter['materials'])) {
+            $min = $filter['key_min'] ?? null;
+            $max = $filter['key_max'] ?? null;
+            $query->where(function (Builder $outer) use ($filter, $min, $max): void {
+                foreach ($filter['materials'] as $spec) {
+                    $outer->orWhere(function (Builder $branch) use ($spec, $min, $max): void {
+                        $branch->where(function (Builder $material) use ($spec): void {
+                            if (! empty($spec['master_id'])) {
+                                $material->orWhere('hbl.material_master_id', (int) $spec['master_id']);
+                            }
+                            if (! empty($spec['name'])) {
+                                $material->orWhere('mm.material_code', (string) $spec['name']);
+                            }
+                        });
+
+                        $shape = $spec['shape'] ?? null;
+                        if ($shape !== null && $shape !== '') {
+                            $branch->where('hbl.shape', $shape);
+                            $field = MaterialReferencePrice::DIMENSION_FIELD_BY_SHAPE[$shape] ?? null;
+                            if ($field !== null && ($min !== null || $max !== null)) {
+                                if ($min !== null) {
+                                    $branch->where('hbl.key_dimension', '>=', (string) $min);
+                                }
+                                if ($max !== null) {
+                                    $branch->where('hbl.key_dimension', '<=', (string) $max);
+                                }
+                            }
+                        } elseif (array_key_exists('shape', $spec) && $spec['shape'] === null) {
+                            $branch->whereNull('hbl.shape');
+                        }
+                    });
+                }
+            });
+        } else {
+            if (! empty($filter['material_master_id']) || ! empty($filter['material_name'])) {
+                $query->where(function (Builder $material) use ($filter): void {
+                    if (! empty($filter['material_master_id'])) {
+                        $material->orWhere('hbl.material_master_id', (int) $filter['material_master_id']);
+                    }
+                    if (! empty($filter['material_name'])) {
+                        $material->orWhere('mm.material_code', (string) $filter['material_name']);
+                    }
+                });
+            }
+
+            if (! empty($filter['shape'])) {
+                $query->where('hbl.shape', $filter['shape']);
+                $field = MaterialReferencePrice::DIMENSION_FIELD_BY_SHAPE[$filter['shape']] ?? null;
+                $min = $filter['key_min'] ?? null;
+                $max = $filter['key_max'] ?? null;
+                if ($field !== null && ($min !== null || $max !== null)) {
+                    if ($min !== null) {
+                        $query->where('hbl.key_dimension', '>=', (string) $min);
+                    }
+                    if ($max !== null) {
+                        $query->where('hbl.key_dimension', '<=', (string) $max);
+                    }
+                }
+            }
+
+            if (empty($filter['shape']) && ! empty($filter['shape_is_null'])) {
+                $query->whereNull('hbl.shape');
+            }
+        }
+
+        if (! empty($filter['category_ranges']) && is_array($filter['category_ranges'])) {
+            $ranges = array_values(array_filter(
+                $filter['category_ranges'],
+                static fn ($r): bool => is_array($r) && isset($r['min'], $r['max'])
+            ));
+            if ($ranges !== []) {
+                $query->where(function (Builder $bounds) use ($ranges): void {
+                    foreach ($ranges as $range) {
+                        $bounds->orWhereBetween('hbl.rounded_dimension', [(int) $range['min'], (int) $range['max']]);
+                    }
+                });
+            }
+        }
+
+        if (! empty($filter['source_currencies']) && is_array($filter['source_currencies'])) {
+            $currencies = array_values(array_filter(array_map(
+                static fn ($c): string => strtoupper(trim((string) $c)),
+                $filter['source_currencies']
+            )));
+            if ($currencies !== []) {
+                $query->whereIn('hbl.currency', $currencies);
+            }
+        }
+
+        if (! empty($filter['document_search'])) {
+            $rawDoc = trim((string) $filter['document_search']);
+            if ($rawDoc !== '') {
+                $escaped = '%'.GridQueryApplier::escapeLike($rawDoc, '!').'%';
+                $query->where(function (Builder $docQuery) use ($escaped): void {
+                    $docQuery->whereRaw("hbl.po_number LIKE ? ESCAPE '!'", [$escaped])
+                        ->orWhereRaw("hbl.pr_number LIKE ? ESCAPE '!'", [$escaped]);
+                });
+            }
+        }
+
+        // Column-scoped document filters (Supporting Data Filter Row): PO number and PR number separately.
+        $rawPoSearch = trim((string) ($filter['po_search'] ?? ''));
+        if ($rawPoSearch !== '') {
+            $query->whereRaw("hbl.po_number LIKE ? ESCAPE '!'", ['%'.GridQueryApplier::escapeLike($rawPoSearch, '!').'%']);
+        }
+        $rawPrSearch = trim((string) ($filter['pr_search'] ?? ''));
+        if ($rawPrSearch !== '') {
+            $query->whereRaw("hbl.pr_number LIKE ? ESCAPE '!'", ['%'.GridQueryApplier::escapeLike($rawPrSearch, '!').'%']);
+        }
+
+        $supplierFilter = $this->resolveSupplierFilter($filter);
+        $normNameExpr = HistoricalBenchmarkLine::sqlNormalizedSupplierNameExpression('hbl.supplier_name');
+        if ($supplierFilter?->isExternal()) {
+            $query->whereNull('hbl.supplier_id')
+                ->whereRaw("{$normNameExpr} = ?", [$supplierFilter->normalizedName]);
+        } elseif ($supplierFilter?->isPortal()) {
+            $query->where(function (Builder $sub) use ($supplierFilter, $normNameExpr): void {
+                $sub->where('hbl.supplier_id', $supplierFilter->userId);
+                if ($supplierFilter->normalizedPortalNames !== []) {
+                    $sub->orWhere(function (Builder $fallback) use ($supplierFilter, $normNameExpr): void {
+                        $fallback->whereNull('hbl.supplier_id')
+                            ->whereIn(DB::raw($normNameExpr), $supplierFilter->normalizedPortalNames);
+                    });
+                }
+            });
+        } elseif (! empty($filter['supplier_id'])) {
+            $query->where('hbl.supplier_id', (int) $filter['supplier_id']);
+        }
+
+        if (! empty($filter['po_status']) && ! in_array($filter['po_status'], ['all', 'completed'], true)) {
+            // Imported historical benchmarks represent historical completed POs only.
+            $query->whereRaw('1 = 0');
+        }
+
+        if (! empty($filter['search'])) {
+            $escaped = '%'.GridQueryApplier::escapeLike(trim((string) $filter['search']), '!').'%';
+            $query->where(function (Builder $searchQuery) use ($escaped): void {
+                $searchQuery->whereRaw("mm.material_code LIKE ? ESCAPE '!'", [$escaped])
+                    ->orWhereRaw("hbl.material_code_snapshot LIKE ? ESCAPE '!'", [$escaped])
+                    ->orWhereRaw("hbl.po_number LIKE ? ESCAPE '!'", [$escaped]);
+            });
+        }
+
+        $this->applyDateWindowFilters($query, $filter, 'hbl.po_datetime_utc');
+
+        return $query;
+    }
+
+    private function resolveSupplierFilter(array $filter): ?HistoricalSupplierFilter
+    {
+        if (($filter['supplier_filter'] ?? null) instanceof HistoricalSupplierFilter) {
+            return $filter['supplier_filter'];
+        }
+
+        if (! empty($filter['supplier_id'])) {
+            $user = User::query()
+                ->select(['id', 'name', 'role'])
+                ->with('supplier:id,user_id,company_name')
+                ->find((int) $filter['supplier_id']);
+
+            if ($user instanceof User && $user->role === 'supplier') {
+                return HistoricalSupplierFilter::portal($user);
+            }
+        }
+
+        return null;
+    }
+
+    private function applyDateWindowFilters(Builder $query, array $filter, string $timestampColumn): void
+    {
         if (! empty($filter['date_from'])) {
-            $query->where('po.created_at', '>=', BusinessTime::toStorage($filter['date_from']));
+            $query->where($timestampColumn, '>=', BusinessTime::toStorage($filter['date_from']));
         }
         if (! empty($filter['date_to'])) {
-            $query->where('po.created_at', '<=', BusinessTime::toStorage($filter['date_to']));
+            $query->where($timestampColumn, '<=', BusinessTime::toStorage($filter['date_to']));
         }
         $month = (! empty($filter['month']) && is_numeric($filter['month']) && (int) $filter['month'] >= 1 && (int) $filter['month'] <= 12)
             ? (int) $filter['month']
@@ -820,16 +1214,19 @@ class PurchaseHistoryPriceService
                 ? Carbon::create($year, $month, 1, 0, 0, 0, $tz)->endOfMonth()
                 : Carbon::create($year, 12, 31, 23, 59, 59, $tz)->endOfYear();
 
-            $query->whereBetween('po.created_at', [
+            $query->whereBetween($timestampColumn, [
                 BusinessTime::toStorage($start),
                 BusinessTime::toStorage($end),
             ]);
         } elseif ($month !== null) {
             $offset = (int) BusinessTime::now()->getOffset();
-            $query->whereRaw("MONTH(DATE_ADD(po.created_at, INTERVAL {$offset} SECOND)) = ?", [$month]);
+            if (DB::getDriverName() === 'sqlite') {
+                $sign = $offset >= 0 ? "+{$offset} seconds" : "{$offset} seconds";
+                $query->whereRaw("CAST(strftime('%m', datetime({$timestampColumn}, '{$sign}')) AS INTEGER) = ?", [$month]);
+            } else {
+                $query->whereRaw("MONTH(DATE_ADD({$timestampColumn}, INTERVAL {$offset} SECOND)) = ?", [$month]);
+            }
         }
-
-        return $query;
     }
 
     /**
@@ -921,10 +1318,22 @@ class PurchaseHistoryPriceService
     /**
      * Business-calendar period of the PO creation instant (UTC + business offset).
      */
-    private function periodExpression(string $period): string
+    private function periodExpression(string $period, string $column = 'po.created_at'): string
     {
         $offset = (int) BusinessTime::now()->getOffset();
-        $local = "DATE_ADD(po.created_at, INTERVAL {$offset} SECOND)";
+        if (DB::getDriverName() === 'sqlite') {
+            $sign = $offset >= 0 ? "+{$offset} seconds" : "{$offset} seconds";
+            $local = "datetime({$column}, '{$sign}')";
+
+            return match ($period) {
+                'month' => "strftime('%Y-%m', {$local})",
+                'year' => "strftime('%Y', {$local})",
+                'none' => "'all'",
+                default => throw new InvalidArgumentException("Unknown period [{$period}]."),
+            };
+        }
+
+        $local = "DATE_ADD({$column}, INTERVAL {$offset} SECOND)";
 
         return match ($period) {
             'month' => "DATE_FORMAT({$local}, '%Y-%m')",

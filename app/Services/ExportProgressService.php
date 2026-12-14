@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Events\ExportProgressUpdated;
 use App\Models\ExportJob;
+use App\Models\UserPreference;
 use App\Support\ExportDispatcher;
 use App\Support\NotificationCategory;
+use App\Support\Queue\FailureClassifier;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -172,6 +174,17 @@ class ExportProgressService
         return $record;
     }
 
+    /**
+     * Whether a chunk's rows were already written and counted. Read without a
+     * lock: the key is only recorded after the chunk's write succeeded.
+     */
+    public function hasRecordedChunk(int $exportJobId, string $chunkKey): bool
+    {
+        $processedChunks = ExportJob::query()->whereKey($exportJobId)->first(['id', 'processed_chunks'])?->processed_chunks ?? [];
+
+        return in_array($chunkKey, (array) $processedChunks, true);
+    }
+
     public function recordChunk(int $exportJobId, string $chunkKey, int $processedRows): void
     {
         $record = DB::transaction(function () use ($exportJobId, $chunkKey, $processedRows): ?ExportJob {
@@ -330,7 +343,10 @@ class ExportProgressService
             'export_job_id' => $record->getKey(),
             'user_id' => $record->user_id,
             'export_class' => $record->export_class,
-            'exception_class' => $exception::class,
+            // The cause, not the PermanentJobFailure wrapper, so log searches
+            // keep matching the class that actually failed.
+            'exception_class' => FailureClassifier::cause($exception)::class,
+            'failure_kind' => (new FailureClassifier)->classify($exception)->value,
         ]);
 
         if ($record->user !== null) {
@@ -353,7 +369,7 @@ class ExportProgressService
     private function broadcast(ExportJob $record): void
     {
         try {
-            $locale = UserPreferenceService::normalizeLocale(\App\Models\UserPreference::query()->where('user_id', $record->user_id)->value('locale'));
+            $locale = UserPreferenceService::normalizeLocale(UserPreference::query()->where('user_id', $record->user_id)->value('locale'));
             event(new ExportProgressUpdated(
                 (int) $record->user_id,
                 (string) $record->getRouteKey(),

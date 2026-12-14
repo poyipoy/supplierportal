@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Pricing\HistoricalPriceQueryService;
 use App\Support\BusinessTime;
 use App\Support\Money;
+use App\Support\Pricing\HistoricalSupplierFilter;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -95,10 +96,18 @@ final class PurchasingPriceHistoryExportFilters
 
         if (! empty($filters['supplier_id'])) {
             $id = $filters['supplier_id'];
-            abort_unless(! ctype_digit($id), 404);
-            $owner = (new User)->resolveRouteBinding($id);
-            abort_unless($owner instanceof User && $owner->role === 'supplier', 404);
-            $filters['supplier_id'] = (int) $owner->id;
+            abort_unless(is_string($id) && ! ctype_digit($id), 404);
+            if (HistoricalSupplierFilter::isExternalToken($id)) {
+                $extName = app(HistoricalPriceQueryService::class)->resolveExternalBenchmarkSupplierByToken($id);
+                abort_if($extName === null, 404);
+                $filters['supplier_external_token'] = $id;
+                $filters['supplier_external_name'] = $extName;
+                unset($filters['supplier_id']);
+            } else {
+                $owner = (new User)->resolveRouteBinding($id);
+                abort_unless($owner instanceof User && $owner->role === 'supplier', 404);
+                $filters['supplier_id'] = (int) $owner->id;
+            }
         } else {
             unset($filters['supplier_id']);
         }

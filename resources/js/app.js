@@ -1,6 +1,7 @@
 import './debug-logger.js';
 import { bootTableScrollHints, refreshTableScrollHints, syncTableScrollElement } from './table-scroll-hints.js';
 import { AdasiModal, bootAdasiModals } from './adasi-modal.js';
+import { bootDialogDrag } from './adasi-dialog-drag.js';
 import { AdasiDropdown, bootAdasiDropdowns } from './adasi-dropdown.js';
 import { AdasiSelect, bootAdasiSelects } from './adasi-select.js';
 import { AdasiTooltip, bootAdasiTooltips } from './adasi-tooltip.js';
@@ -25,13 +26,14 @@ import { bootEmbedReadiness } from './embed-readiness';
 import './asset-protection';
 import './server-tabs';
 import './smart-panel';
-import { navigateInWorkspaceOrTop, resolveEmbedSafeNavigation } from './workspace-navigation';
+import { navigateDrillInWorkspaceOrTop, navigateInWorkspaceOrTop, resolveEmbedSafeNavigation } from './workspace-navigation';
 import { adasiFileUploadComponent } from './file-upload';
 import { searchableSelect } from './searchable-select';
 import { bindSidebarSplitter } from './splitter';
 import { bindSidebarTree } from './sidebar-tree';
 import { registerToastCenter } from './toast-center';
 import { toInternalPortalUrl } from './portal-link-resolver.js';
+import { isSameOriginUrl } from './workspace-shell-core';
 
 window.Alpine = Alpine;
 window.AdasiTableScroll = Object.freeze({
@@ -46,6 +48,7 @@ window.AdasiTabs = AdasiTabs;
 // Inline and public/assets scripts that fetch, POST to, or edit an anchor href resolve projected links here.
 window.AdasiPortalLinks = Object.freeze({ toInternal: (url) => toInternalPortalUrl(url) });
 bootAdasiModals(document);
+bootDialogDrag(document, window);
 bootAdasiDropdowns(document);
 bootAdasiTooltips(document);
 bootAdasiTabs(document);
@@ -162,9 +165,15 @@ const ensureWorkspaceShell = () => {
     return workspaceShellBootPromise;
 };
 
-window.AdasiNavigateUrl = (url) => navigateInWorkspaceOrTop(url, {
+window.AdasiNavigateUrl = (url, options = {}) => navigateInWorkspaceOrTop(url, {
     win: window,
     ensureShell: ensureWorkspaceShell,
+    ...options,
+});
+window.AdasiDrillNavigate = (url, options = {}) => navigateDrillInWorkspaceOrTop(url, {
+    win: window,
+    ensureShell: ensureWorkspaceShell,
+    ...options,
 });
 window.AdasiResolveEmbedNavigation = (url) => resolveEmbedSafeNavigation(url, window);
 
@@ -666,10 +675,15 @@ const bootImports = () => {
     if (hasMarker('[data-pr-form-export]')) import('./pr-form-export');
     if (hasMarker('#prFormTotals')) import('./pr-totals-sync');
     if (hasMarker('[data-po-document-upload]')) import('./po-document-upload').then(module => module.bootPoDocumentUploads());
+    if (hasMarker('[data-print-preview]')) import('./print-preview').then(module => module.bootPrintPreview(document));
+    if (hasMarker('[data-grid-record-detail]')) import('./grid/record-detail-page').then(module => module.bootGridRecordDetail(document));
     if (hasMarker('[data-adasi-time-picker]')) import('./time-picker').then(module => module.bootTimePickers(document));
     if (hasMarker('[data-adasi-matrix]')) import('./grid/adasi-matrix-grid').then(module => module.bootAdasiMatrixGrids(document));
     if (hasMarker('[data-quotation-entry-config]')) import('./quotation-entry-form').then(module => module.bootQuotationEntryForm());
     if (hasMarker('#interSupplierConfig')) import('./inter-supplier-comparison').then(module => module.bootInterSupplierComparison(document));
+    if (hasMarker('[data-comparison-toolbar], [data-comparison-zoom-display]')) import('./comparison-flush').then(module => module.bootComparisonFlush());
+    if (hasMarker('[data-inter-comparison-matrix], [data-inter-award-form]')) import('./inter-supplier-offer-grid').then(module => module.bootInterSupplierOfferGrid(document));
+    if (hasMarker('[data-supplier-audit-assign]')) import('./supplier-audit-assign').then(module => module.bootSupplierAuditAssign(document));
     if (hasMarker('[data-group-toggle]')) import('./table-group-toggles').then(module => module.bootGroupToggles(document));
     if (hasMarker('[data-range-select]')) import('./checkbox-range-select').then(module => module.bootCheckboxRangeSelect(document));
     if (hasMarker(FILTER_BAR_SELECTOR)) loadFilterBar();
@@ -678,8 +692,32 @@ const bootImports = () => {
         embedReadiness?.trackPromise?.(agGridImport);
     }
     if (hasMarker('[data-pr-items-preview-drawer]')) import('./grid/adasi-pr-items-preview').then(module => module.bootPrItemsPreviewDrawers(document));
+    if (hasMarker('[data-workbench-360]')) import('./workbench-360').then(module => module.bootWorkbench360(document));
+    if (hasMarker('[data-adasi-chart-dialog]')) import('./chart-dialog').then(module => module.bootChartDialogs(document));
+    if (hasMarker('[data-pr-infor-form]')) import('./pr-infor-form').then(module => module.bootPrInforForm(document));
+    if (hasMarker('[data-record-workspace]')) {
+        const recordWorkspaceImport = import('./record-workspace').then(module => module.bootRecordWorkspaces(document));
+        embedReadiness?.trackPromise?.(recordWorkspaceImport);
+    }
+    if (hasMarker('[data-ui-browse-field], [data-ui-lookup-modal]')) import('./lookup-modal').then(module => module.bootLookupFields(document));
     if (hasMarker('form[data-login-splash-form]')) import('./auth-login-splash').then(module => module.bootAuthLoginSplashForms());
 };
+
+document.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[data-drill-link]') : null;
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+    }
+    const rawHref = link.getAttribute('href');
+    if (!rawHref) return;
+    const href = rawHref.trim();
+    if (!href || href.startsWith('//') || !isSameOriginUrl(href, window.location.origin)) return;
+    event.preventDefault();
+    window.AdasiDrillNavigate?.(href, {
+        label: link.dataset.drillLabel || link.textContent?.trim() || '',
+        replaceAtChildDepth: link.dataset.drillReplace !== 'false',
+    });
+});
 
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
@@ -704,7 +742,14 @@ document.addEventListener('adasi:server-tabs:updated', (event) => {
     if (root?.querySelector(AG_GRID_SELECTOR)) loadAgGrid().then((module) => module.bootAdasiAgGrids(root));
     // A swapped fragment may carry its own <x-export.advanced-modal> + grid export menu; boot is idempotent per root.
     window.AdasiAdvancedExport.initialize(root);
+    if (root?.querySelector('[data-ui-browse-field], [data-ui-lookup-modal]')) import('./lookup-modal').then(module => module.bootLookupFields(root));
     if (root?.querySelector('#interSupplierConfig')) import('./inter-supplier-comparison').then(module => module.bootInterSupplierComparison(document));
+    if (root?.querySelector('[data-comparison-toolbar], [data-comparison-zoom-display]')) import('./comparison-flush').then(module => module.bootComparisonFlush());
+    if (root?.querySelector('[data-inter-comparison-matrix], [data-inter-award-form]')) import('./inter-supplier-offer-grid').then(module => module.bootInterSupplierOfferGrid(document));
+    // Price Comparison tabs swap one 360 workbench (and its chart dialog) for another.
+    if (root?.querySelector('[data-workbench-360]')) import('./workbench-360').then(module => module.bootWorkbench360(root));
+    if (root?.querySelector('[data-adasi-chart-dialog]')) import('./chart-dialog').then(module => module.bootChartDialogs(root));
+    if (root?.querySelector('[data-record-workspace]')) import('./record-workspace').then(module => module.bootRecordWorkspaces(root));
 });
 
 // Registered last so the synchronous DOM-ready work above completes first.

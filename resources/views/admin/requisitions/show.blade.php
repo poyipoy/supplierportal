@@ -4,19 +4,51 @@
 @section('page-title', __('admin.copy.purchase_requisition_details').': '.($pr->pr_number ?? __('admin.copy.draft')))
 
 @section('content')
-@php($totalRequestedWeight = $pr->items->sum(fn ($item) => (float) $item->total_weight))
-<div class="tw:grid tw:gap-4">
-    <x-ui.breadcrumb :items="[__('purchasing.breadcrumbs.dashboard') => route('admin.dashboard'), ($pr->pr_number ?? __('terms.purchase_requisition')) => null]" />
+@php
+    $totalRequestedWeight = $pr->items->sum(fn ($item) => (float) $item->total_weight);
+    $itemCount = $pr->items->count();
+    // Read-only admin view: no PR passed, so the grid carries no drill actions (Purchasing line pages are out of scope for admin).
+    $prItemsLocal = \App\Support\Grid\ProcurementDetailLocalGrids::prItems($pr->items, $regionalFormatter);
+    $adminHeaders = [
+        'line_no' => __('admin.copy.no'),
+        'material_name' => __('admin.copy.material'),
+        'qty' => __('admin.copy.qty'),
+        'weight_unit' => __('admin.copy.weight_unit_kg'),
+        'total_weight' => __('admin.copy.total_weight_kg'),
+        'remark' => __('admin.copy.remark'),
+    ];
+    $prItemsLocal['columns'] = array_map(
+        static fn (array $column): array => isset($adminHeaders[$column['field']]) ? ['headerName' => $adminHeaders[$column['field']]] + $column : $column,
+        $prItemsLocal['columns'],
+    );
+    $bottomTabs = [
+        ['id' => 'admin-pr-materials', 'label' => trans_choice('admin.audit_ui.material_count', $itemCount, ['count' => $itemCount]), 'icon' => 'package'],
+    ];
+@endphp
 
-    <x-ui.page-header :title="$pr->pr_number ?? __('admin.copy.purchase_requisition')" :description="__('admin.copy.review_the_approved_requisition_context_and_requested_material_lines_without_editing_procurement_dat')" :eyebrow="__('admin.copy.purchase_requisition_details')">
-        <x-slot:meta>
-            <x-status-badge type="pr" :status="$pr->status" size="lg" />
-            <x-ui.status-chip tone="neutral" icon="lock">{{ __('admin.copy.read_only_admin_view') }}</x-ui.status-chip>
-        </x-slot:meta>
-        <x-slot:actions>
-            <x-ui.button :href="route('admin.dashboard')" variant="outline" size="sm"><x-ui.icon name="arrow-left" /> {{ __('admin.copy.back_to_dashboard') }}</x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+<x-ui.record-workspace
+    id="admin-pr-ws"
+    storage-key="admin.requisition"
+    :bottom-tabs="$bottomTabs"
+    bottom-active="admin-pr-materials"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            menu-id="admin-requisition-menu"
+            :title="$pr->pr_number ?? __('admin.copy.purchase_requisition')"
+            :description="__('admin.copy.review_the_approved_requisition_context_and_requested_material_lines_without_editing_procurement_dat')"
+            :eyebrow="__('admin.copy.purchase_requisition_details')"
+            :breadcrumbs="[__('purchasing.breadcrumbs.dashboard') => route('admin.dashboard'), ($pr->pr_number ?? __('terms.purchase_requisition')) => null]"
+        >
+            <x-slot:status>
+                <x-status-badge type="pr" :status="$pr->status" size="lg" />
+            </x-slot:status>
+            <x-slot:actions>
+                <x-ui.button :href="route('admin.dashboard')" variant="outline" size="sm"><x-ui.icon name="arrow-left" /> {{ __('admin.copy.back_to_dashboard') }}</x-ui.button>
+            </x-slot:actions>
+        </x-ui.page-header>
+    </x-slot:header>
 
     @if($pr->isCancelled())
         <x-ui.alert tone="error" :title="__('purchasing.copy.pr_cancelled_banner_title')">
@@ -32,75 +64,49 @@
         </x-ui.alert>
     @endif
 
-    <x-ui.card padding="none" aria-labelledby="pr-summary-title">
-        <h2 id="pr-summary-title" class="tw:sr-only">{{ __('admin.copy.requisition_summary') }}</h2>
-        <dl class="tw:m-0 tw:grid tw:grid-cols-2 tw:xl:grid-cols-4">
-            <div class="tw:border-b tw:border-r tw:border-outline-variant tw:p-4 tw:xl:border-b-0">
-                <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ __('admin.copy.procurement_period') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:font-semibold">{{ $pr->period->display_label ?? $pr->period->name ?? '-' }}</dd>
-            </div>
-            <div class="tw:border-b tw:border-outline-variant tw:p-4 tw:xl:border-b-0 tw:xl:border-r">
-                <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ __('admin.copy.total_requested_weight') }}</dt>
-                <dd class="ui-tabular-nums tw:m-0 tw:mt-1 tw:font-semibold">{{ number_format($totalRequestedWeight, 2) }} kg</dd>
-            </div>
-            <div class="tw:border-r tw:border-outline-variant tw:p-4">
-                <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ __('admin.copy.created_by') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:font-semibold">{{ $pr->creator->name ?? '-' }}</dd>
-            </div>
-            <div class="tw:p-4">
-                <dt class="tw:text-ui-xs tw:font-semibold tw:uppercase tw:tracking-wide tw:text-on-surface-variant">{{ __('admin.copy.date_created') }}</dt>
-                <dd class="tw:m-0 tw:mt-1 tw:font-semibold">{{ $pr->created_at ? $regionalFormatter->timestamp($pr->created_at, 'datetime_comma') : '-' }}</dd>
-            </div>
-        </dl>
-    </x-ui.card>
+    <x-ui.record-columns :count="3">
+        <x-ui.record-fields :title="__('admin.copy.requisition_summary')">
+            <x-ui.record-field :label="__('admin.copy.procurement_period')" :value="$pr->period->display_label ?? $pr->period->name ?? '-'" />
+            <x-ui.record-field :label="__('admin.copy.total_requested_weight')" :value="$regionalFormatter->number(number_format($totalRequestedWeight, 2)).' kg'" :numeric="true" />
+            <x-ui.record-field :label="__('admin.copy.created_by')" :value="$pr->creator->name ?? '-'" />
+            <x-ui.record-field :label="__('admin.copy.date_created')" :value="$pr->created_at ? $regionalFormatter->timestamp($pr->created_at, 'datetime_comma') : '-'" :numeric="true" />
+        </x-ui.record-fields>
 
-    <x-ui.card aria-labelledby="pr-notes-title">
-        <x-slot:header>
-            <h2 id="pr-notes-title" class="tw:m-0 tw:text-ui-sm tw:font-semibold">{{ __('admin.copy.requisition_instructions') }}</h2>
-        </x-slot:header>
-        <div class="tw:text-ui-sm tw:whitespace-pre-line {{ $pr->notes ? 'tw:text-on-surface' : 'tw:text-on-surface-variant' }}">{{ $pr->notes ?: __('admin.copy.no_additional_instructions_were_provided') }}</div>
-    </x-ui.card>
+        <x-ui.record-fields :title="__('common.record_workspace.group_control')">
+            <x-ui.record-field :label="__('admin.record.status')">
+                <x-status-badge type="pr" :status="$pr->status" />
+            </x-ui.record-field>
+            <x-ui.record-field :label="__('admin.record.access')">
+                <x-ui.status-chip tone="neutral" icon="lock">{{ __('admin.copy.read_only_admin_view') }}</x-ui.status-chip>
+            </x-ui.record-field>
+        </x-ui.record-fields>
 
-    <x-ui.data-table :title="trans_choice('admin.audit_ui.material_count', $pr->items->count(), ['count' => $pr->items->count()])" :description="__('admin.copy.required_specifications_shapes_quantities_and_computed_weights')">
-        <div class="ui-data-table__scroll tw:overflow-x-auto">
-            <table class="ui-table ui-table--hover tw:align-middle tw:m-0 tw:w-full tw:text-ui-xs">
-                <thead class="tw:text-center">
-                    <tr>
-                        <th scope="col">{{ __('admin.copy.no') }}</th>
-                        <th scope="col">HS Code</th>
-                        <th scope="col">{{ __('admin.copy.material') }}</th>
-                        <th scope="col">{{ __('admin.copy.shape_dimensions_mm') }}</th>
-                        <th scope="col">{{ __('admin.copy.qty') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('admin.copy.weight_unit_kg') }}</th>
-                        <th scope="col" class="tw:text-end">{{ __('admin.copy.total_weight_kg') }}</th>
-                        <th scope="col">{{ __('admin.copy.remark') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($pr->items as $index => $item)
-                        <tr>
-                            <td class="ui-tabular-nums tw:text-center tw:text-on-surface-variant">{{ $index + 1 }}</td>
-                            <td class="ui-tabular-nums tw:text-center tw:font-semibold">{{ $item->hs_code ?: '-' }}</td>
-                            <td class="tw:font-semibold ui-col-data-name">{{ $item->material_name }}</td>
-                            <td class="tw:text-center">
-                                @if($item->shape)
-                                    <span class="tw:font-semibold">{{ $item->shape }}</span>
-                                    <div class="tw:mt-1 tw:text-on-surface-variant">{{ $item->dimension_label }}</div>
-                                @else
-                                    -
-                                @endif
-                            </td>
-                            <td class="ui-tabular-nums tw:text-center tw:font-semibold">{{ number_format($item->quantity_value, 0) }}</td>
-                            <td class="ui-tabular-nums tw:text-end">{{ \App\Support\NumberFormat::maxDecimals($item->weight_needed) }}</td>
-                            <td class="ui-tabular-nums tw:text-end tw:font-semibold tw:text-primary">{{ \App\Support\NumberFormat::maxDecimals($item->total_weight) }}</td>
-                            <td class="ui-col-data-name">{{ $item->remark ?: '-' }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="8"><x-ui.empty-state icon="package" :title="__('admin.copy.no_material_records')" :description="__('admin.copy.this_requisition_has_no_requested_material_lines')" /></td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </x-ui.data-table>
-</div>
+        <x-ui.record-fields :title="__('common.record_workspace.group_text')">
+            <x-ui.record-field :label="__('admin.copy.requisition_instructions')" :wide="true">
+                <span class="tw:whitespace-pre-line {{ $pr->notes ? 'tw:text-on-surface' : 'tw:text-on-surface-variant' }}">{{ $pr->notes ?: __('admin.copy.no_additional_instructions_were_provided') }}</span>
+            </x-ui.record-field>
+        </x-ui.record-fields>
+    </x-ui.record-columns>
+
+    <x-slot:bottom>
+        <x-ui.record-pane id="admin-pr-materials" :active="true" :fill="$itemCount > 0">
+            @if($itemCount === 0)
+                <x-ui.empty-state icon="package" :title="__('admin.copy.no_material_records')" :description="__('admin.copy.this_requisition_has_no_requested_material_lines')" />
+            @else
+                {{-- Specification lines; the material column is the grid's name column (`nameColumn`). --}}
+                <x-ui.ag-grid
+                    id="adminPrItemsGrid"
+                    variant="detail"
+                    mode="local"
+                    height="var(--ui-record-grid-height, 24rem)"
+                    :columns="$prItemsLocal['columns']"
+                    :initial-rows="$prItemsLocal['rows']"
+                    :local-total="$prItemsLocal['total']"
+                    :local-truncated="$prItemsLocal['truncated']"
+                    :aria-label="__('admin.copy.required_specifications_shapes_quantities_and_computed_weights')"
+                />
+            @endif
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 @endsection

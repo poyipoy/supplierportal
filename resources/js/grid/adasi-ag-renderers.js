@@ -10,13 +10,14 @@
  * - Row action controls & Top-Layer Popover API kebab menus live in `./adasi-ag-actions.js`.
  */
 
-import { cloneGridIcon, isSafeGridUrl } from './adasi-ag-dom.js';
+import { cloneGridIcon, isSafeGridUrl, isSameOriginGridUrl } from './adasi-ag-dom.js';
 import {
     buildContextualActionLabel,
     createActionsCellElement,
     executeMutatingGridAction,
 } from './adasi-ag-actions.js';
 import { createOrderQtyCellElement } from './adasi-ag-bulk.js';
+import { findDrillAction } from './adasi-ag-drill.js';
 
 export {
     buildContextualActionLabel,
@@ -130,9 +131,32 @@ function createTextCell(cell, doc) {
     return wrap;
 }
 
-function createLinkCell(cell, hostEl, doc, win) {
+function normalizeUrlForMatch(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    try {
+        const parsed = new URL(raw, 'http://adasi.local');
+        const path = parsed.pathname.length > 1 && parsed.pathname.endsWith('/')
+            ? parsed.pathname.slice(0, -1)
+            : parsed.pathname;
+        return `${path}${parsed.search}`;
+    } catch {
+        return raw;
+    }
+}
+
+export function shouldDemoteLinkCell(cell, rowData, { demotePrimaryLink = false, drillKey = null } = {}) {
+    if (!demotePrimaryLink || !drillKey || !cell || typeof cell !== 'object') return false;
+    const href = typeof cell.href === 'string' ? cell.href.trim() : '';
+    if (!href) return false;
+    const drillAction = findDrillAction(rowData, drillKey);
+    if (!drillAction?.url) return false;
+    return normalizeUrlForMatch(href) === normalizeUrlForMatch(drillAction.url);
+}
+
+function createLinkCell(cell, hostEl, doc, win, { demoted = false } = {}) {
     const wrap = doc.createElement('div');
-    wrap.className = 'ui-ag-cell ui-ag-cell--link';
+    wrap.className = demoted ? 'ui-ag-cell ui-ag-cell--text' : 'ui-ag-cell ui-ag-cell--link';
 
     const label = String(cell?.formatted ?? (cell?.raw !== null && cell?.raw !== undefined && cell?.raw !== '' ? cell.raw : '—'));
     const href = typeof cell?.href === 'string' ? cell.href.trim() : '';
@@ -140,9 +164,9 @@ function createLinkCell(cell, hostEl, doc, win) {
     const hasSubtitle = typeof cell?.subtitle === 'string' && cell.subtitle.trim() !== '';
 
     let primaryEl;
-    if (!href || !isSafeGridUrl(href)) {
+    if (demoted || !href || !isSafeGridUrl(href)) {
         primaryEl = doc.createElement('span');
-        primaryEl.className = 'ui-ag-cell__ellipsis';
+        primaryEl.className = demoted ? 'ui-ag-cell__ellipsis ui-ag-cell__primary' : 'ui-ag-cell__ellipsis';
         primaryEl.textContent = label;
         attachOverflowTooltip(primaryEl, label, cell?.tooltip);
     } else {
@@ -160,9 +184,9 @@ function createLinkCell(cell, hostEl, doc, win) {
                 if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                     return;
                 }
-                if (href.startsWith('/')) {
+                if (isSameOriginGridUrl(href, win)) {
                     event.preventDefault();
-                    win.AdasiNavigateUrl(href);
+                    win.AdasiNavigateUrl(href, { label });
                 }
             });
         }
@@ -362,6 +386,8 @@ export function renderTypedCellElement({
     win = typeof window !== 'undefined' ? window : null,
     fetchImpl = null,
     skipActionKeys = [],
+    demotePrimaryLink = false,
+    drillKey = null,
 } = {}) {
     if (!doc) return { el: null, cleanup: () => {} };
 
@@ -415,7 +441,9 @@ export function renderTypedCellElement({
     let el;
     switch (resolvedType) {
         case 'link':
-            el = createLinkCell(cell, hostEl, doc, win);
+            el = createLinkCell(cell, hostEl, doc, win, {
+                demoted: shouldDemoteLinkCell(cell, rowData, { demotePrimaryLink, drillKey }),
+            });
             break;
         case 'status':
             el = createStatusCell(cell, hostEl, doc);
@@ -463,6 +491,8 @@ export function createAgCellRendererClass({
     win = typeof window !== 'undefined' ? window : null,
     fetchImpl = null,
     skipActionKeys = [],
+    demotePrimaryLink = false,
+    drillKey = null,
 } = {}) {
     return class AdasiAgCellRenderer {
         init(params) {
@@ -497,6 +527,8 @@ export function createAgCellRendererClass({
                 win: this.ownerWin,
                 fetchImpl,
                 skipActionKeys,
+                demotePrimaryLink,
+                drillKey,
             });
 
             if (typeof this.gui.replaceChildren === 'function') {

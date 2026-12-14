@@ -118,6 +118,20 @@ class MaterialClaimController extends Controller
                     );
                 }
 
+                $detailUrl = $target
+                    ? PortalPath::httpPath(PurchasingNavigation::toRoute('purchasing.claims.create', $target, false), $request)
+                    : PortalPath::httpPath(PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $po, false), $request);
+
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: $detailUrl,
+                    method: 'GET',
+                    primary: $target === null,
+                    tone: 'primary',
+                    icon: 'eye',
+                );
+
                 return GridResponse::row(
                     id: (string) $po->getRouteKey(),
                     cells: [
@@ -245,7 +259,7 @@ class MaterialClaimController extends Controller
                 'field' => 'inspection_date',
                 'headerName' => __('claims.copy.inspection_date'),
                 'type' => 'date',
-                'filter' => false,
+                'filter' => 'date',
                 'sortable' => false,
                 'width' => 155,
                 'minWidth' => 130,
@@ -382,6 +396,20 @@ class MaterialClaimController extends Controller
                 },
                 filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
                     GridEloquentFilters::applyRelatedText($q, 'supplier', 'users.name', $criterion);
+                },
+            ),
+            GridColumn::datetime(
+                key: 'inspection_date',
+                dbColumn: null,
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applySubqueryDateTime(
+                        $q,
+                        'SELECT MAX(qi.inspected_at) FROM qc_inspections AS qi WHERE qi.po_id = purchase_orders.id',
+                        [],
+                        $criterion,
+                    );
                 },
             ),
             GridColumn::enum('status', 'purchase_orders.status', ['claim_needed', 'waiting_qc'], searchable: false, filterable: true, sortable: true),

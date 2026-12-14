@@ -4,12 +4,15 @@ namespace App\Models;
 
 use App\Casts\SupplierChangeRequestStatusCast;
 use App\Enums\SupplierChangeRequestStatus;
+use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SupplierChangeRequest extends Model
 {
+    use HasHashids;
+
     public const STATUS_PENDING = 'PENDING';
 
     public const STATUS_APPROVED = 'APPROVED';

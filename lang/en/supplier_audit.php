@@ -339,6 +339,10 @@ return [
         'published' => 'Result published',
     ],
 
+    'record' => [
+        'tab_audit' => 'Audit',
+    ],
+
     'next_step' => [
         'title' => 'Next step',
         'waiting' => 'Waiting for the supplier to complete the form.',
@@ -425,5 +429,18 @@ return [
         'preset_sem_1' => ':year Semester I',
         'preset_sem_2' => ':year Semester II',
         'active_badge' => 'Active',
+        'col_email' => 'Email',
+        'col_last_audit' => 'Last audit',
+        'group_general' => 'General',
+        'group_control' => 'Control',
+        'assign_date' => 'Assignment date',
+        'draft' => 'Draft',
+        'add_supplier' => 'Add suppliers',
+        'add_all' => 'Add all available',
+        'remove_supplier' => 'Remove :name',
+        'lines_caption' => 'Suppliers to audit',
+        'empty_lines' => 'No suppliers added yet. Open the zoom in the Suppliers field, or use "Add all available".',
+        'empty_none_available' => 'Every active local supplier already has an active audit.',
+        'lines_summary' => ':selected added · :available available · :busy with an active audit',
     ],
 ];

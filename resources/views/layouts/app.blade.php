@@ -35,6 +35,26 @@
             httpPrefix: @js(\App\Support\PortalPath::httpPrefix()),
         });
     </script>
+    <script>
+        // Record navigation (First / Previous / Next / Last) paints the next record plain: no page fade.
+        // The click leaves a short-lived marker; the next document consumes it before first paint.
+        (() => {
+            const KEY = 'adasi:skip-page-fade';
+            const MAX_AGE_MS = 10000;
+            try {
+                const stamp = Number(sessionStorage.getItem(KEY));
+                sessionStorage.removeItem(KEY);
+                if (stamp > 0 && Date.now() - stamp < MAX_AGE_MS) {
+                    document.documentElement.dataset.skipPageFade = 'true';
+                }
+            } catch (e) {}
+            document.addEventListener('click', (event) => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                if (!(event.target instanceof Element) || !event.target.closest('a[data-record-nav]')) return;
+                try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+            }, true);
+        })();
+    </script>
     @if($workspaceShellEnabled ?? config('ui.workspace_shell.enabled', false))
         <script>
             (() => {
@@ -1397,6 +1417,45 @@
 
                     if (!window.AdasiToast) return;
 
+                    const sourceEvent =
+                        typeof notification.event === 'string'
+                            ? notification.event
+                            : '';
+                    const silenceAction = sourceEvent
+                        ? [{
+                            label: @js(__('common.notification.dont_show_again')),
+                            variant: 'secondary',
+                            onClick: async () => {
+                                try {
+                                    const response = await fetch(
+                                        @js(route('profile.notifications.silence')),
+                                        {
+                                            method: 'PATCH',
+                                            credentials: 'same-origin',
+                                            headers: {
+                                                'Content-Type': 'application/json',
+                                                Accept: 'application/json',
+                                                'X-Requested-With': 'XMLHttpRequest',
+                                                'X-CSRF-TOKEN': csrfToken,
+                                            },
+                                            body: JSON.stringify({ event: sourceEvent }),
+                                        }
+                                    );
+                                    const payload = await response.json().catch(() => ({}));
+                                    if (!response.ok || payload.success !== true) {
+                                        throw new Error('silence_failed');
+                                    }
+                                    AdasiToast.show({ type: 'success', message: payload.message });
+                                } catch {
+                                    AdasiToast.show({
+                                        type: 'error',
+                                        message: @js(__('common.notification.silence_failed')),
+                                    });
+                                }
+                            },
+                        }]
+                        : [];
+
                     AdasiToast.show({
                         type: 'message',
                         title:
@@ -1409,7 +1468,9 @@
                         icon:
                             notification.icon ||
                             'bell',
+                        maxActions: silenceAction.length ? 3 : 2,
                         actions: [
+                            ...silenceAction,
                             {
                                 label: @js(__('common.notification.dismiss_action')),
                                 variant: 'secondary',

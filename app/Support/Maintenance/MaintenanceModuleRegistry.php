@@ -278,7 +278,9 @@ final class MaintenanceModuleRegistry
     private const PORTAL_ROUTES = [
         'dashboard', 'supplier.dashboard', 'local-supplier.dashboard',
         'supplier-context.*', 'portal.page', 'notifications.*', 'profile.*',
-        'context-panel.*', 'table-views.*',
+        'context-panel.*', 'table-views.*', 'print-preview.*',
+        // Browse/Zoom lookups serve many modules' forms and filters (LookupRegistry enforces role per entity).
+        'ui.lookups.*',
     ];
 
     /**

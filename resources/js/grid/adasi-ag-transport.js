@@ -50,6 +50,7 @@ export function createGridTransport({
     announce,
     onDataLoaded = null,
     onDataReset = null,
+    onWindowRowsApplied = null,
     onStackedDetected = null,
     fetchTimeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
 }) {
@@ -233,11 +234,11 @@ export function createGridTransport({
         }
     };
 
-    const fetchPaginatedPage = async ({ announcePage = false } = {}) => {
+    const fetchPaginatedPage = async ({ announcePage = false, resetSelection = false } = {}) => {
         if (state.destroyed || !dataUrl) return;
         clearQbeTimer();
         if (isRecords) {
-            await fetchRecordWindow({ offset: state.offset || 0, announceWindow: announcePage });
+            await fetchRecordWindow({ offset: state.offset || 0, announceWindow: announcePage, resetSelection });
             return;
         }
 
@@ -430,7 +431,7 @@ export function createGridTransport({
             }
             return;
         }
-        await fetchPaginatedPage({ announcePage: false });
+        await fetchPaginatedPage({ announcePage: false, resetSelection: Boolean(resetPage) });
     };
 
     const scheduleDebouncedReload = () => {
@@ -451,7 +452,7 @@ export function createGridTransport({
 
     // Apply one server window. The grid keeps showing the previous rows until this runs, so a
     // wheel tick or arrow click never moves rows the server has not confirmed (Infor LN behaviour).
-    const applyRecordWindow = (payload, offset, { announceWindow = false } = {}) => {
+    const applyRecordWindow = (payload, offset, { announceWindow = false, resetSelection = false } = {}) => {
         const rows = Array.isArray(payload?.data) ? payload.data.slice(0, recordWindowSize()) : [];
         const p = payload?.pagination || {};
         const inf = payload?.infinite || {};
@@ -473,7 +474,13 @@ export function createGridTransport({
             gridApi.setGridOption('rowData', rows);
             gridApi.setGridOption('pinnedBottomRowData', buildPinnedTotalsRow(payload?.totals));
         }
-        if (typeof onDataReset === 'function') onDataReset(); else syncBulkBar();
+        if (resetSelection) {
+            if (typeof onDataReset === 'function') onDataReset(); else syncBulkBar();
+        } else if (typeof onWindowRowsApplied === 'function') {
+            onWindowRowsApplied();
+        } else {
+            syncBulkBar();
+        }
 
         renderRecordsFooter();
         win?.AdasiTooltip?.refresh?.(container);
@@ -489,7 +496,7 @@ export function createGridTransport({
         }
     };
 
-    const fetchRecordWindow = async ({ offset = 0, announceWindow = false } = {}) => {
+    const fetchRecordWindow = async ({ offset = 0, announceWindow = false, resetSelection = false } = {}) => {
         if (state.destroyed || !dataUrl) return { ok: false };
         clearQbeTimer();
         state.activeAbortController?.abort?.();
@@ -517,9 +524,9 @@ export function createGridTransport({
                 // The data shrank under the current window (rows deleted, filter applied elsewhere):
                 // land on the last full window instead of showing an empty grid.
                 if (state.activeAbortController === controller) state.activeAbortController = null;
-                return fetchRecordWindow({ offset: Math.max(0, total - size), announceWindow });
+                return fetchRecordWindow({ offset: Math.max(0, total - size), announceWindow, resetSelection });
             }
-            applyRecordWindow(payload, start, { announceWindow });
+            applyRecordWindow(payload, start, { announceWindow, resetSelection });
             return { ok: true };
         } catch (err) {
             if (err?.name !== 'AbortError' && !state.destroyed) {

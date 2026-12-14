@@ -8,62 +8,78 @@
     $overpaymentRefund = $payment?->overpayment ?? $invoice->overpaymentRefund;
     $isOverpaid = $overpaymentRefund && $overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_OPEN;
     $isSettledOverpaid = $overpaymentRefund && $overpaymentRefund->status === \App\Models\SupplierOverpaymentRefund::STATUS_SETTLED;
+
+    // Satellite data (bounded local grids) is resolved once so the tab counts match the rows rendered below.
+    $localInvoiceGrLocal = $invoice->localPurchaseOrder
+        ? \App\Support\Grid\FinanceDetailLocalGrids::invoiceGrHistories($invoice->goodsReceiptHistories->sortBy('id'), $regionalFormatter, includeAmount: false, invoice: $invoice, detailRouteName: $portal.'.invoices.gr-history.show', request: request())
+        : null;
+    $hasTransfers = $payment && $payment->transfers->isNotEmpty();
+    $localInvoiceTransfersLocal = $hasTransfers
+        ? \App\Support\Grid\FinanceDetailLocalGrids::invoicePaymentTransfers($payment->transfers->sortBy('sequence_no'), $regionalFormatter, $invoice, $portal.'.invoices.transfers.show', request())
+        : null;
+    $currentDocuments = $currentRevision ? $currentRevision->documents : collect();
+    $isLocalOperatorUser = auth()->user()->isLocalOperator();
+
+    // Top pane: the invoice's own record (header tabs). The workflow box is only offered to local operators.
+    $topTabs = [['id' => 'invoice-info', 'label' => __('local_invoice.record.tab_invoice')]];
+    if ($isLocalOperatorUser) {
+        $topTabs[] = ['id' => 'invoice-workflow', 'label' => __('local_invoice.record.tab_workflow')];
+    }
+    $topTabs[] = ['id' => 'invoice-guidelines', 'label' => __('local_invoice.record.tab_guidelines')];
+
+    // Bottom pane: satellites. Payment opens first when the supplier has a settlement to act on.
+    $bottomTabs = [];
+    if ($localInvoiceGrLocal !== null) {
+        $bottomTabs[] = ['id' => 'invoice-po-gr', 'label' => __('local_invoice.record.tab_po_gr'), 'count' => $localInvoiceGrLocal['total']];
+    }
+    if ($hasTransfers) {
+        $bottomTabs[] = ['id' => 'invoice-payment', 'label' => __('local_invoice.record.tab_payment'), 'count' => $localInvoiceTransfersLocal['total']];
+    }
+    $bottomTabs[] = ['id' => 'invoice-documents', 'label' => __('common.record_workspace.tab_documents'), 'count' => $currentDocuments->count()];
+    if ($invoice->revisions->count() > 1) {
+        $bottomTabs[] = ['id' => 'invoice-revisions', 'label' => __('local_invoice.record.tab_revisions'), 'count' => $invoice->revisions->count()];
+    }
+    $bottomTabs[] = ['id' => 'invoice-timeline', 'label' => __('common.record_workspace.tab_timeline'), 'count' => $invoice->statusHistories->count()];
+    $bottomActive = ($hasTransfers && ($isUnderpaid || $isOverpaid)) ? 'invoice-payment' : $bottomTabs[0]['id'];
 @endphp
 
-@if($errors->any())
-    <div class="tw:rounded-ui-md tw:border tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground tw:p-3.5 tw:text-ui-sm tw:mb-6" role="alert">
-        <div class="tw:flex tw:items-center tw:gap-2 tw:font-semibold">
-            <x-ui.icon name="alert-circle" size="sm" />
-            <span>{{ $errors->first() }}</span>
-        </div>
-    </div>
-@endif
+<x-ui.record-workspace
+    id="local-invoice-ws"
+    storage-key="local.invoice"
+    :top-tabs="$topTabs"
+    top-active="invoice-info"
+    :bottom-tabs="$bottomTabs"
+    :bottom-active="$bottomActive"
+>
+    <x-slot:header>
+        @if($errors->any())
+            <div class="tw:rounded-ui-md tw:border tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground tw:p-3.5 tw:text-ui-sm tw:mb-6" role="alert">
+                <div class="tw:flex tw:items-center tw:gap-2 tw:font-semibold">
+                    <x-ui.icon name="alert-circle" size="sm" />
+                    <span>{{ $errors->first() }}</span>
+                </div>
+            </div>
+        @endif
 
-<div class="tw:grid tw:grid-cols-1 tw:gap-4">
-    {{-- Top Page Header --}}
-    <x-ui.page-header
-        :title="__('terms.invoice').' '.$invoice->invoice_number"
-        :description="__('local_invoice.detail.reference', ['number' => $invoice->submission_number, 'po' => $invoice->po_number])"
-        :eyebrow="__('local_invoice.detail.vendor', ['name' => $companyName])"
-    >
-        <x-slot:meta>
-            <x-ui.status-chip :tone="\App\Support\StatusHelper::localInvoiceTone($invoice->status)">
-                {{ \App\Support\StatusHelper::localInvoiceLabel($invoice->status) }}
-            </x-ui.status-chip>
-            @if($invoice->physical_verified_at)
-                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:bg-success/10 tw:text-success tw:font-semibold">
-                    <x-ui.icon name="check-circle" size="sm" /> {{ __('local_invoice.labels.verified_physical') }}
-                </span>
-            @else
-                <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2 tw:py-0.5 tw:rounded-sm tw:text-ui-xs tw:bg-surface-container tw:text-on-surface-variant">
-                    <x-ui.icon name="clock" size="sm" /> {{ __('local_invoice.detail.await_physical') }}
-                </span>
-            @endif
-        </x-slot:meta>
+        <x-ui.page-header
+            variant="toolbar"
+            :title="__('terms.invoice').' '.$invoice->invoice_number"
+            :description="__('local_invoice.detail.reference', ['number' => $invoice->submission_number, 'po' => $invoice->po_number])"
+            :eyebrow="__('local_invoice.detail.vendor', ['name' => $companyName])"
+            :record-nav="$recordNav ?? null"
+            menu-id="local-invoice-menu"
+        >
+            <x-slot:status>
+                <x-ui.status-chip :tone="\App\Support\StatusHelper::localInvoiceTone($invoice->status)" size="md">
+                    {{ \App\Support\StatusHelper::localInvoiceLabel($invoice->status) }}
+                </x-ui.status-chip>
+            </x-slot:status>
 
-        <x-slot:actions>
-            <x-ui.button :href="route($portal.'.invoices.index')" variant="outline" size="sm">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('common.actions.back') }}</span>
-            </x-ui.button>
-
-            <x-ui.button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-smart-panel-trigger
-                data-entity-type="local-invoice"
-                :data-entity-hash="$invoice->hashid"
-                :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'local-invoice', 'hash' => $invoice->hashid])"
-            >
-                <x-ui.icon name="git-branch" size="sm" />
-                <span>{{ __('smart_panel.trigger') }}</span>
-            </x-ui.button>
-
-            <x-ui.button :href="route($portal.'.invoices.receipt', $invoice)" variant="outline" size="sm">
-                <x-ui.icon name="receipt" size="sm" />
-                <span>{{ __('local_invoice.detail.receipt') }}</span>
-            </x-ui.button>
+            <x-slot:actions>
+                <x-ui.button :href="route($portal.'.invoices.index')" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('common.actions.back') }}</span>
+                </x-ui.button>
 
             @can('cancel', $invoice)
                 <form method="POST" action="{{ route('local-supplier.invoices.cancel', $invoice) }}" class="tw:inline" onsubmit="event.preventDefault(); window.AdasiAlert.confirmDanger({title: @js(__('local_invoice.detail.cancel_title')), text: @js(__('local_invoice.detail.cancel_help')), confirmText: @js(__('local_invoice.detail.cancel_yes')), cancelText: @js(__('local_invoice.detail.cancel'))}).then(r => { if (r.isConfirmed) { window.AdasiButton?.submitForm ? window.AdasiButton.submitForm(this) : this.submit(); } });">
@@ -81,9 +97,23 @@
                     </x-ui.button>
                 @endcan
             @endif
-        </x-slot:actions>
-    </x-ui.page-header>
+            </x-slot:actions>
 
+            <x-slot:references>
+                <x-ui.grid-command-item
+                    icon="git-branch"
+                    data-smart-panel-trigger
+                    data-entity-type="local-invoice"
+                    :data-entity-hash="$invoice->hashid"
+                    :data-smart-panel-url="\App\Support\PortalPath::routePath('context-panel.show', ['entityType' => 'local-invoice', 'hash' => $invoice->hashid])"
+                >{{ __('smart_panel.trigger') }}</x-ui.grid-command-item>
+                <x-ui.grid-command-item icon="receipt" :href="route($portal.'.invoices.receipt', $invoice)">{{ __('local_invoice.detail.receipt') }}</x-ui.grid-command-item>
+            </x-slot:references>
+        </x-ui.page-header>
+    </x-slot:header>
+
+    {{-- Header tab: invoice record (billing | amounts | payment schedule), with the payment and revision alerts above it --}}
+    <x-ui.record-pane id="invoice-info" :active="true">
     {{-- Supplier Need Revision Alert Banner --}}
     @if($invoice->status === 'NEED_REVISION')
         @php
@@ -418,226 +448,84 @@
         </div>
     @endif
 
-    {{-- 2-Column Grid Layout --}}
-    <div class="tw:grid tw:grid-cols-1 tw:gap-6 tw:lg:grid-cols-12 tw:items-start">
-        {{-- Left Column: Main Detail & Documents --}}
-        <div class="tw:min-w-0 tw:lg:col-span-8 ui-density-stack-list">
-            {{-- Financial & Reference Information --}}
-            <x-ui.card :title="__('local_invoice.labels.payment_summary')">
-                <div class="ui-density-form-grid tw:grid tw:sm:grid-cols-2">
-                    <div>
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('local_invoice.receipt.invoice_number') }}</span>
-                        <span class="tw:font-semibold tw:text-ui-sm tw:text-on-surface">{{ $invoice->invoice_number }}</span>
-                    </div>
-                    <div>
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('local_invoice.labels.invoice_date') }}</span>
-                        <span class="tw:font-semibold tw:text-ui-sm tw:text-on-surface">{{ $regionalFormatter->date($invoice->invoice_date, 'human') }}</span>
-                    </div>
-                    <div>
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('local_invoice.receipt.po_number') }}</span>
-                        <span class="tw:font-semibold tw:text-ui-sm tw:text-on-surface">{{ $invoice->po_number }}</span>
-                    </div>
-                    <div>
-                        <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('local_procurement.labels.vendor') }}</span>
-                        <span class="tw:font-semibold tw:text-ui-sm tw:text-on-surface">{{ $companyName }}</span>
-                        <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ $invoice->supplier->email }}</span>
-                    </div>
-                    @if($invoice->tax_invoice_number)
-                        <div>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:block">{{ __('local_invoice.detail.tax_number') }}</span>
-                            <span class="tw:font-semibold ui-tabular-nums tw:text-ui-sm tw:text-primary">{{ $invoice->tax_invoice_number }}</span>
-                        </div>
-                    @endif
-                </div>
-
-                <div class="tw:border-t tw:border-outline-variant tw:mt-4 tw:pt-4">
-                    <div class="tw:grid tw:gap-3 tw:sm:grid-cols-3 tw:p-3 tw:rounded-ui-sm tw:bg-surface-low">
-                        <div>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:uppercase tw:font-semibold tw:tracking-wider">{{ __('local_invoice.detail.dpp') }}</span>
-                            <span class="tw:block ui-tabular-nums tw:font-semibold tw:text-ui-sm tw:text-on-surface">
-                                Rp {{ $regionalFormatter->number(number_format((float) $invoice->invoice_amount, 0, ',', '.'), 'indonesian') }}
-                            </span>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums tw:block" title="{{ __('local_invoice.detail.original_amount') }}">
-                                IDR {{ $invoice->invoice_amount }}
-                            </span>
-                        </div>
-                        <div>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant tw:uppercase tw:font-semibold tw:tracking-wider">PPN</span>
-                            <span class="tw:block ui-tabular-nums tw:font-semibold tw:text-ui-sm tw:text-on-surface">
-                                Rp {{ $regionalFormatter->number(number_format((float) $invoice->tax_amount, 0, ',', '.'), 'indonesian') }}
-                            </span>
-                            <span class="tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums tw:block" title="{{ __('local_invoice.detail.original_amount') }}">
-                                IDR {{ $invoice->tax_amount }}
-                            </span>
-                        </div>
-                        <div>
-                            <span class="tw:text-ui-xs tw:text-primary tw:uppercase tw:font-semibold tw:tracking-wider">{{ __('finance.labels.payment_total') }}</span>
-                            <span class="tw:block ui-tabular-nums tw:font-bold tw:text-ui-base tw:text-primary">
-                                Rp {{ $regionalFormatter->number(number_format((float) $totalAmount, 0, ',', '.'), 'indonesian') }}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            </x-ui.card>
-
-            @if($invoice->localPurchaseOrder)
-                <x-ui.card :title="__('local_invoice.detail.po_gr')" :description="__('local_invoice.form.po_reference_help')">
-                    <div class="tw:grid tw:grid-cols-2 tw:sm:grid-cols-3 tw:gap-4 tw:text-ui-xs tw:mb-4">
-                        <div><span class="tw:text-on-surface-variant tw:block">{{ __('local_invoice.receipt.po_number') }}</span><strong class="ui-tabular-nums tw:text-on-surface">{{ $invoice->localPurchaseOrder->po_number }}</strong></div>
-                        <div><span class="tw:text-on-surface-variant tw:block">{{ __('local_procurement.labels.po_date') }}</span><strong class="tw:text-on-surface">{{ $invoice->localPurchaseOrder->po_date ? $regionalFormatter->date($invoice->localPurchaseOrder->po_date, 'human') : '—' }}</strong></div>
-                        <div><span class="tw:text-on-surface-variant tw:block">{{ __('local_procurement.labels.po_total') }}</span><strong class="ui-tabular-nums tw:text-on-surface">Rp {{ $regionalFormatter->number(number_format($invoice->localPurchaseOrder->total_amount, 2, ',', '.'), 'indonesian') }}</strong></div>
-                    </div>
-                    @php
-                        $localInvoiceGrLocal = \App\Support\Grid\FinanceDetailLocalGrids::invoiceGrHistories($invoice->goodsReceiptHistories->sortBy('id'), $regionalFormatter, includeAmount: false);
-                    @endphp
-                    @if($localInvoiceGrLocal['total'] === 0)
-                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.empty.gr_history') }}</p>
+        <x-ui.record-columns :count="3">
+            <x-ui.record-fields :title="__('local_invoice.labels.billing_information')">
+                <x-ui.record-field :label="__('local_invoice.receipt.invoice_number')" :value="$invoice->invoice_number" />
+                <x-ui.record-field :label="__('local_invoice.labels.invoice_date')" :value="$regionalFormatter->date($invoice->invoice_date, 'human')" :numeric="true" />
+                <x-ui.record-field :label="__('common.labels_review.status')">
+                    <x-ui.status-chip :tone="\App\Support\StatusHelper::localInvoiceTone($invoice->status)" size="sm">
+                        {{ \App\Support\StatusHelper::localInvoiceLabel($invoice->status) }}
+                    </x-ui.status-chip>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('local_invoice.receipt.po_number')" :value="$invoice->po_number" />
+                <x-ui.record-field :label="__('local_procurement.labels.vendor')">
+                    <span>{{ $companyName }}</span>
+                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant">{{ $invoice->supplier->email }}</span>
+                </x-ui.record-field>
+                @if($invoice->tax_invoice_number)
+                    <x-ui.record-field :label="__('local_invoice.detail.tax_number')" :value="$invoice->tax_invoice_number" :numeric="true" />
+                @endif
+                <x-ui.record-field :label="__('local_invoice.record.physical_documents')">
+                    @if($invoice->physical_verified_at)
+                        <x-ui.status-chip tone="success" size="sm">
+                            <x-ui.icon name="check-circle" size="xs" />
+                            <span>{{ __('local_invoice.labels.verified_physical') }}</span>
+                        </x-ui.status-chip>
                     @else
-                        <x-ui.ag-grid
-                            id="localInvoiceGrHistoryGrid"
-                            variant="detail"
-                            mode="local"
-                            :columns="$localInvoiceGrLocal['columns']"
-                            :initial-rows="$localInvoiceGrLocal['rows']"
-                            :local-total="$localInvoiceGrLocal['total']"
-                            :local-truncated="$localInvoiceGrLocal['truncated']"
-                            :aria-label="__('local_invoice.detail.po_gr')"
-                        />
+                        <x-ui.status-chip tone="neutral" size="sm">
+                            <x-ui.icon name="clock" size="xs" />
+                            <span>{{ __('local_invoice.detail.await_physical') }}</span>
+                        </x-ui.status-chip>
                     @endif
-                </x-ui.card>
-            @endif
+                </x-ui.record-field>
+            </x-ui.record-fields>
 
-            {{-- Riwayat Pembayaran & Mutasi Transfer Bank --}}
-            @if($payment && $payment->transfers->isNotEmpty())
-                @php
-                    $localInvoiceTransfersLocal = \App\Support\Grid\FinanceDetailLocalGrids::invoicePaymentTransfers($payment->transfers->sortBy('sequence_no'), $regionalFormatter);
-                @endphp
-                <x-ui.card
-                    :title="__('local_invoice.labels.payment_history')"
-                    :description="__('local_invoice.labels.bank_transfers_help')"
-                    padding="none"
-                >
-                    <x-ui.ag-grid
-                        id="localInvoiceTransfersGrid"
-                        variant="detail"
-                        mode="local"
-                        :columns="$localInvoiceTransfersLocal['columns']"
-                        :initial-rows="$localInvoiceTransfersLocal['rows']"
-                        :local-total="$localInvoiceTransfersLocal['total']"
-                        :local-truncated="$localInvoiceTransfersLocal['truncated']"
-                        :aria-label="__('local_invoice.labels.payment_history')"
-                    />
-                    <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:bg-surface-low tw:px-4 tw:py-2.5 tw:text-ui-xs">
-                        <span class="tw:font-bold tw:text-on-surface">{{ __('local_invoice.labels.total_received') }}:</span>
-                        <div class="tw:flex tw:items-center tw:gap-3">
-                            <span class="ui-tabular-nums tw:font-bold tw:text-ui-sm tw:text-success">
-                                Rp {{ $regionalFormatter->number(number_format((float) $payment->actual_paid_total, 0, ',', '.'), 'indonesian') }}
-                            </span>
-                            @if($payment->status === 'FINALIZED')
-                                <span class="tw:text-success tw:font-semibold">{{ __('terms.paid') }}</span>
-                            @elseif($payment->status === 'CORRECTION_REQUIRED')
-                                <span class="tw:text-warning-container-foreground tw:font-semibold ui-tabular-nums">
-                                    {{ __('local_invoice.detail.remaining_amount', ['amount' => $regionalFormatter->number(number_format(max(0.0, (float) $payment->expected_amount - (float) $payment->actual_paid_total), 0, ',', '.'), 'indonesian')]) }}
-                                </span>
+            <x-ui.record-fields :title="__('local_invoice.record.group_amounts')">
+                <x-ui.record-field :label="__('local_invoice.detail.dpp')" :numeric="true">
+                    <span class="tw:block">Rp {{ $regionalFormatter->number(number_format((float) $invoice->invoice_amount, 0, ',', '.'), 'indonesian') }}</span>
+                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant" title="{{ __('local_invoice.detail.original_amount') }}">IDR {{ $invoice->invoice_amount }}</span>
+                </x-ui.record-field>
+                <x-ui.record-field label="PPN" :numeric="true">
+                    <span class="tw:block">Rp {{ $regionalFormatter->number(number_format((float) $invoice->tax_amount, 0, ',', '.'), 'indonesian') }}</span>
+                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant" title="{{ __('local_invoice.detail.original_amount') }}">IDR {{ $invoice->tax_amount }}</span>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('finance.labels.payment_total')" :numeric="true">
+                    <span class="tw:block tw:font-bold tw:text-primary">Rp {{ $regionalFormatter->number(number_format((float) $totalAmount, 0, ',', '.'), 'indonesian') }}</span>
+                </x-ui.record-field>
+            </x-ui.record-fields>
+
+            <x-ui.record-fields :title="__('local_invoice.labels.payment_schedule')">
+                @php $term = $invoice->effectivePaymentTermDays(); @endphp
+                <x-ui.record-field :label="__('local_invoice.detail.payment_term')">
+                    <span title="{{ __('local_invoice.detail.payment_term') }}">{{ $term ? trans_choice('common.final_review.net_days', $term, ['count' => $term]) : '—' }}</span>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('local_invoice.labels.due_date')" :value="$invoice->due_date ? $regionalFormatter->date($invoice->due_date, 'human') : null" :numeric="true" />
+                @if($invoice->due_date && $remDays !== null)
+                    <x-ui.record-field :label="__('local_invoice.record.due_status')">
+                        <x-ui.status-chip :tone="$remDays < 0 ? 'error' : ($remDays <= 3 ? 'warning' : 'success')" size="sm">
+                            @if($remDays < 0)
+                                {{ trans_choice('local_invoice.table.overdue_days', abs($remDays)) }}
+                            @elseif($remDays === 0)
+                                {{ __('local_invoice.detail.due_today') }}
+                            @else
+                                {{ trans_choice('local_invoice.table.remaining_days', $remDays) }}
                             @endif
-                        </div>
-                    </div>
-                </x-ui.card>
-            @endif
+                        </x-ui.status-chip>
+                    </x-ui.record-field>
+                @endif
+                @if($invoice->scheduled_payment_date)
+                    <x-ui.record-field :label="__('local_invoice.detail.payment_schedule')" :value="$regionalFormatter->date($invoice->scheduled_payment_date, 'human')" :numeric="true" />
+                @endif
+                @if($invoice->completed_at)
+                    <x-ui.record-field :label="__('local_invoice.detail.payment_completed')" :value="$regionalFormatter->timestamp($invoice->completed_at, 'datetime_comma')" :numeric="true" />
+                @endif
+            </x-ui.record-fields>
+        </x-ui.record-columns>
+    </x-ui.record-pane>
 
-            {{-- Document Attachments (Current Revision) --}}
-            <x-ui.card
-                :title="__('local_invoice.detail.revision_documents', ['number' => $invoice->revision_number])"
-                :description="__('common.final_review.digital_docs')"
-            >
-                @include('local-invoices.partials._documents_grid', [
-                    'documents' => $currentRevision ? $currentRevision->documents : collect()
-                ])
-            </x-ui.card>
-
-            {{-- Revision History (if multiple revisions exist) --}}
-            @if($invoice->revisions->count() > 1)
-                <x-ui.card :title="__('local_invoice.labels.revision_history')">
-                    <div class="ui-density-list">
-                        @foreach($invoice->revisions->sortByDesc('revision_number') as $rev)
-                            <div class="tw:border tw:border-outline-variant tw:rounded-ui-sm tw:p-3.5 {{ $rev->revision_number === $invoice->revision_number ? 'tw:bg-surface-low' : 'tw:bg-surface' }}">
-                                <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:mb-2">
-                                    <div class="tw:flex tw:items-center tw:gap-2">
-                                        <span class="tw:font-bold tw:text-ui-xs tw:text-on-surface">{{ __('local_invoice.detail.revision', ['number' => $rev->revision_number]) }}</span>
-                                        @if($rev->revision_number === $invoice->revision_number)
-                                            <span class="tw:px-2 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">{{ __('local_invoice.labels.active') }}</span>
-                                        @endif
-                                    </div>
-                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $regionalFormatter->timestamp($rev->created_at, 'datetime_comma') }}</span>
-                                </div>
-                                @if($rev->reason)
-                                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mb-2">
-                                        <em>{{ __('local_invoice.labels.revision_reason') }}:</em> {{ $rev->reason }}
-                                    </div>
-                                @endif
-                                <div class="tw:flex tw:flex-wrap tw:gap-2">
-                                    @foreach($rev->documents as $revDoc)
-                                        <a href="{{ route('local-invoice-documents.show', $revDoc) }}" target="_blank" class="tw:text-ui-xs tw:text-primary tw:underline tw:hover:text-primary/80">
-                                            {{ $docTypeLabels[$revDoc->document_type] ?? __('local_invoice.documents.types.'.$revDoc->document_type) }}
-                                        </a>
-                                        @if(! $loop->last) <span class="tw:text-on-surface-variant">·</span> @endif
-                                    @endforeach
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-                </x-ui.card>
-            @endif
-        </div>
-
-        {{-- Right Column: Sticky Workflow Actions, Status Stepper & Information (Offset accounts for 56px navbar) --}}
-        <div class="tw:min-w-0 tw:lg:col-span-4 ui-density-stack-list tw:sticky" style="top: calc(var(--topbar-height, 56px) + 1.25rem);">
-            {{-- Payment & Due Date Card --}}
-            <x-ui.card :title="__('local_invoice.labels.payment_schedule')">
-                <div class="ui-density-list">
-                    <div class="tw:flex tw:justify-between tw:text-ui-xs">
-                        <span class="tw:text-on-surface-variant">{{ __('local_invoice.detail.payment_term') }}</span>
-                        <span class="tw:font-semibold tw:text-on-surface">
-                            @php $term = $invoice->effectivePaymentTermDays(); @endphp
-                            {{ $term ? trans_choice('common.final_review.net_days', $term, ['count' => $term]) : '—' }}
-                        </span>
-                    </div>
-
-                    <div class="tw:flex tw:justify-between tw:items-center tw:text-ui-xs">
-                        <span class="tw:text-on-surface-variant">{{ __('local_invoice.labels.due_date') }}:</span>
-                        <span class="tw:font-semibold tw:text-on-surface">{{ $invoice->due_date ? $regionalFormatter->date($invoice->due_date, 'human') : '—' }}</span>
-                    </div>
-
-                    @if($invoice->due_date && $remDays !== null)
-                        <div class="tw:p-2.5 tw:rounded-ui-sm tw:text-center {{ $remDays < 0 ? 'tw:bg-error/10 tw:text-error' : ($remDays <= 3 ? 'tw:bg-warning-container tw:text-warning-container-foreground' : 'tw:bg-success/10 tw:text-success') }}">
-                            <span class="tw:font-bold tw:text-ui-sm">
-                                @if($remDays < 0)
-                                    {{ trans_choice('local_invoice.table.overdue_days', abs($remDays)) }}
-                                @elseif($remDays === 0)
-                                    {{ __('local_invoice.detail.due_today') }}
-                                @else
-                                    {{ trans_choice('local_invoice.table.remaining_days', $remDays) }}
-                                @endif
-                            </span>
-                        </div>
-                    @endif
-
-                    @if($invoice->scheduled_payment_date)
-                        <div class="tw:flex tw:justify-between tw:text-ui-xs tw:border-t tw:border-outline-variant tw:pt-2">
-                            <span class="tw:text-on-surface-variant">{{ __('local_invoice.detail.payment_schedule') }}</span>
-                            <span class="tw:font-bold tw:text-primary">{{ $regionalFormatter->date($invoice->scheduled_payment_date, 'human') }}</span>
-                        </div>
-                    @endif
-
-                    @if($invoice->completed_at)
-                        <div class="tw:flex tw:justify-between tw:text-ui-xs tw:border-t tw:border-outline-variant tw:pt-2">
-                            <span class="tw:text-on-surface-variant">{{ __('local_invoice.detail.payment_completed') }}</span>
-                            <span class="tw:font-bold tw:text-success">{{ $regionalFormatter->timestamp($invoice->completed_at, 'datetime_comma') }}</span>
-                        </div>
-                    @endif
-                </div>
-            </x-ui.card>
-
+    {{-- Header tab: operator workflow actions (Accounting/Finance only; empty for Accounting today) --}}
+    @if($isLocalOperatorUser)
+    <x-ui.record-pane id="invoice-workflow" :active="false">
             {{-- Operator Workflow Actions Box (Only for Accounting/Finance) --}}
             @if(auth()->user()->isLocalOperator())
                 <x-ui.card
@@ -724,9 +612,147 @@
                     @endif
                 </x-ui.card>
             @endif
+    </x-ui.record-pane>
+    @endif
 
-            {{-- Status & Verification Timeline Stepper (Balanced in Right Column) --}}
-            <x-ui.card :title="__('local_invoice.labels.verification_history')">
+    {{-- Header tab: physical submission guidelines --}}
+    <x-ui.record-pane id="invoice-guidelines" :active="false">
+                <div class="ui-density-list tw:text-ui-xs tw:text-on-surface-variant">
+                    <div class="tw:flex tw:gap-2.5 tw:items-start">
+                        <x-ui.icon name="map-pin" size="sm" class="tw:text-primary tw:mt-0.5 tw:shrink-0" />
+                        <div>
+                            <strong class="tw:text-on-surface tw:block">{{ __('local_invoice.detail.counter') }}</strong>
+                            {{ __('local_invoice.detail.counter_address') }}
+                        </div>
+                    </div>
+                    <div class="tw:flex tw:gap-2.5 tw:items-start">
+                        <x-ui.icon name="file-badge" size="sm" class="tw:text-primary tw:mt-0.5 tw:shrink-0" />
+                        <div>
+                            <strong class="tw:text-on-surface tw:block">{{ __('local_invoice.detail.stamp') }}</strong>
+                            {{ __('local_invoice.detail.stamp_help') }}
+                        </div>
+                    </div>
+                    <div class="tw:flex tw:gap-2.5 tw:items-start">
+                        <x-ui.icon name="receipt" size="sm" class="tw:text-primary tw:mt-0.5 tw:shrink-0" />
+                        <div>
+                            <strong class="tw:text-on-surface tw:block">{{ __('local_invoice.detail.receipt_proof') }}</strong>
+                            {{ __('local_invoice.receipt.required') }}
+                        </div>
+                    </div>
+                </div>
+    </x-ui.record-pane>
+
+    <x-slot:bottom>
+        {{-- Satellite: PO and goods receipts --}}
+        @if($localInvoiceGrLocal !== null)
+            <x-ui.record-pane id="invoice-po-gr" :active="$bottomActive === 'invoice-po-gr'">
+                <x-ui.record-columns :count="1">
+                    <x-ui.record-fields :title="__('local_invoice.detail.po_gr')">
+                        <x-ui.record-field :label="__('local_invoice.receipt.po_number')" :value="$invoice->localPurchaseOrder->po_number" :numeric="true" />
+                        <x-ui.record-field :label="__('local_procurement.labels.po_date')" :value="$invoice->localPurchaseOrder->po_date ? $regionalFormatter->date($invoice->localPurchaseOrder->po_date, 'human') : null" :numeric="true" />
+                        <x-ui.record-field :label="__('local_procurement.labels.po_total')" :value="'Rp '.$regionalFormatter->number(number_format($invoice->localPurchaseOrder->total_amount, 2, ',', '.'), 'indonesian')" :numeric="true" />
+                    </x-ui.record-fields>
+                </x-ui.record-columns>
+                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.form.po_reference_help') }}</p>
+                    @if($localInvoiceGrLocal['total'] === 0)
+                        <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_procurement.empty.gr_history') }}</p>
+                    @else
+                        <x-ui.ag-grid
+                            id="localInvoiceGrHistoryGrid"
+                            variant="detail"
+                            mode="local"
+                            drill-action="detail"
+                            :columns="$localInvoiceGrLocal['columns']"
+                            :initial-rows="$localInvoiceGrLocal['rows']"
+                            :local-total="$localInvoiceGrLocal['total']"
+                            :local-truncated="$localInvoiceGrLocal['truncated']"
+                            :aria-label="__('local_invoice.detail.po_gr')"
+                        />
+                    @endif
+            </x-ui.record-pane>
+        @endif
+
+        {{-- Satellite: payment history and bank transfers --}}
+        @if($hasTransfers)
+            <x-ui.record-pane id="invoice-payment" :active="$bottomActive === 'invoice-payment'">
+                <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.payment_history') }}</p>
+                <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.labels.bank_transfers_help') }}</p>
+                    <x-ui.ag-grid
+                        id="localInvoiceTransfersGrid"
+                        variant="detail"
+                        mode="local"
+                        drill-action="detail"
+                        :columns="$localInvoiceTransfersLocal['columns']"
+                        :initial-rows="$localInvoiceTransfersLocal['rows']"
+                        :local-total="$localInvoiceTransfersLocal['total']"
+                        :local-truncated="$localInvoiceTransfersLocal['truncated']"
+                        :aria-label="__('local_invoice.labels.payment_history')"
+                    />
+                    <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-t tw:border-outline-variant tw:bg-surface-low tw:px-4 tw:py-2.5 tw:text-ui-xs">
+                        <span class="tw:font-bold tw:text-on-surface">{{ __('local_invoice.labels.total_received') }}:</span>
+                        <div class="tw:flex tw:items-center tw:gap-3">
+                            <span class="ui-tabular-nums tw:font-bold tw:text-ui-sm tw:text-success">
+                                Rp {{ $regionalFormatter->number(number_format((float) $payment->actual_paid_total, 0, ',', '.'), 'indonesian') }}
+                            </span>
+                            @if($payment->status === 'FINALIZED')
+                                <span class="tw:text-success tw:font-semibold">{{ __('terms.paid') }}</span>
+                            @elseif($payment->status === 'CORRECTION_REQUIRED')
+                                <span class="tw:text-warning-container-foreground tw:font-semibold ui-tabular-nums">
+                                    {{ __('local_invoice.detail.remaining_amount', ['amount' => $regionalFormatter->number(number_format(max(0.0, (float) $payment->expected_amount - (float) $payment->actual_paid_total), 0, ',', '.'), 'indonesian')]) }}
+                                </span>
+                            @endif
+                        </div>
+                    </div>
+            </x-ui.record-pane>
+        @endif
+
+        {{-- Satellite: documents of the current revision --}}
+        <x-ui.record-pane id="invoice-documents" :active="$bottomActive === 'invoice-documents'">
+            <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.detail.revision_documents', ['number' => $invoice->revision_number]) }}</p>
+            <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('common.final_review.digital_docs') }}</p>
+            @include('local-invoices.partials._documents_grid', [
+                'documents' => $currentDocuments
+            ])
+        </x-ui.record-pane>
+
+        {{-- Satellite: revision history (only when more than one revision exists) --}}
+        @if($invoice->revisions->count() > 1)
+            <x-ui.record-pane id="invoice-revisions" :active="false">
+                <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.revision_history') }}</p>
+                    <div class="ui-density-list">
+                        @foreach($invoice->revisions->sortByDesc('revision_number') as $rev)
+                            <div class="tw:border tw:border-outline-variant tw:rounded-ui-sm tw:p-3.5 {{ $rev->revision_number === $invoice->revision_number ? 'tw:bg-surface-low' : 'tw:bg-surface' }}">
+                                <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:mb-2">
+                                    <div class="tw:flex tw:items-center tw:gap-2">
+                                        <span class="tw:font-bold tw:text-ui-xs tw:text-on-surface">{{ __('local_invoice.detail.revision', ['number' => $rev->revision_number]) }}</span>
+                                        @if($rev->revision_number === $invoice->revision_number)
+                                            <span class="tw:px-2 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">{{ __('local_invoice.labels.active') }}</span>
+                                        @endif
+                                    </div>
+                                    <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ $regionalFormatter->timestamp($rev->created_at, 'datetime_comma') }}</span>
+                                </div>
+                                @if($rev->reason)
+                                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mb-2">
+                                        <em>{{ __('local_invoice.labels.revision_reason') }}:</em> {{ $rev->reason }}
+                                    </div>
+                                @endif
+                                <div class="tw:flex tw:flex-wrap tw:gap-2">
+                                    @foreach($rev->documents as $revDoc)
+                                        <a href="{{ route('local-invoice-documents.show', $revDoc) }}" target="_blank" class="tw:text-ui-xs tw:text-primary tw:underline tw:hover:text-primary/80">
+                                            {{ $docTypeLabels[$revDoc->document_type] ?? __('local_invoice.documents.types.'.$revDoc->document_type) }}
+                                        </a>
+                                        @if(! $loop->last) <span class="tw:text-on-surface-variant">·</span> @endif
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+            </x-ui.record-pane>
+        @endif
+
+        {{-- Satellite: status and verification timeline --}}
+        <x-ui.record-pane id="invoice-timeline" :active="false">
+            <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.verification_history') }}</p>
                 <div class="tw:relative tw:ps-6 ui-density-stack-list tw:before:absolute tw:before:left-2.5 tw:before:top-2 tw:before:bottom-2 tw:before:w-0.5 tw:before:bg-outline-variant">
                     @forelse($invoice->statusHistories as $history)
                         <div class="tw:relative">
@@ -761,36 +787,8 @@
                         <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.empty.activity') }}</div>
                     @endforelse
                 </div>
-            </x-ui.card>
-
-            {{-- Physical Submission Guidelines Card --}}
-            <x-ui.card :title="__('local_invoice.detail.physical_guidelines')">
-                <div class="ui-density-list tw:text-ui-xs tw:text-on-surface-variant">
-                    <div class="tw:flex tw:gap-2.5 tw:items-start">
-                        <x-ui.icon name="map-pin" size="sm" class="tw:text-primary tw:mt-0.5 tw:shrink-0" />
-                        <div>
-                            <strong class="tw:text-on-surface tw:block">{{ __('local_invoice.detail.counter') }}</strong>
-                            {{ __('local_invoice.detail.counter_address') }}
-                        </div>
-                    </div>
-                    <div class="tw:flex tw:gap-2.5 tw:items-start">
-                        <x-ui.icon name="file-badge" size="sm" class="tw:text-primary tw:mt-0.5 tw:shrink-0" />
-                        <div>
-                            <strong class="tw:text-on-surface tw:block">{{ __('local_invoice.detail.stamp') }}</strong>
-                            {{ __('local_invoice.detail.stamp_help') }}
-                        </div>
-                    </div>
-                    <div class="tw:flex tw:gap-2.5 tw:items-start">
-                        <x-ui.icon name="receipt" size="sm" class="tw:text-primary tw:mt-0.5 tw:shrink-0" />
-                        <div>
-                            <strong class="tw:text-on-surface tw:block">{{ __('local_invoice.detail.receipt_proof') }}</strong>
-                            {{ __('local_invoice.receipt.required') }}
-                        </div>
-                    </div>
-                </div>
-            </x-ui.card>
-        </div>
-    </div>
-</div>
+        </x-ui.record-pane>
+    </x-slot:bottom>
+</x-ui.record-workspace>
 
 @include('local-invoices.scripts')

@@ -544,7 +544,7 @@
         <x-ui.ag-grid
             id="pendingDeptHeadClaimsGrid"
             variant="index"
-            mode="paginated"
+            mode="records"
             table-key="finance.approval_settings.pending_claims"
             drill-action="detail"
             selectable

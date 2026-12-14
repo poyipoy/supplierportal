@@ -18,6 +18,7 @@ use App\Support\BusinessTime;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\LocalInvoiceGridBuilder;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -195,7 +196,9 @@ class InvoiceController extends Controller
             'payment.overpayment',
         ]);
 
-        return view('local-supplier.invoices.show', compact('invoice'));
+        $recordNav = PurchasingNavigation::recordWindowNavigation('local-supplier.invoices.index', 'local-supplier.invoices.show', $invoice->getRouteKey());
+
+        return view('local-supplier.invoices.show', compact('invoice', 'recordNav'));
     }
 
     public function revision(LocalInvoice $invoice)

@@ -180,8 +180,7 @@ class EntertainmentNominativePdfTest extends TestCase
         $this->assertStringContainsString('size: A4 landscape', $english);
         $this->assertStringContainsString('company-header-tangerang.png', $english);
         $this->assertStringContainsString('DAFTAR NOMINATIF BIAYA ENTERTAINMENT DAN SEJENISNYA', $english);
-        $this->assertStringContainsString('TAHUN PAJAK', $english);
-        $this->assertStringNotContainsString('TAHUN PAJAK 2026', $english);
+        $this->assertStringContainsString('TAHUN PAJAK 2026', $english);
         $this->assertStringContainsString('Lampiran Surat Edaran Dirjen Pajak', $english);
         $this->assertStringContainsString('SE-27/PJ.22/1986', $english);
         $this->assertStringContainsString('Tgl 14 Juni 1986', $english);
@@ -439,5 +438,69 @@ class EntertainmentNominativePdfTest extends TestCase
             ->get(route('finance.payment-vouchers.print', $settlement->shortfallClaim->paymentVoucher))
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_nominative_pdf_resolves_tax_year_from_earliest_given_on_with_voucher_and_claim_date_fallbacks(): void
+    {
+        $claim = new GaClaim([
+            'claim_number' => 'CLM-2026-00999',
+            'claim_type' => GaClaim::TYPE_ENTERTAINMENT_SALES,
+            'company_branch' => 'deltamas',
+            'claim_date' => '2026-01-05',
+            'amount' => '300000.00',
+            'status' => GaClaim::STATUS_READY_TO_PAY,
+        ]);
+
+        $detailLate = new GaEntertainmentDetail([
+            'sort_order' => 0,
+            'given_on' => '2026-01-03',
+            'venue_name' => 'Venue Jan',
+            'venue_address' => 'Jakarta',
+            'type' => 'dinner',
+            'amount' => '150000.00',
+            'total_person' => 1,
+        ]);
+        $detailLate->setRelation('relations', collect([
+            new GaEntertainmentRelation(['relation_name' => 'Budi', 'position' => 'Staff', 'company_name' => 'PT A', 'business_type' => 'Trading']),
+        ]));
+
+        $detailEarly = new GaEntertainmentDetail([
+            'sort_order' => 1,
+            'given_on' => '2025-12-28',
+            'venue_name' => 'Venue Dec',
+            'venue_address' => 'Jakarta',
+            'type' => 'dinner',
+            'amount' => '150000.00',
+            'total_person' => 1,
+        ]);
+        $detailEarly->setRelation('relations', collect([
+            new GaEntertainmentRelation(['relation_name' => 'Sari', 'position' => 'Manager', 'company_name' => 'PT B', 'business_type' => 'Trading']),
+        ]));
+
+        $claim->setRelation('entertainmentDetails', collect([$detailLate, $detailEarly]));
+
+        $voucher = new PaymentVoucher([
+            'voucher_number' => 'VC/2601/0001',
+            'voucher_date' => '2026-01-06',
+            'company_branch' => 'deltamas',
+            'status' => PaymentVoucher::STATUS_FINAL,
+            'net_amount' => '300000.00',
+        ]);
+        $voucher->setRelation('gaClaim', $claim);
+
+        // 1. Earliest given_on (2025-12-28) wins even if sort_order=0 is in 2026 and voucher_date is in 2026.
+        $htmlFromGivenOn = view('pdf.entertainment-nominative-voucher', ['voucher' => $voucher, 'branch' => 'deltamas'])->render();
+        $this->assertStringContainsString('TAHUN PAJAK 2025', $htmlFromGivenOn);
+
+        // 2. When no entertainment details exist, fallback to voucher_date (2026).
+        $claim->setRelation('entertainmentDetails', collect());
+        $htmlFromVoucherDate = view('pdf.entertainment-nominative-voucher', ['voucher' => $voucher, 'branch' => 'deltamas'])->render();
+        $this->assertStringContainsString('TAHUN PAJAK 2026', $htmlFromVoucherDate);
+
+        // 3. When voucher_date is also null, fallback to claim_date (2024).
+        $voucher->voucher_date = null;
+        $claim->claim_date = '2024-11-15';
+        $htmlFromClaimDate = view('pdf.entertainment-nominative-voucher', ['voucher' => $voucher, 'branch' => 'deltamas'])->render();
+        $this->assertStringContainsString('TAHUN PAJAK 2024', $htmlFromClaimDate);
     }
 }

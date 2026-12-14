@@ -144,3 +144,22 @@ test('a 7th supplier reuses a palette hue but is hatched, so no two suppliers lo
     assert.equal(fills[6], 'hatch:P:1', 'the 7th repeats hue 1 with a hatch, never a generated color');
     assert.equal(config.data.datasets[6].borderColor, 'P');
 });
+
+test('the lowest-offer star sits above vertical bars and past the end of horizontal bars', () => {
+    const { lowestMarkerPlugin } = builders();
+    const draw = (indexAxis) => {
+        const points = [];
+        const ctx = { save() {}, restore() {}, beginPath() {}, closePath() {}, fill() {}, lineTo(x, y) { points.push([x, y]); } };
+        lowestMarkerPlugin('G').afterDatasetsDraw({
+            ctx,
+            options: { indexAxis },
+            data: { labels: ['A'], datasets: [{ prices: [10] }, { prices: [20] }] },
+            isDatasetVisible: () => true,
+            getDatasetMeta: (index) => ({ data: [{ x: 100 + index, y: 50 }] }),
+        });
+        return points[0];
+    };
+    // First star point is its top tip: radius 5 above the centre.
+    assert.deepEqual(draw(undefined), [100, 36], 'vertical: centred 9px above the lowest bar');
+    assert.deepEqual(draw('y'), [109, 45], 'horizontal (chart dialog): 9px past the bar end');
+});

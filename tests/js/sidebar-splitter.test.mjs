@@ -20,6 +20,7 @@ import {
     mmtVerticalHeightDvh,
     resolveMmtOrientation,
     resolveSidebarResizeTarget,
+    syncSplitterGripX,
     syncSplitterGripY,
 } from '../../resources/js/splitter.js';
 
@@ -47,6 +48,7 @@ function createMockElement(rect = { top: 0, height: 600, width: 256 }) {
         setAttribute: (name, value) => attrs.set(name, String(value)),
         getAttribute: (name) => attrs.get(name) ?? null,
         removeAttribute: (name) => attrs.delete(name),
+        matches: (selector) => Boolean(rect.matches?.(selector)),
         getBoundingClientRect: () => rect,
         setPointerCapture: (id) => { pointerCaptured = id; },
         hasPointerCapture: (id) => pointerCaptured === id,
@@ -490,4 +492,72 @@ test('bindMmtSplitter supports vertical and horizontal resizing, keyboard shortc
     assert.ok(changes.length >= 6);
     controller.destroy();
     assert.equal(windowListeners.has('resize'), false);
+});
+
+test('syncSplitterGripX and bindMmtSplitter track cursor X/Y along splitter and reset on keyboard focus', () => {
+    const splitter = createMockElement({ left: 50, top: 100, width: 500, height: 400 });
+    syncSplitterGripX(splitter, 55);
+    assert.equal(splitter.style.getPropertyValue('--splitter-grip-x'), '22px');
+    syncSplitterGripX(splitter, 545);
+    assert.equal(splitter.style.getPropertyValue('--splitter-grip-x'), '478px');
+    syncSplitterGripX(splitter, 300);
+    assert.equal(splitter.style.getPropertyValue('--splitter-grip-x'), '250px');
+
+    let isFocusVisible = false;
+    const splitterEl = createMockElement({
+        left: 0,
+        top: 200,
+        width: 1000,
+        height: 400,
+        matches: (sel) => sel === ':focus-visible' && isFocusVisible,
+    });
+    const workspaceEl = createMockElement({ left: 0, top: 0, width: 1000, height: 800 });
+    const toggleBtnEl = createMockElement();
+    const windowRef = {
+        innerWidth: 1440,
+        innerHeight: 900,
+        requestAnimationFrame: (cb) => cb(),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    };
+
+    const controller = bindMmtSplitter({
+        workspaceEl,
+        splitterEl,
+        toggleBtnEl,
+        windowRef,
+        initialRatio: 55,
+        initialOrientation: 'vertical',
+    });
+
+    // Vertical stack tracks X on hover without dragging
+    splitterEl.dispatch('pointerenter', { clientX: 320, clientY: 204 });
+    assert.equal(splitterEl.style.getPropertyValue('--splitter-grip-x'), '320px');
+    splitterEl.dispatch('pointermove', { clientX: 640, clientY: 204 });
+    assert.equal(splitterEl.style.getPropertyValue('--splitter-grip-x'), '640px');
+
+    // Keyboard focus-visible resets tracked offsets so pill centers at 50%
+    isFocusVisible = true;
+    splitterEl.dispatch('focus');
+    assert.equal(splitterEl.style.getPropertyValue('--splitter-grip-x'), '');
+    assert.equal(splitterEl.style.getPropertyValue('--splitter-grip-y'), '');
+    isFocusVisible = false;
+
+    // Horizontal mode tracks Y on hover
+    toggleBtnEl.dispatch('click');
+    splitterEl.dispatch('pointermove', { clientX: 500, clientY: 350 });
+    assert.equal(splitterEl.style.getPropertyValue('--splitter-grip-y'), '150px');
+
+    controller.destroy();
+});
+
+test('app.css MMT splitter uses ns-resize, hides pill grip until hover/focus/drag, and locks drag cursor', () => {
+    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+
+    assert.match(css, /\.ui-mmt-splitter\.ui-splitter\s*\{[^}]*cursor:\s*ns-resize;/);
+    assert.match(css, /\.ui-mmt-splitter\.ui-splitter\s+\.ui-splitter__grip\s*\{[^}]*left:\s*var\(--splitter-grip-x,\s*50%\);[^}]*opacity:\s*0;/s);
+    assert.match(css, /\.ui-mmt-splitter\.ui-splitter:hover\s+\.ui-splitter__grip,[\s\S]*?\.ui-mmt-splitter\.ui-splitter:focus-visible\s+\.ui-splitter__grip,[\s\S]*?\.ui-mmt-splitter\.ui-splitter\.is-dragging\s+\.ui-splitter__grip\s*\{[^}]*opacity:\s*1;/);
+    assert.match(css, /@media\s*\(hover:\s*none\)\s*\{\s*\.ui-mmt-splitter\.ui-splitter\s+\.ui-splitter__grip\s*\{\s*opacity:\s*1;\s*\}/);
+    assert.match(css, /\.ui-mmt-workspace--resizable\[data-mmt-orientation="horizontal"\]\s+\.ui-mmt-splitter\.ui-splitter\s*\{[^}]*cursor:\s*ew-resize;/);
+    assert.match(css, /\.ui-mmt-workspace--resizable\[data-mmt-resizing="true"\],\s*\.ui-mmt-workspace--resizable\[data-mmt-resizing="true"\]\s+\*\s*\{[^}]*cursor:\s*ns-resize\s*!important;/);
 });

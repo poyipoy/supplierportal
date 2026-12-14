@@ -322,3 +322,68 @@ test('filter-bar CSS keeps action buttons adjacent to search/filter controls and
     assert.doesNotMatch(actionsRule, /justify-content:\s*flex-end/);
     assert.match(mobileBlock, /\.ui-filter-bar__search\s*\{[^}]*flex:\s*0\s+0\s+auto/);
 });
+
+test('filter-bar handles multi-select browse field hidden bags, display summary, and clear actions', () => {
+    const prevDoc = globalThis.document;
+    const prevCE = globalThis.CustomEvent;
+    try {
+        const hiddenNodes = [
+            makeFakeNode('input', { type: 'hidden', value: 'hashA' }),
+            makeFakeNode('input', { type: 'hidden', value: 'hashB' }),
+        ];
+        const hiddenBag = {
+            querySelectorAll: () => hiddenNodes,
+            replaceChildren: (...next) => { hiddenNodes.splice(0, hiddenNodes.length, ...next); },
+        };
+        const clearBtn = makeFakeNode('button');
+        const displayEl = makeFakeNode('input', { value: 'PT Alpha (+1 more)', inTray: true });
+        displayEl.setAttribute('title', 'PT Alpha, PT Beta');
+        displayEl.setAttribute('data-ui-tooltip', 'PT Alpha, PT Beta');
+        displayEl.removeAttribute = (k) => displayEl.attrs?.delete?.(k);
+
+        const host = makeFakeNode('div', {
+            dataset: { uiBrowseField: '', lookupMode: 'multi', lookupMultiValues: '["hashA","hashB"]', lookupMultiLabels: '{"hashA":"PT Alpha"}' },
+        });
+        host.querySelector = (sel) => {
+            if (sel === '[data-ui-browse-hidden-bag]') return hiddenBag;
+            if (sel === '[data-ui-browse-display]') return displayEl;
+            if (sel === '[data-ui-browse-clear]') return clearBtn;
+            return null;
+        };
+        displayEl.closest = (sel) => (sel === '[data-ui-browse-field]' ? host : (sel === '[data-filter-bar-tray]' ? {} : null));
+
+        const chipsEl = makeFakeNode('div', { classes: ['ui-filter-chips', 'tw:hidden'], dataset: { removeTemplate: 'Remove :label' } });
+        const advCountEl = makeFakeNode('span', { classes: ['tw:hidden'] });
+        const container = makeFakeNode('div');
+        container.querySelector = (sel) => {
+            if (sel === '#multiSupplier') return displayEl;
+            if (sel === '[data-filter-bar-chips]') return chipsEl;
+            if (sel === '[data-filter-bar-advanced-count]') return advCountEl;
+            return null;
+        };
+        globalThis.document = { querySelector: () => null, createElement: (tag) => makeFakeNode(tag) };
+        globalThis.CustomEvent = class { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } };
+
+        const events = [];
+        const api = bindLive(container, {
+            fields: [{ key: 'supplier', label: 'Supplier', selector: '#multiSupplier', type: 'select' }],
+            onFilterChange: (d) => events.push(d),
+        });
+
+        assert.equal(advCountEl.textContent, '1');
+        assert.equal(chipsEl.children[0].children[1].textContent, 'PT Alpha (+1 more)');
+
+        // Remove chip clears hidden bag & display input
+        chipsEl.children[0].children[2].dispatchEvent({ type: 'click' });
+        assert.equal(hiddenNodes.length, 0);
+        assert.equal(displayEl.value, '');
+        assert.equal(clearBtn.hidden, true);
+        assert.equal(host.dataset.lookupMultiValues, '[]');
+        assert.equal(events.at(-1)?.reason, 'remove');
+        assert.equal(events.at(-1)?.activeCount, 0);
+        assert.ok(api);
+    } finally {
+        globalThis.document = prevDoc;
+        globalThis.CustomEvent = prevCE;
+    }
+});

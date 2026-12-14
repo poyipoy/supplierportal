@@ -254,7 +254,7 @@ class MaterialMasterController extends Controller
                 'field' => 'source_display',
                 'headerName' => __('admin.copy.source'),
                 'type' => 'text',
-                'filter' => false,
+                'filter' => 'text',
                 'sortable' => true,
                 'width' => 155,
                 'minWidth' => 120,
@@ -332,7 +332,7 @@ class MaterialMasterController extends Controller
                     $q->where('material_masters.is_active', $criterion->op === GridFilterCriterion::OP_NEQ ? '!=' : '=', $active);
                 },
             ),
-            GridColumn::text('source_display', 'material_masters.source_sheet', searchable: false, filterable: false, sortable: true),
+            GridColumn::text('source_display', 'material_masters.source_sheet', searchable: false, filterable: true, sortable: true),
             GridColumn::datetime('updated_at', 'material_masters.updated_at', filterable: true, sortable: true),
         ]);
     }

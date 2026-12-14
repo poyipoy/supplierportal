@@ -23,6 +23,7 @@
     'size' => 'md',
     'dataFilterName' => null,
     'helperId' => null,
+    'labelledBy' => null,
     'labelClass' => 'tw:text-ui-sm tw:font-semibold tw:text-on-surface',
     'selectAttributes' => [],
 ])
@@ -123,7 +124,7 @@
             type="button"
             id="{{ $resolvedId }}-trigger"
             x-ref="triggerButton"
-            @if($label) aria-labelledby="{{ $resolvedId }}-label {{ $resolvedId }}-trigger" @endif
+            @if($label) aria-labelledby="{{ $resolvedId }}-label {{ $resolvedId }}-trigger" @elseif($labelledBy) aria-labelledby="{{ $labelledBy }}" @endif
             :aria-describedby="hasAsyncError ? @js(trim(($describedBy ? $describedBy.' ' : '').$resolvedId.'-async-error')) : (@js($describedBy) || null)"
             :aria-invalid="({{ $message ? 'true' : 'false' }} || hasAsyncError) ? 'true' : null"
             @pointerdown="onTriggerPointerDown($event)"

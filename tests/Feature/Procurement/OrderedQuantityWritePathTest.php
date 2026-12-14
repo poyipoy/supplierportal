@@ -293,11 +293,20 @@ class OrderedQuantityWritePathTest extends TestCase
         app(PrItemAwardService::class)->awardBatch($pr, [$prItemId => $quotation->items[0]->id], $this->purchasing);
         $url = route('purchasing.comparison.inter-supplier', ['pr_id' => $pr]);
 
+        // Flush: side-by-side matrix renders the inline order_qty inputs directly inside the selected offer cell.
+        $html = $this->actingAs($this->purchasing)->get($url)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/name="order_qty\['.$prItemId.'\]"[^>]*value="10"/', $html);
+        $this->assertMatchesRegularExpression('/name="order_qty\['.$prItemId.'\]"[^>]*max="15"/', $html);
+
+        // Card: the matrix renders the order_qty inputs itself.
+        config(['ui.flush_layout.enabled' => false]);
         $html = $this->actingAs($this->purchasing)->get($url)->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/name="order_qty\['.$prItemId.'\]"[^>]*value="10"/', $html);
         $this->assertMatchesRegularExpression('/name="order_qty\['.$prItemId.'\]"[^>]*max="15"/', $html);
 
         config(['procurement.ordered_quantity_write_enabled' => false, 'procurement.allow_offer_surplus' => false]);
+        $this->actingAs($this->purchasing)->get($url)->assertOk()->assertDontSee('name="order_qty[', false);
+        config(['ui.flush_layout.enabled' => true]);
         $this->actingAs($this->purchasing)->get($url)->assertOk()->assertDontSee('name="order_qty[', false);
     }
 

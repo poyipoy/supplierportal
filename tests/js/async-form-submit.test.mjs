@@ -659,3 +659,85 @@ test('claim create, ga settlement, and payment voucher views declare full-width 
     const paymentVoucher = readFileSync(resolve(repoRoot, 'resources/views/payment-vouchers/create.blade.php'), 'utf8');
     assert.match(paymentVoucher, /tw:mx-auto[^"]*tw:w-full[^"]*tw:max-w-5xl/, 'payment-vouchers/create outer wrapper needs tw:w-full');
 });
+
+test('validation errors on hidden-backed browse fields mark, place inline error below, and focus the visible display input', () => {
+    const previous = {
+        window: globalThis.window,
+        document: globalThis.document,
+        CustomEvent: globalThis.CustomEvent,
+    };
+
+    const insertedAfterBrowse = [];
+    const dialog = { open: true };
+    const displayInput = makeTestElement('input');
+    displayInput.id = 'grUploadPurchaseOrder';
+    displayInput.type = 'text';
+
+    const browseField = {
+        attributes: new Map(),
+        querySelector(selector) {
+            if (selector.includes('[data-ui-browse-display]')) return displayInput;
+            return null;
+        },
+        insertAdjacentElement(pos, node) {
+            insertedAfterBrowse.push({ pos, node });
+            node.removed = false;
+            node.remove = () => { node.removed = true; };
+        },
+    };
+
+    const hiddenInput = makeTestElement('input');
+    hiddenInput.id = 'grUploadPurchaseOrder_value';
+    hiddenInput.name = 'purchase_order';
+    hiddenInput.type = 'hidden';
+    hiddenInput.closest = (selector) => {
+        if (selector.includes('dialog')) return dialog;
+        if (selector.includes('[data-ui-browse-field]')) return browseField;
+        return null;
+    };
+
+    const summary = makeTestElement('div');
+    summary.id = 'uploadGrSummary';
+    summary.setAttribute('data-async-error-summary', '');
+
+    const tracked = [hiddenInput, displayInput];
+    const form = {
+        dataset: {},
+        classList: { contains: () => false },
+        dispatchEvent() {},
+        querySelector: (selector) => {
+            if (selector === '[data-async-error-summary]') return summary;
+            if (selector.includes('purchase_order')) return hiddenInput;
+            return null;
+        },
+        querySelectorAll: (selector) => {
+            if (selector === '[data-async-error]') return insertedAfterBrowse.map((entry) => entry.node);
+            if (selector === '[data-async-invalid]') return tracked.filter((n) => n.attributes.has('data-async-invalid'));
+            if (selector.includes('purchase_order')) return [hiddenInput];
+            return [];
+        },
+    };
+
+    try {
+        globalThis.window = { requestAnimationFrame: (cb) => cb(), AdasiI18n: { t: (key) => key } };
+        globalThis.document = {
+            createElement: (tag) => makeTestElement(tag),
+            createElementNS: (_ns, tag) => makeTestElement(tag, { readOnlyClassName: true }),
+        };
+        globalThis.CustomEvent = class { constructor(type, opts) { this.type = type; this.detail = opts?.detail; } };
+
+        handleValidationErrors(form, { purchase_order: ['The purchase order field is required.'] });
+
+        assert.equal(insertedAfterBrowse.length, 1, 'inline error must render after [data-ui-browse-field]');
+        assert.equal(displayInput.getAttribute('aria-invalid'), 'true');
+        assert.ok((displayInput.getAttribute('aria-describedby') || '').includes(insertedAfterBrowse[0].node.id));
+        assert.equal(displayInput.focused, true, 'must focus visible browse display input instead of hidden input');
+        assert.equal(hiddenInput.focused, false);
+
+        clearValidationErrors(form);
+        assert.equal(displayInput.getAttribute('aria-invalid'), null);
+        assert.equal(insertedAfterBrowse[0].node.removed, true);
+    } finally {
+        Object.assign(globalThis, previous);
+    }
+});

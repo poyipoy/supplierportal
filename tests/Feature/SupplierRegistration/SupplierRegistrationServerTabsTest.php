@@ -134,4 +134,29 @@ class SupplierRegistrationServerTabsTest extends TestCase
         $this->withHeaders(self::FRAGMENT_HEADERS)
             ->get(route('supplier-registrations.index'))->assertUnauthorized();
     }
+
+    public function test_status_navigation_branches_cleanly_between_flush_and_card_surfaces(): void
+    {
+        $this->pendingAttempt();
+
+        config(['ui.flush_layout.enabled' => true]);
+        $flushResponse = $this->actingAs($this->reviewer)
+            ->get(route('supplier-registrations.index', ['status' => 'PENDING']))
+            ->assertOk();
+
+        $flushResponse->assertSee('ui-server-tab-nav ui-tab-strip', false)
+            ->assertSee('tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-bold', false)
+            ->assertSee('tw:bg-warning-container tw:text-warning-container-foreground', false)
+            ->assertDontSee('tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5', false)
+            ->assertDontSee('tw:aria-[current=page]:bg-primary tw:aria-[current=page]:text-primary-foreground', false);
+
+        config(['ui.flush_layout.enabled' => false]);
+        $cardResponse = $this->actingAs($this->reviewer)
+            ->get(route('supplier-registrations.index', ['status' => 'PENDING']))
+            ->assertOk();
+
+        $cardResponse->assertSee('tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1.5', false)
+            ->assertSee('tw:aria-[current=page]:bg-primary tw:aria-[current=page]:text-primary-foreground', false)
+            ->assertDontSee('ui-server-tab-nav ui-tab-strip', false);
+    }
 }

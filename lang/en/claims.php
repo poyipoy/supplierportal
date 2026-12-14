@@ -125,4 +125,16 @@ return [
         'detail_help' => 'Material claim for :po from :supplier.',
         'breadcrumb' => 'Claim: :number',
     ],
+    'record' => [
+        'tab_response' => 'Supplier Response',
+        'col_material' => 'Material',
+        'col_notes' => 'QC Notes',
+        'no_ng_items' => 'No NG items are recorded for this inspection.',
+        'step_submitted' => 'Claim submitted',
+        'step_response' => 'Supplier response',
+        'step_resolution' => 'Resolution',
+        'awaiting_response' => 'Awaiting supplier response',
+        'awaiting_resolution' => 'Awaiting resolution by Purchasing',
+        'resolved_detail' => 'Marked resolved by Purchasing',
+    ],
 ];

@@ -8,6 +8,7 @@ use App\Data\Materials\WeightCalculationResult;
 use App\Models\MaterialMaster;
 use App\Models\PrItem;
 use App\Support\Materials\MaterialDimensionRules;
+use App\Support\Materials\UnitCatalog;
 use Illuminate\Support\Collection;
 
 final class PrItemProcessor
@@ -45,6 +46,7 @@ final class PrItemProcessor
 
         $shape = in_array($input['shape'] ?? null, PrItem::SHAPES, true) ? $input['shape'] : null;
         $quantity = max(1, (int) ($input['quantity'] ?? 1));
+        $unit = $this->resolveUnit($input['unit'] ?? $existing?->unit ?? UnitCatalog::DEFAULT_UNIT, $errors);
         $dimensions = [];
         foreach (PrItem::DIMENSION_FIELDS as $field) {
             $dimensions[$field] = in_array($field, PrItem::relevantDimensionFields($shape), true)
@@ -134,6 +136,7 @@ final class PrItemProcessor
             'material_master_id' => $material->id,
             'material_name' => $material->material_code,
             'quantity' => $quantity,
+            'unit' => $unit,
             'shape' => $shape,
             ...$dimensions,
             'hs_code' => $storedHsCode,
@@ -190,5 +193,24 @@ final class PrItemProcessor
         $value = trim((string) ($value ?? ''));
 
         return $value === '' ? null : $value;
+    }
+
+    private function resolveUnit(mixed $rawUnit, array &$errors): string
+    {
+        $trimmed = is_string($rawUnit) || is_numeric($rawUnit)
+            ? strtolower(trim((string) $rawUnit))
+            : '';
+
+        if ($trimmed === '') {
+            return UnitCatalog::DEFAULT_UNIT;
+        }
+
+        if (! UnitCatalog::isValid($trimmed)) {
+            $errors['unit'] = __('materials.copy.invalid_unit');
+
+            return UnitCatalog::DEFAULT_UNIT;
+        }
+
+        return $trimmed;
     }
 }

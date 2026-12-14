@@ -50,6 +50,7 @@
         :can-share-team-views="$tableViewPayload['can_share_team_views']"
         :columns="$gridColumns"
         :page-size="$pageSize"
+        command-bar
     />
 </div>
 @endsection

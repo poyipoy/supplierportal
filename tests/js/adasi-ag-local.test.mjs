@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createAdasiAgGrid } from '../../resources/js/grid/adasi-ag-grid.js';
-import { createLocalGridTransport } from '../../resources/js/grid/adasi-ag-local.js';
+import { createLocalGridTransport, replaceLocalRows, setGridColumnsVisible } from '../../resources/js/grid/adasi-ag-local.js';
 import { resolveGridMode } from '../../resources/js/grid/adasi-ag-records.js';
 
 function createFakeEl(tagName = 'div', attrs = {}) {
@@ -383,4 +383,33 @@ test('createLocalGridTransport routes plain left-click on truncated full-list li
     });
     assert.equal(ctrlPrevented, false);
     assert.equal(navigated.length, 1);
+});
+
+test('replaceLocalRows feeds page-held rows to a live local grid only', () => {
+    const applied = [];
+    const transport = { applyPaginatedPayload: (payload) => applied.push(payload) };
+    const rows = [{ id: 'a', cells: {} }, { id: 'b', cells: {} }];
+
+    assert.equal(replaceLocalRows({ mode: 'local', destroyed: false, transport }, { rows }), true);
+    assert.equal(replaceLocalRows({ mode: 'local', destroyed: false, transport }, rows), true);
+    assert.deepEqual(applied, [{ data: rows }, { data: rows }]);
+
+    // Server-backed grids, destroyed grids, and malformed payloads are refused without touching the transport.
+    assert.equal(replaceLocalRows({ mode: 'paginated', destroyed: false, transport }, { rows }), false);
+    assert.equal(replaceLocalRows({ mode: 'local', destroyed: true, transport }, { rows }), false);
+    assert.equal(replaceLocalRows({ mode: 'local', destroyed: false, transport }, { rows: 'x' }), false);
+    assert.equal(applied.length, 2);
+});
+
+test('setGridColumnsVisible forwards clean field keys and tolerates a missing grid api', () => {
+    const calls = [];
+    const gridApi = { setColumnsVisible: (keys, visible) => calls.push([keys, visible]) };
+
+    assert.equal(setGridColumnsVisible(gridApi, ['company_ref_price', '', null, 'company_ref_delta'], 1), true);
+    assert.equal(setGridColumnsVisible(gridApi, 'company_ref_price', false), true);
+    assert.deepEqual(calls, [[['company_ref_price', 'company_ref_delta'], true], [['company_ref_price'], false]]);
+
+    assert.equal(setGridColumnsVisible(gridApi, []), false);
+    assert.equal(setGridColumnsVisible(null, ['company_ref_price']), false);
+    assert.equal(calls.length, 2);
 });

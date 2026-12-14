@@ -16,6 +16,8 @@ use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
 use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridEloquentFilters;
+use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
@@ -226,7 +228,7 @@ class HsCodeRuleController extends Controller
                 'field' => 'conditions',
                 'headerName' => __('admin.copy.dimension_conditions'),
                 'type' => 'text',
-                'filter' => false,
+                'filter' => 'text',
                 'sortable' => false,
                 'width' => 240,
                 'minWidth' => 160,
@@ -259,7 +261,7 @@ class HsCodeRuleController extends Controller
                 'field' => 'source_display',
                 'headerName' => __('admin.copy.source'),
                 'type' => 'text',
-                'filter' => false,
+                'filter' => 'text',
                 'sortable' => false,
                 'width' => 160,
                 'minWidth' => 120,
@@ -295,8 +297,28 @@ class HsCodeRuleController extends Controller
             GridColumn::text('hs_code', 'hs_code_rules.hs_code', searchable: true, filterable: true, sortable: true),
             GridColumn::enum('material_category', 'hs_code_rules.material_category', MaterialMaster::VALID_HS_CATEGORIES, searchable: true, filterable: true, sortable: true),
             GridColumn::enum('shape', 'hs_code_rules.shape', PrItem::SHAPES, searchable: true, filterable: true, sortable: true),
+            GridColumn::text(
+                key: 'conditions',
+                dbColumn: null,
+                searchable: false,
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applySubqueryText($q, "COALESCE(CAST(hs_code_rules.conditions AS CHAR), '')", $criterion);
+                },
+            ),
             GridColumn::number('priority', 'hs_code_rules.priority', searchable: false, filterable: true, sortable: true),
             GridColumn::enum('status', 'hs_code_rules.status', HsCodeRule::STATUSES, searchable: false, filterable: true, sortable: true),
+            GridColumn::text(
+                key: 'source_display',
+                dbColumn: null,
+                searchable: false,
+                filterable: true,
+                sortable: false,
+                filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
+                    GridEloquentFilters::applySubqueryText($q, "COALESCE(CAST(hs_code_rules.source_refs AS CHAR), '')", $criterion);
+                },
+            ),
             GridColumn::datetime('updated_at', 'hs_code_rules.updated_at', filterable: true, sortable: true),
         ]);
     }

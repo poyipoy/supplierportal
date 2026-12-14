@@ -75,7 +75,9 @@ class PurchaseOrdersExport implements AcceptsExportOptions, FromQuery, HasLocale
         ]);
 
         if ($this->supplierId) {
-            $q->where('supplier_id', $this->supplierId);
+            is_array($this->supplierId)
+                ? $q->whereIn('supplier_id', array_map('intval', $this->supplierId))
+                : $q->where('supplier_id', (int) $this->supplierId);
         }
 
         if ($this->startDate) {

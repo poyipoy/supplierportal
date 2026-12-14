@@ -6,8 +6,10 @@ use App\Models\PrItem;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
+use App\Models\Shipment;
 use App\Models\ShipmentItem;
 use App\Models\SupplierChangeRequest;
+use App\Models\User;
 use App\Services\RegionalDisplayFormatter;
 use App\Support\NumberFormat;
 use App\Support\PortalPath;
@@ -87,7 +89,7 @@ final class ProcurementDetailLocalGrids
                         )
                         : GridCells::text(null, __('purchasing.copy.no_updates')),
                 ],
-                actions: [
+                actions: array_values(array_filter([
                     GridAction::make(
                         key: 'history',
                         label: __('purchasing.copy.history'),
@@ -95,7 +97,19 @@ final class ProcurementDetailLocalGrids
                         method: 'POST',
                         primary: true,
                     ),
-                ],
+                    ! empty($p['award'])
+                        ? GridAction::make(
+                            key: 'detail',
+                            label: __('common.actions.details'),
+                            url: PortalPath::routePath(
+                                'purchasing.purchase-orders.lines.show',
+                                ['po_id' => $po, 'award_id' => $p['award']],
+                                $request,
+                            ),
+                            icon: 'eye',
+                        )
+                        : null,
+                ])),
                 extraMeta: [
                     'award_id' => (string) ($p['award_id'] ?? ''),
                     'material_name' => $materialName,
@@ -106,7 +120,7 @@ final class ProcurementDetailLocalGrids
 
         return [
             'columns' => [
-                ['field' => 'line_no', 'headerName' => __('purchasing.copy.no'), 'type' => 'number', 'width' => 56, 'minWidth' => 52, 'sortable' => true, 'filter' => false, 'pinned' => 'left', 'lockPinned' => true],
+                ['field' => 'line_no', 'headerName' => __('purchasing.copy.no'), 'type' => 'number', 'width' => 56, 'minWidth' => 52, 'sortable' => true, 'filter' => 'number', 'pinned' => 'left', 'lockPinned' => true],
                 ['field' => 'material_name', 'headerName' => __('purchasing.copy.material'), 'type' => 'text', 'minWidth' => 190, 'flex' => 1.5, 'sortable' => true, 'filter' => 'text', 'searchable' => true, 'pinned' => 'left', 'lockPinned' => true, 'nameColumn' => true],
                 ['field' => 'ordered_qty', 'headerName' => __('purchasing.copy.ordered'), 'type' => 'number', 'width' => 100, 'minWidth' => 90, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'accepted_qty', 'headerName' => __('purchasing.copy.accepted'), 'type' => 'number', 'width' => 100, 'minWidth' => 90, 'sortable' => true, 'filter' => 'number'],
@@ -128,8 +142,12 @@ final class ProcurementDetailLocalGrids
      * @param  iterable<PrItem>  $items
      * @return array{columns: list<array<string, mixed>>, rows: list<array<string, mixed>>, total: int, truncated: bool}
      */
-    public static function prItems(iterable $items, RegionalDisplayFormatter $formatter): array
-    {
+    public static function prItems(
+        iterable $items,
+        RegionalDisplayFormatter $formatter,
+        ?PurchaseRequisition $pr = null,
+        ?Request $request = null,
+    ): array {
         $map = new GridColumnMap([
             GridColumn::number('line_no'),
             GridColumn::text('material_name'),
@@ -144,7 +162,7 @@ final class ProcurementDetailLocalGrids
             GridColumn::text('remark'),
         ]);
 
-        $built = LocalGridRows::make($map, $items, static function (PrItem $item, int $idx): array {
+        $built = LocalGridRows::make($map, $items, static function (PrItem $item, int $idx) use ($pr, $request): array {
             $hsStatusLabel = match (true) {
                 $item->hs_code_source === 'manual' => __('purchasing.copy.manual_selection'),
                 $item->hs_code_resolution_status === 'matched' => __('purchasing.copy.auto_matched'),
@@ -160,6 +178,20 @@ final class ProcurementDetailLocalGrids
                 default => 'neutral',
             };
 
+            $actions = [];
+            if ($pr !== null && $item->id !== null) {
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: PortalPath::routePath(
+                        'purchasing.requisitions.lines.show',
+                        ['requisition' => $pr, 'prItem' => $item],
+                        $request,
+                    ),
+                    primary: true,
+                );
+            }
+
             return GridResponse::row(
                 id: 'pr-item-'.(string) ($item->id ?? ($idx + 1)),
                 cells: [
@@ -170,24 +202,25 @@ final class ProcurementDetailLocalGrids
                     'grade' => GridCells::text($item->grade_label, $item->grade_label ?: '-'),
                     'shape' => GridCells::text($item->shape, $item->shape ?: '-'),
                     'dimensions' => GridCells::text($item->dimension_label, $item->dimension_label ?: '-'),
-                    'qty' => GridCells::number($item->quantity_value, formatted: number_format((float) $item->quantity_value, 0), maxDecimals: 0),
+                    'qty' => GridCells::number($item->quantity_value, formatted: number_format((float) $item->quantity_value, 0).' '.($item->unit ?: PrItem::DEFAULT_UNIT), maxDecimals: 0),
                     'weight_unit' => GridCells::number($item->weight_needed, formatted: NumberFormat::maxDecimals($item->weight_needed)),
                     'total_weight' => GridCells::number($item->total_weight, formatted: NumberFormat::maxDecimals($item->total_weight)),
                     'remark' => GridCells::text($item->remark, $item->remark ?: '-'),
                 ],
+                actions: $actions,
             );
         });
 
         return [
             'columns' => [
-                ['field' => 'line_no', 'headerName' => __('purchasing.copy.no'), 'type' => 'number', 'width' => 56, 'minWidth' => 52, 'sortable' => true, 'filter' => false, 'pinned' => 'left', 'lockPinned' => true],
+                ['field' => 'line_no', 'headerName' => __('purchasing.copy.no'), 'type' => 'number', 'width' => 56, 'minWidth' => 52, 'sortable' => true, 'filter' => 'number', 'pinned' => 'left', 'lockPinned' => true],
                 ['field' => 'material_name', 'headerName' => __('purchasing.copy.material'), 'type' => 'text', 'minWidth' => 190, 'width' => 210, 'sortable' => true, 'filter' => 'text', 'searchable' => true, 'pinned' => 'left', 'lockPinned' => true, 'nameColumn' => true],
                 ['field' => 'hs_code', 'headerName' => 'HS Code', 'type' => 'text', 'width' => 115, 'minWidth' => 100, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
                 ['field' => 'hs_status', 'headerName' => __('purchasing.copy.hs_status'), 'type' => 'status', 'width' => 135, 'minWidth' => 120, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
                 ['field' => 'grade', 'headerName' => __('purchasing.copy.grade'), 'type' => 'text', 'width' => 120, 'minWidth' => 105, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
                 ['field' => 'shape', 'headerName' => __('purchasing.copy.shape'), 'type' => 'text', 'width' => 95, 'minWidth' => 85, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
                 ['field' => 'dimensions', 'headerName' => __('purchasing.copy.dimensions_mm'), 'type' => 'text', 'minWidth' => 165, 'flex' => 1.2, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
-                ['field' => 'qty', 'headerName' => __('purchasing.copy.qty'), 'type' => 'number', 'width' => 85, 'minWidth' => 75, 'sortable' => true, 'filter' => 'number'],
+                ['field' => 'qty', 'headerName' => __('purchasing.copy.order_quantity'), 'type' => 'number', 'width' => 120, 'minWidth' => 105, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'weight_unit', 'headerName' => __('purchasing.copy.weight_unit_kg_e8ab70'), 'type' => 'number', 'width' => 125, 'minWidth' => 110, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'total_weight', 'headerName' => __('purchasing.copy.total_weight'), 'type' => 'number', 'width' => 125, 'minWidth' => 110, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'remark', 'headerName' => __('purchasing.copy.remark'), 'type' => 'text', 'minWidth' => 150, 'flex' => 1, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
@@ -305,6 +338,7 @@ final class ProcurementDetailLocalGrids
         iterable $items,
         RegionalDisplayFormatter $formatter,
         ?Request $request = null,
+        ?Shipment $shipment = null,
     ): array {
         $map = new GridColumnMap([
             GridColumn::text('po_number'),
@@ -316,7 +350,7 @@ final class ProcurementDetailLocalGrids
             GridColumn::text('notes'),
         ]);
 
-        $built = LocalGridRows::make($map, $items, static function (ShipmentItem $item, int $idx) use ($formatter, $request): array {
+        $built = LocalGridRows::make($map, $items, static function (ShipmentItem $item, int $idx) use ($formatter, $request, $shipment): array {
             $po = $item->purchaseOrder;
             $prItem = $item->quotationItem?->prItem;
             $pr = $prItem?->purchaseRequisition;
@@ -336,6 +370,20 @@ final class ProcurementDetailLocalGrids
             }
             $specs = implode(' | ', $specParts);
 
+            $actions = [];
+            if ($shipment !== null && $item->id !== null) {
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: PortalPath::routePath(
+                        'purchasing.shipments.lines.show',
+                        ['shipment' => $shipment, 'shipmentItem' => $item],
+                        $request,
+                    ),
+                    primary: true,
+                );
+            }
+
             return GridResponse::row(
                 id: 'ship-item-'.(string) ($item->id ?? ($idx + 1)),
                 cells: [
@@ -351,6 +399,7 @@ final class ProcurementDetailLocalGrids
                     'actual_weight' => GridCells::number($item->actual_weight_kg, formatted: $formatter->number(NumberFormat::maxDecimals($item->actual_weight_kg), 'decimal').' Kg'),
                     'notes' => GridCells::text($item->notes, $item->notes ?: '-'),
                 ],
+                actions: $actions,
             );
         });
 
@@ -376,6 +425,7 @@ final class ProcurementDetailLocalGrids
         iterable $items,
         RegionalDisplayFormatter $formatter,
         ?Request $request = null,
+        ?Shipment $shipment = null,
     ): array {
         $map = new GridColumnMap([
             GridColumn::number('line_no'),
@@ -386,10 +436,24 @@ final class ProcurementDetailLocalGrids
             GridColumn::text('notes'),
         ]);
 
-        $built = LocalGridRows::make($map, $items, static function (ShipmentItem $item, int $idx) use ($formatter, $request): array {
+        $built = LocalGridRows::make($map, $items, static function (ShipmentItem $item, int $idx) use ($formatter, $request, $shipment): array {
             $po = $item->purchaseOrder;
             $prItem = $item->quotationItem?->prItem;
             $poUrl = $po ? PortalPath::routePath('supplier.purchase-orders.show', $po, $request) : null;
+
+            $actions = [];
+            if ($shipment !== null && $item->id !== null) {
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: PortalPath::routePath(
+                        'supplier.shipments.lines.show',
+                        ['shipment' => $shipment, 'shipmentItem' => $item],
+                        $request,
+                    ),
+                    primary: true,
+                );
+            }
 
             return GridResponse::row(
                 id: 'sup-ship-item-'.(string) ($item->id ?? ($idx + 1)),
@@ -403,12 +467,13 @@ final class ProcurementDetailLocalGrids
                     'actual_weight' => GridCells::number($item->actual_weight_kg, formatted: $formatter->number(NumberFormat::maxDecimals($item->actual_weight_kg), 'decimal').' Kg'),
                     'notes' => GridCells::text($item->notes, $item->notes ?: '-'),
                 ],
+                actions: $actions,
             );
         });
 
         return [
             'columns' => [
-                ['field' => 'line_no', 'headerName' => __('shipments.copy.no'), 'type' => 'number', 'width' => 56, 'minWidth' => 52, 'sortable' => true, 'filter' => false],
+                ['field' => 'line_no', 'headerName' => __('shipments.copy.no'), 'type' => 'number', 'width' => 56, 'minWidth' => 52, 'sortable' => true, 'filter' => 'number'],
                 ['field' => 'po_number', 'headerName' => __('shipments.copy.po_reference'), 'type' => 'link', 'width' => 160, 'minWidth' => 140, 'sortable' => true, 'filter' => 'text', 'searchable' => true],
                 ['field' => 'material_name', 'headerName' => __('shipments.copy.material_name'), 'type' => 'text', 'minWidth' => 200, 'flex' => 1.6, 'sortable' => true, 'filter' => 'text', 'searchable' => true, 'nameColumn' => true],
                 ['field' => 'shipped_qty', 'headerName' => __('shipments.copy.shipped_qty'), 'type' => 'number', 'width' => 130, 'minWidth' => 110, 'sortable' => true, 'filter' => 'number'],
@@ -426,6 +491,8 @@ final class ProcurementDetailLocalGrids
     public static function supplierContactHistory(
         iterable $requests,
         RegionalDisplayFormatter $formatter,
+        ?User $vendor = null,
+        ?Request $request = null,
     ): array {
         $map = new GridColumnMap([
             GridColumn::datetime('submitted_at'),
@@ -435,9 +502,9 @@ final class ProcurementDetailLocalGrids
             GridColumn::text('notes'),
         ]);
 
-        $built = LocalGridRows::make($map, $requests, static function (SupplierChangeRequest $item, int $idx) use ($formatter): array {
+        $built = LocalGridRows::make($map, $requests, static function (SupplierChangeRequest $item, int $idx) use ($formatter, $vendor, $request): array {
             $proposed = $item->proposed_data ?? [];
-            $primary = (string) ($proposed['pic_name'] ?? '—');
+            $primary = (string) ($proposed['pic_name'] ?? '-');
             $details = [];
             if (filled($proposed['pic_email'] ?? null)) {
                 $details[] = (string) $proposed['pic_email'];
@@ -451,6 +518,20 @@ final class ProcurementDetailLocalGrids
                 }
             }
             $submittedAt = $item->requested_at ?? $item->created_at;
+
+            $actions = [];
+            if ($vendor !== null && $item->id !== null) {
+                $actions[] = GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: PortalPath::routePath(
+                        'purchasing.import-suppliers.history.show',
+                        ['vendor' => $vendor, 'changeRequest' => $item],
+                        $request,
+                    ),
+                    primary: true,
+                );
+            }
 
             return GridResponse::row(
                 id: 'contact-req-'.(string) ($item->id ?? ($idx + 1)),
@@ -472,9 +553,10 @@ final class ProcurementDetailLocalGrids
                             formatted: $formatter->timestamp($item->reviewed_at, 'datetime'),
                             subtitle: __('supplier_contact.common.by', ['name' => $item->reviewer->name]),
                         )
-                        : GridCells::text(null, '–'),
-                    'notes' => GridCells::text($item->review_notes, $item->review_notes ?: '–'),
+                        : GridCells::text(null, '-'),
+                    'notes' => GridCells::text($item->review_notes, $item->review_notes ?: '-'),
                 ],
+                actions: $actions,
             );
         });
 

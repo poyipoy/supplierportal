@@ -1,16 +1,26 @@
 /**
  * Command bar behaviour for <x-ui.ag-grid command-bar> (Grid-First Workspace Contract).
  *
- * - Find: icon toggle that reveals an inline `<search>` field; the field doubles as the grid's
- *   external filter host (`[data-adasi-grid-find]`), so typing reuses `bindExternalFilterBar`.
- * - Clear filters: one command for search, scope and column filters; `aria-disabled` keeps its
- *   position and focus when nothing is filtered.
- * - Scope chips: server-rendered chips for deep-link criteria that have no visible column filter.
- * - Menus: a native `showModal()` opened from a menu item would return focus to a hidden item,
- *   so the item's menu trigger takes focus first.
+ * - Find: magnifying glass button (`f` / `/`) opens `<x-ui.infor-search-dialog>` (`<Title> - Search`)
+ *   instead of expanding an inline input in the command bar. All Fields keyword shows a removable
+ *   Search chip; per-column search syncs cleanly with QBE `filters` (`contains` / `eq`).
+ * - External scope params (`[data-adasi-grid-find]` hidden host): still drives `extraParams` and
+ *   removable scope chips.
+ * - Clear filters: resets search, scope, and column filters uniformly; `aria-disabled` preserves layout.
+ * - Menus: returns focus to the popover menu trigger before opening dialogs.
  */
 
+import { parseJsonScript } from './adasi-ag-dom.js';
+import { createInforSearchDialog } from '../infor-search-dialog.js';
+import {
+    buildAgGridZoomItemsFetcher,
+    buildGridSearchFields,
+    resolveGridSearchOperator,
+    resolveInitialGridSearchState,
+} from './adasi-ag-search-dialog.js';
+
 const FIND_SELECTOR = '[data-adasi-grid-find]';
+const SEARCH_DIALOG_SELECTOR = '[data-adasi-search-dialog]';
 const COMMAND_ITEM_SELECTOR = '[data-ui-dropdown-menu] .dropdown-item';
 
 export function isCommandBarGrid(container) {
@@ -74,74 +84,84 @@ export function bindGridCommands({ container, controller, doc, win, i18n = {}, a
     const CustomEvt = win?.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
 
     const findEl = container.querySelector(FIND_SELECTOR);
+    const searchDialogEl = container.querySelector(SEARCH_DIALOG_SELECTOR);
+    const isLocalFind = findEl?.dataset?.adasiGridLocalFind === 'true'
+        || controller.mode === 'local';
     const findToggle = container.querySelector('[data-adasi-grid-find-toggle]');
-    const findInput = findEl?.querySelector?.('[data-adasi-grid-find-input]') || null;
-    const clearAllBtn = container.querySelector('[data-adasi-grid-clear-all]');
+    const findInput = container.querySelector('[data-adasi-grid-find-input]') || null;
+    const clearAllBtns = Array.from(container.querySelectorAll?.('[data-adasi-grid-clear-all]') || []);
+    const clearAllBtn = clearAllBtns[0] || null;
     const scopeStrip = container.querySelector('[data-adasi-grid-scope-chips]');
 
-    const dispatchChange = (reason) => {
-        if (!findEl || !CustomEvt) return;
-        findEl.dispatchEvent(new CustomEvt('adasi:filter-bar:change', { bubbles: false, detail: { reason } }));
+    let lastSearchField = null;
+    let activeModalColumn = null;
+
+    const getColumnsMeta = () => {
+        const fromController = controller.getSearchMeta?.();
+        if (fromController && Array.isArray(fromController.columns)) {
+            return fromController;
+        }
+        const config = parseJsonScript(container.querySelector?.('script[data-adasi-grid-config]')) || {};
+        const columns = Array.isArray(config.columns) ? config.columns : [];
+        const columnMetaMap = Object.fromEntries(
+            columns
+                .map((c) => [String(c?.colId || c?.field || ''), c])
+                .filter(([k]) => Boolean(k)),
+        );
+        return { columns, columnMetaMap };
+    };
+
+    const getSearchTerm = () => {
+        const qs = controller.getQueryState?.();
+        if (qs && typeof qs.search === 'string') return qs.search.trim();
+        return String(findInput?.value || '').trim();
+    };
+
+    const syncFindToggleState = () => {
+        if (!findToggle) return;
+        const qs = controller.getQueryState?.() || {};
+        const hasKeyword = !isBlank(getSearchTerm());
+        const hasColFromModal = Boolean(activeModalColumn && qs.filters && Object.prototype.hasOwnProperty.call(qs.filters, activeModalColumn));
+        if (!hasColFromModal) activeModalColumn = null;
+        findToggle.setAttribute('aria-pressed', (hasKeyword || hasColFromModal) ? 'true' : 'false');
+    };
+
+    const ensureSearchChip = () => {
+        if (!scopeStrip || !doc?.createElement) return null;
+        let chip = scopeStrip.querySelector?.('[data-adasi-grid-search-chip]') || null;
+        if (!chip) {
+            chip = doc.createElement('span');
+            chip.className = 'ui-filter-chip';
+            chip.setAttribute('data-adasi-grid-search-chip', 'true');
+            chip.hidden = true;
+
+            const keySpan = doc.createElement('span');
+            keySpan.className = 'ui-filter-chip__key';
+            keySpan.setAttribute('data-adasi-grid-search-chip-key', '');
+
+            const valSpan = doc.createElement('span');
+            valSpan.className = 'ui-filter-chip__value';
+            valSpan.setAttribute('data-adasi-grid-search-chip-val', '');
+
+            const removeBtn = doc.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'ui-filter-chip__remove ui-focus-ring';
+            removeBtn.setAttribute('data-adasi-grid-search-remove', 'true');
+            removeBtn.textContent = '×';
+
+            chip.append(keySpan, valSpan, removeBtn);
+            scopeStrip.append(chip);
+        }
+        return chip;
     };
 
     const syncClearAll = () => {
-        if (!clearAllBtn) return;
-        const active = hasActiveCriteria(controller.getQueryState?.(), findEl);
-        clearAllBtn.setAttribute('aria-disabled', active ? 'false' : 'true');
+        if (clearAllBtns.length === 0) return;
+        const active = hasActiveCriteria(controller.getQueryState?.(), findEl)
+            || !isBlank(getSearchTerm());
+        clearAllBtns.forEach((btn) => btn.setAttribute('aria-disabled', active ? 'false' : 'true'));
     };
 
-    // --- Find -------------------------------------------------------------------------------
-    const isFindOpen = () => Boolean(findEl && findToggle && !findEl.hidden);
-    const setFindOpen = (open, { focus = false } = {}) => {
-        if (!findEl || !findToggle) return;
-        findEl.hidden = !open;
-        findToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open && focus) safeFocus(findInput);
-    };
-    const hasFindValue = () => !isBlank(findInput?.value);
-
-    listen(findToggle, 'click', () => {
-        if (!isFindOpen()) {
-            setFindOpen(true, { focus: true });
-        } else if (hasFindValue()) {
-            // The field stays open while it filters the table; the toggle only returns focus to it.
-            safeFocus(findInput);
-        } else {
-            setFindOpen(false);
-        }
-    });
-
-    listen(findInput, 'keydown', (event) => {
-        if (event.isComposing || event.keyCode === 229) return;
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            dispatchChange('enter');
-            return;
-        }
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (hasFindValue()) {
-            findInput.value = '';
-            dispatchChange('reset');
-            syncClearAll();
-            return;
-        }
-        setFindOpen(false);
-        safeFocus(findToggle);
-    });
-
-    listen(findEl, 'focusout', (event) => {
-        const next = event.relatedTarget;
-        if (!findToggle || hasFindValue()) return;
-        if (next && (findEl.contains?.(next) || next === findToggle)) return;
-        setFindOpen(false);
-    });
-
-    listen(findEl, 'input', () => syncClearAll());
-    listen(container, 'adasi:grid:open-find', () => setFindOpen(true, { focus: true }));
-
-    // --- Scope chips ------------------------------------------------------------------------
     const scopeInputs = (name) => [...(findEl?.querySelectorAll?.('[data-adasi-grid-scope-input]') || [])]
         .filter((input) => input.getAttribute?.('name') === name);
 
@@ -154,10 +174,113 @@ export function bindGridCommands({ container, controller, doc, win, i18n = {}, a
             chip.hidden = !active;
             if (active) visible += 1;
         });
+
+        const term = getSearchTerm();
+        const searchChip = term !== '' ? ensureSearchChip() : scopeStrip.querySelector?.('[data-adasi-grid-search-chip]');
+        if (searchChip) {
+            if (term !== '') {
+                const keyEl = searchChip.querySelector?.('[data-adasi-grid-search-chip-key]');
+                const valEl = searchChip.querySelector?.('[data-adasi-grid-search-chip-val]');
+                const rmBtn = searchChip.querySelector?.('[data-adasi-grid-search-remove]');
+                const keyText = i18n?.search_dialog?.active_chip_key || 'Search';
+                const rmTpl = i18n?.search_dialog?.clear_active_search || 'Clear active search: :value';
+                if (keyEl) keyEl.textContent = `${keyText}:`;
+                if (valEl) valEl.textContent = term;
+                if (rmBtn) rmBtn.setAttribute('aria-label', String(rmTpl).replace(':value', term));
+                searchChip.hidden = false;
+                visible += 1;
+            } else {
+                searchChip.hidden = true;
+            }
+        }
+
         scopeStrip.hidden = visible === 0;
     };
 
+    const syncSearchUi = () => {
+        syncScopeChips();
+        syncFindToggleState();
+        syncClearAll();
+    };
+
+    const dispatchScopeRemove = () => {
+        if (!findEl || !CustomEvt) return;
+        findEl.dispatchEvent(new CustomEvt('adasi:filter-bar:change', { bubbles: false, detail: { reason: 'remove' } }));
+    };
+
+    const applyGlobalSearch = (rawValue) => {
+        const term = String(rawValue ?? '').trim();
+        lastSearchField = '__all__';
+        if (findInput) findInput.value = term;
+        if (typeof controller.setSearch === 'function') {
+            controller.setSearch(term, { reload: true });
+        } else if (isLocalFind) {
+            controller.api?.setGridOption?.('quickFilterText', term);
+        } else if (findEl && CustomEvt) {
+            findEl.dispatchEvent(new CustomEvt('adasi:filter-bar:change', { bubbles: false, detail: { reason: term ? 'enter' : 'reset' } }));
+        }
+        syncSearchUi();
+    };
+
+    const applySearchSelection = ({ field, value, exact }) => {
+        if (field === '__all__') {
+            applyGlobalSearch(value);
+            return;
+        }
+        const { columnMetaMap } = getColumnsMeta();
+        lastSearchField = field;
+        activeModalColumn = value !== '' ? field : null;
+        if (typeof controller.setColumnSearchFilter === 'function') {
+            const op = resolveGridSearchOperator(columnMetaMap[field] || {}, exact);
+            controller.setColumnSearchFilter(field, value === '' ? null : { op, val: value });
+        }
+        syncSearchUi();
+    };
+
+    const searchDialog = searchDialogEl
+        ? createInforSearchDialog({
+            dialogEl: searchDialogEl,
+            getTitle: () => {
+                const config = parseJsonScript(container.querySelector?.('script[data-adasi-grid-config]')) || {};
+                return config.title || searchDialogEl.dataset?.searchTitleBase || '';
+            },
+            getFields: () => {
+                const { columns } = getColumnsMeta();
+                return buildGridSearchFields(columns, { localMode: isLocalFind });
+            },
+            getInitialState: () => {
+                const { columns } = getColumnsMeta();
+                const fields = buildGridSearchFields(columns, { localMode: isLocalFind });
+                return resolveInitialGridSearchState({
+                    queryState: { ...(controller.getQueryState?.() || {}), search: getSearchTerm() },
+                    fields,
+                    lastFieldKey: lastSearchField,
+                });
+            },
+            onApply: applySearchSelection,
+            getZoomItems: buildAgGridZoomItemsFetcher({ controller, isLocalFind, win }),
+            i18n: i18n?.search_dialog || {},
+            doc,
+            win,
+        })
+        : null;
+
+    if (searchDialog) {
+        cleanups.push(() => searchDialog.destroy());
+    }
+
+    listen(findToggle, 'click', () => searchDialog?.open(findToggle));
+    listen(container, 'adasi:grid:open-find', () => searchDialog?.open(findToggle));
+
     listen(scopeStrip, 'click', (event) => {
+        const searchRemove = event.target?.closest?.('[data-adasi-grid-search-remove]');
+        if (searchRemove) {
+            applyGlobalSearch('');
+            const firstVisibleChip = scopeStrip.querySelector?.('[data-adasi-grid-scope-chip]:not([hidden]) [data-adasi-grid-scope-remove]');
+            safeFocus(firstVisibleChip || findToggle || clearAllBtn);
+            return;
+        }
+
         const button = event.target?.closest?.('[data-adasi-grid-scope-remove]');
         if (!button) return;
         const chip = button.closest('[data-adasi-grid-scope-chip]');
@@ -168,19 +291,25 @@ export function bindGridCommands({ container, controller, doc, win, i18n = {}, a
         const remaining = before.filter((node) => node !== chip);
         const nextChip = remaining[Math.min(Math.max(index, 0), remaining.length - 1)] || null;
         safeFocus(nextChip?.querySelector?.('[data-adasi-grid-scope-remove]') || findToggle || clearAllBtn);
-        dispatchChange('remove');
+        dispatchScopeRemove();
         syncClearAll();
     });
 
     // --- Clear filters ----------------------------------------------------------------------
-    listen(clearAllBtn, 'click', () => {
-        if (clearAllBtn.getAttribute('aria-disabled') === 'true') return;
-        controller.clearFilters?.();
-        syncScopeChips();
-        if (!hasFindValue() && !findEl?.contains?.(doc?.activeElement)) setFindOpen(false);
-        syncClearAll();
-        announce(i18n?.a11y?.filters_cleared || 'All filters cleared');
-    });
+    for (const btn of clearAllBtns) {
+        listen(btn, 'click', () => {
+            if (btn.getAttribute('aria-disabled') === 'true') return;
+            lastSearchField = '__all__';
+            activeModalColumn = null;
+            if (findInput) findInput.value = '';
+            if (isLocalFind) {
+                controller.api?.setGridOption?.('quickFilterText', '');
+            }
+            controller.clearFilters?.();
+            syncSearchUi();
+            announce(i18n?.a11y?.filters_cleared || 'All filters cleared');
+        });
+    }
 
     // --- Menu focus return ------------------------------------------------------------------
     const commandsEl = container.querySelector('[data-adasi-grid-commands]');
@@ -193,12 +322,10 @@ export function bindGridCommands({ container, controller, doc, win, i18n = {}, a
     }, true);
 
     listen(container, 'adasi:ag-grid:loaded', () => {
-        syncScopeChips();
-        syncClearAll();
+        syncSearchUi();
     });
 
-    syncScopeChips();
-    syncClearAll();
+    syncSearchUi();
 
     return () => {
         for (const fn of cleanups.splice(0)) {

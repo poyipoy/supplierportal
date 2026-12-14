@@ -119,8 +119,8 @@
                     </div>
                 </div>
 
-                {{-- Step 2: Shape & Quantity (Grid 2-kolom) --}}
-                <div class="tw:grid tw:grid-cols-2 tw:gap-3">
+                {{-- Step 2: Shape, Order Quantity & Unit --}}
+                <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-3">
                     <div>
                         <label for="mmShape" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.shape') }} <span class="tw:text-error">*</span>
@@ -135,9 +135,51 @@
 
                     <div>
                         <label for="mmQuantity" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                            {{ __('purchasing.copy.qty') }} <span class="tw:text-error">*</span>
+                            {{ __('purchasing.copy.order_quantity') }} <span class="tw:text-error">*</span>
                         </label>
-                        <input type="number" id="mmQuantity" min="1" step="1" value="1" class="ui-input ui-input--sm tw:text-center tw:mt-1" required>
+                        <input type="number" id="mmQuantity" min="1" step="1" value="1" class="ui-input ui-input--sm tw:text-end tw:mt-1" required>
+                    </div>
+
+                    @php
+                        $mmUnitsLookupUrl = \App\Support\PortalPath::routePath('ui.lookups.index', ['entity' => 'units']);
+                        $mmUnitsBrowseLabel = __('table.lookup.browse_action', ['entity' => __('table.lookup.titles.units')]);
+                    @endphp
+                    <div>
+                        <label for="mmUnit" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            {{ __('purchasing.copy.unit') }}
+                        </label>
+                        <div
+                            class="ui-browse-field ui-browse-field--text tw:mt-1"
+                            data-ui-browse-field
+                            data-lookup-entity="units"
+                            data-lookup-url="{{ $mmUnitsLookupUrl }}"
+                            data-lookup-mode="text"
+                            data-lookup-value-key="code"
+                            data-lookup-title="{{ __('table.lookup.titles.units') }}"
+                        >
+                            <input
+                                type="text"
+                                id="mmUnit"
+                                class="ui-input ui-input--sm ui-browse-field__input"
+                                data-ui-browse-value
+                                data-ui-browse-display
+                                value="pcs"
+                                readonly
+                                maxlength="10"
+                                autocomplete="off"
+                            >
+                            <div class="ui-browse-field__controls">
+                                <button
+                                    type="button"
+                                    class="ui-browse-field__btn ui-browse-field__btn--zoom ui-focus-ring"
+                                    data-ui-browse-trigger
+                                    aria-label="{{ $mmUnitsBrowseLabel }}"
+                                    data-ui-tooltip="{{ $mmUnitsBrowseLabel }} (Ctrl+B)"
+                                >
+                                    <x-ui.icon name="text-search" size="xs" aria-hidden="true" />
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -173,10 +215,7 @@
                         <label for="mmWeightNeeded" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             {{ __('purchasing.copy.weight_unit_kg_e8ab70') }}
                         </label>
-                        <div class="ui-input-group ui-input-group--sm tw:mt-1">
-                            <input type="number" step="0.0001" id="mmWeightNeeded" class="ui-input tw:text-end ui-tabular-nums" value="0.0000">
-                            <span class="ui-input-group-text">kg/unit</span>
-                        </div>
+                        <input type="number" step="0.0001" id="mmWeightNeeded" class="ui-input ui-input--sm tw:text-end ui-tabular-nums tw:mt-1" value="0.0000">
                         <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
                             Total: <strong id="mmTotalWeightDisplay" class="ui-tabular-nums tw:text-on-surface">0.0000 kg</strong>
                         </div>
@@ -187,12 +226,7 @@
                         <label for="mmHsCode" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                             HS Code
                         </label>
-                        <div class="tw:flex tw:items-center tw:gap-2 tw:mt-1">
-                            <input type="text" id="mmHsCode" class="ui-input ui-input--sm" placeholder="7228.xx.xx">
-                            <span id="mmHsBadge" class="ui-status-chip ui-status-chip--neutral tw:text-ui-xs tw:whitespace-nowrap">
-                                Otomatis
-                            </span>
-                        </div>
+                        <input type="text" id="mmHsCode" class="ui-input ui-input--sm tw:mt-1" placeholder="7228.xx.xx">
                     </div>
                 </div>
 

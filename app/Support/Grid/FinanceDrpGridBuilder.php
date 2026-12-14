@@ -15,6 +15,7 @@ use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
 use App\Support\Money;
 use App\Support\PortalPath;
+use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -316,6 +317,15 @@ final class FinanceDrpGridBuilder
                 'entityType' => 'local-invoice',
                 'hash' => $inv->getRouteKey(),
             ], $request),
+            actions: [
+                GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: PortalPath::routePath('finance.invoices.show', $inv, $request),
+                    method: 'GET',
+                    primary: true,
+                ),
+            ],
             selectable: true,
             extraMeta: [
                 'amount_raw' => $netExact,
@@ -653,6 +663,15 @@ final class FinanceDrpGridBuilder
                     'amount' => GridCells::money($exactAmount, $this->formatIdr($exactAmount), 'IDR', 2),
                 ],
                 selectable: true,
+                actions: [
+                    GridAction::make(
+                        key: 'detail',
+                        label: __('common.actions.details'),
+                        url: PortalPath::routePath('finance.ga-claims.show', $claim, $request),
+                        method: 'GET',
+                        primary: true,
+                    ),
+                ],
                 extraMeta: [
                     'amount_raw' => $exactAmount,
                     'currency' => 'IDR',
@@ -858,6 +877,11 @@ final class FinanceDrpGridBuilder
                 ],
             );
         }
+
+        PurchasingNavigation::rememberRowWindow(
+            ($readOnly ? 'purchasing' : 'finance').'.drp.'.($batchType === PaymentBatch::TYPE_GA ? 'ga' : 'supplier'),
+            $rows,
+        );
 
         return ['page' => $page, 'rows' => $rows, 'totals' => $totals];
     }
@@ -1196,6 +1220,8 @@ final class FinanceDrpGridBuilder
         foreach ($page->rows as $batch) {
             $rows[] = $this->mapPaidRow($batch, $request, $readOnly);
         }
+
+        PurchasingNavigation::rememberRowWindow(($readOnly ? 'purchasing' : 'finance').'.drp.paid.index', $rows);
 
         return ['page' => $page, 'rows' => $rows, 'totals' => $totals];
     }

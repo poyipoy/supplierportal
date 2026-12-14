@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Traits\HasHashids;
 use Illuminate\Database\Eloquent\Model;
 
 class LocalInvoiceGoodsReceipt extends Model
 {
+    use HasHashids;
+
     public const STATE_RESERVED = 'RESERVED';
 
     public const STATE_CONSUMED = 'CONSUMED';
