@@ -327,7 +327,7 @@ function createLookupModalController(modalEl) {
         const restoreFocus = tbodyEl.contains(activeEl);
         const restoreCheckboxFocus = restoreFocus && activeEl?.type === 'checkbox';
         tbodyEl.replaceChildren();
-        const colSpan = state.columns.length + 2;
+        const colSpan = Math.max(state.columns.length + 2, colgroupEl?.children.length || 0, theadEl?.querySelector('tr')?.children.length || 0, 1);
 
         const renderStateRow = (msg) => {
             const tr = document.createElement('tr');
@@ -602,6 +602,9 @@ function createLookupModalController(modalEl) {
         state.pendingOps.clear();
         seedSelectionFromField(fieldEl, fieldMode, multiPick, state.selectedMap);
 
+        theadEl?.replaceChildren(); colgroupEl?.replaceChildren(); tbodyEl?.replaceChildren();
+        if (colgroupEl?.dataset) delete colgroupEl.dataset.lookupLayoutKey;
+        if (tableEl) { tableEl.style.width = ''; tableEl.style.minWidth = ''; }
         renderLookupContextBar(contextBarEl, null);
         searchToggle?.setAttribute('aria-pressed', 'false');
         cornerFilterBtn?.setAttribute('aria-pressed', 'true');

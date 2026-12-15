@@ -172,7 +172,7 @@ test('renderTypedCellElement renders all PR-03 cell types via pure DOM with full
     assert.equal(unsafeLink.findAll((n) => n.tagName === 'A').length, 0);
     assert.equal(unsafeLink.findAll((n) => n.tagName === 'SPAN')[0].textContent, 'Click me');
 
-    // 3. Status cell — .ui-status-chip + normalized tone + cloned Lucide SVG (non-color cue)
+    // 3. Status cell — .ui-status-chip + normalized tone without embedded icon
     const statusEl = renderTypedCellElement({
         type: 'status',
         cell: { type: 'status', raw: 'active', label: 'Active', tone: 'primary', icon: 'truck' },
@@ -180,7 +180,7 @@ test('renderTypedCellElement renders all PR-03 cell types via pure DOM with full
     }).el;
     const chip = statusEl.findAll((n) => n.classList.contains('ui-status-chip'))[0];
     assert.ok(chip.classList.contains('ui-status-chip--info'));
-    assert.equal(chip.findAll((n) => n.tagName === 'SVG')[0].getAttribute('data-icon-name'), 'truck');
+    assert.equal(chip.findAll((n) => n.tagName === 'SVG').length, 0);
     assert.equal(normalizeStatusTone('danger'), 'error');
     assert.equal(normalizeStatusTone('unknown'), 'neutral');
 

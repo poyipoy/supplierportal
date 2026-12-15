@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use Illuminate\Http\Request;
 
 class PortalContext
@@ -17,6 +18,13 @@ class PortalContext
 
     public static function dashboard(User $user, bool $absolute = false): string
     {
+        $menuAccess = app(MenuAccessService::class);
+        if ($menuAccess->isEnforcementEnabled() && $menuAccess->isStorageReady()) {
+            $resolved = $menuAccess->resolveLandingUrl($user, absolute: $absolute);
+
+            return $resolved ?? route('dashboard', absolute: $absolute);
+        }
+
         if ($user->isFinance()) {
             return route('finance.dashboard', absolute: $absolute);
         }

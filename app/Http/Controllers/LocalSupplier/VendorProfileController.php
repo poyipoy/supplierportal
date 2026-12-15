@@ -102,6 +102,13 @@ class VendorProfileController extends Controller
 
         $service->submitChangeRequest($request->user(), $proposedData, $changeType);
 
+        // The Flush profile and bank forms submit with data-async-submit: they need the redirect as JSON.
+        if ($request->expectsJson()) {
+            session()->flash('success', __('local_procurement.vendor_ui.change_submitted'));
+
+            return response()->json(['redirect' => route('local-supplier.vendor-profile.show')]);
+        }
+
         return back()->with('success', __('local_procurement.vendor_ui.change_submitted'));
     }
 

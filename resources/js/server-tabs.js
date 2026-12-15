@@ -184,7 +184,8 @@ function init(containerSelector, options = {}) {
         const retryBtn = e.target.closest('[data-mmt-retry-url]');
         if (retryBtn) {
             e.preventDefault();
-            const retryUrl = retryBtn.getAttribute('data-mmt-retry-url');
+            const rawRetryUrl = retryBtn.getAttribute('data-mmt-retry-url');
+            const retryUrl = rawRetryUrl ? resolveInternalServerTabUrl(rawRetryUrl) : '';
             if (retryUrl) {
                 fetchAndSwap(state, retryUrl, false);
             }
@@ -249,7 +250,8 @@ function init(containerSelector, options = {}) {
             e.preventDefault();
             const formData = new FormData(form);
             const params = new URLSearchParams(formData);
-            const actionUrl = form.getAttribute('action') || window.location.pathname;
+            const rawActionUrl = form.getAttribute('action') || window.location.pathname;
+            const actionUrl = resolveInternalServerTabUrl(rawActionUrl);
             const sep = actionUrl.includes('?') ? '&' : '?';
             const queryString = params.toString();
             const url = queryString ? `${actionUrl}${sep}${queryString}` : actionUrl;
@@ -337,7 +339,7 @@ function init(containerSelector, options = {}) {
                 window.history.go(allowed === false ? -direction : direction);
                 return;
             }
-            const loaded = await fetchAndSwap(state, window.location.href, false, targetIndex);
+            const loaded = await fetchAndSwap(state, resolveInternalServerTabUrl(window.location.href), false, targetIndex);
             if (!loaded && state.options.managedHistory && Number.isInteger(targetIndex) && previousIndex !== targetIndex) {
                 state.restoringHistory = true;
                 window.history.go(previousIndex - targetIndex);
@@ -674,7 +676,9 @@ async function fetchAndSwap(state, url, pushHistory, historyIndex = null, source
         controller.abort();
     }, resolveTimeoutMs());
 
+    let fetchedData = null;
     try {
+        try {
         const response = await fetch(url, {
             headers: { ...FRAGMENT_REQUEST_HEADERS },
             signal: controller.signal,
@@ -713,8 +717,8 @@ async function fetchAndSwap(state, url, pushHistory, historyIndex = null, source
         // A newer click may have taken over while the body was being read; never paint stale content over it.
         if (state.abortController !== controller) return false;
 
-        applyData(state, container, tableTarget, data, url, pushHistory, options, historyIndex, navOptions);
-        return true;
+        clearTimeout(timeoutId);
+        fetchedData = data;
     } catch (err) {
         clearTimeout(timeoutId);
         if (err.name === 'AbortError' && !isTimeout) return false; // Intentional cancellation
@@ -756,6 +760,16 @@ async function fetchAndSwap(state, url, pushHistory, historyIndex = null, source
             options.onError?.(err);
         }
         return false;
+    }
+
+        if (state.abortController !== controller || !fetchedData) return false;
+
+        try {
+            applyData(state, container, tableTarget, fetchedData, url, pushHistory, options, historyIndex, navOptions);
+        } catch (applyErr) {
+            window.AdasiDebug?.error('[AdasiServerTabs] Post-swap hook error:', applyErr);
+        }
+        return true;
     } finally {
         clearTimeout(timeoutId);
         if (state.abortController === controller) {

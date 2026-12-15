@@ -51,6 +51,7 @@ return [
     'exchange_rates' => 'Exchange Rates',
     'materials' => 'Materials and HS Code',
     'auth_audit' => 'Authentication Audit',
+    'menu_access' => 'Menu Access',
     'maintenance' => 'Maintenance',
     'users' => 'Users',
     'user_management' => 'User Management',
@@ -153,6 +154,7 @@ return [
     'quick' => [
         'dashboard' => 'Dashboard',
         'users' => 'Users',
+        'menu_access' => 'Menu Access',
         'registrations' => 'Supplier Registrations',
         'exchange_rates' => 'Exchange Rates',
         'materials' => 'Materials and HS Code',

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
     extractDistinctZoomItems,
     filterAndSortZoomRows,
@@ -1000,6 +1002,60 @@ test('openSearchZoomModal interactive operator menu executes operators, preserve
     assert.equal(f.theadEl.querySelector('[data-zoom-op-btn="code"]').textContent, '[A]');
     assert.equal(f.tbodyEl.children.length, 3);
     assert.ok(seenRequests.some((r) => r.filters?.qty?.op === 'between' && r.filters?.qty?.val === '20'));
+
+    ctrl.close();
+});
+
+test('loading/empty/error state row clears stale columns on reopen and centers horizontally and vertically', async () => {
+    const css = readFileSync(resolve(process.cwd(), 'resources/css/app.css'), 'utf8');
+    assert.match(css, /\.ui-lookup-modal__table:has\(>\s*tbody\s*>\s*tr\s*>\s*\.ui-lookup-modal__state\)\s*\{[^}]*height:\s*100%/);
+    assert.match(css, /\.ui-lookup-modal__state\s*\{[^}]*text-align:\s*center[^}]*vertical-align:\s*middle/s);
+
+    const f = createZoomLookupFixture();
+    // Simulate stale thead/colgroup/table width left over from a previous session
+    const staleTr = f.doc.createElement('tr');
+    for (let i = 0; i < 7; i += 1) {
+        staleTr.appendChild(f.doc.createElement('th'));
+        f.colgroupEl.appendChild(f.doc.createElement('col'));
+    }
+    const tableEl = f.zoomDialogEl.querySelector('[data-zoom-table]');
+    f.theadEl.appendChild(staleTr);
+    tableEl.style.width = '900px';
+
+    let resolveFetch;
+    const ctrl = openSearchZoomModal({
+        dialogEl: f.zoomDialogEl,
+        title: 'Comparable Purchase Requisitions',
+        fieldKey: '__all__',
+        fetchItems: () => new Promise((r) => { resolveFetch = r; }),
+        doc: f.doc,
+        win: { innerWidth: 1280, innerHeight: 800 },
+    });
+
+    assert.equal(f.theadEl.children.length, 0);
+    assert.equal(f.colgroupEl.children.length, 0);
+    assert.equal(tableEl.style.width, '');
+    const stateTd = f.tbodyEl.querySelector('.ui-lookup-modal__state');
+    assert.ok(stateTd);
+    assert.equal(stateTd.colSpan, 3);
+
+    resolveFetch({
+        columns: [
+            { key: 'a', label: 'A', type: 'text', filter_type: 'text' },
+            { key: 'b', label: 'B', type: 'text', filter_type: 'text' },
+            { key: 'c', label: 'C', type: 'text', filter_type: 'text' },
+            { key: 'd', label: 'D', type: 'text', filter_type: 'text' },
+            { key: 'e', label: 'E', type: 'text', filter_type: 'text' },
+        ],
+        rows: [],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // When 5 data columns (+2 utility = 7) are rendered and state is empty, colSpan spans all 7
+    const emptyTd = f.tbodyEl.querySelector('.ui-lookup-modal__state');
+    assert.ok(emptyTd);
+    assert.equal(emptyTd.colSpan, 7);
 
     ctrl.close();
 });

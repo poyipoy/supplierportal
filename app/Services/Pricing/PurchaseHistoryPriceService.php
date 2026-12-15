@@ -75,41 +75,30 @@ class PurchaseHistoryPriceService
         }
 
         $supplierFilter = $this->resolveSupplierFilter($filter);
-        $portalPeriodExpr = $this->periodExpression($period, 'po.created_at');
-        $portalRateYearExpr = $annualRates ? $this->periodExpression('year', 'po.created_at') : 'NULL';
 
         $portalRows = $supplierFilter?->isExternal()
             ? collect()
-            : $this->eligibleLines($filter)
-                ->selectRaw("{$portalPeriodExpr} as period_key")
-                ->selectRaw('q.currency as currency')
-                ->selectRaw($portalRateYearExpr.' as rate_year')
-                ->selectRaw('SUM(('.self::PRICE.') * ('.self::KG.')) as s')
-                ->selectRaw('SUM('.self::KG.') as k')
-                ->selectRaw('COUNT(*) as n')
-                ->selectRaw('COUNT(DISTINCT po.id) as pos')
-                ->selectRaw('MIN('.self::PRICE.') as mn')
-                ->selectRaw('MAX('.self::PRICE.') as mx')
-                ->groupByRaw("{$portalPeriodExpr}, q.currency, {$portalRateYearExpr}")
-                ->orderByRaw($portalPeriodExpr)
-                ->get();
+            : $this->aggregateSummaryRows(
+                $this->eligibleLines($filter),
+                period: $period,
+                annualRates: $annualRates,
+                timestampColumn: 'po.created_at',
+                currencyColumn: 'q.currency',
+                priceExpression: self::PRICE,
+                kgExpression: self::KG,
+                poKeyExpression: 'po.id',
+            );
 
-        $benchPeriodExpr = $this->periodExpression($period, 'hbl.po_datetime_utc');
-        $benchRateYearExpr = $annualRates ? $this->periodExpression('year', 'hbl.po_datetime_utc') : 'NULL';
-
-        $benchmarkRows = $this->eligibleBenchmarkLines($filter)
-            ->selectRaw("{$benchPeriodExpr} as period_key")
-            ->selectRaw('hbl.currency as currency')
-            ->selectRaw($benchRateYearExpr.' as rate_year')
-            ->selectRaw('SUM(hbl.price_per_kg * hbl.ordered_weight_kg) as s')
-            ->selectRaw('SUM(hbl.ordered_weight_kg) as k')
-            ->selectRaw('COUNT(*) as n')
-            ->selectRaw('COUNT(DISTINCT hbl.po_number_normalized) as pos')
-            ->selectRaw('MIN(hbl.price_per_kg) as mn')
-            ->selectRaw('MAX(hbl.price_per_kg) as mx')
-            ->groupByRaw("{$benchPeriodExpr}, hbl.currency, {$benchRateYearExpr}")
-            ->orderByRaw($benchPeriodExpr)
-            ->get();
+        $benchmarkRows = $this->aggregateSummaryRows(
+            $this->eligibleBenchmarkLines($filter),
+            period: $period,
+            annualRates: $annualRates,
+            timestampColumn: 'hbl.po_datetime_utc',
+            currencyColumn: 'hbl.currency',
+            priceExpression: 'hbl.price_per_kg',
+            kgExpression: 'hbl.ordered_weight_kg',
+            poKeyExpression: 'hbl.po_number_normalized',
+        );
 
         $rows = $portalRows->concat($benchmarkRows);
 
@@ -125,6 +114,76 @@ class PurchaseHistoryPriceService
             'total' => $this->combine($this->totals($rows->all()), $currency, $context),
             'rates' => $annualRates ? app(AnnualExchangeRateResolver::class)->metadata() : $this->ratesUsed($rows->pluck('currency')->unique()->push($currency)->all(), $context),
         ];
+    }
+
+    /**
+     * Aggregate eligible purchase lines per (period, currency[, rate_year]) without duplicating
+     * date expressions or grouping by constant literals, keeping strict ONLY_FULL_GROUP_BY valid
+     * on both MariaDB 11.4 and MySQL 8.0.
+     *
+     * @param  'none'|'month'|'year'  $period
+     * @return Collection<int, object>
+     */
+    private function aggregateSummaryRows(
+        Builder $query,
+        string $period,
+        bool $annualRates,
+        string $timestampColumn,
+        string $currencyColumn,
+        string $priceExpression,
+        string $kgExpression,
+        string $poKeyExpression,
+    ): Collection {
+        $periodExpr = $this->periodExpression($period, $timestampColumn);
+        $groupExpressions = [];
+
+        if ($period !== 'none') {
+            $query->selectRaw("{$periodExpr} as period_key");
+            $groupExpressions[] = $periodExpr;
+        }
+
+        $query->selectRaw("{$currencyColumn} as currency");
+        $groupExpressions[] = $currencyColumn;
+
+        // Only query rate_year in SQL when period='none' requires annual rate bucketing;
+        // for 'year' and 'month', the year is already uniquely determined by period_key.
+        if ($annualRates && $period === 'none') {
+            $rateYearExpr = $this->periodExpression('year', $timestampColumn);
+            $query->selectRaw("{$rateYearExpr} as rate_year");
+            $groupExpressions[] = $rateYearExpr;
+        }
+
+        $rows = $query
+            ->selectRaw("SUM(({$priceExpression}) * ({$kgExpression})) as s")
+            ->selectRaw("SUM({$kgExpression}) as k")
+            ->selectRaw('COUNT(*) as n')
+            ->selectRaw("COUNT(DISTINCT {$poKeyExpression}) as pos")
+            ->selectRaw("MIN({$priceExpression}) as mn")
+            ->selectRaw("MAX({$priceExpression}) as mx")
+            ->groupByRaw(implode(', ', $groupExpressions))
+            ->get();
+
+        return $rows->map(static function (object $row) use ($period, $annualRates): object {
+            $mapped = clone $row;
+
+            if ($period === 'none') {
+                $mapped->period_key = 'all';
+            }
+
+            if (! $annualRates) {
+                $mapped->rate_year = null;
+            } elseif ($period === 'year') {
+                $periodKey = $mapped->period_key;
+                $mapped->rate_year = ($periodKey !== null && $periodKey !== '') ? (string) $periodKey : null;
+            } elseif ($period === 'month') {
+                $periodKey = $mapped->period_key;
+                $mapped->rate_year = ($periodKey !== null && strlen((string) $periodKey) >= 4)
+                    ? substr((string) $periodKey, 0, 4)
+                    : null;
+            }
+
+            return $mapped;
+        });
     }
 
     public static function prItemSummaryMemoKey(
@@ -546,7 +605,7 @@ class PurchaseHistoryPriceService
      *
      * @return array{rows: list<array<string, mixed>>, total: int}
      */
-    public function lines(array $filter, string $currency, EvaluationContext $context, int $page = 1, int $perPage = 50, bool $annualRates = false): array
+    public function lines(array $filter, string $currency, EvaluationContext $context, int $page = 1, int $perPage = 50, bool $annualRates = false, ?int $offsetOverride = null): array
     {
         $currency = $this->currency($currency);
         [$priceMin, $priceMax] = $this->priceBounds($filter);
@@ -613,7 +672,7 @@ class PurchaseHistoryPriceService
             ->orderBy('po_id')
             ->orderBy('tie_id');
 
-        $offset = (max(1, $page) - 1) * $perPage;
+        $offset = $offsetOverride !== null ? max(0, $offsetOverride) : (max(1, $page) - 1) * $perPage;
         $activeRules = ReferencePriceRule::query()
             ->active()
             ->orderBy('sort_order')
@@ -656,6 +715,12 @@ class PurchaseHistoryPriceService
         }
 
         $total = (clone $baseUnion)->count();
+        if ($offset >= $total) {
+            return [
+                'total' => $total,
+                'rows' => [],
+            ];
+        }
         // One extra preceding row lets the first row of a page report its
         // change against the previous line across the page boundary.
         $start = max(0, $offset - 1);

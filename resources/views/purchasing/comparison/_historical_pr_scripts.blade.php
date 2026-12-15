@@ -284,6 +284,7 @@
         if (!configEl) {
             // A server-tab swap away from PR mode leaves no chart behind the Show Chart dialog.
             if (window.AdasiChartDialogProviders) delete window.AdasiChartDialogProviders.historicalPrChartDialog;
+            window._historicalPrChartRender = null;
             return;
         }
         let config;
@@ -362,6 +363,14 @@
                 };
             }
             return { built, excluded, basis, basisCurrency };
+        }
+
+        window._historicalPrChartRender = () => {
+            if (canvas && document.body.contains(canvas)) render();
+        };
+        if (!window._historicalPrChartReadyListener) {
+            window._historicalPrChartReadyListener = true;
+            window.addEventListener('adasi:chartjs-ready', () => window._historicalPrChartRender?.());
         }
 
         function render() {

@@ -1,0 +1,12 @@
+/*
+ * Flush surface overrides for Admin Menu Access Management (Infor LN edge-to-edge session).
+ * Base structural styles live in ../menu-access.css so UI_FLUSH_LAYOUT_ENABLED=false stays intact.
+ * Rules locked by tests/js/flush-surface-css.test.mjs:
+ * @media screen, html[data-surface="flush"] scope, tokens only, no !important.
+ */
+@media screen {
+    html[data-surface="flush"] .ui-menu-access-shell {
+        border: 0;
+        border-radius: 0;
+    }
+}

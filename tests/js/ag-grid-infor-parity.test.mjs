@@ -197,7 +197,7 @@ test('persistent ID-keyed bulk selection survives record window shifts and syncs
     assert.equal(bulkBarEl.hidden, true);
 });
 
-test('shouldDemoteLinkCell demotes primary drill links while keeping secondary document links clickable', () => {
+test('shouldDemoteLinkCell demotes all grid link cells when demotePrimaryLink is true so navigation uses the arrow icon', () => {
     const rowData = {
         actions: [{ key: 'detail', url: '/purchasing/purchase-orders/abc', method: 'GET' }],
     };
@@ -215,8 +215,17 @@ test('shouldDemoteLinkCell demotes primary drill links while keeping secondary d
             rowData,
             { demotePrimaryLink: true, drillKey: 'detail' },
         ),
-        false,
-        'secondary non-drill document link must remain clickable',
+        true,
+        'secondary grid column links must also demote to non-clickable text',
+    );
+    assert.equal(
+        shouldDemoteLinkCell(
+            { href: '/purchasing/purchase-orders/abc' },
+            {},
+            { demotePrimaryLink: true, drillKey: null },
+        ),
+        true,
+        'grids using universal record-detail arrow without drillKey must also demote link cells',
     );
     assert.equal(
         shouldDemoteLinkCell(
@@ -864,5 +873,19 @@ test('Zoom modal CSS enforces uniform QBE height across operator pills, inputs, 
         css,
         /max-height:\s*var\(--ui-density-ag-qbe-min,\s*1\.625rem\)/,
         'All Zoom QBE controls must share the same max-height token so none renders taller',
+    );
+});
+
+test('AG Grid bookmark and favorite toggle buttons fill their SVG icons when aria-pressed="true"', () => {
+    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    assert.match(
+        css,
+        /:is\(\[data-adasi-grid-bookmark\],\s*\[data-adasi-grid-favorite\]\)\[aria-pressed="true"\]\s+svg,\s*:is\(\[data-adasi-grid-bookmark\],\s*\[data-adasi-grid-favorite\]\)\[aria-pressed="true"\]\s+svg\s+:is\(path,\s*polygon\)\s*\{\s*fill:\s*currentColor;/,
+        'Pressed bookmark and favorite toolbar buttons must fill their SVG icons via currentColor',
+    );
+    assert.match(
+        css,
+        /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?:is\(\[data-adasi-grid-bookmark\],\s*\[data-adasi-grid-favorite\]\)\s+svg\s*\{\s*transition:\s*none;/,
+        'Bookmark and favorite SVG transitions must honor prefers-reduced-motion: reduce',
     );
 });

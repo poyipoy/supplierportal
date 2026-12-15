@@ -100,7 +100,7 @@
         </aside>
     </x-slot:header>
 
-    <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant" role="status" data-record-detail-loading>
+    <p class="tw:m-0 tw:py-10 tw:text-center tw:text-ui-sm tw:text-on-surface-variant" role="status" data-record-detail-loading>
         {{ __('table.states.loading') }}
     </p>
 

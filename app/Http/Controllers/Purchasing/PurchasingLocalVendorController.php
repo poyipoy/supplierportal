@@ -47,7 +47,7 @@ class PurchasingLocalVendorController extends Controller
     {
         abort_unless($vendor->isLocalEligible(), 404);
 
-        $vendor->load(['supplier.bankAccounts', 'supplier.masterDocuments', 'supplier.changeRequests']);
+        $vendor->load(['supplier.bankAccounts', 'supplier.masterDocuments', 'supplier.changeRequests.requester']);
 
         return view('purchasing.local-vendors.show', [
             'vendor' => $vendor,

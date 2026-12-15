@@ -77,6 +77,7 @@ class DecodeHashids
 
         // ── Line / record detail pages (implicit binding, HasHashids models) ───
         'prItem',            // PR line detail
+        'pr_item',           // PR item resource endpoints (implicit binding)
         'shipmentItem',      // Shipment line detail
         'paymentItem',       // DRP payment line detail
         'grHistory',         // Invoice GR history line detail
@@ -97,7 +98,6 @@ class DecodeHashids
         'admin.exchange-rates.',
         'purchasing.periods.',
         'purchasing.po-documents.',
-        'purchasing.pr-items.',
     ];
 
     /** Routes with an intentional raw integer parameter. */

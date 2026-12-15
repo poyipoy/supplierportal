@@ -15,6 +15,12 @@ return [
                 'route' => 'admin.users.index',
                 'active' => 'admin.users.*',
             ],
+            'admin.menu-access' => [
+                'label' => 'navigation.quick.menu_access',
+                'icon' => 'key-round',
+                'route' => 'admin.menu-access.index',
+                'active' => 'admin.menu-access.*',
+            ],
             'admin.registrations' => [
                 'label' => 'navigation.quick.registrations',
                 'icon' => 'user-plus',

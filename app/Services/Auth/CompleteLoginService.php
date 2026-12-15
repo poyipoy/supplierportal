@@ -4,10 +4,10 @@ namespace App\Services\Auth;
 
 use App\Events\AuthSecurityEvent;
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Services\NotificationService;
 use App\Support\Auth\SessionLifecycle;
 use App\Support\NotificationDomain;
-use App\Support\PortalContext;
 use App\Support\WorkspaceShell;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -136,14 +136,7 @@ class CompleteLoginService
             return $redirectUrl;
         }
 
-        return match ($user->role) {
-            'admin' => route('admin.dashboard', absolute: false),
-            'purchasing' => route('purchasing.dashboard', absolute: false),
-            'supplier', 'accounting', 'finance' => PortalContext::dashboard($user),
-            'ga' => route('ga.dashboard', absolute: false),
-            'qc' => route('qc.dashboard', absolute: false),
-            'employee' => route('employee.claims.index', absolute: false),
-            default => $redirectUrl,
-        };
+        return app(MenuAccessService::class)->resolveLandingUrl($user, absolute: false)
+            ?? route('dashboard', absolute: false);
     }
 }

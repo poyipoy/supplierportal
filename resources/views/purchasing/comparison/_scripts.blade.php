@@ -1005,7 +1005,9 @@
         }
         const keepEmbed = document.documentElement?.dataset?.workspaceEmbed === 'true';
         document.querySelectorAll('#purchasingComparisonContainer nav [data-server-tab][data-tab-name]').forEach((tab) => {
-            const href = new URL(comparisonInternalHref(tab.getAttribute('href')), window.location.origin);
+            const rawHref = comparisonInternalHref(tab.getAttribute('href'));
+            if (!rawHref || rawHref.includes('favoriteContext=')) return;
+            const href = new URL(rawHref, window.location.origin);
             comparisonSharedKeys.forEach((key) => {
                 const value = derivedShared[key];
                 value === null || value === '' ? href.searchParams.delete(key) : href.searchParams.set(key, value);
@@ -1028,14 +1030,17 @@
         const returnTarget = new URL(target.toString());
         returnTarget.searchParams.delete('_embed');
         document.querySelectorAll('#purchasingComparisonContainer [data-return-url]').forEach((link) => {
-            const href = new URL(comparisonInternalHref(link.getAttribute('href')), window.location.origin);
+            const rawHref = comparisonInternalHref(link.getAttribute('href'));
+            if (!rawHref || rawHref.includes('favoriteContext=')) return;
+            const href = new URL(rawHref, window.location.origin);
+            href.searchParams.delete('_embed');
             href.searchParams.set('return_url', returnTarget.pathname + returnTarget.search);
             link.setAttribute('href', href.pathname + href.search);
         });
         document.querySelectorAll('#purchasingComparisonContainer [data-evaluation-header] form').forEach((form) => {
             form.querySelectorAll('input[type="hidden"]').forEach((input) => input.remove());
             target.searchParams.forEach((value, key) => {
-                if (['currency', 'history_page', 'view', '_'].includes(key) || value === '') return;
+                if (['currency', 'history_page', 'view', '_', '_embed'].includes(key) || value === '') return;
                 const input = document.createElement('input');
                 input.type = 'hidden';
                 input.name = key;
@@ -2075,7 +2080,7 @@
                 index: () => 0,
                 type: () => (currentRenderedChartType === 'line' ? 'line' : 'bar'),
                 axis: () => currentRenderedAxisMode || 'period',
-                axes: (index) => (isMulti() && index === 0
+                axes: (index, type) => (isMulti() && index === 0 && type !== 'line'
                     ? [{ value: 'period', label: axisLabel('period') }, { value: 'material', label: axisLabel('material') }]
                     : []),
                 title: (index) => trendTemplate
@@ -2095,7 +2100,7 @@
                     const series = seriesOf();
                     const showAll = !isMulti() || index === 0;
                     const data = showAll ? chartData : { ...chartData, series: [series[index - 1]] };
-                    const axisMode = isMulti() && index === 0 && axis === 'material' ? 'material' : 'period';
+                    const axisMode = isMulti() && index === 0 && type !== 'line' && axis === 'material' ? 'material' : 'period';
                     const reduced = Boolean(window.AdasiChart?.reducedMotion?.());
                     return builder.buildConfig(data, type === 'line' ? 'line' : 'bar', historicalBuildOptions(axisMode, reduced ? 0 : null)).config;
                 },
@@ -2109,7 +2114,7 @@
 
         if (!window._historicalChartThemeListener && typeof window.addEventListener === 'function') {
             window._historicalChartThemeListener = true;
-            ['adasi:theme-change', 'adasi:accent-change'].forEach((name) => {
+            ['adasi:theme-change', 'adasi:accent-change', 'adasi:chartjs-ready'].forEach((name) => {
                 window.addEventListener(name, () => window._historicalChartRender?.());
             });
         }

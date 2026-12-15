@@ -298,6 +298,9 @@ class WorkspaceShellRouteClassificationTest extends TestCase
             '*.satellite',
             'supplier.goods-locations.options',
             'supplier.quotations.availability',
+            'admin.menu-access.roles.*',
+            'admin.menu-access.users.*',
+            'admin.menu-access.audit-logs.*',
         ];
 
         $uncovered = [];

@@ -60,36 +60,24 @@ class HistoricalPriceComparisonController extends Controller
         }
 
         $isDataPayloadRequest = $request->input('view') === 'json';
-        $currency = $this->analysisCurrency($request);
-        $context = EvaluationContext::current();
-
+        $state = $this->resolveHistoricalFilterState($request);
+        $currency = $state['currency'];
+        $context = $state['context'];
         $suppliers = $isDataPayloadRequest
             ? collect()
             : $this->queryService->historicalSuppliers();
-
-        $selectedSupplierValue = $request->query('supplier_id', $request->query('supplier'));
-        $selectedSupplierFilter = $this->resolveHistoricalSupplierQuery($selectedSupplierValue);
-        $selectedSupplierId = $selectedSupplierFilter?->token;
-        $selectedSupplierKey = $selectedSupplierFilter?->userId;
-        $selectedMaterialName = $request->input('material_name');
-        $periodView = $request->input('period_view', 'monthly') === 'yearly' ? 'yearly' : 'monthly';
-        $sortDir = HistoricalPriceQueryService::normalizeSortDirection($request->input('sort_dir'));
-        $range = $this->queryService->normalizeHistoricalRange($periodView, $request->input('range'));
+        $selectedSupplierFilter = $state['selectedSupplierFilter'];
+        $selectedSupplierId = $state['selectedSupplierId'];
+        $periodView = $state['periodView'];
+        $sortDir = $state['sortDir'];
+        $range = $state['range'];
         $monthlyRangeOptions = $this->queryService->historicalRangeOptions('monthly');
         $yearlyRangeOptions = $this->queryService->historicalRangeOptions('yearly');
         $rangeOptions = $this->queryService->historicalRangeOptions($periodView);
-        $categoryOptions = $this->queryService->activeCategoryOptions();
-        $supportingFilters = $this->queryService->extractSupportingFilters($request, $categoryOptions);
-        $hasExplicitDateRange = $supportingFilters['start_date'] !== null || $supportingFilters['end_date'] !== null;
-        $dateFrom = $hasExplicitDateRange
-            ? ($supportingFilters['start_date'] !== null ? BusinessTime::parseDate($supportingFilters['start_date'])->startOfDay() : null)
-            : $this->queryService->dateFromRange($range);
-        $dateTo = $supportingFilters['end_date'] !== null
-            ? BusinessTime::parseDate($supportingFilters['end_date'])->endOfDay()
-            : null;
-
-        $materials = $this->queryService->historicalMaterialsForSupplier($selectedSupplierFilter);
-        $selectedMaterials = $this->queryService->selectHistoricalMaterials($materials, $request);
+        $categoryOptions = $state['categoryOptions'];
+        $supportingFilters = $state['supportingFilters'];
+        $materials = $state['materials'];
+        $selectedMaterials = $state['selectedMaterials'];
         $selectedMaterial = $selectedMaterials[0] ?? null;
         $selectedMaterialName = $selectedMaterial['name'] ?? null;
         $selectedMaterialKeys = array_values(array_map(
@@ -98,7 +86,7 @@ class HistoricalPriceComparisonController extends Controller
         ));
         $distinctSelectedShapes = collect($selectedMaterials)->pluck('shape')->filter()->unique()->values();
         $selectedShape = $distinctSelectedShapes->count() === 1 ? $distinctSelectedShapes->first() : null;
-        $keyDimension = $this->queryService->keyDimensionRangeForMaterials($request, $selectedMaterials);
+        $keyDimension = $state['keyDimension'];
 
         $chartData = null;
         $tableData = collect();
@@ -120,23 +108,7 @@ class HistoricalPriceComparisonController extends Controller
         if ($selectedMaterials !== []) {
             [$chartData, $tableData, $tablePagination, $summary] = $this->queryService->buildMultiHistoricalData(
                 $selectedMaterials,
-                [
-                    'key_min' => $keyDimension['min'],
-                    'key_max' => $keyDimension['max'],
-                    'supplier_filter' => $selectedSupplierFilter,
-                    'supplier_id' => $selectedSupplierKey,
-                    'date_from' => $dateFrom,
-                    'date_to' => $dateTo,
-                    'category_ranges' => $supportingFilters['category_ranges'],
-                    'source_currencies' => $supportingFilters['source_currencies'],
-                    'document_search' => $supportingFilters['doc_search'],
-                    'pr_search' => $supportingFilters['pr_search'],
-                    'po_search' => $supportingFilters['po_search'],
-                    'price_min' => $supportingFilters['price_min'],
-                    'price_max' => $supportingFilters['price_max'],
-                    'change_direction' => $supportingFilters['change_direction'],
-                    'sort_direction' => $sortDir,
-                ],
+                $state['baseFilter'],
                 $periodView,
                 $currency,
                 $context,
@@ -272,48 +244,74 @@ class HistoricalPriceComparisonController extends Controller
     public function historicalSupportingGridData(Request $request): GridResponse
     {
         $gridRequest = GridRequest::fromHttpRequest($request, HistoricalPriceQueryService::HISTORICAL_TABLE_PER_PAGE);
-        $perServerPage = HistoricalPriceQueryService::HISTORICAL_TABLE_PER_PAGE;
         $startRow = $gridRequest->offset();
         $endRow = $startRow + $gridRequest->limit();
+        $periodView = $request->input('period_view', 'monthly') === 'yearly' ? 'yearly' : 'monthly';
         $filterRowParams = HistoricalSupportingQbe::toRequestParams(
             $gridRequest->filters,
-            $request->input('period_view', 'monthly') === 'yearly' ? 'yearly' : 'monthly',
+            $periodView,
         );
 
-        $fetchPage = function (int $page) use ($request, $filterRowParams): array {
+        $effectiveParams = array_merge(
+            $request->except([
+                'mode', 'page', 'per_page', 'start_row', 'end_row', 'sort', 'filters', 'search', 'pr_id', 'clear_pr',
+                'categories', 'doc_search', 'pr_search', 'po_search', 'source_currencies',
+                'start_date', 'end_date', 'price_min', 'price_max', 'change_direction',
+            ]),
+            $filterRowParams,
+        );
+
+        if ($periodView === 'yearly') {
             $inner = Request::create($request->url(), 'GET', array_merge(
-                $request->except([
-                    'mode', 'page', 'per_page', 'start_row', 'end_row', 'sort', 'filters', 'search', 'pr_id', 'clear_pr',
-                    'categories', 'doc_search', 'pr_search', 'po_search', 'source_currencies',
-                    'start_date', 'end_date', 'price_min', 'price_max', 'change_direction',
-                ]),
-                $filterRowParams,
-                ['view' => 'json', 'include_grid' => '1', 'history_page' => $page],
+                $effectiveParams,
+                ['view' => 'json', 'include_grid' => '1', 'history_page' => 1],
             ));
             $inner->setUserResolver($request->getUserResolver());
             $response = $this->historical($inner);
-
-            return $response instanceof JsonResponse ? (array) $response->getData(true) : [];
-        };
-
-        $firstPage = intdiv($startRow, $perServerPage) + 1;
-        $payload = $fetchPage($firstPage);
-        $rows = $payload['tableGrid']['rows'] ?? [];
-        $isYearly = ($payload['tableGrid']['periodView'] ?? 'monthly') === 'yearly';
-        $total = $isYearly ? count($rows) : (int) ($payload['pagination']['total'] ?? count($rows));
-
-        if ($isYearly) {
+            $payload = $response instanceof JsonResponse ? (array) $response->getData(true) : [];
+            $rows = $payload['tableGrid']['rows'] ?? [];
+            $total = count($rows);
             $windowRows = array_slice($rows, $startRow, $endRow - $startRow);
-        } elseif ($startRow >= $total) {
-            // The service clamps an out-of-range page to the last one; a window past the end is empty.
-            $windowRows = [];
         } else {
-            $page = $firstPage;
-            while (($page * $perServerPage) < min($endRow, $total)) {
-                $page++;
-                array_push($rows, ...($fetchPage($page)['tableGrid']['rows'] ?? []));
+            $effectiveRequest = Request::create($request->url(), 'GET', $effectiveParams);
+            $effectiveRequest->setUserResolver($request->getUserResolver());
+            $state = $this->resolveHistoricalFilterState($effectiveRequest);
+
+            if ($state['selectedMaterials'] === []) {
+                $total = 0;
+                $windowRows = [];
+            } else {
+                $window = $this->queryService->buildMonthlySupportingWindow(
+                    $state['selectedMaterials'],
+                    $state['baseFilter'],
+                    $state['currency'],
+                    $state['context'],
+                    $startRow,
+                    $endRow - $startRow,
+                );
+                $total = $window['total'];
+
+                if ($window['rows']->isEmpty()) {
+                    $windowRows = [];
+                } else {
+                    $selectedRefRuleId = HashidCodec::decode((string) $effectiveRequest->query('ref_rule', ''));
+                    $companyReferenceBenchmarks = $this->queryService->buildCompanyWideReferenceBenchmarks(
+                        $state['selectedMaterials'],
+                        $state['currency'],
+                        $state['keyDimension'],
+                        $selectedRefRuleId,
+                    );
+                    $referencedRows = HistoricalPriceQueryService::attachCompanyReference(
+                        $window['rows'],
+                        $companyReferenceBenchmarks,
+                    );
+                    $windowRows = PriceComparisonLocalGrids::historicalMonthly(
+                        $referencedRows,
+                        $state['currency'],
+                        $this->regionalFormatter,
+                    )['rows'];
+                }
             }
-            $windowRows = array_slice($rows, $startRow - (($firstPage - 1) * $perServerPage), $endRow - $startRow);
         }
 
         // Row ids must be unique across windows; the local builders number rows per server page.
@@ -327,6 +325,69 @@ class HistoricalPriceComparisonController extends Controller
             page: new GridPageResult(collect($windowRows), $total, $gridRequest),
             rows: $windowRows,
         );
+    }
+
+    /**
+     * Resolve shared Historical mode filter inputs so page rendering and grid slicing never diverge.
+     *
+     * @return array<string, mixed>
+     */
+    private function resolveHistoricalFilterState(Request $request): array
+    {
+        $currency = $this->analysisCurrency($request);
+        $context = EvaluationContext::current();
+        $selectedSupplierValue = $request->query('supplier_id', $request->query('supplier'));
+        $selectedSupplierFilter = $this->resolveHistoricalSupplierQuery($selectedSupplierValue);
+        $selectedSupplierId = $selectedSupplierFilter?->token;
+        $selectedSupplierKey = $selectedSupplierFilter?->userId;
+        $periodView = $request->input('period_view', 'monthly') === 'yearly' ? 'yearly' : 'monthly';
+        $sortDir = HistoricalPriceQueryService::normalizeSortDirection($request->input('sort_dir'));
+        $range = $this->queryService->normalizeHistoricalRange($periodView, $request->input('range'));
+        $categoryOptions = $this->queryService->activeCategoryOptions();
+        $supportingFilters = $this->queryService->extractSupportingFilters($request, $categoryOptions);
+        $hasExplicitDateRange = $supportingFilters['start_date'] !== null || $supportingFilters['end_date'] !== null;
+        $dateFrom = $hasExplicitDateRange
+            ? ($supportingFilters['start_date'] !== null ? BusinessTime::parseDate($supportingFilters['start_date'])->startOfDay() : null)
+            : $this->queryService->dateFromRange($range);
+        $dateTo = $supportingFilters['end_date'] !== null
+            ? BusinessTime::parseDate($supportingFilters['end_date'])->endOfDay()
+            : null;
+        $materials = $this->queryService->historicalMaterialsForSupplier($selectedSupplierFilter);
+        $selectedMaterials = $this->queryService->selectHistoricalMaterials($materials, $request);
+        $keyDimension = $this->queryService->keyDimensionRangeForMaterials($request, $selectedMaterials);
+
+        return [
+            'currency' => $currency,
+            'context' => $context,
+            'selectedSupplierFilter' => $selectedSupplierFilter,
+            'selectedSupplierId' => $selectedSupplierId,
+            'selectedSupplierKey' => $selectedSupplierKey,
+            'periodView' => $periodView,
+            'sortDir' => $sortDir,
+            'range' => $range,
+            'categoryOptions' => $categoryOptions,
+            'supportingFilters' => $supportingFilters,
+            'materials' => $materials,
+            'selectedMaterials' => $selectedMaterials,
+            'keyDimension' => $keyDimension,
+            'baseFilter' => [
+                'key_min' => $keyDimension['min'],
+                'key_max' => $keyDimension['max'],
+                'supplier_filter' => $selectedSupplierFilter,
+                'supplier_id' => $selectedSupplierKey,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'category_ranges' => $supportingFilters['category_ranges'],
+                'source_currencies' => $supportingFilters['source_currencies'],
+                'document_search' => $supportingFilters['doc_search'],
+                'pr_search' => $supportingFilters['pr_search'],
+                'po_search' => $supportingFilters['po_search'],
+                'price_min' => $supportingFilters['price_min'],
+                'price_max' => $supportingFilters['price_max'],
+                'change_direction' => $supportingFilters['change_direction'],
+                'sort_direction' => $sortDir,
+            ],
+        ];
     }
 
     /**

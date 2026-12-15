@@ -17,7 +17,6 @@ import {
     executeMutatingGridAction,
 } from './adasi-ag-actions.js';
 import { createOrderQtyCellElement } from './adasi-ag-bulk.js';
-import { findDrillAction } from './adasi-ag-drill.js';
 
 export {
     buildContextualActionLabel,
@@ -131,27 +130,8 @@ function createTextCell(cell, doc) {
     return wrap;
 }
 
-function normalizeUrlForMatch(url) {
-    const raw = String(url || '').trim();
-    if (!raw) return '';
-    try {
-        const parsed = new URL(raw, 'http://adasi.local');
-        const path = parsed.pathname.length > 1 && parsed.pathname.endsWith('/')
-            ? parsed.pathname.slice(0, -1)
-            : parsed.pathname;
-        return `${path}${parsed.search}`;
-    } catch {
-        return raw;
-    }
-}
-
-export function shouldDemoteLinkCell(cell, rowData, { demotePrimaryLink = false, drillKey = null } = {}) {
-    if (!demotePrimaryLink || !drillKey || !cell || typeof cell !== 'object') return false;
-    const href = typeof cell.href === 'string' ? cell.href.trim() : '';
-    if (!href) return false;
-    const drillAction = findDrillAction(rowData, drillKey);
-    if (!drillAction?.url) return false;
-    return normalizeUrlForMatch(href) === normalizeUrlForMatch(drillAction.url);
+export function shouldDemoteLinkCell(cell, _rowData, { demotePrimaryLink = false } = {}) {
+    return Boolean(demotePrimaryLink && cell && typeof cell === 'object');
 }
 
 function createLinkCell(cell, hostEl, doc, win, { demoted = false } = {}) {
@@ -209,17 +189,10 @@ function createLinkCell(cell, hostEl, doc, win, { demoted = false } = {}) {
     return wrap;
 }
 
-export function buildStatusChipElement({ label, tone = 'neutral', icon = null, tooltip = null }, hostEl, doc) {
+export function buildStatusChipElement({ label, tone = 'neutral', tooltip = null }, _hostEl, doc) {
     const normalizedTone = normalizeStatusTone(tone);
     const chip = doc.createElement('span');
     chip.className = `ui-status-chip ui-status-chip--${normalizedTone}`;
-
-    const iconName = (typeof icon === 'string' && icon.trim()) || TONE_DEFAULT_ICONS[normalizedTone] || 'circle';
-    const svg = cloneGridIcon(hostEl, iconName, doc) || cloneGridIcon(hostEl, TONE_DEFAULT_ICONS[normalizedTone], doc);
-    if (svg) {
-        svg.classList?.add?.('tw:shrink-0');
-        chip.appendChild(svg);
-    }
 
     const textSpan = doc.createElement('span');
     textSpan.className = 'ui-ag-cell__ellipsis';

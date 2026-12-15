@@ -154,7 +154,7 @@
         'enforceRowSelectable' => $selectable === true,
         'unpinDataColumns' => $isFlushSurface,
         'hideActionsColumn' => $isInforUnified,
-        'demotePrimaryLink' => $isInforUnified && is_string($drillAction) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $drillAction) === 1,
+        'demotePrimaryLink' => $isFlushSurface,
         'cornerFilter' => $isInforUnified && (bool) $qbe,
         'qbe' => (bool) $qbe,
         'qbeOpen' => (bool) $qbe && (bool) $qbeOpen,

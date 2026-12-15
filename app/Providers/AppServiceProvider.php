@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Events\AuthSecurityEvent;
 use App\Http\Middleware\ValidateCsrfToken;
 use App\Listeners\ApplyNotificationPreferences;
 use App\Listeners\LogQueueJobLifecycle;
@@ -23,6 +24,7 @@ use App\Services\Ga\GaDeptHeadApprovalService;
 use App\Services\LocalInvoice\Contracts\LocalPoProviderInterface;
 use App\Services\LocalInvoice\Providers\DatabaseLocalPoProvider;
 use App\Services\Maintenance\MaintenanceResolver;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Services\NotificationPreferenceService;
 use App\Services\NotificationSummaryService;
 use App\Services\Pricing\AnnualExchangeRateResolver;
@@ -57,6 +59,7 @@ use Illuminate\Queue\Events\JobRetryRequested;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -115,6 +118,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ReferencePriceBenchmarkResolver::class);
         $this->app->scoped(CspNonce::class);
         $this->app->scoped(MaintenanceResolver::class, fn (): MaintenanceResolver => new MaintenanceResolver);
+        $this->app->scoped(MenuAccessService::class);
 
         // Same construction as Illuminate\View\ViewServiceProvider::registerBladeCompiler(),
         // except that compiled views are published through a Filesystem that survives
@@ -228,6 +232,7 @@ class AppServiceProvider extends ServiceProvider
             User::resetSupplierScopeMemos();
             WorkspaceShell::resetCaches();
             app()->forgetInstance(MaintenanceResolver::class);
+            app()->forgetInstance(MenuAccessService::class);
             app()->forgetInstance(ReferencePriceResolver::class);
             app()->forgetInstance(ReferencePriceRuleResolver::class);
             app()->forgetInstance(HistoricalReferencePriceService::class);
@@ -237,6 +242,7 @@ class AppServiceProvider extends ServiceProvider
             User::resetSupplierScopeMemos();
             WorkspaceShell::resetCaches();
             app()->forgetInstance(MaintenanceResolver::class);
+            app()->forgetInstance(MenuAccessService::class);
             app()->forgetInstance(ReferencePriceResolver::class);
             app()->forgetInstance(ReferencePriceRuleResolver::class);
             app()->forgetInstance(HistoricalReferencePriceService::class);
@@ -246,8 +252,28 @@ class AppServiceProvider extends ServiceProvider
         MaterialReferencePrice::deleted(fn () => app()->forgetInstance(ReferencePriceResolver::class));
         UserPreference::saved(static fn (UserPreference $preference) => UserPreferenceService::forgetForUser((int) $preference->user_id));
         UserPreference::deleted(static fn (UserPreference $preference) => UserPreferenceService::forgetForUser((int) $preference->user_id));
-        SupplierScope::saved(static fn (SupplierScope $scope) => UserPreferenceService::forgetForUser((int) $scope->supplier_id));
-        SupplierScope::deleted(static fn (SupplierScope $scope) => UserPreferenceService::forgetForUser((int) $scope->supplier_id));
+        SupplierScope::saved(static function (SupplierScope $scope): void {
+            $supplierId = (int) $scope->supplier_id;
+            UserPreferenceService::forgetForUser($supplierId);
+            DB::afterCommit(static fn () => MenuAccessService::bumpUserCacheVersion($supplierId));
+        });
+        SupplierScope::deleted(static function (SupplierScope $scope): void {
+            $supplierId = (int) $scope->supplier_id;
+            UserPreferenceService::forgetForUser($supplierId);
+            DB::afterCommit(static fn () => MenuAccessService::bumpUserCacheVersion($supplierId));
+        });
+        User::saved(static function (User $user): void {
+            if ($user->wasChanged(['role', 'is_active', 'account_status'])) {
+                $userId = (int) $user->id;
+                DB::afterCommit(static fn () => MenuAccessService::bumpUserCacheVersion($userId));
+            }
+        });
+        Event::listen(AuthSecurityEvent::class, static function (AuthSecurityEvent $event): void {
+            if ($event->event === 'supplier_scopes_changed' && $event->user instanceof User) {
+                $userId = (int) $event->user->id;
+                DB::afterCommit(static fn () => MenuAccessService::bumpUserCacheVersion($userId));
+            }
+        });
         MaintenanceRecord::saved(static fn () => MaintenanceResolver::forgetCache());
         MaintenanceRecord::deleted(static fn () => MaintenanceResolver::forgetCache());
         MaintenanceRecord::restored(static fn () => MaintenanceResolver::forgetCache());
@@ -365,6 +391,21 @@ class AppServiceProvider extends ServiceProvider
             $canSeeGa = $user instanceof User && $gaApprovals->isGaApprover($user);
             $view->with('canAccessGaApprovals', $canSeeGa);
             $view->with('gaApprovalPendingCount', $canSeeGa ? $gaApprovals->pendingCountFor($user) : 0);
+
+            $sidebarNodes = [];
+            $sidebarFlatHeading = null;
+            if ($user instanceof User) {
+                $menuAccess = app(MenuAccessService::class);
+                $sidebarNodes = $menuAccess->sidebarNodesFor($user);
+                $sidebarFlatHeading = match ($user->role) {
+                    'ga' => __('navigation.general_affairs'),
+                    'qc' => __('navigation.quality_control'),
+                    'employee' => __('navigation.claim_vouchers'),
+                    default => null,
+                };
+            }
+            $view->with('sidebarNodes', $sidebarNodes);
+            $view->with('sidebarFlatHeading', $sidebarFlatHeading);
         });
 
         View::composer([

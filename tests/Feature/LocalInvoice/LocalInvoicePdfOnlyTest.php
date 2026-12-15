@@ -295,7 +295,9 @@ class LocalInvoicePdfOnlyTest extends TestCase
                     ->assertSee('id="file_'.$type.'-error"', false)
                     ->assertSee('aria-describedby="file_'.$type.'-help file_'.$type.'-format file_'.$type.'-error"', false);
             }
-            $response->assertSee('@keydown.space.prevent=', false)->assertSee(':aria-invalid=', false);
+            // Row triggers are native buttons, so Enter and Space work without custom key handlers.
+            $this->assertSame(6, substr_count($response->getContent(), 'ui-file-row__trigger'));
+            $response->assertSee(':aria-invalid=', false);
         }
     }
 }

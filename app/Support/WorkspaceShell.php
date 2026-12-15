@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Services\QuickAccessService;
 use App\Services\UserPreferenceService;
 use Illuminate\Http\Request;
@@ -99,11 +100,15 @@ class WorkspaceShell
         '*.pr-suggestions',
         '*.status',
         '*.errors',
+        '*.errors.download',
         '*.records',
         '*.history',
         '*.satellite',
         'supplier.goods-locations.options',
         'supplier.quotations.availability',
+        'admin.menu-access.roles.*',
+        'admin.menu-access.users.*',
+        'admin.menu-access.audit-logs.*',
     ];
 
     public static function enabled(): bool
@@ -523,6 +528,7 @@ class WorkspaceShell
                 'claims' => 'claims',
                 'reports' => 'reports',
                 'announcements' => 'announcements',
+                'menu-access' => 'menu-access',
                 'maintenance' => 'maintenance',
                 'users' => 'users',
                 'invoices' => 'invoices',
@@ -585,6 +591,7 @@ class WorkspaceShell
             'admin.hs-code-rules.index' => __('navigation.materials'),
             'admin.master-data-quality.index' => __('navigation.materials'),
             'admin.auth-audit-logs.index' => __('navigation.auth_audit'),
+            'admin.menu-access.index' => __('navigation.menu_access'),
             'admin.maintenance.index' => __('navigation.maintenance'),
             'admin.announcements.index' => __('navigation.announcements'),
             'supplier-registrations.index' => __('navigation.supplier_registrations'),
@@ -720,10 +727,12 @@ class WorkspaceShell
             $httpBase,
             $rawPrefix,
             $hostKey,
+            (string) $user->getKey(),
             (string) ($user->role ?? ''),
             (string) ($activeScope ?? ''),
             $scopeGrants,
             $user->is_active ? '1' : '0',
+            app(MenuAccessService::class)->versionTokenFor($user, $activeScope === '__none__' ? null : $activeScope),
         ]);
 
         if (isset(self::$moduleMapsCache[$memoKey])) {
@@ -844,6 +853,7 @@ class WorkspaceShell
             (string) ($user->role ?? ''),
             (string) ((int) ($user->auth_session_version ?? 0)),
             (string) (PortalContext::current() ?? ''),
+            app(MenuAccessService::class)->versionTokenFor($user),
             $sessionId,
             app()->getLocale(),
             $cleanUrl,
@@ -1105,16 +1115,8 @@ class WorkspaceShell
         }
 
         $dashboardUrl = $user
-            ? match ($user->role) {
-                'admin' => route('admin.dashboard'),
-                'purchasing' => route('purchasing.dashboard'),
-                'supplier', 'accounting', 'finance' => PortalContext::dashboard($user, absolute: true),
-                'qc' => route('qc.dashboard'),
-                'ga' => route('ga.dashboard'),
-                'employee' => route('employee.claims.index'),
-                default => route('dashboard'),
-            }
-        : route('login');
+            ? (app(MenuAccessService::class)->resolveLandingUrl($user, $activeScopeOverride, absolute: true) ?? route('dashboard'))
+            : route('login');
 
         $isShortcutsInitial = $initialMode === 'shortcuts';
         $initialSession = $isShortcutsInitial ? null : [

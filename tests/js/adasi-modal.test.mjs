@@ -193,10 +193,10 @@ test('AdasiModal guards Escape cancel on closedby="none", Swal, higher dialogs, 
     assert.equal(cancelWithAgPopup.defaultPrevented, true, 'open AG Grid popup inside dialog must block dialog Escape dismissal');
 
     doc._register('.ag-popup-child', null);
-    doc._register('.swal2-container, [data-session-expired-modal][open]', createMockNode('DIV'));
-    const cancelWithSwal = new Event('cancel', { cancelable: true });
-    anyDialog.dispatchEvent(cancelWithSwal);
-    assert.equal(cancelWithSwal.defaultPrevented, true);
+    doc._register('[data-adasi-alert-dialog][open], [data-session-expired-modal][open]', createMockNode('DIALOG'));
+    const cancelWithAlert = new Event('cancel', { cancelable: true });
+    anyDialog.dispatchEvent(cancelWithAlert);
+    assert.equal(cancelWithAlert.defaultPrevented, true);
 });
 
 test('bootAdasiModals delegates triggers, closes enclosing popovers first, and supports backdrop click fallback', () => {

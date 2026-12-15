@@ -588,7 +588,7 @@ test('saved views delete closes popover before AdasiAlert.confirmDanger with con
     popover.querySelector('[data-view-delete="v1"]').dispatch('click');
     await new Promise((r) => setTimeout(r, 0));
 
-    assert.equal(popoverOpenDuringConfirm, false, 'Top-Layer popover MUST close before SweetAlert2 confirm opens');
+    assert.equal(popoverOpenDuringConfirm, false, 'Top-Layer popover MUST close before AdasiAlert confirm opens');
     assert.equal(confirmCalls.length, 1);
     assert.equal(confirmCalls[0].confirmText, 'Delete View');
     assert.equal(confirmCalls[0].cancelText, 'Cancel');

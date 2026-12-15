@@ -650,7 +650,9 @@ class Wave1AImportGridEndpointsTest extends TestCase
 
         $rowsByPr = collect($grid->json('data'))->keyBy('cells.pr_number.raw');
         $this->assertSame('create_quotation', $rowsByPr->get('REQ/11/2026/Q-01')['actions'][0]['key'] ?? null);
+        $this->assertSame('detail', $rowsByPr->get('REQ/11/2026/Q-01')['actions'][1]['key'] ?? null);
         $this->assertSame('continue_quotation', $rowsByPr->get('REQ/11/2026/Q-02')['actions'][0]['key'] ?? null);
+        $this->assertSame('detail', $rowsByPr->get('REQ/11/2026/Q-02')['actions'][1]['key'] ?? null);
         $this->assertSame('detail', $rowsByPr->get('REQ/11/2026/Q-03')['actions'][0]['key'] ?? null);
         $this->assertStringContainsString($submittedQuot->getRouteKey(), (string) ($rowsByPr->get('REQ/11/2026/Q-03')['actions'][0]['url'] ?? ''));
         $this->assertSame('cancelled', $rowsByPr->get('REQ/11/2026/Q-04')['cells']['status']['raw'] ?? null);

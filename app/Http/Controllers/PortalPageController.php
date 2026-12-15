@@ -7,6 +7,7 @@ use App\Support\PageRegistry;
 use App\Support\PortalContext;
 use App\Support\PortalContextCodec;
 use App\Support\PortalSessionAuthorizer;
+use App\Support\ServerTabsResponse;
 use App\Support\WorkspaceShell;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,6 +70,10 @@ class PortalPageController extends Controller
 
             if ($resolved['requiredSupplierScope'] !== null && $request->hasSession()) {
                 $request->session()->put('supplier_context', $resolved['requiredSupplierScope']);
+            }
+
+            if (ServerTabsResponse::wants($request)) {
+                return redirect()->to($resolved['internalUrl']);
             }
 
             if ($request->hasSession()) {

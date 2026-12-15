@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\AbstractRouteCollectionInterface;
 use Illuminate\Routing\Route;
@@ -1003,6 +1004,7 @@ final class PortalContextCodec
                 $user->is_active ? '1' : '0',
                 (string) ($activeSupplierScope ?? ''),
                 $user->isSupplier() ? implode(',', $user->supplierScopeValues()) : '',
+                app(MenuAccessService::class)->versionTokenFor($user, $activeSupplierScope),
             ])
             : '__all__';
 

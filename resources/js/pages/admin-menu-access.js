@@ -1,0 +1,1314 @@
+/**
+ * Infor LN-style Admin Menu Access Management Alpine component.
+ *
+ * Features:
+ * - Split-pane master-detail (By Role / By Account) with keyboard-resizable splitter
+ * - Server-driven hierarchical tree with true tri-state group checkboxes (.indeterminate)
+ * - Role baseline toggle + Per-user 3-way override (Inherit / Allow / Deny)
+ * - Real-time search with auto-expand, status filters, bulk actions, dual-scope suppliers
+ * - Unsaved-changes guard (tab switch, target switch, beforeunload)
+ * - AdasiAlert native <dialog> confirmation & toast feedback without full page reload
+ * - Native <dialog> Audit History viewer
+ */
+export function adminMenuAccess() {
+    const STORAGE_KEY_WIDTH = 'adasi.menuAccess.leftWidth';
+    const MIN_LEFT_WIDTH = 260;
+    const MAX_LEFT_WIDTH = 480;
+    const DEFAULT_LEFT_WIDTH = 320;
+
+    function readBootstrap() {
+        const el = document.getElementById('menuAccessBootstrap');
+        if (!el) {
+            return {};
+        }
+        try {
+            return JSON.parse(el.textContent || '{}');
+        } catch {
+            return {};
+        }
+    }
+
+    function getCsrfToken() {
+        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    }
+
+    function formatTemplate(template, replacements = {}) {
+        let out = String(template ?? '');
+        for (const [key, value] of Object.entries(replacements)) {
+            out = out.replaceAll(`:${key}`, String(value ?? ''));
+        }
+        return out;
+    }
+
+    function pluralize(template, count) {
+        const parts = String(template ?? '').split('|');
+        const chosen = parts.length > 1 ? (Number(count) === 1 ? parts[0] : parts[1]) : parts[0];
+        return formatTemplate(chosen, { count });
+    }
+
+    return {
+        bootstrap: {},
+        i18n: {},
+        endpoints: {},
+        icons: {},
+
+        // Workspace mode & split width
+        mode: 'role', // 'role' | 'user'
+        leftWidth: DEFAULT_LEFT_WIDTH,
+        isDraggingSplitter: false,
+
+        // Left pane — Roles
+        roles: [],
+        roleSearch: '',
+        selectedProfileKey: null,
+
+        // Left pane — Users
+        users: [],
+        usersLoaded: false,
+        usersLoading: false,
+        usersError: null,
+        userSearch: '',
+        userRoleFilter: '',
+        userOverridesOnly: false,
+        userPagination: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
+        selectedUserId: null,
+        userSearchTimer: null,
+
+        // Right pane — Active Matrix & Draft State
+        matrix: null,
+        matrixLoading: false,
+        matrixError: null,
+        saving: false,
+        treeSearch: '',
+        statusFilter: 'all', // 'all' | 'allowed' | 'denied' | 'overridden'
+        expandedGroups: {},
+
+        // Saved snapshots vs live drafts keyed by numeric menu_id
+        roleOriginal: {},
+        roleDraft: {},
+        userOriginal: {},
+        userDraft: {},
+
+        // Audit History <dialog> & Screen Reader Announcements
+        auditOpen: false,
+        auditScope: 'current', // 'current' | 'all'
+        auditLoading: false,
+        auditError: null,
+        auditLogs: [],
+        srAnnouncement: '',
+
+        // Unsaved leave handler & in-flight request race guards
+        beforeUnloadHandler: null,
+        matrixAbortController: null,
+        matrixRequestSeq: 0,
+        usersAbortController: null,
+        usersRequestSeq: 0,
+        auditAbortController: null,
+        auditRequestSeq: 0,
+
+        init() {
+            const data = readBootstrap();
+            this.bootstrap = data;
+            this.i18n = data.i18n || {};
+            this.endpoints = data.endpoints || {};
+            this.icons = data.icons || {};
+            this.roles = Array.isArray(data.roles) ? data.roles : [];
+            this.selectedProfileKey = data.initialProfileKey || (this.roles[0]?.profile_key ?? null);
+
+            this.restoreLeftWidth();
+
+            if (data.initialMatrix) {
+                this.applyMatrix(data.initialMatrix);
+            } else if (this.selectedProfileKey) {
+                this.loadRoleMatrix(this.selectedProfileKey);
+            }
+
+            this.beforeUnloadHandler = (event) => {
+                if (this.dirtyCount > 0) {
+                    event.preventDefault();
+                    event.returnValue = '';
+                }
+            };
+            window.addEventListener('beforeunload', this.beforeUnloadHandler);
+        },
+
+        destroy() {
+            if (this.beforeUnloadHandler) {
+                window.removeEventListener('beforeunload', this.beforeUnloadHandler);
+            }
+            if (this.userSearchTimer) {
+                clearTimeout(this.userSearchTimer);
+            }
+            this.matrixAbortController?.abort();
+            this.usersAbortController?.abort();
+            this.auditAbortController?.abort();
+        },
+
+        // ─── Split Pane Resizing ───
+        restoreLeftWidth() {
+            try {
+                const raw = Number.parseInt(window.localStorage.getItem(STORAGE_KEY_WIDTH) || '', 10);
+                if (Number.isFinite(raw) && raw >= MIN_LEFT_WIDTH && raw <= MAX_LEFT_WIDTH) {
+                    this.leftWidth = raw;
+                }
+            } catch {
+                // Storage unavailable
+            }
+        },
+
+        persistLeftWidth(width) {
+            const clamped = Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, Math.round(width)));
+            this.leftWidth = clamped;
+            try {
+                window.localStorage.setItem(STORAGE_KEY_WIDTH, String(clamped));
+            } catch {
+                // Ignore storage quota issues
+            }
+        },
+
+        startSplitterDrag(event) {
+            const splitEl = this.$refs.splitContainer;
+            if (!splitEl) {
+                return;
+            }
+            event.preventDefault();
+            this.isDraggingSplitter = true;
+            const rect = splitEl.getBoundingClientRect();
+
+            const onMove = (moveEvent) => {
+                const clientX = moveEvent.touches ? moveEvent.touches[0].clientX : moveEvent.clientX;
+                this.persistLeftWidth(clientX - rect.left);
+            };
+            const onUp = () => {
+                this.isDraggingSplitter = false;
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+            };
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+        },
+
+        handleSplitterKeydown(event) {
+            const step = event.shiftKey ? 40 : 16;
+            if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                this.persistLeftWidth(this.leftWidth - step);
+            } else if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                this.persistLeftWidth(this.leftWidth + step);
+            } else if (event.key === 'Home') {
+                event.preventDefault();
+                this.persistLeftWidth(MIN_LEFT_WIDTH);
+            } else if (event.key === 'End') {
+                event.preventDefault();
+                this.persistLeftWidth(MAX_LEFT_WIDTH);
+            }
+        },
+
+        // ─── Text, Accessibility & Icon Helpers ───
+        announce(message) {
+            const text = String(message || '').trim();
+            if (!text) {
+                return;
+            }
+            this.srAnnouncement = '';
+            window.requestAnimationFrame(() => {
+                this.srAnnouncement = text;
+            });
+        },
+
+        async handleTabKeydown(event) {
+            const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+            if (!keys.includes(event.key)) {
+                return;
+            }
+            event.preventDefault();
+            let nextMode = this.mode;
+            if (event.key === 'Home') {
+                nextMode = 'role';
+            } else if (event.key === 'End') {
+                nextMode = 'user';
+            } else {
+                nextMode = this.mode === 'role' ? 'user' : 'role';
+            }
+            await this.switchMode(nextMode);
+            if (this.mode === nextMode) {
+                const ref = nextMode === 'role' ? this.$refs.tabRole : this.$refs.tabUser;
+                ref?.focus();
+            }
+        },
+
+        handleRadioGroupKeydown(event, row) {
+            if (row.isLocked) {
+                return;
+            }
+            const order = ['inherit', 'allow', 'deny'];
+            const currentIndex = Math.max(0, order.indexOf(row.overrideEffect || 'inherit'));
+            let nextIndex = null;
+
+            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                nextIndex = (currentIndex + 1) % order.length;
+            } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                nextIndex = (currentIndex - 1 + order.length) % order.length;
+            } else if (event.key === 'Home') {
+                nextIndex = 0;
+            } else if (event.key === 'End') {
+                nextIndex = order.length - 1;
+            }
+
+            if (nextIndex === null) {
+                return;
+            }
+            event.preventDefault();
+            const nextEffect = order[nextIndex];
+            this.setUserLeafEffect(row, nextEffect);
+            const group = event.currentTarget?.closest('[role="radiogroup"]');
+            this.$nextTick(() => {
+                group?.querySelector(`[data-radio-effect="${nextEffect}"]`)?.focus();
+            });
+        },
+
+        t(path, replacements = {}) {
+            const parts = path.split('.');
+            let current = this.i18n;
+            for (const part of parts) {
+                if (current && typeof current === 'object' && part in current) {
+                    current = current[part];
+                } else {
+                    return path;
+                }
+            }
+            return formatTemplate(current, replacements);
+        },
+
+        tPlural(path, count) {
+            const parts = path.split('.');
+            let current = this.i18n;
+            for (const part of parts) {
+                if (current && typeof current === 'object' && part in current) {
+                    current = current[part];
+                } else {
+                    return String(count);
+                }
+            }
+            return pluralize(current, count);
+        },
+
+        iconHtml(name, fallback = 'file-text') {
+            if (typeof name === 'string' && Object.hasOwn(this.icons, name)) {
+                return this.icons[name];
+            }
+            return Object.hasOwn(this.icons, fallback) ? this.icons[fallback] : '';
+        },
+
+        // ─── Filtered Left Lists ───
+        get filteredRoles() {
+            const q = this.roleSearch.trim().toLowerCase();
+            if (!q) {
+                return this.roles;
+            }
+            return this.roles.filter((role) =>
+                String(role.label || '').toLowerCase().includes(q)
+                || String(role.description || '').toLowerCase().includes(q)
+                || String(role.profile_key || '').toLowerCase().includes(q)
+            );
+        },
+
+        get dirtyCount() {
+            if (!this.matrix) {
+                return 0;
+            }
+            if (this.matrix.mode === 'role') {
+                let count = 0;
+                for (const [id, orig] of Object.entries(this.roleOriginal)) {
+                    if (Boolean(this.roleDraft[id]) !== Boolean(orig)) {
+                        count++;
+                    }
+                }
+                return count;
+            }
+            let count = 0;
+            for (const [id, orig] of Object.entries(this.userOriginal)) {
+                if (String(this.userDraft[id] || 'inherit') !== String(orig || 'inherit')) {
+                    count++;
+                }
+            }
+            return count;
+        },
+
+        get liveStats() {
+            const stats = {
+                total: 0,
+                allowed: 0,
+                denied: 0,
+                inherited: 0,
+                override_allow: 0,
+                override_deny: 0,
+                locked: 0,
+            };
+            if (!this.matrix || !Array.isArray(this.matrix.tree)) {
+                return stats;
+            }
+            const walk = (nodes) => {
+                for (const node of nodes) {
+                    if (node.type === 'group') {
+                        walk(node.children || []);
+                        continue;
+                    }
+                    stats.total++;
+                    if (node.is_locked) {
+                        stats.locked++;
+                    }
+                    if (this.matrix.mode === 'role') {
+                        const allowed = node.is_locked ? true : Boolean(this.roleDraft[node.id]);
+                        if (allowed) {
+                            stats.allowed++;
+                        } else {
+                            stats.denied++;
+                        }
+                    } else {
+                        const effect = node.is_locked ? 'inherit' : (this.userDraft[node.id] || 'inherit');
+                        const effective = this.resolveUserEffective(node, effect);
+                        if (effective) {
+                            stats.allowed++;
+                        } else {
+                            stats.denied++;
+                        }
+                        if (effect === 'allow') {
+                            stats.override_allow++;
+                        } else if (effect === 'deny') {
+                            stats.override_deny++;
+                        } else {
+                            stats.inherited++;
+                        }
+                    }
+                }
+            };
+            walk(this.matrix.tree);
+            return stats;
+        },
+
+        // ─── Flattened Reactive Tree Rows (O(N), Instant Search & Auto-Expand) ───
+        get visibleRows() {
+            if (!this.matrix || !Array.isArray(this.matrix.tree)) {
+                return [];
+            }
+            const q = this.treeSearch.trim().toLowerCase();
+            const filter = this.statusFilter;
+            const isRoleMode = this.matrix.mode === 'role';
+            const rows = [];
+
+            const leafMatches = (leaf) => {
+                if (q) {
+                    const haystack = `${leaf.label || ''} ${leaf.slug || ''} ${leaf.session_code || ''} ${leaf.route_name || ''}`.toLowerCase();
+                    if (!haystack.includes(q)) {
+                        return false;
+                    }
+                }
+                if (filter === 'all') {
+                    return true;
+                }
+                if (isRoleMode) {
+                    const allowed = leaf.is_locked ? true : Boolean(this.roleDraft[leaf.id]);
+                    return filter === 'allowed' ? allowed : !allowed;
+                }
+                const effect = leaf.is_locked ? 'inherit' : (this.userDraft[leaf.id] || 'inherit');
+                const effective = this.resolveUserEffective(leaf, effect);
+                if (filter === 'allowed') {
+                    return effective;
+                }
+                if (filter === 'denied') {
+                    return !effective;
+                }
+                if (filter === 'overridden') {
+                    return effect !== 'inherit';
+                }
+                return true;
+            };
+
+            const collectLeaves = (node) => {
+                if (node.type !== 'group') {
+                    return [node];
+                }
+                const leaves = [];
+                for (const child of node.children || []) {
+                    leaves.push(...collectLeaves(child));
+                }
+                return leaves;
+            };
+
+            const visit = (nodes, depth) => {
+                let anyMatched = false;
+                for (const node of nodes) {
+                    if (node.type === 'group') {
+                        const groupMatchesText = q !== '' && `${node.label || ''} ${node.slug || ''}`.toLowerCase().includes(q);
+                        const childRows = [];
+                        const leaves = collectLeaves(node);
+                        const matchingLeaves = groupMatchesText && filter === 'all'
+                            ? leaves
+                            : leaves.filter((leaf) => leafMatches(leaf));
+
+                        if (matchingLeaves.length === 0) {
+                            continue;
+                        }
+
+                        anyMatched = true;
+                        const groupKey = String(node.slug || node.id);
+                        const forceExpand = q !== '' || filter !== 'all';
+                        const isExpanded = forceExpand ? true : Boolean(this.expandedGroups[groupKey]);
+                        const triState = this.computeGroupState(leaves);
+
+                        rows.push({
+                            key: `g:${groupKey}`,
+                            id: node.id,
+                            slug: groupKey,
+                            type: 'group',
+                            isScopeRoot: Boolean(node.is_scope_root),
+                            depth,
+                            label: node.label,
+                            icon: node.icon || (isExpanded ? 'folder-open' : 'folder'),
+                            expanded: isExpanded,
+                            triState: triState.state, // 'checked' | 'unchecked' | 'indeterminate'
+                            allowedCount: triState.allowed,
+                            totalCount: triState.total,
+                            overrideCount: triState.overridden,
+                            hasLocked: triState.hasLocked,
+                            node,
+                        });
+
+                        if (isExpanded) {
+                            // If group name itself matched search & filter is 'all', show all descendants under it
+                            if (groupMatchesText && filter === 'all') {
+                                const pushAll = (children, childDepth) => {
+                                    for (const ch of children) {
+                                        if (ch.type === 'group') {
+                                            const chKey = String(ch.slug || ch.id);
+                                            const chLeaves = collectLeaves(ch);
+                                            const chTri = this.computeGroupState(chLeaves);
+                                            rows.push({
+                                                key: `g:${chKey}`,
+                                                id: ch.id,
+                                                slug: chKey,
+                                                type: 'group',
+                                                isScopeRoot: Boolean(ch.is_scope_root),
+                                                depth: childDepth,
+                                                label: ch.label,
+                                                icon: ch.icon || 'folder-open',
+                                                expanded: true,
+                                                triState: chTri.state,
+                                                allowedCount: chTri.allowed,
+                                                totalCount: chTri.total,
+                                                overrideCount: chTri.overridden,
+                                                hasLocked: chTri.hasLocked,
+                                                node: ch,
+                                            });
+                                            pushAll(ch.children || [], childDepth + 1);
+                                        } else {
+                                            rows.push(this.buildLeafRow(ch, childDepth));
+                                        }
+                                    }
+                                };
+                                pushAll(node.children || [], depth + 1);
+                            } else {
+                                visit(node.children || [], depth + 1);
+                            }
+                        }
+                        void childRows;
+                    } else if (leafMatches(node)) {
+                        anyMatched = true;
+                        rows.push(this.buildLeafRow(node, depth));
+                    }
+                }
+                return anyMatched;
+            };
+
+            visit(this.matrix.tree, 0);
+            return rows;
+        },
+
+        buildLeafRow(node, depth) {
+            const isRoleMode = this.matrix.mode === 'role';
+            if (isRoleMode) {
+                const canAccess = node.is_locked ? true : Boolean(this.roleDraft[node.id]);
+                const dirty = !node.is_locked && Boolean(this.roleDraft[node.id]) !== Boolean(this.roleOriginal[node.id]);
+                return {
+                    key: `i:${node.id}`,
+                    id: node.id,
+                    slug: node.slug,
+                    type: 'item',
+                    depth,
+                    label: node.label,
+                    icon: node.icon || 'file-text',
+                    sessionCode: node.session_code,
+                    routeName: node.route_name,
+                    canAccess,
+                    isLocked: Boolean(node.is_locked),
+                    dynamicGate: node.dynamic_gate,
+                    dirty,
+                    node,
+                };
+            }
+
+            const effect = node.is_locked ? 'inherit' : (this.userDraft[node.id] || 'inherit');
+            const effectiveAllowed = this.resolveUserEffective(node, effect);
+            const dirty = !node.is_locked && String(effect) !== String(this.userOriginal[node.id] || 'inherit');
+            let source = 'role_deny';
+            if (node.is_locked) {
+                source = 'locked';
+            } else if (effect === 'allow') {
+                source = 'override_allow';
+            } else if (effect === 'deny') {
+                source = 'override_deny';
+            } else {
+                source = node.role_allowed ? 'role_allow' : 'role_deny';
+            }
+
+            return {
+                key: `i:${node.id}`,
+                id: node.id,
+                slug: node.slug,
+                type: 'item',
+                depth,
+                label: node.label,
+                icon: node.icon || 'file-text',
+                sessionCode: node.session_code,
+                routeName: node.route_name,
+                roleAllowed: Boolean(node.role_allowed),
+                overrideEffect: effect,
+                effectiveAllowed,
+                source,
+                isLocked: Boolean(node.is_locked),
+                dynamicGate: node.dynamic_gate,
+                dirty,
+                node,
+            };
+        },
+
+        resolveUserEffective(node, effect) {
+            if (node.is_locked) {
+                return true;
+            }
+            if (effect === 'allow') {
+                return true;
+            }
+            if (effect === 'deny') {
+                return false;
+            }
+            return Boolean(node.role_allowed);
+        },
+
+        computeGroupState(leaves) {
+            let allowed = 0;
+            let overridden = 0;
+            let hasLocked = false;
+            const total = leaves.length;
+
+            for (const leaf of leaves) {
+                if (leaf.is_locked) {
+                    hasLocked = true;
+                }
+                if (this.matrix?.mode === 'role') {
+                    if (leaf.is_locked || Boolean(this.roleDraft[leaf.id])) {
+                        allowed++;
+                    }
+                } else {
+                    const effect = leaf.is_locked ? 'inherit' : (this.userDraft[leaf.id] || 'inherit');
+                    if (effect !== 'inherit') {
+                        overridden++;
+                    }
+                    if (this.resolveUserEffective(leaf, effect)) {
+                        allowed++;
+                    }
+                }
+            }
+
+            let state = 'unchecked';
+            if (total > 0 && allowed === total) {
+                state = 'checked';
+            } else if (allowed > 0) {
+                state = 'indeterminate';
+            }
+
+            return { state, allowed, total, overridden, hasLocked };
+        },
+
+        // ─── Navigation & Unsaved Guard ───
+        async confirmDiscardIfDirty() {
+            if (this.dirtyCount === 0) {
+                return true;
+            }
+            if (window.AdasiAlert?.confirmDanger) {
+                const res = await window.AdasiAlert.confirmDanger({
+                    title: this.t('confirm.unsaved_title'),
+                    text: this.t('confirm.unsaved_text', { count: this.dirtyCount }),
+                    confirmText: this.t('confirm.unsaved_confirm'),
+                    cancelText: this.t('confirm.unsaved_cancel'),
+                });
+                return Boolean(res?.isConfirmed);
+            }
+            return window.confirm(this.t('confirm.unsaved_text', { count: this.dirtyCount }));
+        },
+
+        async switchMode(nextMode) {
+            if (this.mode === nextMode) {
+                return;
+            }
+            if (!await this.confirmDiscardIfDirty()) {
+                return;
+            }
+
+            this.mode = nextMode;
+            this.treeSearch = '';
+            this.statusFilter = 'all';
+
+            if (nextMode === 'role') {
+                const key = this.selectedProfileKey || this.roles[0]?.profile_key;
+                if (key) {
+                    await this.loadRoleMatrix(key);
+                }
+                return;
+            }
+
+            if (!this.usersLoaded) {
+                await this.fetchUsers(1);
+            }
+            if (this.selectedUserId) {
+                await this.loadUserMatrix(this.selectedUserId);
+            } else if (this.users.length > 0) {
+                await this.loadUserMatrix(this.users[0].id);
+            } else {
+                this.matrix = null;
+            }
+        },
+
+        async selectRole(profileKey) {
+            if (this.mode === 'role' && this.selectedProfileKey === profileKey && this.matrix?.mode === 'role') {
+                return;
+            }
+            if (!await this.confirmDiscardIfDirty()) {
+                return;
+            }
+            this.selectedProfileKey = profileKey;
+            await this.loadRoleMatrix(profileKey);
+        },
+
+        async selectUser(userId) {
+            if (this.mode === 'user' && this.selectedUserId === userId && this.matrix?.mode === 'user') {
+                return;
+            }
+            if (!await this.confirmDiscardIfDirty()) {
+                return;
+            }
+            this.selectedUserId = userId;
+            await this.loadUserMatrix(userId);
+        },
+
+        // ─── Data Loading ───
+        applyMatrix(matrix) {
+            this.matrix = matrix;
+            this.matrixError = null;
+            this.roleOriginal = {};
+            this.roleDraft = {};
+            this.userOriginal = {};
+            this.userDraft = {};
+            this.expandedGroups = {};
+
+            const walk = (nodes) => {
+                for (const node of nodes || []) {
+                    if (node.type === 'group') {
+                        const key = String(node.slug || node.id);
+                        this.expandedGroups[key] = true;
+                        walk(node.children || []);
+                    } else if (matrix.mode === 'role') {
+                        const val = Boolean(node.can_access);
+                        this.roleOriginal[node.id] = val;
+                        this.roleDraft[node.id] = val;
+                    } else {
+                        const effect = String(node.override_effect || 'inherit');
+                        this.userOriginal[node.id] = effect;
+                        this.userDraft[node.id] = effect;
+                    }
+                }
+            };
+            walk(matrix.tree || []);
+        },
+
+        async loadRoleMatrix(profileKey) {
+            this.matrixAbortController?.abort();
+            const controller = new AbortController();
+            this.matrixAbortController = controller;
+            const seq = ++this.matrixRequestSeq;
+
+            this.matrixLoading = true;
+            this.matrixError = null;
+            try {
+                const url = this.endpoints.roleShowTemplate.replace('__PROFILE__', encodeURIComponent(profileKey));
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    signal: controller.signal,
+                });
+                const payload = await response.json();
+                if (seq !== this.matrixRequestSeq) {
+                    return;
+                }
+                if (!response.ok || !payload.success) {
+                    throw new Error(payload.message || this.t('feedback.load_error'));
+                }
+                this.selectedProfileKey = profileKey;
+                this.applyMatrix(payload.matrix);
+            } catch (error) {
+                if (error?.name === 'AbortError' || seq !== this.matrixRequestSeq) {
+                    return;
+                }
+                this.matrixError = error.message || this.t('feedback.load_error');
+            } finally {
+                if (seq === this.matrixRequestSeq) {
+                    this.matrixLoading = false;
+                }
+            }
+        },
+
+        scheduleUsersFetch() {
+            if (this.userSearchTimer) {
+                clearTimeout(this.userSearchTimer);
+            }
+            this.userSearchTimer = setTimeout(() => {
+                this.fetchUsers(1);
+            }, 250);
+        },
+
+        async fetchUsers(page = 1) {
+            this.usersAbortController?.abort();
+            const controller = new AbortController();
+            this.usersAbortController = controller;
+            const seq = ++this.usersRequestSeq;
+
+            this.usersLoading = true;
+            this.usersError = null;
+            try {
+                const params = new URLSearchParams();
+                params.set('page', String(page));
+                if (this.userSearch.trim()) {
+                    params.set('q', this.userSearch.trim());
+                }
+                if (this.userRoleFilter) {
+                    params.set('role', this.userRoleFilter);
+                }
+                if (this.userOverridesOnly) {
+                    params.set('overrides_only', '1');
+                }
+                const response = await fetch(`${this.endpoints.usersIndex}?${params.toString()}`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    signal: controller.signal,
+                });
+                const payload = await response.json();
+                if (seq !== this.usersRequestSeq) {
+                    return;
+                }
+                if (!response.ok || !payload.success) {
+                    throw new Error(payload.message || this.t('feedback.load_error'));
+                }
+                this.users = payload.users || [];
+                this.userPagination = payload.pagination || { current_page: 1, last_page: 1, per_page: 20, total: 0 };
+                this.usersLoaded = true;
+            } catch (error) {
+                if (error?.name === 'AbortError' || seq !== this.usersRequestSeq) {
+                    return;
+                }
+                this.usersError = error.message || this.t('feedback.load_error');
+            } finally {
+                if (seq === this.usersRequestSeq) {
+                    this.usersLoading = false;
+                }
+            }
+        },
+
+        async loadUserMatrix(userId) {
+            this.matrixAbortController?.abort();
+            const controller = new AbortController();
+            this.matrixAbortController = controller;
+            const seq = ++this.matrixRequestSeq;
+
+            this.matrixLoading = true;
+            this.matrixError = null;
+            try {
+                const url = this.endpoints.userShowTemplate.replace('__USER__', encodeURIComponent(userId));
+                const response = await fetch(url, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    signal: controller.signal,
+                });
+                const payload = await response.json();
+                if (seq !== this.matrixRequestSeq) {
+                    return;
+                }
+                if (!response.ok || !payload.success) {
+                    throw new Error(payload.message || this.t('feedback.load_error'));
+                }
+                this.selectedUserId = userId;
+                this.applyMatrix(payload.matrix);
+            } catch (error) {
+                if (error?.name === 'AbortError' || seq !== this.matrixRequestSeq) {
+                    return;
+                }
+                this.matrixError = error.message || this.t('feedback.load_error');
+            } finally {
+                if (seq === this.matrixRequestSeq) {
+                    this.matrixLoading = false;
+                }
+            }
+        },
+
+        retryLoadMatrix() {
+            if (this.mode === 'role' && this.selectedProfileKey) {
+                this.loadRoleMatrix(this.selectedProfileKey);
+            } else if (this.mode === 'user' && this.selectedUserId) {
+                this.loadUserMatrix(this.selectedUserId);
+            }
+        },
+
+        // ─── Tree Mutations & Bulk Actions ───
+        toggleGroupExpanded(groupSlug) {
+            this.expandedGroups[groupSlug] = !this.expandedGroups[groupSlug];
+        },
+
+        expandAll() {
+            for (const key of Object.keys(this.expandedGroups)) {
+                this.expandedGroups[key] = true;
+            }
+            this.announce(this.t('aria.announced_expanded_all'));
+        },
+
+        collapseAll() {
+            for (const key of Object.keys(this.expandedGroups)) {
+                this.expandedGroups[key] = false;
+            }
+            this.announce(this.t('aria.announced_collapsed_all'));
+        },
+
+        toggleRoleLeaf(row) {
+            if (row.isLocked) {
+                return;
+            }
+            this.roleDraft[row.id] = !Boolean(this.roleDraft[row.id]);
+        },
+
+        toggleRoleGroup(row) {
+            const targetState = row.triState !== 'checked';
+            const cascade = (node) => {
+                if (node.type === 'group') {
+                    for (const child of node.children || []) {
+                        cascade(child);
+                    }
+                    return;
+                }
+                if (!node.is_locked) {
+                    this.roleDraft[node.id] = targetState;
+                }
+            };
+            cascade(row.node);
+        },
+
+        setUserLeafEffect(row, effect) {
+            if (row.isLocked) {
+                return;
+            }
+            this.userDraft[row.id] = effect;
+        },
+
+        applyUserGroupEffect(row, effect) {
+            const cascade = (node) => {
+                if (node.type === 'group') {
+                    for (const child of node.children || []) {
+                        cascade(child);
+                    }
+                    return;
+                }
+                if (!node.is_locked) {
+                    this.userDraft[node.id] = effect;
+                }
+            };
+            cascade(row.node);
+        },
+
+        toggleUserGroupCheckbox(row) {
+            const nextEffect = row.triState === 'checked' ? 'deny' : 'allow';
+            this.applyUserGroupEffect(row, nextEffect);
+        },
+
+        selectAllRole() {
+            if (!this.matrix || this.matrix.mode !== 'role') {
+                return;
+            }
+            const walk = (nodes) => {
+                for (const node of nodes || []) {
+                    if (node.type === 'group') {
+                        walk(node.children || []);
+                    } else if (!node.is_locked) {
+                        this.roleDraft[node.id] = true;
+                    }
+                }
+            };
+            walk(this.matrix.tree);
+            this.announce(this.t('aria.announced_allowed_all'));
+        },
+
+        clearAllRole() {
+            if (!this.matrix || this.matrix.mode !== 'role') {
+                return;
+            }
+            const walk = (nodes) => {
+                for (const node of nodes || []) {
+                    if (node.type === 'group') {
+                        walk(node.children || []);
+                    } else if (!node.is_locked) {
+                        this.roleDraft[node.id] = false;
+                    }
+                }
+            };
+            walk(this.matrix.tree);
+            this.announce(this.t('aria.announced_denied_all'));
+        },
+
+        discardChanges() {
+            if (!this.matrix) {
+                return;
+            }
+            if (this.matrix.mode === 'role') {
+                this.roleDraft = { ...this.roleOriginal };
+            } else {
+                this.userDraft = { ...this.userOriginal };
+            }
+            this.announce(this.t('aria.announced_discarded'));
+        },
+
+        // ─── Save & Reset Actions ───
+        async saveChanges() {
+            if (this.saving || !this.matrix || this.dirtyCount === 0) {
+                return;
+            }
+
+            const targetName = this.matrix.mode === 'role'
+                ? this.matrix.label
+                : `${this.matrix.user?.name || ''}`;
+            const confirmText = this.matrix.mode === 'role'
+                ? this.t('confirm.save_role_text', { count: this.dirtyCount, target: targetName })
+                : this.t('confirm.save_user_text', { count: this.dirtyCount, target: targetName });
+
+            if (window.AdasiAlert?.confirm) {
+                const res = await window.AdasiAlert.confirm({
+                    title: this.t('confirm.save_title'),
+                    text: confirmText,
+                    confirmText: this.t('confirm.save_confirm'),
+                    cancelText: this.t('confirm.cancel'),
+                    confirmTone: 'primary',
+                });
+                if (!res?.isConfirmed) {
+                    return;
+                }
+            }
+
+            this.saving = true;
+            try {
+                if (this.matrix.mode === 'role') {
+                    await this.submitRoleSave();
+                } else {
+                    await this.submitUserSave();
+                }
+            } catch (error) {
+                this.notify('error', error?.message || this.t('feedback.save_error'));
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        async submitRoleSave() {
+            const profileKey = this.matrix.profile_key;
+            const permissions = Object.entries(this.roleDraft).map(([menuId, canAccess]) => ({
+                menu_id: Number(menuId),
+                can_access: Boolean(canAccess),
+            }));
+
+            const url = this.endpoints.roleUpdateTemplate.replace('__PROFILE__', encodeURIComponent(profileKey));
+            const response = await fetch(url, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    expected_version: this.matrix.version,
+                    permissions,
+                }),
+            });
+
+            const payload = await response.json().catch(() => ({}));
+
+            if (response.status === 409 && payload.matrix) {
+                this.applyMatrix(payload.matrix);
+                if (Array.isArray(payload.roles)) {
+                    this.roles = payload.roles;
+                }
+                this.notify('warning', payload.message || this.t('errors.version_conflict'));
+                return;
+            }
+
+            if (!response.ok || !payload.success) {
+                const errorMessage = this.extractErrorMessage(payload);
+                this.notify('error', errorMessage);
+                return;
+            }
+
+            if (Array.isArray(payload.roles)) {
+                this.roles = payload.roles;
+            }
+            if (payload.matrix) {
+                this.applyMatrix(payload.matrix);
+            }
+            this.notify('success', payload.message || this.t('feedback.role_saved', { count: payload.changed_count || 0 }));
+        },
+
+        async submitUserSave() {
+            const userId = this.matrix.user?.id;
+            if (!userId) {
+                return;
+            }
+            const overrides = Object.entries(this.userDraft).map(([menuId, effect]) => ({
+                menu_id: Number(menuId),
+                effect: String(effect || 'inherit'),
+            }));
+
+            const url = this.endpoints.userUpdateTemplate.replace('__USER__', encodeURIComponent(userId));
+            const response = await fetch(url, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    expected_version: this.matrix.version,
+                    overrides,
+                }),
+            });
+
+            const payload = await response.json().catch(() => ({}));
+
+            if (response.status === 409 && payload.matrix) {
+                this.applyMatrix(payload.matrix);
+                this.notify('warning', payload.message || this.t('errors.version_conflict'));
+                return;
+            }
+
+            if (!response.ok || !payload.success) {
+                const errorMessage = this.extractErrorMessage(payload);
+                this.notify('error', errorMessage);
+                return;
+            }
+
+            if (payload.matrix) {
+                this.applyMatrix(payload.matrix);
+                this.syncUserListEntry(payload.matrix);
+            }
+            this.notify('success', payload.message || this.t('feedback.user_saved', { count: payload.changed_count || 0 }));
+        },
+
+        async resetUserToRoleDefault() {
+            if (this.saving || !this.matrix || this.matrix.mode !== 'user' || !this.matrix.user?.id) {
+                return;
+            }
+
+            const name = this.matrix.user.name || '';
+            if (window.AdasiAlert?.confirmDanger) {
+                const res = await window.AdasiAlert.confirmDanger({
+                    title: this.t('confirm.reset_title'),
+                    text: this.t('confirm.reset_text', { name }),
+                    confirmText: this.t('confirm.reset_confirm'),
+                    cancelText: this.t('confirm.cancel'),
+                });
+                if (!res?.isConfirmed) {
+                    return;
+                }
+            }
+
+            this.saving = true;
+            try {
+                const url = this.endpoints.userResetTemplate.replace('__USER__', encodeURIComponent(this.matrix.user.id));
+                const response = await fetch(url, {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': getCsrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        expected_version: this.matrix.version,
+                    }),
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (response.status === 409 && payload.matrix) {
+                    this.applyMatrix(payload.matrix);
+                    this.syncUserListEntry(payload.matrix);
+                    this.notify('warning', payload.message || this.t('errors.version_conflict'));
+                    return;
+                }
+                if (!response.ok || !payload.success) {
+                    this.notify('error', this.extractErrorMessage(payload));
+                    return;
+                }
+                if (payload.matrix) {
+                    this.applyMatrix(payload.matrix);
+                    this.syncUserListEntry(payload.matrix);
+                }
+                this.notify('success', payload.message || this.t('feedback.user_reset', { count: payload.changed_count || 0 }));
+            } catch (error) {
+                this.notify('error', error?.message || this.t('feedback.save_error'));
+            } finally {
+                this.saving = false;
+            }
+        },
+
+        syncUserListEntry(matrix) {
+            const userId = matrix.user?.id;
+            if (!userId) {
+                return;
+            }
+            const entry = this.users.find((u) => u.id === userId);
+            if (entry && matrix.stats) {
+                entry.allowed_count = matrix.stats.allowed;
+                entry.total_count = matrix.stats.total;
+                entry.override_allow_count = matrix.stats.override_allow;
+                entry.override_deny_count = matrix.stats.override_deny;
+            }
+        },
+
+        extractErrorMessage(payload) {
+            if (payload?.errors && typeof payload.errors === 'object') {
+                const firstKey = Object.keys(payload.errors)[0];
+                const firstVal = payload.errors[firstKey];
+                if (Array.isArray(firstVal) && firstVal[0]) {
+                    return String(firstVal[0]);
+                }
+            }
+            return String(payload?.message || this.t('feedback.save_error'));
+        },
+
+        notify(type, message) {
+            if (window.AdasiToast && typeof window.AdasiToast[type] === 'function') {
+                window.AdasiToast[type](message);
+                return;
+            }
+            if (window.AdasiAlert?.toast) {
+                window.AdasiAlert.toast({
+                    type,
+                    text: message,
+                    duration: 3500,
+                });
+            }
+        },
+
+        // ─── Audit History <dialog> ───
+        async openAuditDialog(scope = 'current') {
+            this.auditScope = scope;
+            this.auditOpen = true;
+            const dialog = this.$refs.auditDialog;
+            if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
+                dialog.showModal();
+            }
+            await this.loadAuditLogs();
+        },
+
+        closeAuditDialog() {
+            this.auditOpen = false;
+            const dialog = this.$refs.auditDialog;
+            if (dialog && dialog.open) {
+                dialog.close();
+            }
+            this.$nextTick(() => {
+                this.$refs.historyTrigger?.focus();
+            });
+        },
+
+        async switchAuditScope(scope) {
+            this.auditScope = scope;
+            await this.loadAuditLogs();
+        },
+
+        async loadAuditLogs() {
+            this.auditAbortController?.abort();
+            const controller = new AbortController();
+            this.auditAbortController = controller;
+            const seq = ++this.auditRequestSeq;
+
+            this.auditLoading = true;
+            this.auditError = null;
+            try {
+                const params = new URLSearchParams();
+                if (this.auditScope === 'current' && this.matrix) {
+                    if (this.matrix.mode === 'role') {
+                        params.set('target_type', 'role');
+                        params.set('profile_key', this.matrix.profile_key);
+                    } else if (this.matrix.user?.id) {
+                        params.set('target_type', 'user');
+                        params.set('user_id', this.matrix.user.id);
+                    }
+                }
+                const response = await fetch(`${this.endpoints.auditLogs}?${params.toString()}`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    signal: controller.signal,
+                });
+                const payload = await response.json();
+                if (seq !== this.auditRequestSeq) {
+                    return;
+                }
+                if (!response.ok || !payload.success) {
+                    throw new Error(payload.message || this.t('feedback.load_error'));
+                }
+                this.auditLogs = payload.logs || [];
+            } catch (error) {
+                if (error?.name === 'AbortError' || seq !== this.auditRequestSeq) {
+                    return;
+                }
+                this.auditError = error.message || this.t('feedback.load_error');
+            } finally {
+                if (seq === this.auditRequestSeq) {
+                    this.auditLoading = false;
+                }
+            }
+        },
+
+        get auditSubtitle() {
+            if (this.auditScope === 'all' || !this.matrix) {
+                return this.t('audit.subtitle_all');
+            }
+            if (this.matrix.mode === 'role') {
+                return this.t('audit.subtitle_role', { target: this.matrix.label });
+            }
+            return this.t('audit.subtitle_user', { target: this.matrix.user?.name || '' });
+        },
+
+        get statusBarText() {
+            if (this.saving) {
+                return this.t('status_bar.saving');
+            }
+            if (this.matrixLoading) {
+                return this.t('status_bar.loading');
+            }
+            if (this.dirtyCount > 0) {
+                return this.t('status_bar.modified', { count: this.dirtyCount });
+            }
+            return this.t('status_bar.ready');
+        },
+    };
+}

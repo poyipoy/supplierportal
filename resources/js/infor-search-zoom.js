@@ -394,7 +394,11 @@ export function openSearchZoomModal({
     };
 
     const renderStateRow = (message, { actionLabel = '', onAction = null, isError = false } = {}) => {
-        const colSpan = Math.max(1, state.columns.length) + 2;
+        const colSpan = Math.max(
+            Math.max(1, state.columns.length) + 2,
+            refs.colgroupEl?.children?.length || 0,
+            refs.theadEl?.querySelector?.('tr')?.children?.length || 0,
+        );
         const tr = doc.createElement('tr');
         const td = doc.createElement('td');
         td.colSpan = colSpan;
@@ -774,6 +778,10 @@ export function openSearchZoomModal({
     });
 
     activeSessionTeardown = teardown;
+    replaceChildrenCompat(refs.theadEl, []);
+    replaceChildrenCompat(refs.colgroupEl, []);
+    if (refs.colgroupEl?.dataset) delete refs.colgroupEl.dataset.lookupLayoutKey;
+    if (refs.tableEl?.style) { refs.tableEl.style.width = ''; refs.tableEl.style.minWidth = ''; }
     showZoomDialog(resolvedDialog, triggerEl, doc, win);
     syncToolbarAndStatus();
     void runFetch({ showLoading: true });

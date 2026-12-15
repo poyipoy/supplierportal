@@ -344,9 +344,7 @@
                                                 </div>
                                             @elseif(!empty($p['is_awarded']))
                                                 <div class="tw:mt-2 tw:pt-1.5 tw:border-t tw:border-outline-variant tw:text-center">
-                                                    <span class="ui-status-chip ui-status-chip--success">
-                                                        <x-ui.icon name="check" size="sm" /> {{ __('purchasing.copy.po_created') }}
-                                                    </span>
+                                                    <span class="ui-status-chip ui-status-chip--success">{{ __('purchasing.copy.po_created') }}</span>
                                                     @if(!empty($p['purchase_order_url']))
                                                         <a href="{{ $p['purchase_order_url'] }}" class="tw:block tw:mt-1 tw:text-ui-xs tw:text-primary tw:font-semibold tw:underline">
                                                             {{ $p['purchase_order_number'] ?? __('purchasing.copy.view_purchase_order') }}
@@ -376,9 +374,7 @@
                 <x-ui.card :title="__('purchasing.copy.existing_purchase_order_s')" class="tw:mt-4">
                     <div class="tw:flex tw:flex-wrap tw:gap-2">
                         @forelse($assignedPurchaseOrders as $assignedPurchaseOrder)
-                            <a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $assignedPurchaseOrder) }}" class="ui-status-chip ui-status-chip--success tw:no-underline">
-                                <x-ui.icon name="receipt" size="sm" /> {{ $assignedPurchaseOrder->po_number }}
-                            </a>
+                            <a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $assignedPurchaseOrder) }}" class="ui-status-chip ui-status-chip--success tw:no-underline">{{ $assignedPurchaseOrder->po_number }}</a>
                         @empty
                             <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.copy.purchase_order_assignment_is_recorded_but_its_detail_is_unavailable') }}</span>
                         @endforelse
@@ -530,9 +526,7 @@
                     </div>
                     <div class="tw:flex tw:flex-wrap tw:gap-2">
                         @forelse($assignedPurchaseOrders as $assignedPurchaseOrder)
-                            <a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $assignedPurchaseOrder) }}" class="ui-status-chip ui-status-chip--success tw:no-underline">
-                                <x-ui.icon name="receipt" size="sm" /> {{ $assignedPurchaseOrder->po_number }}
-                            </a>
+                            <a href="{{ \App\Support\PurchasingNavigation::toRoute('purchasing.purchase-orders.show', $assignedPurchaseOrder) }}" class="ui-status-chip ui-status-chip--success tw:no-underline">{{ $assignedPurchaseOrder->po_number }}</a>
                         @empty
                             <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('purchasing.copy.purchase_order_assignment_is_recorded_but_its_detail_is_unavailable') }}</span>
                         @endforelse
@@ -745,9 +739,7 @@
                     <p class="tw:m-0">{{ __('purchasing.copy.all_pr_items_have_been_assigned_to_purchase_order_s_no_additional_selection_or_po_action_is_required') }}</p>
                     <div class="tw:mt-2 tw:flex tw:flex-wrap tw:gap-2">
                         @forelse($interPurchaseOrderLinks as $poLink)
-                            <a href="{{ $poLink['url'] }}" class="ui-status-chip ui-status-chip--success tw:no-underline">
-                                <x-ui.icon name="receipt" size="sm" aria-hidden="true" /> {{ $poLink['number'] }}
-                            </a>
+                            <a href="{{ $poLink['url'] }}" class="ui-status-chip ui-status-chip--success tw:no-underline">{{ $poLink['number'] }}</a>
                         @empty
                             <span>{{ __('purchasing.copy.purchase_order_assignment_is_recorded_but_its_detail_is_unavailable') }}</span>
                         @endforelse
@@ -870,9 +862,7 @@
                                             <span class="{{ $interPoLabelClass }}">{{ __('purchasing.copy.existing_purchase_order_s') }}</span>
                                             <div class="ui-comparison-po-dialog__value ui-comparison-po-dialog__po-links">
                                                 @foreach($interPurchaseOrderLinks as $poLink)
-                                                    <a href="{{ $poLink['url'] }}" class="ui-status-chip ui-status-chip--success tw:no-underline">
-                                                        <x-ui.icon name="receipt" size="sm" /> {{ $poLink['number'] }}
-                                                    </a>
+                                                    <a href="{{ $poLink['url'] }}" class="ui-status-chip ui-status-chip--success tw:no-underline">{{ $poLink['number'] }}</a>
                                                 @endforeach
                                             </div>
                                         @endif

@@ -54,12 +54,15 @@ class SidebarShellTest extends TestCase
     public function test_shared_sidebar_keeps_every_role_and_accessible_unread_state(): void
     {
         $sidebar = file_get_contents(resource_path('views/partials/sidebar.blade.php'));
+        $sidebarNode = file_get_contents(resource_path('views/partials/_sidebar_node.blade.php'));
+        $registry = config('menu_registry.profiles', []);
 
-        foreach (['purchasing', 'supplier', 'qc', 'admin'] as $role) {
-            $this->assertStringContainsString("\$role === '{$role}'", $sidebar);
+        foreach (['admin', 'purchasing', 'finance', 'ga', 'qc', 'employee', 'supplier:import', 'supplier:local'] as $profileKey) {
+            $this->assertArrayHasKey($profileKey, $registry, "Expected menu registry profile [{$profileKey}].");
         }
 
-        $this->assertStringContainsString('navigation.unread_chats', $sidebar);
+        $this->assertStringContainsString('partials._sidebar_node', $sidebar);
+        $this->assertStringContainsString('navigation.unread_chats', $sidebarNode);
         $this->assertStringContainsString('closeMobileSidebar(false)', $sidebar);
     }
 

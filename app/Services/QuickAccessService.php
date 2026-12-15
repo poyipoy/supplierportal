@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Support\PageRegistry;
 use App\Support\PortalContext;
 use App\Support\PurchasingNavigation;
@@ -59,9 +60,14 @@ class QuickAccessService
         }
 
         $available = [];
+        $menuAccess = app(MenuAccessService::class);
 
         foreach ($items as $key => $item) {
-            if (! Route::has($item['route'] ?? '')) {
+            $routeName = (string) ($item['route'] ?? '');
+            if ($routeName === '' || ! Route::has($routeName)) {
+                continue;
+            }
+            if (! $menuAccess->canAccessRoute($user, $routeName, $context)) {
                 continue;
             }
 

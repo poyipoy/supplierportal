@@ -4,6 +4,36 @@ import { t } from './i18n.js';
  * Supports both Single File and Multi-File / Bulk Upload with DataTransfer sync.
  */
 
+let dropGuard = null;
+
+const carriesFiles = event => Array.from(event?.dataTransfer?.types || []).includes('Files');
+
+/**
+ * A file dropped outside every dropzone would make the browser open it and leave the page,
+ * taking typed values and selected files with it. Only drags that carry files are touched,
+ * so element drag-and-drop (dashboard editor, column designer) keeps working.
+ */
+export function installDocumentDropGuard(message = '', doc = (typeof document !== 'undefined' ? document : null)) {
+    if (!doc) return null;
+    if (dropGuard && dropGuard.doc === doc) {
+        if (message) dropGuard.message = message;
+        return dropGuard;
+    }
+    dropGuard = { doc, message };
+    const isNativeFileInput = event => Boolean(event.target?.matches?.('input[type="file"]'));
+    doc.addEventListener('dragover', (event) => {
+        if (event.defaultPrevented || !carriesFiles(event) || isNativeFileInput(event)) return;
+        event.preventDefault();
+    });
+    doc.addEventListener('drop', (event) => {
+        if (event.defaultPrevented || !carriesFiles(event) || isNativeFileInput(event)) return;
+        event.preventDefault();
+        const view = doc.defaultView;
+        if (dropGuard.message) view?.AdasiToast?.warning?.(dropGuard.message);
+    });
+    return dropGuard;
+}
+
 export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {}) {
     let isMultiple = false;
     let maxFiles = 5;
@@ -13,6 +43,15 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         ? paramA : ((typeof paramC === 'object' && paramC !== null) ? paramC : {});
     const allowedExtensions = Array.isArray(options.allowedExtensions)
         ? options.allowedExtensions.map(extension => String(extension).replace(/^\./, '').toLowerCase()) : [];
+    // Page-scoped copy passed from Blade (keeps the global JS dictionary under its size budget).
+    const messages = (typeof options.messages === 'object' && options.messages !== null) ? options.messages : {};
+    // Row variant: a removed stored file stays listed as excluded so the removal can be undone.
+    const undoableRemoval = Boolean(options.undoableRemoval);
+    const previewUrls = new Map();
+    // Component root, captured in init(): magics resolved from a removed list item no longer reach it.
+    let rootElement = null;
+    const fill = (template, values) => String(template || '')
+        .replace(/:(\w+)/g, (match, key) => (key in values ? String(values[key]) : match));
 
     if (typeof paramA === 'object' && paramA !== null && !Array.isArray(paramA)) {
         // Modern object signature: { multiple: bool, maxFiles: int, maxSizeMb: int, existingFiles: array }
@@ -53,6 +92,17 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         }
     }
 
+    initialExisting = initialExisting.map(file => ({ ...file, excluded: false }));
+
+    const revokePreview = (file) => {
+        const url = previewUrls.get(file);
+        if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(url);
+        }
+        previewUrls.delete(file);
+    };
+    const revokeAllPreviews = () => Array.from(previewUrls.keys()).forEach(revokePreview);
+
     return {
         isMultiple,
         maxFiles,
@@ -60,6 +110,7 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         existingFiles: initialExisting,
         stagedFiles: [],
         isDragging: false,
+        dragDepth: 0,
         clientError: '',
         serverError: String(options.serverError || ''),
         maxBytes: maxSizeMb * 1024 * 1024,
@@ -73,8 +124,44 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
             return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
         },
 
+        get includedExistingCount() {
+            return this.existingFiles.filter(file => !file.excluded).length;
+        },
+
         get totalFilesCount() {
-            return this.existingFiles.length + this.stagedFiles.length;
+            return this.includedExistingCount + this.stagedFiles.length;
+        },
+
+        // Anything to list, including stored files excluded from this submission.
+        get hasListedFiles() {
+            return this.existingFiles.length + this.stagedFiles.length > 0;
+        },
+
+        get acceptsDrop() {
+            return this.isMultiple ? this.canAddMore : true;
+        },
+
+        get rowStatus() {
+            const count = this.totalFilesCount;
+            if (count === 0) return String(messages.statusEmpty || '');
+            return this.isMultiple
+                ? fill(messages.statusCountOf, { count, max: this.maxFiles })
+                : fill(messages.statusCount, { count });
+        },
+
+        // Row trigger: "Choose" when empty, "Add" for multi-file slots, "Replace" for single-file slots.
+        get triggerText() {
+            if (!this.hasFiles) return String(messages.chooseText || '');
+            return String((this.isMultiple ? messages.addText : messages.replaceText) || '');
+        },
+
+        get triggerLabel() {
+            if (!this.hasFiles) return String(messages.chooseLabel || '');
+            return String((this.isMultiple ? messages.addLabel : messages.replaceLabel) || '');
+        },
+
+        message(key, values = {}) {
+            return fill(messages[key], values);
         },
 
         get hasFiles() {
@@ -103,7 +190,7 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         },
 
         get isExisting() {
-            return this.stagedFiles.length === 0 && this.existingFiles.length > 0;
+            return this.stagedFiles.length === 0 && this.includedExistingCount > 0;
         },
 
         syncInputFiles() {
@@ -158,7 +245,12 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
                     this.clientError = t('js.upload.size', { limit: this.maxSizeMb, size: this.formatBytes(file.size) });
                     return;
                 }
-                this.existingFiles = [];
+                if (undoableRemoval) {
+                    this.existingFiles.forEach((existing) => { existing.excluded = true; });
+                } else {
+                    this.existingFiles = [];
+                }
+                this.stagedFiles.forEach(revokePreview);
                 this.stagedFiles = [file];
                 this.syncInputFiles();
                 return;
@@ -188,17 +280,64 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
 
         handleDrop(event) {
             this.isDragging = false;
-            if (!this.canAddMore && this.isMultiple) return;
+            this.dragDepth = 0;
             const files = event.dataTransfer ? event.dataTransfer.files : null;
-            if (files && files.length > 0) {
-                this.handleFiles(files);
+            if (!this.canAddMore && this.isMultiple) {
+                if (files && files.length > 0) {
+                    this.clientError = t('js.upload.limit', { count: this.maxFiles });
+                }
+                return;
             }
+            if (!files || files.length === 0) return;
+            // A single-file slot never silently keeps one of several dropped files.
+            if (!this.isMultiple && files.length > 1 && messages.singleOnly) {
+                this.clientError = fill(messages.singleOnly, { count: files.length });
+                return;
+            }
+            this.handleFiles(files);
+        },
+
+        // Enter/leave fire for every child element; a depth counter keeps the highlight steady.
+        dragEnter(event) {
+            if (!carriesFiles(event)) return;
+            this.dragDepth += 1;
+            this.isDragging = true;
+        },
+
+        dragOver(event) {
+            if (!carriesFiles(event) || !event.dataTransfer) return;
+            event.dataTransfer.dropEffect = this.acceptsDrop ? 'copy' : 'none';
+        },
+
+        dragLeave(event) {
+            if (!carriesFiles(event)) return;
+            this.dragDepth = Math.max(0, this.dragDepth - 1);
+            if (this.dragDepth === 0) this.isDragging = false;
+        },
+
+        // Opens a not-yet-submitted file from memory; nothing leaves the browser.
+        previewStaged(index) {
+            const file = this.stagedFiles[index];
+            if (!file || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
+            let url = previewUrls.get(file);
+            if (!url) {
+                url = URL.createObjectURL(file);
+                previewUrls.set(file, url);
+            }
+            if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener');
+            return url;
+        },
+
+        // Called after a list item is removed: its own element is detached, so resolve from the component root.
+        focusTrigger() {
+            rootElement?.querySelector?.('[data-file-upload-trigger]')?.focus();
         },
 
         removeStagedFile(index) {
             this.clientError = '';
             this.serverError = '';
             if (index >= 0 && index < this.stagedFiles.length) {
+                revokePreview(this.stagedFiles[index]);
                 this.stagedFiles.splice(index, 1);
                 this.syncInputFiles();
             }
@@ -208,12 +347,39 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
             this.clientError = '';
             this.serverError = '';
             if (index >= 0 && index < this.existingFiles.length) {
-                this.existingFiles.splice(index, 1);
+                if (undoableRemoval) {
+                    this.existingFiles[index].excluded = true;
+                } else {
+                    this.existingFiles.splice(index, 1);
+                }
                 this.notifyFilesChanged();
             }
         },
 
+        // Undo for an excluded stored file. A single-file slot gives up its newly chosen file.
+        restoreExistingFile(index) {
+            const file = this.existingFiles[index];
+            if (!file || !file.excluded) return;
+            this.clientError = '';
+            this.serverError = '';
+            if (!this.isMultiple) {
+                this.stagedFiles.forEach(revokePreview);
+                this.stagedFiles = [];
+                this.existingFiles.forEach((existing) => { existing.excluded = true; });
+                file.excluded = false;
+                this.syncInputFiles();
+                return;
+            }
+            if (this.totalFilesCount >= this.maxFiles) {
+                this.clientError = t('js.upload.limit', { count: this.maxFiles });
+                return;
+            }
+            file.excluded = false;
+            this.notifyFilesChanged();
+        },
+
         clearAll() {
+            revokeAllPreviews();
             this.stagedFiles = [];
             this.existingFiles = [];
             this.clientError = '';
@@ -254,8 +420,17 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         },
 
         init() {
+            rootElement = this.$el || null;
+            installDocumentDropGuard(messages.dropOutside || '');
+            if (typeof window !== 'undefined') {
+                window.addEventListener('pagehide', revokeAllPreviews);
+            }
             this.bindAsyncFormErrors(this.$refs.fileInput);
             if (this.$refs.fileInput) {
+                // A wizard asks a required slot to explain itself (e.g. "Next" with files missing).
+                this.$refs.fileInput.addEventListener('adasi:file-upload-missing', (event) => {
+                    this.clientError = String(event.detail?.message || t('js.validation.required'));
+                });
                 this.$refs.fileInput.addEventListener('invalid', () => {
                     if (!this.clientError && !this.serverError) {
                         this.clientError = this.$refs.fileInput.validationMessage || t('js.validation.required');

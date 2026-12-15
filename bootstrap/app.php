@@ -7,6 +7,7 @@ use App\Http\Middleware\ApplyUserLocale;
 use App\Http\Middleware\DecodeHashids;
 use App\Http\Middleware\EnforceAuthSessionSecurity;
 use App\Http\Middleware\EnforceMaintenance;
+use App\Http\Middleware\EnforceMenuAccess;
 use App\Http\Middleware\EnforcePasswordChange;
 use App\Http\Middleware\EnforceSupplierDomain;
 use App\Http\Middleware\EnsurePasswordConfirmation;
@@ -22,7 +23,7 @@ use App\Http\Middleware\ShareAuthSplashState;
 use App\Http\Middleware\SupplierScopeMiddleware;
 use App\Http\Middleware\TrustProxies as AppTrustProxies;
 use App\Http\Middleware\WrapWorkspaceShell;
-use App\Support\PortalContext;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Support\RateLimitResponse;
 use App\Support\WorkspaceShell;
 use Illuminate\Auth\AuthenticationException;
@@ -117,6 +118,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnforcePasswordChange::class,
             EnforceSupplierDomain::class,
             EnforceMaintenance::class,
+            EnforceMenuAccess::class,
             LimitOperationalRequests::class,
             ProjectPortalLinks::class,
             WrapWorkspaceShell::class,
@@ -132,6 +134,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'mfa.pending' => EnsurePendingTwoFactorChallenge::class,
             'no-store' => NoStoreResponse::class,
             'registration.session' => EnsureRegistrationSession::class,
+            'menu.access' => EnforceMenuAccess::class,
         ]);
 
         $middleware->redirectUsersTo(function () {
@@ -140,15 +143,9 @@ return Application::configure(basePath: dirname(__DIR__))
                     return $shortcutsHome;
                 }
 
-                return match (auth()->user()->role) {
-                    'admin' => route('admin.dashboard', absolute: false),
-                    'purchasing' => route('purchasing.dashboard', absolute: false),
-                    'supplier', 'accounting', 'finance' => PortalContext::dashboard(auth()->user()),
-                    'qc' => route('qc.dashboard', absolute: false),
-                    'ga' => route('ga.dashboard', absolute: false),
-                    'employee' => route('employee.claims.index', absolute: false),
-                    default => route('login', absolute: false),
-                };
+                return app(MenuAccessService::class)
+                    ->resolveLandingUrl(auth()->user(), absolute: false)
+                    ?? route('dashboard', absolute: false);
             }
 
             return route('login', absolute: false);

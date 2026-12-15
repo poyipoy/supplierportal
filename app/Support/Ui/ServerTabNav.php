@@ -17,10 +17,10 @@ final class ServerTabNav
     /** Embedded strip (e.g. MMT satellite pane) where the outer container already owns inline padding. */
     public const FLUSH_EMBEDDED_NAV = 'ui-server-tab-nav ui-tab-strip tw:flex tw:min-w-0 tw:flex-1 tw:items-end tw:gap-x-1 tw:overflow-x-auto tw:bg-surface';
 
-    public const FLUSH_LINK = 'tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:shrink-0 tw:items-center tw:justify-center tw:gap-2.5 tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.9375rem] tw:py-[0.4375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold tw:no-underline tw:text-on-surface-variant tw:not-aria-[current=page]:hover:text-on-surface tw:not-aria-[current=page]:hover:border-outline tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-bold tw:aria-[current=page]:text-on-surface';
+    public const FLUSH_LINK = 'tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:items-center tw:justify-center tw:gap-2 tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:no-underline tw:text-on-surface-variant tw:not-aria-[current=page]:hover:text-on-surface tw:not-aria-[current=page]:hover:border-outline tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-bold tw:aria-[current=page]:text-on-surface';
 
-    /** Enlarged (+24% net) count badge sizing for flush underline tabs. */
-    public const FLUSH_COUNT_SIZE = 'tw:min-w-[1.5625rem] tw:px-[0.4375rem] tw:py-[0.125rem] tw:text-[0.9375rem] tw:leading-none';
+    /** Enlarged (+18% net) count badge sizing for flush underline tabs. */
+    public const FLUSH_COUNT_SIZE = 'tw:min-w-[1.5rem] tw:px-[0.4375rem] tw:py-[0.125rem] tw:text-[0.875rem] tw:leading-none';
 
     /** Selected-tab treatment for a count badge inside a flush link (the link has no fill there). */
     public const FLUSH_COUNT_SELECTED = 'tw:group-aria-[current=page]:bg-primary tw:group-aria-[current=page]:text-primary-foreground';

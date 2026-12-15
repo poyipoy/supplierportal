@@ -39,8 +39,12 @@ use Illuminate\Validation\Rule;
  */
 class ApprovalSettingController extends Controller
 {
-    public function index(Request $request, DeptHeadApprovalPolicyService $policy, UserPreferenceService $preferences): View
-    {
+    public function index(
+        Request $request,
+        DeptHeadApprovalPolicyService $policy,
+        UserPreferenceService $preferences,
+        RegionalDisplayFormatter $regionalFormatter,
+    ): View {
         Gate::authorize('manageApprovalSettings', GaClaim::class);
 
         $config = $policy->getConfig(fresh: true);
@@ -96,6 +100,7 @@ class ApprovalSettingController extends Controller
             'pendingGridColumns' => $this->pendingGridColumns(),
             'pendingViewPayload' => TableViewRegistry::ssrPayload($request->user(), 'finance.approval_settings.pending_claims', $request),
             'pendingPageSize' => $pendingPageSize,
+            'regionalFormatter' => $regionalFormatter,
         ]);
     }
 

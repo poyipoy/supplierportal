@@ -6,31 +6,39 @@ import { adasiFileUploadComponent } from '../../resources/js/file-upload.js';
 
 const blade = readFileSync(new URL('../../resources/views/local-invoices/form.blade.php', import.meta.url), 'utf8');
 const wizardSource = blade.match(/function localInvoiceWizard\(config\) \{[\s\S]*?\n\}/)[0]
-    .replace(/@js\(__\('([^']+)'\)\)/g, (_, key) => JSON.stringify(key));
+    .replace(/@js\(__\('([^']+)'\)\)/g, (_, key) => JSON.stringify(key === 'local_invoice.form.required_progress' ? ':done/:total' : key));
 
-function wizardFixture({ retainedPo = 0, retainedGr = 0, retainedTax = 0, isPkp = false, reducedMotion = false } = {}) {
+function wizardFixture({ retainedPo = 0, retainedGr = 0, retainedTax = 0, isPkp = false, requiresDeliveryNote = false, reducedMotion = false } = {}) {
     const focus = [];
     const scroll = [];
+    const centered = [];
     const inputs = Object.fromEntries(['invoice', 'tax_invoice', 'purchase_order', 'goods_receipt', 'delivery_note', 'supporting'].map(type => {
         const id = `file_${type}`;
         const input = {
-            id, files: type === 'invoice' ? [{}] : [], kept: 0,
+            id, files: type === 'invoice' ? [{}] : [], kept: 0, events: [],
             addEventListener() {}, removeAttribute() {},
-            closest: () => ({ querySelectorAll: () => Array(input.kept).fill({}), querySelector: () => ({ focus: () => focus.push(id) }) }),
+            dispatchEvent(event) { input.events.push(event); return true; },
+            closest: () => ({
+                querySelectorAll: () => Array(input.kept).fill({}),
+                querySelector: () => ({ focus: () => focus.push(id) }),
+                scrollIntoView: options => centered.push([id, options.block]),
+            }),
         };
         return [id, input];
     }));
     inputs.file_purchase_order.kept = retainedPo;
     inputs.file_goods_receipt.kept = retainedGr;
     inputs.file_tax_invoice.kept = retainedTax;
+    const heading = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; }, focus: () => focus.push('heading') };
     const create = vm.runInNewContext(`(${wizardSource})`, {
-        document: { getElementById: id => inputs[id] },
+        document: { getElementById: id => inputs[id], querySelector: selector => (selector.includes('h2') ? { ...heading, selector } : null) },
         window: { scrollTo: value => scroll.push(value), matchMedia: () => ({ matches: reducedMotion }) },
+        CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
     });
-    const state = create({ isPkp, requiresDeliveryNote: false, existingPoCount: retainedPo, existingGrCount: retainedGr, existingTaxCount: retainedTax });
+    const state = create({ isPkp, requiresDeliveryNote, existingPoCount: retainedPo, existingGrCount: retainedGr, existingTaxCount: retainedTax });
     state.$nextTick = callback => callback();
     state.init();
-    return { state, inputs, focus, scroll };
+    return { state, inputs, focus, scroll, centered, heading };
 }
 
 test('non-PKP tax presence stays false while optional tax does not block navigation or steal missing-file focus', () => {
@@ -58,18 +66,50 @@ test('PKP requires real new or retained tax documents and removal invalidates co
     assert.equal(state.step, 2);
 });
 
-test('tax checklist stays neutral and not required for non-PKP even with an optional uploaded file', () => {
-    const markup = blade.slice(blade.indexOf('{{-- Item Faktur Pajak --}}'), blade.indexOf("@foreach(['purchase_order'"));
-    const textExpression = markup.match(/x-text="([^"]+)"/)[1];
-    const borderExpression = markup.match(/:class="([^"]+)"/)[1];
-    const labels = { readyLabel: 'Ready', requiredLabel: 'Required', notRequiredLabel: 'Not required' };
-    for (const hasTax of [false, true]) {
-        const state = { isPkp: false, hasTax, ...labels };
-        assert.equal(vm.runInNewContext(textExpression, state), 'Not required');
-        assert.doesNotMatch(vm.runInNewContext(borderExpression, state), /success/);
+// Arrays built inside the vm context belong to another realm; copy them before deep comparison.
+const ids = list => [...list].map(doc => doc.id);
+
+test('required documents follow the PKP and delivery-note rules, in page order, with a progress count', () => {
+    const plain = wizardFixture().state;
+    assert.deepEqual(ids(plain.requiredDocuments), ['file_invoice', 'file_purchase_order', 'file_goods_receipt']);
+    assert.deepEqual(ids(plain.missingDocuments), ['file_purchase_order', 'file_goods_receipt']);
+    assert.equal(plain.requiredProgressText, '1/3');
+
+    const strict = wizardFixture({ isPkp: true, requiresDeliveryNote: true, retainedPo: 1 }).state;
+    assert.deepEqual(ids(strict.requiredDocuments), ['file_invoice', 'file_tax_invoice', 'file_purchase_order', 'file_goods_receipt', 'file_delivery_note']);
+    assert.deepEqual(ids(strict.missingDocuments), ['file_tax_invoice', 'file_goods_receipt', 'file_delivery_note']);
+    assert.equal(strict.requiredProgressText, '2/5');
+});
+
+test('a blocked Next marks every empty required row and centers the first one', () => {
+    const { state, inputs, centered } = wizardFixture();
+    state.goToStep(2);
+    assert.equal(state.step, 1);
+    for (const id of ['file_purchase_order', 'file_goods_receipt']) {
+        assert.equal(inputs[id].events.length, 1);
+        assert.equal(inputs[id].events[0].type, 'adasi:file-upload-missing');
+        assert.equal(inputs[id].events[0].detail.message, 'local_invoice.form.row_missing');
     }
-    assert.equal(vm.runInNewContext(textExpression, { isPkp: true, hasTax: false, ...labels }), 'Required');
-    assert.equal(vm.runInNewContext(textExpression, { isPkp: true, hasTax: true, ...labels }), 'Ready');
+    assert.equal(inputs.file_invoice.events.length, 0);
+    assert.equal(inputs.file_tax_invoice.events.length, 0);
+    assert.deepEqual(centered.at(-1), ['file_purchase_order', 'center']);
+});
+
+test('changing step moves focus to the new step heading', () => {
+    const { state, focus } = wizardFixture({ retainedPo: 1, retainedGr: 1 });
+    state.goToStep(2);
+    assert.equal(state.step, 2);
+    assert.equal(focus.at(-1), 'heading');
+    state.goToStep(1);
+    assert.equal(state.step, 1);
+    assert.equal(focus.at(-1), 'heading');
+});
+
+test('the sidebar checklist is gone and every document row uses the row variant', () => {
+    assert.doesNotMatch(blade, /Item Faktur Pajak/);
+    assert.match(blade, /variant="row"/);
+    assert.match(blade, /<x-ui\.action-bar/);
+    assert.doesNotMatch(blade, /animate-pulse/);
 });
 
 test('the wizard requires both PO and GR and focuses the first missing upload', () => {

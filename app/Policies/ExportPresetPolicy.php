@@ -78,7 +78,7 @@ class ExportPresetPolicy
         try {
             $definition = ExportDefinitions::get($exportKey);
 
-            return ExportDefinitions::supportsColumns($definition) && $definition->authorize($user);
+            return ExportDefinitions::supportsColumns($definition) && ExportDefinitions::authorizeForUser($definition, $user);
         } catch (InvalidArgumentException) {
             return false;
         }

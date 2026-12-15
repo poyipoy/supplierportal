@@ -471,6 +471,12 @@ class QuotationController extends Controller
                         tone: 'primary',
                         icon: 'plus',
                     );
+                    $actions[] = GridAction::make(
+                        key: 'detail',
+                        label: __('supplier.copy.create_quotation'),
+                        url: $createUrl,
+                        icon: 'eye',
+                    );
                 } elseif ($resolvedAction['type'] === 'continue') {
                     $primaryLinkUrl = $createUrl;
                     $actions[] = GridAction::make(
@@ -481,6 +487,12 @@ class QuotationController extends Controller
                         tone: 'primary',
                         icon: 'pencil',
                     );
+                    $actions[] = GridAction::make(
+                        key: 'detail',
+                        label: __('supplier.copy.continue'),
+                        url: $createUrl,
+                        icon: 'eye',
+                    );
                 } elseif ($resolvedAction['type'] === 'revise') {
                     $primaryLinkUrl = $createUrl;
                     $actions[] = GridAction::make(
@@ -490,6 +502,12 @@ class QuotationController extends Controller
                         primary: true,
                         tone: 'warning',
                         icon: 'pencil',
+                    );
+                    $actions[] = GridAction::make(
+                        key: 'detail',
+                        label: __('supplier.copy.revise_quotation'),
+                        url: $createUrl,
+                        icon: 'eye',
                     );
                 } elseif ($resolvedAction['type'] === 'view' && $showUrl !== null) {
                     $viewQuotationKeys[] = $resolvedQuotation->getRouteKey();

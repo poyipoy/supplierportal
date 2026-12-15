@@ -160,16 +160,11 @@
     @csrf
 
     {{-- Banner Profil Supplier (Global Header) --}}
-    <div class="tw:mb-6 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container tw:p-4">
+    <div class="tw:mb-4 tw:rounded-ui-md tw:border tw:border-outline-variant tw:bg-surface-container tw:px-4 tw:py-3">
         <div class="tw:flex tw:flex-col tw:sm:flex-row tw:sm:items-center tw:sm:justify-between tw:gap-3">
-            <div class="tw:flex tw:items-center tw:gap-3">
-                <div class="tw:w-10 tw:h-10 tw:rounded-full tw:bg-primary/10 tw:text-primary tw:flex tw:items-center tw:justify-center tw:shrink-0">
-                    <x-ui.icon name="building-2" size="md" />
-                </div>
-                <div>
-                    <div class="tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $companyName }}</div>
-                    <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ auth()->user()->email }}</div>
-                </div>
+            <div class="tw:min-w-0">
+                <div class="tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ $companyName }}</div>
+                <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ auth()->user()->email }}</div>
             </div>
             <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
                 <x-ui.status-chip :tone="$isPkp ? 'success' : 'neutral'">
@@ -183,326 +178,142 @@
         </div>
     </div>
 
-    {{-- Stepper Progress Bar (Tahap 1 & Tahap 2) --}}
-    <div
-        class="tw:mb-6 tw:bg-surface-container tw:rounded-ui-md tw:border tw:border-outline-variant tw:p-1.5 tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-2"
-        role="tablist"
-        aria-label="{{ __('local_invoice.form.steps') }}"
-    >
-        {{-- Tab Tahap 1: Upload Dokumen --}}
-        <button
-            type="button"
-            @click="goToStep(1)"
-            class="tw:w-full tw:flex tw:items-center tw:justify-between tw:gap-3 tw:p-3.5 tw:rounded-ui-sm tw:text-start tw:border tw:transition-all tw:duration-200 tw:active:scale-[0.99] ui-focus-ring"
-            :class="step === 1
-                ? 'tw:bg-surface tw:border-primary/30 tw:shadow-ui-surface tw:ring-1 tw:ring-primary/10'
-                : 'tw:border-transparent tw:hover:bg-surface/80 tw:hover:border-outline-variant/60 tw:hover:shadow-ui-surface'"
-            role="tab"
-            :aria-selected="step === 1"
-            aria-label="{{ __('local_invoice.form.documents_step') }}"
-        >
-            <div class="tw:flex tw:items-center tw:gap-3.5 tw:min-w-0 tw:flex-1">
-                <div
-                    class="tw:w-8 tw:h-8 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:shrink-0 tw:text-ui-xs tw:font-bold tw:transition-all tw:duration-200"
-                    :class="{
-                        'tw:bg-primary tw:text-on-primary tw:shadow-ui-surface tw:ring-4 tw:ring-primary/15': step === 1,
-                        'tw:bg-success tw:text-on-success tw:shadow-ui-surface': isStep1Complete && step !== 1,
-                        'tw:bg-surface-high tw:text-on-surface-variant': !isStep1Complete && step !== 1
-                    }"
+    {{-- Slim stepper: two steps on one line, progress as text --}}
+    <nav class="tw:mb-4" aria-label="{{ __('local_invoice.form.steps') }}">
+        <ol class="tw:m-0 tw:p-0 tw:list-none tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-1">
+            <li class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-2">
+                <button
+                    type="button"
+                    class="tw:group tw:inline-flex tw:items-center tw:gap-2 tw:min-h-8 tw:px-2 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:hover:bg-surface-container tw:aria-[current=step]:text-on-surface ui-focus-ring"
+                    @click="goToStep(1)"
+                    :aria-current="step === 1 ? 'step' : false"
                 >
-                    <template x-if="isStep1Complete && step !== 1">
-                        <x-ui.icon name="check" size="sm" class="tw:w-4 tw:h-4 tw:stroke-[2.5]" />
-                    </template>
-                    <template x-if="!isStep1Complete || step === 1">
-                        <span class="tw:leading-none">1</span>
-                    </template>
-                </div>
-                <div class="tw:min-w-0 tw:flex-1">
-                    <div
-                        class="tw:text-ui-xs tw:font-bold tw:truncate tw:transition-colors"
-                        :class="step === 1 ? 'tw:text-primary' : 'tw:text-on-surface'"
-                    >
-                        {{ __('local_invoice.form.documents_step') }}
-                    </div>
-                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate tw:mt-0.5">
-                        {{ __('local_invoice.form.documents_hint') }}
-                    </div>
-                </div>
-            </div>
-
-            {{-- Contextual Status Badge --}}
-            <div class="tw:shrink-0 tw:flex tw:items-center">
-                <template x-if="step === 1 && !isStep1Complete">
-                    <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
-                        <span class="tw:w-1.5 tw:h-1.5 tw:rounded-full tw:bg-primary tw:animate-pulse"></span>
-                        <span>{{ __('local_invoice.form.in_progress') }}</span>
-                    </span>
-                </template>
-                <template x-if="isStep1Complete">
-                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:text-success-container-foreground">
-                        <x-ui.icon name="check" size="xs" class="tw:w-3 tw:h-3 tw:stroke-[2.5]" />
-                        <span>{{ __('local_invoice.form.complete') }}</span>
-                    </span>
-                </template>
-                <template x-if="step !== 1 && !isStep1Complete">
-                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-warning/15 tw:text-warning">
-                        <x-ui.icon name="alert-circle" size="xs" class="tw:w-3 tw:h-3" />
-                        <span>{{ __('local_invoice.form.incomplete') }}</span>
-                    </span>
-                </template>
-            </div>
-        </button>
-
-        {{-- Tab Tahap 2: Informasi Tagihan --}}
-        <button
-            type="button"
-            @click="goToStep(2)"
-            class="tw:w-full tw:flex tw:items-center tw:justify-between tw:gap-3 tw:p-3.5 tw:rounded-ui-sm tw:text-start tw:border tw:transition-all tw:duration-200 tw:active:scale-[0.99] ui-focus-ring"
-            :class="{
-                'tw:bg-surface tw:border-primary/30 tw:shadow-ui-surface tw:ring-1 tw:ring-primary/10': step === 2,
-                'tw:border-transparent tw:hover:bg-surface/80 tw:hover:border-outline-variant/60 tw:hover:shadow-ui-surface': step !== 2 && isStep1Complete,
-                'tw:border-transparent tw:opacity-80 tw:hover:bg-surface/50 tw:hover:border-outline-variant/40': step !== 2 && !isStep1Complete
-            }"
-            role="tab"
-            :aria-selected="step === 2"
-            aria-label="{{ __('local_invoice.form.invoice_step') }}"
-        >
-            <div class="tw:flex tw:items-center tw:gap-3.5 tw:min-w-0 tw:flex-1">
-                <div
-                    class="tw:w-8 tw:h-8 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:shrink-0 tw:text-ui-xs tw:font-bold tw:transition-colors tw:duration-200"
-                    :class="{
-                        'tw:bg-primary tw:text-on-primary tw:shadow-ui-surface tw:ring-4 tw:ring-primary/15': step === 2,
-                        'tw:bg-primary/15 tw:text-primary tw:border tw:border-primary/30': isStep1Complete && step !== 2,
-                        'tw:bg-surface-high tw:text-on-surface-variant': !isStep1Complete && step !== 2
-                    }"
+                    <span class="tw:inline-flex tw:size-6 tw:items-center tw:justify-center tw:rounded-full tw:border tw:border-outline tw:text-ui-xs tw:font-bold tw:group-aria-[current=step]:border-primary tw:group-aria-[current=step]:bg-primary tw:group-aria-[current=step]:text-on-primary" aria-hidden="true">1</span>
+                    <span>{{ __('local_invoice.form.step_documents_short') }}</span>
+                </button>
+                <span class="tw:text-ui-xs tw:text-on-surface-variant" x-text="requiredProgressText"></span>
+            </li>
+            <li class="tw:flex tw:items-center tw:gap-x-2">
+                <span class="tw:inline-flex tw:text-on-surface-variant" aria-hidden="true"><x-ui.icon name="chevron-right" size="sm" /></span>
+                <button
+                    type="button"
+                    class="tw:group tw:inline-flex tw:items-center tw:gap-2 tw:min-h-8 tw:px-2 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:hover:bg-surface-container tw:aria-[current=step]:text-on-surface ui-focus-ring"
+                    @click="goToStep(2)"
+                    :aria-current="step === 2 ? 'step' : false"
                 >
-                    <span class="tw:leading-none">2</span>
-                </div>
-                <div class="tw:min-w-0 tw:flex-1">
-                    <div
-                        class="tw:text-ui-xs tw:font-bold tw:truncate tw:transition-colors"
-                        :class="step === 2 ? 'tw:text-primary' : 'tw:text-on-surface'"
-                    >
-                        {{ __('local_invoice.form.invoice_step') }}
-                    </div>
-                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate tw:mt-0.5">
-                        {{ __('local_invoice.form.invoice_hint') }}
-                    </div>
-                </div>
-            </div>
-
-            {{-- Contextual Status Badge --}}
-            <div class="tw:shrink-0 tw:flex tw:items-center">
-                <template x-if="step === 2">
-                    <span class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
-                        <span class="tw:w-1.5 tw:h-1.5 tw:rounded-full tw:bg-primary tw:animate-pulse"></span>
-                        <span>{{ __('local_invoice.form.in_progress') }}</span>
-                    </span>
-                </template>
-                <template x-if="step !== 2 && isStep1Complete">
-                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary">
-                        <x-ui.icon name="arrow-right" size="xs" class="tw:w-3 tw:h-3" />
-                        <span>{{ __('local_invoice.form.ready') }}</span>
-                    </span>
-                </template>
-                <template x-if="step !== 2 && !isStep1Complete">
-                    <span class="tw:inline-flex tw:items-center tw:gap-1 tw:px-2.5 tw:py-0.5 tw:rounded-full tw:text-ui-xs tw:font-semibold tw:bg-surface-high tw:text-on-surface-variant">
-                        <x-ui.icon name="lock" size="xs" class="tw:w-3 tw:h-3" />
-                        <span>{{ __('local_invoice.form.await_first_step') }}</span>
-                    </span>
-                </template>
-            </div>
-        </button>
-    </div>
-
-    {{-- Error Banner untuk Validasi Antar-Tahap --}}
-    <div x-show="errorMessage" x-cloak class="tw:mb-6">
-        <x-ui.alert tone="error" :title="__('common.final_review.file_warning')">
-            <span x-text="errorMessage"></span>
-        </x-ui.alert>
-    </div>
+                    <span class="tw:inline-flex tw:size-6 tw:items-center tw:justify-center tw:rounded-full tw:border tw:border-outline tw:text-ui-xs tw:font-bold tw:group-aria-[current=step]:border-primary tw:group-aria-[current=step]:bg-primary tw:group-aria-[current=step]:text-on-primary" aria-hidden="true">2</span>
+                    <span>{{ __('local_invoice.form.step_invoice_short') }}</span>
+                </button>
+            </li>
+        </ol>
+    </nav>
 
     {{-- ========================================================================= --}}
     {{-- TAHAP 1: UPLOAD DOKUMEN BERKAS LAMPIRAN                                     --}}
     {{-- ========================================================================= --}}
-    <div x-show="step === 1" x-cloak data-wizard-step="1" class="tw:grid tw:grid-cols-1 tw:gap-6 tw:lg:grid-cols-12 tw:items-start">
-        <div class="tw:min-w-0 tw:lg:col-span-8 ui-density-stack-list">
-            <x-ui.form-section :title="__('local_invoice.labels.documents_grid')" :description="__('local_invoice.documents.upload_rules')">
-                <div class="tw:grid tw:grid-cols-1 tw:min-w-0 tw:gap-4 tw:sm:grid-cols-2">
-                    <x-ui.file-upload
-                        name="invoice"
-                        id="file_invoice"
-                        :label="__('common.final_review.original_invoice')"
-                        :helper="__('common.final_copy.physical_invoice_help')"
-                        accept=".pdf"
-                        :allowed-extensions="['pdf']"
-                        :multiple="false"
-                        :required="!isset($invoice)"
-                        :existing-files="$existingInvoiceDocs"
-                    />
+    @php
+        // One row per document type, grouped by whether this supplier must provide it.
+        $documentRows = [
+            [
+                'name' => 'invoice', 'id' => 'file_invoice',
+                'label' => __('common.final_review.original_invoice'),
+                'helper' => __('common.final_copy.physical_invoice_help').' '.__('local_invoice.form.invoice_filename_tip'),
+                'multiple' => false, 'max' => 1, 'required' => !isset($invoice), 'mandatory' => true,
+                'existing' => $existingInvoiceDocs,
+            ],
+            [
+                'name' => 'tax_invoice', 'id' => 'file_tax_invoice',
+                'label' => __('local_invoice.labels.tax_invoice'),
+                'helper' => ($isPkp ? __('local_invoice.closure.tax_invoice_help') : __('local_invoice.closure.tax_exempt_help')).' '.__('local_invoice.form.tax_filename_tip'),
+                'multiple' => false, 'max' => 1, 'required' => $isPkp && !isset($invoice), 'mandatory' => $isPkp,
+                'existing' => $existingTaxDocs,
+            ],
+            [
+                'name' => 'purchase_order', 'id' => 'file_purchase_order',
+                'label' => __('local_invoice.labels.purchase_order'),
+                'helper' => __('local_invoice.documents.purchase_order_description'),
+                'multiple' => false, 'max' => 1, 'required' => true, 'mandatory' => true,
+                'existing' => $existingPoDocs,
+            ],
+            [
+                'name' => 'goods_receipt', 'id' => 'file_goods_receipt',
+                'label' => __('local_invoice.labels.goods_receipt'),
+                'helper' => __('local_invoice.documents.goods_receipt_description'),
+                'multiple' => true, 'max' => 5, 'required' => true, 'mandatory' => true,
+                'existing' => $existingGrDocs,
+            ],
+            [
+                'name' => 'delivery_note', 'id' => 'file_delivery_note',
+                'label' => __('local_invoice.labels.delivery_note'),
+                'helper' => $requiresDeliveryNote ? __('common.final_copy.delivery_note_help') : __('local_invoice.documents.delivery_note_optional_help'),
+                'multiple' => true, 'max' => 5, 'required' => $requiresDeliveryNote && !isset($invoice), 'mandatory' => $requiresDeliveryNote,
+                'existing' => $existingDnDocs,
+            ],
+            [
+                'name' => 'supporting', 'id' => 'file_supporting',
+                'label' => __('common.final_review.supporting_docs'),
+                'helper' => __('local_invoice.closure.supporting_documents'),
+                'multiple' => true, 'max' => 5, 'required' => false, 'mandatory' => false,
+                'existing' => $existingSuppDocs,
+            ],
+        ];
+        $documentGroups = [
+            'required' => [__('local_invoice.form.group_required'), array_values(array_filter($documentRows, fn ($row) => $row['mandatory']))],
+            'optional' => [__('local_invoice.form.group_optional'), array_values(array_filter($documentRows, fn ($row) => ! $row['mandatory']))],
+        ];
+    @endphp
+    <div x-show="step === 1" x-cloak data-wizard-step="1" class="tw:min-w-0">
+        <x-ui.form-section :title="__('local_invoice.labels.documents_grid')" :description="__('local_invoice.documents.upload_rules')">
+            <div class="ui-file-checklist">
+                @foreach($documentGroups as $groupKey => [$groupTitle, $groupRows])
+                    <section class="ui-file-checklist__group" aria-labelledby="invoice-documents-{{ $groupKey }}">
+                        <h3 id="invoice-documents-{{ $groupKey }}" class="ui-file-checklist__heading">{{ $groupTitle }}</h3>
+                        <div class="ui-file-checklist__rows">
+                            @foreach($groupRows as $row)
+                                <x-ui.file-upload
+                                    variant="row"
+                                    :name="$row['name']"
+                                    :id="$row['id']"
+                                    :label="$row['label']"
+                                    :helper="$row['helper']"
+                                    accept=".pdf"
+                                    :allowed-extensions="['pdf']"
+                                    :multiple="$row['multiple']"
+                                    :max-files="$row['max']"
+                                    :required="$row['required']"
+                                    :mandatory="$row['mandatory']"
+                                    :existing-files="$row['existing']"
+                                />
+                            @endforeach
+                        </div>
+                    </section>
+                @endforeach
+            </div>
+        </x-ui.form-section>
 
-                    <x-ui.file-upload
-                        name="tax_invoice"
-                        id="file_tax_invoice"
-                        :label="__('local_invoice.labels.tax_invoice')"
-                        :helper="$isPkp ? __('local_invoice.closure.tax_invoice_help') : __('local_invoice.closure.tax_exempt_help')"
-                        accept=".pdf"
-                        :allowed-extensions="['pdf']"
-                        :multiple="false"
-                        :required="$isPkp && !isset($invoice)"
-                        :existing-files="$existingTaxDocs"
-                    />
-
-                    <x-ui.file-upload
-                        name="purchase_order"
-                        id="file_purchase_order"
-                        :label="__('local_invoice.labels.purchase_order')"
-                        :helper="__('local_invoice.documents.purchase_order_description')"
-                        accept=".pdf"
-                        :allowed-extensions="['pdf']"
-                        :multiple="false"
-                        :max-files="1"
-                        :show-count="true"
-                        :required="true"
-                        :existing-files="$existingPoDocs"
-                    />
-
-                    <x-ui.file-upload
-                        name="goods_receipt"
-                        id="file_goods_receipt"
-                        :label="__('local_invoice.labels.goods_receipt')"
-                        :helper="__('local_invoice.documents.goods_receipt_description')"
-                        accept=".pdf"
-                        :allowed-extensions="['pdf']"
-                        :multiple="true"
-                        :max-files="5"
-                        :required="true"
-                        :show-count="true"
-                        :existing-files="$existingGrDocs"
-                    />
-
-                    <x-ui.file-upload
-                        name="delivery_note"
-                        id="file_delivery_note"
-                        :label="__('local_invoice.labels.delivery_note')"
-                        :helper="$requiresDeliveryNote ? __('common.final_copy.delivery_note_help') : __('local_invoice.documents.delivery_note_optional_help')"
-                        accept=".pdf"
-                        :allowed-extensions="['pdf']"
-                        :multiple="true"
-                        :max-files="5"
-                        :required="$requiresDeliveryNote && !isset($invoice)"
-                        :existing-files="$existingDnDocs"
-                    />
-
-
-                    <x-ui.file-upload
-                        name="supporting"
-                        id="file_supporting"
-                        :label="__('common.final_review.supporting_docs')"
-                        :helper="__('local_invoice.closure.supporting_documents')"
-                        accept=".pdf"
-                        :allowed-extensions="['pdf']"
-                        :multiple="true"
-                        :max-files="5"
-                        :existing-files="$existingSuppDocs"
-                    />
-                </div>
-
-                {{-- Tips Ekstraksi Otomatis --}}
-                <div class="tw:mt-4 tw:p-3.5 tw:rounded-ui-sm tw:bg-primary/5 tw:border tw:border-primary/20 tw:flex tw:items-start tw:gap-2.5">
-                    <x-ui.icon name="lightbulb" size="sm" class="tw:text-primary tw:mt-0.5 tw:shrink-0" />
-                    <div class="tw:text-ui-xs tw:text-on-surface-variant tw:leading-relaxed">
-                        <strong class="tw:text-on-surface tw:font-semibold">{{ __('local_invoice.form.extraction_title') }}</strong> {{ __('local_invoice.form.extraction_help', ['filename' => 'INV-2026-001.pdf']) }}
-                    </div>
-                </div>
-            </x-ui.form-section>
-        </div>
-
-        {{-- Sidebar Tahap 1: Checklist Kelengkapan Berkas & Tombol Lanjut --}}
-        <div class="tw:min-w-0 tw:lg:col-span-4 tw:sticky" style="top: calc(var(--topbar-height, 56px) + 1.25rem)">
-            <x-ui.card :title="__('common.final_review.document_completeness')">
-                <div class="tw:space-y-4">
-                    <p class="tw:text-ui-xs tw:text-on-surface-variant tw:m-0">
-                        {{ __('local_invoice.form.documents_required_help') }}
+        <x-ui.action-bar class="tw:mt-4">
+            <x-slot:left>
+                <div class="tw:min-w-0 tw:text-ui-xs">
+                    <p class="tw:m-0 tw:font-semibold tw:text-on-surface" aria-live="polite" x-text="requiredProgressText"></p>
+                    <p
+                        class="tw:m-0 tw:mt-0.5 tw:flex tw:flex-wrap tw:items-center tw:gap-x-1"
+                        :class="errorMessage ? 'tw:font-semibold tw:text-error' : 'tw:text-on-surface-variant'"
+                        x-show="missingDocuments.length > 0"
+                    >
+                        <span>{{ __('local_invoice.form.missing_list') }}</span>
+                        <template x-for="(doc, index) in missingDocuments" :key="doc.id">
+                            <span class="tw:inline-flex tw:items-center">
+                                <button type="button" class="ui-file-row__link ui-focus-ring" @click="focusDocument(doc.id)" x-text="doc.label"></button><span x-show="index < missingDocuments.length - 1" aria-hidden="true">,</span>
+                            </span>
+                        </template>
                     </p>
-
-                    <div class="tw:space-y-2.5 tw:text-ui-xs">
-                        {{-- Item Invoice Fisik --}}
-                        <div class="tw:flex tw:items-center tw:justify-between tw:p-2.5 tw:rounded-ui-sm tw:border ui-motion" :class="hasInvoice ? 'tw:border-success/30 tw:bg-success/5' : 'tw:border-outline-variant tw:bg-surface-container'">
-                            <div class="tw:flex tw:items-center tw:gap-2.5 tw:min-w-0">
-                                <div class="tw:w-5 tw:h-5 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:shrink-0 ui-motion" :class="hasInvoice ? 'tw:bg-success tw:text-on-success' : 'tw:bg-error/20 tw:text-error'">
-                                    <template x-if="hasInvoice"><x-ui.icon name="check" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                    <template x-if="!hasInvoice"><x-ui.icon name="x" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                </div>
-                                <span class="tw:font-semibold tw:text-on-surface tw:truncate">{{ __('local_invoice.labels.physical_invoice') }}</span>
-                            </div>
-                            <span class="tw:text-ui-xs tw:font-bold tw:uppercase" :class="hasInvoice ? 'tw:text-success' : 'tw:text-error'" x-text="hasInvoice ? readyLabel : requiredLabel"></span>
-                        </div>
-
-                        {{-- Item Faktur Pajak --}}
-                        <div class="tw:flex tw:items-center tw:justify-between tw:p-2.5 tw:rounded-ui-sm tw:border ui-motion" :class="isPkp && hasTax ? 'tw:border-success/30 tw:bg-success/5' : 'tw:border-outline-variant tw:bg-surface-container'">
-                            <div class="tw:flex tw:items-center tw:gap-2.5 tw:min-w-0">
-                                <div class="tw:w-5 tw:h-5 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:shrink-0 ui-motion" :class="isPkp && hasTax ? 'tw:bg-success tw:text-on-success' : (isPkp ? 'tw:bg-error/20 tw:text-error' : 'tw:bg-surface-high tw:text-on-surface-variant')">
-                                    <template x-if="isPkp && hasTax"><x-ui.icon name="check" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                    <template x-if="!isPkp || !hasTax"><x-ui.icon name="minus" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                </div>
-                                <span class="tw:font-semibold tw:text-on-surface tw:truncate">{{ __('local_invoice.labels.tax_invoice') }}</span>
-                            </div>
-                            <span class="tw:text-ui-xs tw:font-bold tw:uppercase" :class="isPkp ? (hasTax ? 'tw:text-success' : 'tw:text-error') : 'tw:text-on-surface-variant'" x-text="isPkp ? (hasTax ? readyLabel : requiredLabel) : notRequiredLabel"></span>
-                        </div>
-
-                        @foreach(['purchase_order' => 'hasPo', 'goods_receipt' => 'hasGr'] as $documentType => $state)
-                            <div class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:p-2.5 tw:rounded-ui-sm tw:border ui-motion" :class="{{ $state }} ? 'tw:border-success/30 tw:bg-success/5' : 'tw:border-outline-variant tw:bg-surface-container'">
-                                <div class="tw:flex tw:items-center tw:gap-2.5 tw:min-w-0">
-                                    <div class="tw:w-5 tw:h-5 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:shrink-0 ui-motion" :class="{{ $state }} ? 'tw:bg-success tw:text-on-success' : 'tw:bg-error/20 tw:text-error'">
-                                        <template x-if="{{ $state }}"><x-ui.icon name="check" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                        <template x-if="!{{ $state }}"><x-ui.icon name="minus" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                    </div>
-                                    <span class="tw:font-semibold tw:text-on-surface tw:wrap-break-word">{{ __('local_invoice.labels.'.$documentType) }}</span>
-                                </div>
-                                <span class="tw:text-ui-xs tw:font-bold tw:uppercase tw:shrink-0" :class="{{ $state }} ? 'tw:text-success' : 'tw:text-error'" x-text="{{ $state }} ? readyLabel : requiredLabel"></span>
-                            </div>
-                        @endforeach
-
-                        {{-- Item Surat Jalan --}}
-                        <div class="tw:flex tw:items-center tw:justify-between tw:p-2.5 tw:rounded-ui-sm tw:border ui-motion" :class="hasDn ? 'tw:border-success/30 tw:bg-success/5' : 'tw:border-outline-variant tw:bg-surface-container'">
-                            <div class="tw:flex tw:items-center tw:gap-2.5 tw:min-w-0">
-                                <div class="tw:w-5 tw:h-5 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:shrink-0 ui-motion" :class="hasDn ? 'tw:bg-success tw:text-on-success' : (requiresDeliveryNote ? 'tw:bg-error/20 tw:text-error' : 'tw:bg-surface-high tw:text-on-surface-variant')">
-                                    <template x-if="hasDn"><x-ui.icon name="check" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                    <template x-if="!hasDn"><x-ui.icon name="minus" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                </div>
-                                <span class="tw:font-semibold tw:text-on-surface tw:truncate">{{ __('local_invoice.labels.delivery_note') }} (DN)</span>
-                            </div>
-                            <span class="tw:text-ui-xs tw:font-bold tw:uppercase" :class="hasDn ? 'tw:text-success' : (requiresDeliveryNote ? 'tw:text-error' : 'tw:text-on-surface-variant')" x-text="hasDn ? readyLabel : (requiresDeliveryNote ? requiredLabel : optionalLabel)"></span>
-                        </div>
-
-                        {{-- Item Dokumen Pendukung --}}
-                        <div class="tw:flex tw:items-center tw:justify-between tw:p-2.5 tw:rounded-ui-sm tw:border ui-motion" :class="hasSupporting ? 'tw:border-success/30 tw:bg-success/5' : 'tw:border-outline-variant tw:bg-surface-container'">
-                            <div class="tw:flex tw:items-center tw:gap-2.5 tw:min-w-0">
-                                <div class="tw:w-5 tw:h-5 tw:rounded-full tw:flex tw:items-center tw:justify-center tw:shrink-0 ui-motion" :class="hasSupporting ? 'tw:bg-success tw:text-on-success' : 'tw:bg-surface-high tw:text-on-surface-variant'">
-                                    <template x-if="hasSupporting"><x-ui.icon name="check" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                    <template x-if="!hasSupporting"><x-ui.icon name="minus" size="sm" class="tw:w-3 tw:h-3" /></template>
-                                </div>
-                                <span class="tw:font-semibold tw:text-on-surface tw:truncate">{{ __('local_invoice.labels.supporting_documents') }}</span>
-                            </div>
-                            <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="hasSupporting ? uploadedLabel : optionalLabel"></span>
-                        </div>
-                    </div>
-
-                    <div class="tw:pt-3 tw:border-t tw:border-outline-variant">
-                        <x-ui.button
-                            type="button"
-                            variant="primary"
-                            class="tw:w-full tw:justify-center"
-                            @click="goToStep(2)"
-                        >
-                            <span>{{ __('local_invoice.form.next_step') }}</span>
-                            <x-ui.icon name="arrow-right" size="sm" />
-                        </x-ui.button>
-                    </div>
                 </div>
-            </x-ui.card>
-        </div>
+            </x-slot:left>
+            <x-ui.button type="button" variant="primary" @click="goToStep(2)">
+                <span>{{ __('local_invoice.form.next_step') }}</span>
+                <x-ui.icon name="arrow-right" size="sm" />
+            </x-ui.button>
+        </x-ui.action-bar>
     </div>
 
     {{-- ========================================================================= --}}
@@ -903,11 +714,6 @@
 <script>
 function localInvoiceWizard(config) {
     return {
-        readyLabel: @js(__('local_invoice.form.ready')),
-        requiredLabel: @js(__('local_invoice.form.required')),
-        optionalLabel: @js(__('local_invoice.form.optional_short')),
-        notRequiredLabel: @js(__('local_invoice.form.not_required')),
-        uploadedLabel: @js(__('local_invoice.form.uploaded')),
         step: config.initialStep || 1,
         isPkp: Boolean(config.isPkp),
         requiresDeliveryNote: Boolean(config.requiresDeliveryNote),
@@ -954,27 +760,62 @@ function localInvoiceWizard(config) {
             });
         },
 
+        // The documents this supplier must provide, in page order.
+        get requiredDocuments() {
+            return [
+                { id: 'file_invoice', label: @js(__('local_invoice.interaction.physical_invoice')), present: this.hasInvoice },
+                ...(this.isPkp ? [{ id: 'file_tax_invoice', label: @js(__('local_invoice.interaction.tax_invoice')), present: this.hasTax }] : []),
+                { id: 'file_purchase_order', label: @js(__('local_invoice.labels.purchase_order')), present: this.hasPo },
+                { id: 'file_goods_receipt', label: @js(__('local_invoice.labels.goods_receipt')), present: this.hasGr },
+                ...(this.requiresDeliveryNote ? [{ id: 'file_delivery_note', label: @js(__('local_invoice.interaction.delivery_note')), present: this.hasDn }] : []),
+            ];
+        },
+
+        get missingDocuments() {
+            return this.requiredDocuments.filter(doc => !doc.present);
+        },
+
+        get requiredProgressText() {
+            const total = this.requiredDocuments.length;
+            return @js(__('local_invoice.form.required_progress'))
+                .replace(':done', () => String(total - this.missingDocuments.length))
+                .replace(':total', () => String(total));
+        },
+
         get isStep1Complete() {
             return this.hasInvoice && (!this.isPkp || this.hasTax) && this.hasPo && this.hasGr && (!this.requiresDeliveryNote || this.hasDn);
+        },
+
+        // Bring one document row into view and put the keyboard on its "Choose" button.
+        focusDocument(id) {
+            const input = document.getElementById(id);
+            input?.closest('[data-file-dropzone]')?.scrollIntoView?.({
+                block: 'center',
+                behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            });
+            input?.closest('[x-data]')?.querySelector('[data-file-upload-trigger]')?.focus({ preventScroll: true });
+        },
+
+        focusStepHeading(target) {
+            const heading = document.querySelector?.(`[data-wizard-step="${target}"] h2`);
+            if (!heading) return;
+            heading.setAttribute('tabindex', '-1');
+            heading.focus({ preventScroll: true });
         },
 
         goToStep(target) {
             if (target === 2) {
                 this.checkFiles();
                 if (!this.isStep1Complete) {
-                    const missing = [];
-                    if (!this.hasInvoice) missing.push(@js(__('local_invoice.interaction.physical_invoice')));
-                    if (this.isPkp && !this.hasTax) missing.push(@js(__('local_invoice.interaction.tax_invoice')));
-                    if (!this.hasPo) missing.push(@js(__('local_invoice.labels.purchase_order')));
-                    if (!this.hasGr) missing.push(@js(__('local_invoice.labels.goods_receipt')));
-                    if (this.requiresDeliveryNote && !this.hasDn) missing.push(@js(__('local_invoice.interaction.delivery_note')));
-                    this.errorMessage = @js(__('local_invoice.interaction.missing_files')).replace(':files', () => missing.join(', '));
-                    const firstMissing = [
-                        ['file_invoice', this.hasInvoice], ['file_tax_invoice', !this.isPkp || this.hasTax],
-                        ['file_purchase_order', this.hasPo], ['file_goods_receipt', this.hasGr],
-                        ['file_delivery_note', !this.requiresDeliveryNote || this.hasDn],
-                    ].find(([, present]) => !present);
-                    this.$nextTick(() => document.getElementById(firstMissing?.[0])?.closest('[x-data]')?.querySelector('[role="button"]')?.focus());
+                    const missing = this.missingDocuments;
+                    this.errorMessage = @js(__('local_invoice.interaction.missing_files')).replace(':files', () => missing.map(doc => doc.label).join(', '));
+                    missing.forEach(doc => {
+                        const input = document.getElementById(doc.id);
+                        if (typeof input?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+                            input.dispatchEvent(new CustomEvent('adasi:file-upload-missing', { detail: { message: @js(__('local_invoice.form.row_missing')) } }));
+                        }
+                    });
+                    this.$nextTick(() => this.focusDocument(missing[0]?.id));
                     return;
                 }
                 this.errorMessage = '';
@@ -985,14 +826,14 @@ function localInvoiceWizard(config) {
             } else if (target === 1) {
                 this.errorMessage = '';
             }
+            if (target === this.step) return;
             this.step = target;
-            if (target === 2) {
-                this.$nextTick(() => {
-                    if (typeof updateValidation === 'function') {
-                        updateValidation();
-                    }
-                });
-            }
+            this.$nextTick(() => {
+                if (target === 2 && typeof updateValidation === 'function') {
+                    updateValidation();
+                }
+                this.focusStepHeading(target);
+            });
             window.scrollTo({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         },
 

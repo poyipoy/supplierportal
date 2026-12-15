@@ -182,6 +182,8 @@ export function bootLocalProcurementImports(root = document) {
         let last = null;
         let page = 1;
         let errorPage = 1;
+        let errorFilter = null;
+        let errorSummaryKey = '';
         let requestInFlight = false;
         let timer = null;
         let modalGeneration = 0;
@@ -411,29 +413,90 @@ export function bootLocalProcurementImports(root = document) {
             });
             setHidden(find('PreviewPanel'), false);
         }
+        const errorColumns = ['po_number','pr_number','gr_number','qty','uom','gr_date','po_date','po_amount','supplier_name'];
+        const errorCodes = ['ROW_INVALID','PO_NOT_FOUND','PO_CANCELLED','PO_CLOSED','GR_CANCELLED','IDENTITY_CONFLICT','PR_CONFLICT'];
+        const fixCodes = ['PO_NOT_FOUND', 'PO_CANCELLED', 'PO_CLOSED', 'GR_CANCELLED', 'IDENTITY_CONFLICT', 'PR_CONFLICT'];
+        const columnLabel = column => t(`js.local_import.column.${errorColumns.includes(column) ? column : 'other'}`);
+        const codeLabel = code => t(`js.local_import.code.${errorCodes.includes(code) ? code : 'ROW_INVALID'}`);
+        const fixLabel = code => t(fixCodes.includes(code) ? `js.local_import.fix_${code}` : 'js.local_import.generic_fix');
+        // Satu baris per error (grid ringkas); saran perbaikan ditampilkan sekali per jenis di ringkasan.
         function renderErrors(errors) {
             const list = find('ErrorsList');
             list.replaceChildren();
             errors.forEach(error => {
-                const item = document.createElement('li');
-                const column = ['po_number','pr_number','gr_number','qty','uom','gr_date','po_date','po_amount','supplier_name'].includes(error.column) ? error.column : 'other';
-                item.textContent = t('js.local_import.row_error', { row: error.row ?? '—', column: t(`js.local_import.column.${column}`), message: error.message });
-                const hint = document.createElement('p');
-                hint.className = 'tw:mt-1 tw:mb-1 tw:text-ui-xs';
-                hint.textContent = t(['PO_NOT_FOUND', 'PO_CANCELLED', 'PO_CLOSED', 'GR_CANCELLED', 'IDENTITY_CONFLICT'].includes(error.code)
-                    ? `js.local_import.fix_${error.code}` : 'js.local_import.generic_fix');
-                item.append(hint);
+                const item = document.createElement('tr');
+                const cells = [String(error.row ?? '—'), columnLabel(error.column), error.message ?? ''].map(text => {
+                    const cell = document.createElement('td');
+                    cell.textContent = text;
+                    return cell;
+                });
+                cells[0].className = 'tw:text-end ui-tabular-nums';
+                const reference = document.createElement('td');
                 const target = error.action?.url && safeUrl(error.action.url);
                 if (target) {
                     const link = document.createElement('a');
                     link.href = target.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
                     link.className = 'ui-focus-ring tw:font-semibold';
                     link.textContent = `${error.action.label} (${t('js.local_import.new_tab')})`;
-                    item.append(link);
+                    reference.append(link);
                 }
+                item.append(...cells, reference);
                 list.append(item);
             });
-            setHidden(find('ErrorsPanel'), errors.length === 0);
+            setHidden(find('ErrorsGrid'), errors.length === 0);
+            if (!errorFilter) setHidden(find('ErrorsPanel'), errors.length === 0);
+        }
+        function renderErrorSummary(groups) {
+            const host = find('ErrorsSummary');
+            if (!host) return;
+            const total = groups.reduce((sum, group) => sum + Number(group.errors ?? 0), 0);
+            const count = find('ErrorsCount');
+            if (count && groups.length > 0) count.textContent = number(total);
+            const entries = [{ filter: null, label: t('js.local_import.errors_filter_all', { count: number(total) }) },
+                ...groups.map(group => ({ filter: { code: group.code, column: group.column }, fix: fixLabel(group.code),
+                    label: t('js.local_import.errors_summary_item', { label: codeLabel(group.code), column: columnLabel(group.column),
+                        errors: number(group.errors), rows: number(group.rows) }) }))];
+            host.replaceChildren(...entries.map(entry => {
+                const item = document.createElement('li');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'ui-ag-command ui-motion ui-focus-ring local-import-messages__type';
+                button.setAttribute('aria-controls', `local${name}ImportErrorsList`);
+                const pressed = entry.filter === null ? !errorFilter
+                    : Boolean(errorFilter && errorFilter.code === entry.filter.code && errorFilter.column === entry.filter.column);
+                button.setAttribute('aria-pressed', String(pressed));
+                button.textContent = entry.label;
+                button.addEventListener('click', () => selectErrorFilter(entry.filter, groups));
+                item.append(button);
+                if (entry.fix) {
+                    const fix = document.createElement('p');
+                    fix.className = 'local-import-messages__fix';
+                    fix.textContent = entry.fix;
+                    item.append(fix);
+                }
+                return item;
+            }));
+            setHidden(find('ErrorsSummaryPanel'), groups.length === 0);
+        }
+        async function loadErrorSummary(body) {
+            const url = safeUrl(body.errors_url);
+            if (!url) return;
+            const key = `${url.href}|${body.validation_attempt}`;
+            if (errorSummaryKey === key) return;
+            errorSummaryKey = key;
+            const generation = modalGeneration;
+            try {
+                const result = await json(`${body.errors_url}?summary=1`);
+                if (generation !== modalGeneration || errorSummaryKey !== key) return;
+                renderErrorSummary(Array.isArray(result?.groups) ? result.groups : []);
+            } catch (error) {
+                if (generation === modalGeneration && errorSummaryKey === key) {
+                    errorSummaryKey = '';
+                    const host = find('ErrorsSummary');
+                    if (host) { const note = document.createElement('li'); note.textContent = t('js.local_import.errors_summary_failed'); host.replaceChildren(note); }
+                    setHidden(find('ErrorsSummaryPanel'), false);
+                }
+            }
         }
         function render(body) {
             const previousStatus = last?.status;
@@ -528,7 +591,13 @@ export function bootLocalProcurementImports(root = document) {
             });
             if (body.preview) {
                 if (page === 1) renderRows(body.preview.rows ?? []);
-                if (errorPage === 1) renderErrors(body.preview.errors ?? []);
+                if (errorPage === 1 && !errorFilter) renderErrors(body.preview.errors ?? []);
+                const download = find('ErrorsDownload');
+                const errorsUrl = safeUrl(body.errors_url);
+                if (download && errorsUrl) download.href = `${errorsUrl.href}/download`;
+                const errorCount = find('ErrorsCount');
+                if (errorCount && errorSummaryKey === '') errorCount.textContent = number(body.errors_total ?? 0);
+                if (Number(body.errors_total ?? 0) > 0) loadErrorSummary(body);
             }
             find('RowCount')?.replaceChildren(document.createTextNode(number(body.records_total)));
             if (staleReview) setHidden(find('PreviewPanel'), true);
@@ -539,10 +608,7 @@ export function bootLocalProcurementImports(root = document) {
             previous.disabled = page <= 1;
             next.disabled = page >= pages;
             pageLabel.textContent = `${page} / ${pages}`;
-            const errorPages = Math.max(1, Math.ceil((body.errors_total ?? 0) / 100));
-            errorPrevious.disabled = errorPage <= 1;
-            errorNext.disabled = errorPage >= errorPages;
-            errorLabel.textContent = `${errorPage} / ${errorPages}`;
+            if (!errorFilter) setErrorPager(errorPage, Math.max(1, Math.ceil((body.errors_total ?? 0) / 100)));
         }
         // Penyimpanan berjalan di worker; hasilnya harus terlihat walau modal sudah
         // di-scroll ke tengah tabel pratinjau, bukan hanya teks status di atas body.
@@ -651,6 +717,7 @@ export function bootLocalProcurementImports(root = document) {
                 if (generation !== modalGeneration) return;
                 page = 1;
                 errorPage = 1;
+                errorFilter = null; errorSummaryKey = '';
                 await applyInitialResponse(body);
                 if (generation === modalGeneration) await loadActiveImports();
             } catch (error) { if (generation === modalGeneration) { tell(error); await loadActiveImports(); } }
@@ -677,6 +744,7 @@ export function bootLocalProcurementImports(root = document) {
                 const response = await json(candidate.revalidate_url, { method: 'POST', body: new URLSearchParams({_token:csrf(), expected_attempt:String(candidate.validation_attempt)}) });
                 if (generation !== modalGeneration) return;
                 page = errorPage = 1;
+                errorFilter = null; errorSummaryKey = '';
                 await applyInitialResponse(response);
                 if (generation === modalGeneration) await loadActiveImports();
             } catch (error) {
@@ -735,20 +803,54 @@ export function bootLocalProcurementImports(root = document) {
         const errorPrevious = previous.cloneNode(true);
         const errorNext = next.cloneNode(true);
         const errorLabel = document.createElement('span');
+        errorControls.className = 'local-import-messages__pager';
+        errorLabel.className = 'ui-tabular-nums';
+        errorLabel.setAttribute?.('aria-live', 'polite');
+        [errorPrevious, errorNext].forEach(button => {
+            // Infor LN: navigasi halaman error adalah perintah teks, sejajar dengan Download error list.
+            button.className = 'ui-ag-command ui-motion ui-focus-ring';
+            button.setAttribute?.('aria-controls', `local${name}ImportErrorsList`);
+        });
         errorControls.append(errorPrevious, errorLabel, errorNext);
-        find('ErrorsPanel')?.append(errorControls);
+        (find('ErrorsToolbar') ?? find('ErrorsPanel'))?.prepend?.(errorControls);
+        function setErrorPager(current, pages) {
+            errorPrevious.disabled = current <= 1;
+            errorNext.disabled = current >= pages;
+            errorLabel.textContent = t('js.local_import.errors_page', { page: number(current), pages: number(pages) });
+        }
+        const errorQuery = () => {
+            const params = new URLSearchParams({ page: String(errorPage) });
+            if (errorFilter) { params.set('code', errorFilter.code); params.set('column', errorFilter.column); }
+            return params.toString();
+        };
+        async function selectErrorFilter(filter, groups) {
+            if (!last) return;
+            const generation = modalGeneration;
+            const attempt = last.validation_attempt;
+            const previousFilter = errorFilter;
+            const previousPage = errorPage;
+            errorFilter = filter;
+            errorPage = 1;
+            try {
+                const result = await json(`${last.errors_url}?${errorQuery()}`);
+                if (generation !== modalGeneration || attempt !== last?.validation_attempt) return;
+                renderErrors(result.data ?? []);
+                setErrorPager(errorPage, result.last_page ?? 1);
+                renderErrorSummary(groups);
+            } catch (error) {
+                if (generation === modalGeneration && attempt === last?.validation_attempt) { errorFilter = previousFilter; errorPage = previousPage; tell(error); }
+            }
+        }
         const errorMove = async delta => {
             if (!last) return;
             const generation = modalGeneration;
             const attempt = last.validation_attempt;
             errorPage += delta;
             try {
-                const result = await json(`${last.errors_url}?page=${errorPage}`);
+                const result = await json(`${last.errors_url}?${errorQuery()}`);
                 if (generation !== modalGeneration || attempt !== last?.validation_attempt) return;
                 renderErrors(result.data);
-                errorPrevious.disabled = errorPage <= 1;
-                errorNext.disabled = errorPage >= result.last_page;
-                errorLabel.textContent = `${errorPage} / ${result.last_page}`;
+                setErrorPager(errorPage, result.last_page);
             } catch (error) { if (generation === modalGeneration && attempt === last?.validation_attempt) { errorPage -= delta; tell(error); } }
         };
         errorPrevious.addEventListener('click', () => errorMove(-1));
@@ -758,6 +860,8 @@ export function bootLocalProcurementImports(root = document) {
             clearTimeout(timer);
             statusUrl = last = timer = null;
             page = errorPage = 1;
+            errorFilter = null; errorSummaryKey = '';
+            find('ErrorsSummary')?.replaceChildren();
             requestInFlight = awaitingCommit = false;
             recoveryRequest++;
             clearTimeout(recoveryTimer);

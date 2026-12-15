@@ -12,6 +12,7 @@ use App\Models\LocalInvoiceVoucher;
 use App\Models\PaymentBatch;
 use App\Models\PaymentItem;
 use App\Models\SupplierOverpaymentRefund;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Services\Payment\PaymentVoucherService;
 use App\Support\Grid\FinanceDrpGridBuilder;
 use App\Support\Grid\GridResponse;
@@ -47,8 +48,14 @@ class PurchasingDrpController extends Controller
         return $gridBuilder->gaBatchesGridResponse($request, readOnly: true);
     }
 
-    public function show(PaymentBatch $batch, PaymentVoucherService $voucherService): View
+    public function show(Request $request, PaymentBatch $batch, PaymentVoucherService $voucherService): View
     {
+        abort_unless(
+            app(MenuAccessService::class)->canAccessPaymentBatch($request->user(), $batch, 'purchasing', allowPaidView: true),
+            403,
+            __('menu_access.errors.route_forbidden'),
+        );
+
         $batch->load([
             'groups.items.payable' => static function (MorphTo $morphTo): void {
                 $morphTo->morphWith([
@@ -78,6 +85,12 @@ class PurchasingDrpController extends Controller
         PaymentVoucherService $voucherService,
         Request $request,
     ): View {
+        abort_unless(
+            app(MenuAccessService::class)->canAccessPaymentBatch($request->user(), $batch, 'purchasing', allowPaidView: true),
+            403,
+            __('menu_access.errors.route_forbidden'),
+        );
+
         return $this->renderDrpLine($batch, $paymentItem, $voucherService, $request, readOnly: true);
     }
 
@@ -135,6 +148,15 @@ class PurchasingDrpController extends Controller
         LocalInvoiceVoucher $voucher,
         LocalInvoiceSettlementController $settlementController
     ): Response {
+        $batch = $voucher->batch;
+        if ($batch instanceof PaymentBatch) {
+            abort_unless(
+                app(MenuAccessService::class)->canAccessPaymentBatch($request->user(), $batch, 'purchasing', allowPaidView: true),
+                403,
+                __('menu_access.errors.route_forbidden'),
+            );
+        }
+
         return $settlementController->printVoucher($request, $voucher);
     }
 }

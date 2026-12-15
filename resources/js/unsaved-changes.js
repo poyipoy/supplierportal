@@ -1,7 +1,7 @@
 /**
  * ADASI Portal Supplier — Unsaved Changes & Custom Navigation Alert
  * Intercepts internal link clicks, F5/Ctrl+R/Cmd+R reloads, and browser Back button
- * using AdasiAlert (SweetAlert2) with ADASI theme instead of the browser default prompt.
+ * using AdasiAlert native <dialog> confirmation with ADASI Infor/ERP theme instead of the browser default prompt.
  *
  * Employs Baseline Snapshotting & Dynamic Differential Checking:
  * Untouched forms or forms reverted back to original values never trigger false-positive alerts.
@@ -384,23 +384,6 @@
                         if (typeof onConfirm === 'function') onConfirm();
                     }
                 });
-            } else if (window.Swal) {
-                return window.Swal.fire({
-                    icon: 'warning',
-                    title: title,
-                    text: text,
-                    showCancelButton: true,
-                    confirmButtonText: confirmText,
-                    cancelButtonText: cancelText,
-                    confirmButtonColor: '#C0392B',
-                    cancelButtonColor: '#64748b',
-                    reverseButtons: true
-                }).then((result) => {
-                    if (result && result.isConfirmed) {
-                        confirmLeave();
-                        if (typeof onConfirm === 'function') onConfirm();
-                    }
-                });
             } else {
                 if (window.confirm(`${title}\n\n${text}`)) {
                     confirmLeave();
@@ -424,23 +407,6 @@
                         text: text,
                         confirmText: confirmText,
                         cancelText: cancelText
-                    }).then((result) => {
-                        if (result && result.isConfirmed) {
-                            confirmLeave();
-                            window.location.reload();
-                        }
-                    });
-                } else if (window.Swal) {
-                    return window.Swal.fire({
-                        icon: 'warning',
-                        title: title,
-                        text: text,
-                        showCancelButton: true,
-                        confirmButtonText: confirmText,
-                        cancelButtonText: cancelText,
-                        confirmButtonColor: '#C0392B',
-                        cancelButtonColor: '#64748b',
-                        reverseButtons: true
                     }).then((result) => {
                         if (result && result.isConfirmed) {
                             confirmLeave();

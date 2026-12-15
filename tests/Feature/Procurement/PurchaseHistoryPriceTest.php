@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Procurement;
 
+use App\Models\AnnualExchangeRate;
 use App\Models\ExchangeRate;
+use App\Models\HistoricalBenchmarkLine;
+use App\Models\MaterialMaster;
 use App\Models\PurchaseOrder;
 use App\Models\Quotation;
 use App\Services\Pricing\PurchaseHistoryPriceService;
@@ -177,6 +180,152 @@ class PurchaseHistoryPriceTest extends TestCase
             $this->assertSame(substr($jakarta, 0, 10), $summary['evaluation_date']);
             $this->travelBack();
         }
+    }
+
+    public function test_summarize_avoids_duplicate_date_expressions_and_constants_in_group_by_for_strict_sql_modes(): void
+    {
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            DB::statement("SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'ONLY_FULL_GROUP_BY')");
+        }
+
+        AnnualExchangeRate::create(['year' => 2025, 'revision' => 1, 'currency' => 'USD', 'rate_to_idr' => '15000.0000', 'created_by' => $this->purchasing->id]);
+        AnnualExchangeRate::create(['year' => 2026, 'revision' => 1, 'currency' => 'USD', 'rate_to_idr' => '16500.0000', 'created_by' => $this->purchasing->id]);
+
+        $material = MaterialMaster::create([
+            'material_code' => self::MATERIAL,
+            'normalized_code' => self::MATERIAL,
+            'raw_category' => 'Alloy Steel',
+            'hs_category' => MaterialMaster::HS_CATEGORY_ALLOY_FLAT_BAR_ROLLED,
+            'density_profile' => MaterialMaster::DENSITY_STEEL,
+            'manufacturer_scope' => MaterialMaster::MANUFACTURER_DAIDO,
+            'is_active' => true,
+            'created_by' => $this->purchasing->id,
+        ]);
+
+        // 2025-06-15 WIB and 2026-03-20 WIB portal POs + imported benchmark lines.
+        $po2025 = $this->po('USD', 4, 100);
+        DB::table('purchase_orders')->where('id', $po2025->id)->update(['created_at' => '2025-06-15 03:00:00']);
+
+        $po2026 = $this->po('USD', 5, 100);
+        DB::table('purchase_orders')->where('id', $po2026->id)->update(['created_at' => '2026-03-20 03:00:00']);
+
+        HistoricalBenchmarkLine::create([
+            'po_number' => 'IMP-2025-001',
+            'po_number_normalized' => 'IMP-2025-001',
+            'line_no' => 1,
+            'po_date' => '2025-06-18',
+            'po_datetime_utc' => '2025-06-18 03:00:00',
+            'po_year' => 2025,
+            'supplier_name' => 'Legacy Benchmark Mill',
+            'material_master_id' => $material->id,
+            'material_code_snapshot' => self::MATERIAL,
+            'shape' => 'Flat',
+            'key_dimension' => '20.0000',
+            'rounded_dimension' => 20,
+            'ordered_weight_kg' => '50.0000',
+            'currency' => 'USD',
+            'price_per_kg' => '6.0000',
+            'created_by' => $this->purchasing->id,
+        ]);
+
+        HistoricalBenchmarkLine::create([
+            'po_number' => 'IMP-2026-001',
+            'po_number_normalized' => 'IMP-2026-001',
+            'line_no' => 1,
+            'po_date' => '2026-03-25',
+            'po_datetime_utc' => '2026-03-25 03:00:00',
+            'po_year' => 2026,
+            'supplier_name' => 'Legacy Benchmark Mill',
+            'material_master_id' => $material->id,
+            'material_code_snapshot' => self::MATERIAL,
+            'shape' => 'Flat',
+            'key_dimension' => '20.0000',
+            'rounded_dimension' => 20,
+            'ordered_weight_kg' => '50.0000',
+            'currency' => 'IDR',
+            'price_per_kg' => '90000.0000',
+            'created_by' => $this->purchasing->id,
+        ]);
+
+        $service = app(PurchaseHistoryPriceService::class);
+        $context = EvaluationContext::current();
+        $filter = ['material_name' => self::MATERIAL, 'material_master_id' => $material->id, 'shape' => 'Flat'];
+
+        foreach (['none', 'month', 'year'] as $period) {
+            foreach ([false, true] as $annualRates) {
+                DB::flushQueryLog();
+                DB::enableQueryLog();
+
+                $result = $service->summarize($filter, 'IDR', $context, $period, $annualRates);
+
+                $queries = DB::getQueryLog();
+                DB::disableQueryLog();
+
+                // Annual rates: (400*15000 + 300*15000 + 500*16500 + 50*90000) / 300 = 23,250,000 / 300 = 77500.0000.
+                // Effective rate (USD=16000): (1200*16000 + 4,500,000) / 300 = 23,700,000 / 300 = 79000.0000.
+                $this->assertSame(
+                    $annualRates ? '77500.0000' : '79000.0000',
+                    $result['total']['weighted_average'],
+                    "Parity mismatch for period={$period}, annualRates=".($annualRates ? 'true' : 'false'),
+                );
+                $this->assertSame('300.0000', $result['total']['total_kg']);
+                $this->assertSame(4, $result['total']['line_count']);
+                $this->assertSame(4, $result['total']['po_count']);
+
+                if ($period === 'year' && $annualRates) {
+                    $this->assertSame(['2025', '2026'], array_column($result['periods'], 'period'));
+                    $this->assertSame(['70000.0000', '85000.0000'], array_column($result['periods'], 'weighted_average'));
+                }
+
+                $aggregateQueries = array_values(array_filter(
+                    $queries,
+                    static fn (array $entry): bool => stripos($entry['query'], ' group by ') !== false,
+                ));
+                $this->assertCount(2, $aggregateQueries, "Expected portal + benchmark aggregate queries for period={$period}");
+
+                foreach ($aggregateQueries as $entry) {
+                    $sql = $entry['query'];
+                    $this->assertSame(1, preg_match('/^select\s+(.*?)\s+from\s+/is', $sql, $selectMatch));
+                    $this->assertSame(1, preg_match('/\s+group by\s+(.*)$/is', $sql, $groupMatch));
+
+                    $selectClause = $selectMatch[1];
+                    $groupClause = trim($groupMatch[1]);
+
+                    // Regression guard for MariaDB 11.4 ONLY_FULL_GROUP_BY (Error 1055):
+                    // never duplicate DATE_FORMAT/strftime expressions, never group by NULL/'all', and never sort in SQL.
+                    $dateFuncMatches = preg_match_all('/\b(?:DATE_FORMAT|strftime)\s*\(/i', $selectClause);
+                    $this->assertLessThanOrEqual(1, $dateFuncMatches, "Duplicate date expression in SELECT: {$selectClause}");
+                    $this->assertDoesNotMatchRegularExpression('/\border by\b/i', $groupClause);
+                    $this->assertDoesNotMatchRegularExpression('/\bNULL\b|\'all\'/i', $groupClause);
+
+                    $groupExprs = array_map(
+                        static fn (string $expr): string => preg_replace('/\s+/', ' ', trim($expr)) ?? trim($expr),
+                        preg_split('/,(?![^()]*\))/', $groupClause) ?: [],
+                    );
+                    $this->assertSame(
+                        array_values(array_unique($groupExprs)),
+                        $groupExprs,
+                        "Duplicate expression in GROUP BY: {$groupClause}",
+                    );
+                }
+            }
+        }
+
+        $this->actingAs($this->purchasing)
+            ->getJson(route('purchasing.comparison.historical', [
+                'view' => 'json',
+                'include_grid' => '1',
+                'period_view' => 'yearly',
+                'range' => 'all',
+                'material_name' => self::MATERIAL,
+                'shape' => 'Flat',
+                'currency' => 'IDR',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('periodView', 'yearly')
+            ->assertJsonPath('chartData.labels', ['2025', '2026'])
+            ->assertJsonPath('summary.weighted_average', '77500.0000')
+            ->assertJsonPath('tableGrid.periodView', 'yearly');
     }
 
     private function summary(string $currency, array $filter = []): array

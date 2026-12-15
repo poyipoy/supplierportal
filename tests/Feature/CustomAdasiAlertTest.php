@@ -17,7 +17,7 @@ class CustomAdasiAlertTest extends TestCase
 
         foreach ([$appLayout, $authLayout, $guestLayout] as $layout) {
             $this->assertStringContainsString('assets/css/adasi-alert.css', $layout);
-            $this->assertStringContainsString('sweetalert2@11.7.32', $layout);
+            $this->assertStringNotContainsString('sweetalert2', $layout);
             $this->assertStringContainsString('assets/js/adasi-alert.js', $layout);
         }
     }
@@ -30,6 +30,7 @@ class CustomAdasiAlertTest extends TestCase
             'confirm',
             'confirmDanger',
             'prompt',
+            'alert',
             'success',
             'error',
             'warning',
@@ -37,7 +38,7 @@ class CustomAdasiAlertTest extends TestCase
             'toast',
             'notification',
         ] as $method) {
-            $this->assertMatchesRegularExpression('/\\b'.preg_quote($method, '/').'\\s*:/', $runtime);
+            $this->assertMatchesRegularExpression('/\\b'.preg_quote($method, '/').'\\s*(?::|\\()/', $runtime);
         }
 
         $this->assertStringContainsString('window.AdasiAlert = Object.freeze(AdasiAlert)', $runtime);
@@ -46,29 +47,31 @@ class CustomAdasiAlertTest extends TestCase
         $this->assertStringContainsString('window.__adasiToastQueue.push(payload)', $runtime);
         $this->assertStringNotContainsString('toast: true', $runtime);
         $this->assertStringNotContainsString('adasi-alert-toast', $runtime);
-        $this->assertStringContainsString("document.addEventListener('focusin'", $runtime);
-        $this->assertStringContainsString('.swal2-container', $runtime);
-        $this->assertStringContainsString('event.stopImmediatePropagation()', $runtime);
-        $this->assertStringContainsString('SweetAlert.getInput(popup)', $runtime);
+        $this->assertStringContainsString('dialog.showModal()', $runtime);
+        $this->assertStringContainsString('data-adasi-alert-dialog', $runtime);
+        $this->assertStringNotContainsString('.swal2-', $runtime);
+        $this->assertStringNotContainsString('window.Swal', $runtime);
     }
 
-    public function test_blade_views_do_not_call_sweetalert_directly(): void
+    public function test_blade_views_and_js_do_not_call_sweetalert_directly(): void
     {
-        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(resource_path('views')));
+        foreach ([resource_path('views'), resource_path('js')] as $directory) {
+            $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory));
 
-        foreach ($files as $file) {
-            if (! $file->isFile() || $file->getExtension() !== 'php') {
-                continue;
+            foreach ($files as $file) {
+                if (! $file->isFile() || ! in_array($file->getExtension(), ['php', 'js', 'mjs'], true)) {
+                    continue;
+                }
+
+                $contents = file_get_contents($file->getPathname());
+                $this->assertDoesNotMatchRegularExpression(
+                    '/\\bSwal\\.(?:fire|mixin)\\s*\\(/',
+                    $contents,
+                    "Direct SweetAlert call remains in {$file->getPathname()}"
+                );
+                $this->assertStringNotContainsString('confirmButtonColor', $contents);
+                $this->assertStringNotContainsString('cancelButtonColor', $contents);
             }
-
-            $contents = file_get_contents($file->getPathname());
-            $this->assertDoesNotMatchRegularExpression(
-                '/\\bSwal\\.(?:fire|mixin)\\s*\\(/',
-                $contents,
-                "Direct SweetAlert call remains in {$file->getPathname()}"
-            );
-            $this->assertStringNotContainsString('confirmButtonColor', $contents);
-            $this->assertStringNotContainsString('cancelButtonColor', $contents);
         }
     }
 

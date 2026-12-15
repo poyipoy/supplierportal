@@ -12,7 +12,7 @@ final class ExportOptionsResolver
     {
         try {
             $definition = ExportDefinitions::get($key);
-            abort_unless($definition->authorize($actor), 403);
+            abort_unless(ExportDefinitions::authorizeForUser($definition, $actor), 403);
             $keys = $input['columns'] ?? ExportDefinitions::defaultKeys($definition);
             $options = new ExportOptions(
                 $keys,
@@ -31,7 +31,7 @@ final class ExportOptionsResolver
     public static function authorizeStored(string $class, User $actor, ExportOptions $options): void
     {
         $definition = ExportDefinitions::forClass($class, $options->audience);
-        abort_unless($definition->authorize($actor), 403);
+        abort_unless(ExportDefinitions::authorizeForUser($definition, $actor), 403);
         ExportDefinitions::sanitizeKeys($definition, $options->columns);
     }
 }

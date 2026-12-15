@@ -1552,3 +1552,209 @@ test('MMT satellite error response destroys mounted local AG Grid before renderi
         restoreNetwork();
     }
 });
+
+test('post-200 synchronous error inside updated listeners or onUpdated does not trigger AdasiToast.error or roll back active tab', async () => {
+    const calls = stubNetwork();
+    const realToast = globalThis.window.AdasiToast;
+    const realDebug = globalThis.window.AdasiDebug;
+    const toastCalls = [];
+    const debugErrors = [];
+    globalThis.window.AdasiToast = {
+        error: (message, options) => toastCalls.push({ message, options }),
+    };
+    globalThis.window.AdasiDebug = {
+        warn: () => {},
+        error: (...args) => debugErrors.push(args),
+    };
+
+    const tabA = makeTabLink('/comparison/inter-supplier', 'inter-supplier');
+    const tabB = makeTabLink('/comparison/historical', 'historical');
+    tabA.setAttribute('aria-current', 'page');
+
+    try {
+        const page = setup({
+            cacheTtlMs: 0,
+            onUpdated: () => {
+                throw new Error('chart init failure after 200 JSON');
+            },
+        }, [tabA, tabB]);
+
+        page.click(tabB);
+        calls[0].respond({ html: '<p>historical content</p>', tab: 'historical', url: '/comparison/historical' });
+        await settle();
+
+        assert.equal(toastCalls.length, 0, 'post-200 listener/onUpdated exception must NOT emit false Action could not be completed toast');
+        assert.equal(tabB.getAttribute('aria-current'), 'page', 'successfully swapped active tab must NOT roll back on post-swap callback error');
+        assert.equal(tabA.getAttribute('aria-current'), null);
+        assert.equal(debugErrors.length, 1, 'post-200 applyData error should still be logged to AdasiDebug');
+
+        // Also test listener on container throwing during adasi:server-tabs:updated.
+        const page2 = setup({ cacheTtlMs: 0 }, [tabA, tabB]);
+        const origDispatch = page2.container.dispatchEvent;
+        page2.container.dispatchEvent = (evt) => {
+            if (evt.type === 'adasi:server-tabs:updated') {
+                throw new Error('listener threw on updated event');
+            }
+            return origDispatch(evt);
+        };
+        const nav2 = window.AdasiServerTabs.navigate(page2.selector, '/comparison/vs-best', { pushHistory: false });
+        await settle();
+        calls[1].respond({ html: '<p>vs-best content</p>', tab: 'vs-best', url: '/comparison/vs-best' });
+        const result2 = await nav2;
+        assert.equal(result2, true);
+        assert.equal(toastCalls.length, 0, 'adasi:server-tabs:updated listener throw must NOT trigger AdasiToast.error');
+        assert.equal(page2.content.innerHTML, '<p>vs-best content</p>');
+    } finally {
+        globalThis.window.AdasiToast = realToast;
+        if (realDebug === undefined) delete globalThis.window.AdasiDebug;
+        else globalThis.window.AdasiDebug = realDebug;
+        restoreNetwork();
+    }
+});
+
+test('retryBtn, form submit, and popstate resolve projected favoriteContext URLs before fetching', async () => {
+    const { projectPortalLink } = await import('../../resources/js/portal-context-url.js');
+    const origin = 'http://localhost';
+    const appUuid = '934f47ee-06a4-4f2d-a619-e7cf35e9d91b';
+    const prevOrigin = globalThis.window.location.origin;
+    const prevHref = globalThis.window.location.href;
+    const prevConfig = globalThis.window.AdasiWorkspaceShellConfig;
+    const contextLinks = {
+        enabled: true,
+        linkProjection: true,
+        appUuid,
+        basePath: '',
+        pathPrefix: '/v1/ADSI_DEV',
+        sessionMap: [
+            {
+                action: 'purcmpis00m000',
+                route: 'purchasing.comparison.inter-supplier',
+                logicalId: 'lid://adasi.portal.purchasing',
+                pathTemplate: '/v1/ADSI_DEV/purchasing/comparison/inter-supplier',
+                params: [],
+                queryAllowlist: ['currency', 'pr_id'],
+                hashedKeys: ['pr_id'],
+                description: 'Inter-Supplier Comparison',
+            },
+            {
+                action: 'purcmphs00m000',
+                route: 'purchasing.comparison.historical',
+                logicalId: 'lid://adasi.portal.purchasing',
+                pathTemplate: '/v1/ADSI_DEV/purchasing/comparison/historical',
+                params: [],
+                queryAllowlist: ['currency', 'material_name'],
+                hashedKeys: [],
+                description: 'Historical Price Comparison',
+            },
+        ],
+        resourceMap: [],
+    };
+    globalThis.window.location.origin = origin;
+    globalThis.window.AdasiWorkspaceShellConfig = { contextLinks };
+
+    const rawHistUrl = `${origin}/v1/ADSI_DEV/purchasing/comparison/historical?currency=USD`;
+    const projectedHistUrl = projectPortalLink(rawHistUrl, origin, contextLinks);
+    const rawInterAction = `${origin}/v1/ADSI_DEV/purchasing/comparison/inter-supplier`;
+    const projectedInterAction = projectPortalLink(rawInterAction, origin, contextLinks);
+    assert.ok(projectedHistUrl?.includes('favoriteContext='));
+    assert.ok(projectedInterAction?.includes('favoriteContext='));
+
+    const calls = stubNetwork();
+    const RealFormData = globalThis.FormData;
+    globalThis.FormData = class { [Symbol.iterator]() { return [['currency', 'USD']][Symbol.iterator](); } };
+
+    try {
+        const page = setup({ cacheTtlMs: 0 });
+
+        // 1. retryBtn resolves projected URL
+        const retryBtn = makeElement({
+            getAttribute: (name) => (name === 'data-mmt-retry-url' ? projectedHistUrl : null),
+            closest: (sel) => (sel === '[data-mmt-retry-url]' ? retryBtn : null),
+        });
+        page.click(retryBtn);
+        await settle();
+        assert.equal(calls[0].url, rawHistUrl, 'retryBtn must resolve projected URL before fetch');
+        calls[0].respond({ html: '<p>retry ok</p>', tab: 'historical', url: rawHistUrl });
+        await settle();
+
+        // 2. form action resolves projected URL
+        const form = makeElement({
+            closest: (sel) => (sel === '[data-server-tabs-form]' ? form : null),
+            hasAttribute: () => false,
+            getAttribute: (name) => (name === 'action' ? projectedInterAction : null),
+            querySelector: () => null,
+        });
+        page.submit(form);
+        await settle();
+        assert.equal(calls[1].url, `${rawInterAction}?currency=USD`, 'form submit must resolve projected action URL before fetch');
+        calls[1].respond({ html: '<p>form ok</p>', tab: 'inter-supplier', url: `${rawInterAction}?currency=USD` });
+        await settle();
+
+        // 3. popstate resolves projected window.location.href
+        globalThis.window.location.href = projectedHistUrl;
+        globalThis.window.dispatchEvent({
+            type: 'popstate',
+            state: { _serverTabs: page.selector, url: projectedHistUrl },
+        });
+        await settle();
+        assert.equal(calls[2].url, rawHistUrl, 'popstate must resolve projected window.location.href before fetch');
+        calls[2].respond({ html: '<p>pop ok</p>', tab: 'historical', url: rawHistUrl });
+        await settle();
+    } finally {
+        if (RealFormData) globalThis.FormData = RealFormData;
+        globalThis.window.location.origin = prevOrigin;
+        globalThis.window.location.href = prevHref;
+        if (prevConfig === undefined) delete globalThis.window.AdasiWorkspaceShellConfig;
+        else globalThis.window.AdasiWorkspaceShellConfig = prevConfig;
+        restoreNetwork();
+    }
+});
+
+test('HTTP 200 HTML response fails response.json(), shows toast without caching HTML garbage, and allows clean retry', async () => {
+    const calls = stubNetwork();
+    const realConsoleError = console.error;
+    const realToast = globalThis.window.AdasiToast;
+    const toastCalls = [];
+    console.error = () => {};
+    globalThis.window.AdasiToast = {
+        error: (message, options) => toastCalls.push({ message, options }),
+    };
+
+    try {
+        const page = setup({ cacheTtlMs: 60000 });
+        globalThis.fetch = async () => ({
+            ok: true,
+            status: 200,
+            redirected: false,
+            url: 'http://localhost/comparison/historical',
+            json: async () => {
+                throw new SyntaxError("Unexpected token '<'");
+            },
+        });
+
+        const firstResult = await window.AdasiServerTabs.navigate(page.selector, '/comparison/historical', { pushHistory: false });
+        assert.equal(firstResult, false);
+        assert.equal(toastCalls.length, 1);
+
+        // Subsequent retry with valid 200 JSON must actually fetch (not serve corrupt cache) and succeed.
+        let retryFetchCount = 0;
+        globalThis.fetch = async () => {
+            retryFetchCount += 1;
+            return {
+                ok: true,
+                status: 200,
+                redirected: false,
+                url: 'http://localhost/comparison/historical',
+                json: async () => ({ html: '<p>recovered ok</p>', tab: 'historical', url: '/comparison/historical' }),
+            };
+        };
+        const retryResult = await window.AdasiServerTabs.navigate(page.selector, '/comparison/historical', { pushHistory: false });
+        assert.equal(retryResult, true);
+        assert.equal(retryFetchCount, 1);
+        assert.equal(page.content.innerHTML, '<p>recovered ok</p>');
+    } finally {
+        console.error = realConsoleError;
+        globalThis.window.AdasiToast = realToast;
+        restoreNetwork();
+    }
+});

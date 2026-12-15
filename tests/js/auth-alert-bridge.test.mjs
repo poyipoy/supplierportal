@@ -2,11 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const ALERT_CONFIG = {
-    swalCss: 'https://cdn.example.test/sweetalert2.min.css',
-    swalCssIntegrity: 'sha384-test-css',
     alertCss: '/assets/css/adasi-alert.css?v=1',
-    swalJs: 'https://cdn.example.test/sweetalert2.all.min.js',
-    swalJsIntegrity: 'sha384-test-js',
     alertJs: '/assets/js/adasi-alert.js?v=1',
 };
 
@@ -148,7 +144,7 @@ async function loadFreshBridge(env) {
 }
 
 test('MAJ-06: retry succeeds after transient script load error and removes failed script tag', async () => {
-    let swalScriptAttempts = 0;
+    let alertScriptAttempts = 0;
     const realConfirmCalls = [];
 
     const env = createFakeDom({
@@ -157,26 +153,19 @@ test('MAJ-06: retry succeeds after transient script load error and removes faile
                 el.dispatchEvent('load');
                 return;
             }
-            if (el.src === ALERT_CONFIG.swalJs) {
-                swalScriptAttempts += 1;
-                assert.equal(el.integrity, ALERT_CONFIG.swalJsIntegrity);
-                assert.equal(el.crossOrigin, 'anonymous');
-                if (swalScriptAttempts === 1) {
+            if (el.src === ALERT_CONFIG.alertJs) {
+                alertScriptAttempts += 1;
+                if (alertScriptAttempts === 1) {
                     el.dispatchEvent('error');
                 } else {
-                    env.win.Swal = { fire: async () => ({ isConfirmed: true }) };
+                    env.win.AdasiAlert = Object.freeze({
+                        confirm: async (opts) => {
+                            realConfirmCalls.push(opts);
+                            return { isConfirmed: true, isDenied: false, isDismissed: false, value: 'dialog-ok' };
+                        },
+                    });
                     el.dispatchEvent('load');
                 }
-                return;
-            }
-            if (el.src === ALERT_CONFIG.alertJs) {
-                env.win.AdasiAlert = Object.freeze({
-                    confirm: async (opts) => {
-                        realConfirmCalls.push(opts);
-                        return { isConfirmed: true, isDenied: false, isDismissed: false, value: 'swal-ok' };
-                    },
-                });
-                el.dispatchEvent('load');
             }
         },
     });
@@ -185,24 +174,24 @@ test('MAJ-06: retry succeeds after transient script load error and removes faile
     try {
         mod.installAuthAlertBridge();
 
-        // First attempt: SweetAlert2 script fails -> failed <script> is removed & native fallback runs.
+        // First attempt: adasi-alert.js script fails -> failed <script> is removed & native fallback runs.
         const firstResult = await env.win.AdasiAlert.confirm({ title: 'Delete?', text: 'Proceed?' });
         assert.equal(firstResult.isConfirmed, true);
         assert.equal(env.confirms.length, 1);
         assert.equal(realConfirmCalls.length, 0);
         assert.equal(
-            env.headChildren.some((el) => el.tagName === 'SCRIPT' && el.src === ALERT_CONFIG.swalJs),
+            env.headChildren.some((el) => el.tagName === 'SCRIPT' && el.src === ALERT_CONFIG.alertJs),
             false,
             'failed script element must be removed from DOM before retry',
         );
 
-        // Second attempt: retry re-injects script, succeeds, and runs the real SweetAlert2 runtime.
+        // Second attempt: retry re-injects script, succeeds, and runs the real AdasiAlert runtime.
         const secondResult = await env.win.AdasiAlert.confirm({ title: 'Delete?', text: 'Retry now' });
-        assert.equal(swalScriptAttempts, 2);
+        assert.equal(alertScriptAttempts, 2);
         assert.equal(realConfirmCalls.length, 1);
-        assert.equal(secondResult.value, 'swal-ok');
+        assert.equal(secondResult.value, 'dialog-ok');
         assert.equal(
-            env.headChildren.filter((el) => el.tagName === 'LINK' && el.href === ALERT_CONFIG.swalCss).length,
+            env.headChildren.filter((el) => el.tagName === 'LINK' && el.href === ALERT_CONFIG.alertCss).length,
             1,
             'already-loaded stylesheet must not be duplicated on retry',
         );
@@ -212,17 +201,15 @@ test('MAJ-06: retry succeeds after transient script load error and removes faile
 });
 
 test('MAJ-06: retry succeeds after transient stylesheet load error without prematurely locking in unstyled alert runtime', async () => {
-    let swalCssAttempts = 0;
+    let alertCssAttempts = 0;
     let alertJsInjections = 0;
     const realInfoCalls = [];
 
     const env = createFakeDom({
         onAppendAsset(el) {
-            if (el.tagName === 'LINK' && el.href === ALERT_CONFIG.swalCss) {
-                swalCssAttempts += 1;
-                assert.equal(el.integrity, ALERT_CONFIG.swalCssIntegrity);
-                assert.equal(el.crossOrigin, 'anonymous');
-                if (swalCssAttempts === 1) {
+            if (el.tagName === 'LINK' && el.href === ALERT_CONFIG.alertCss) {
+                alertCssAttempts += 1;
+                if (alertCssAttempts === 1) {
                     el.dispatchEvent('error');
                 } else {
                     el.dispatchEvent('load');
@@ -230,11 +217,6 @@ test('MAJ-06: retry succeeds after transient stylesheet load error without prema
                 return;
             }
             if (el.tagName === 'LINK') {
-                el.dispatchEvent('load');
-                return;
-            }
-            if (el.src === ALERT_CONFIG.swalJs) {
-                env.win.Swal = { fire: async () => ({ isConfirmed: true }) };
                 el.dispatchEvent('load');
                 return;
             }
@@ -256,28 +238,28 @@ test('MAJ-06: retry succeeds after transient stylesheet load error without prema
     try {
         mod.installAuthAlertBridge();
 
-        // Attempt 1: swalCss fails -> removed from head, alertJs not loaded yet, bridge stays retryable.
+        // Attempt 1: alertCss fails -> removed from head, alertJs not loaded yet, bridge stays retryable.
         await env.win.AdasiAlert.info({ text: 'Check status' });
-        assert.equal(swalCssAttempts, 1);
+        assert.equal(alertCssAttempts, 1);
         assert.equal(alertJsInjections, 0, 'adasi-alert.js must not take over while required stylesheet failed');
         assert.equal(env.win.AdasiAlert.__authLazyBridge, true);
         assert.equal(
-            env.headChildren.some((el) => el.tagName === 'LINK' && el.href === ALERT_CONFIG.swalCss),
+            env.headChildren.some((el) => el.tagName === 'LINK' && el.href === ALERT_CONFIG.alertCss),
             false,
             'failed stylesheet link must be removed from DOM',
         );
         assert.equal(env.alerts.length, 1);
 
-        // Attempt 2: swalCss succeeds on retry, cached swalJs/alertCss are reused, and alertJs loads cleanly.
+        // Attempt 2: alertCss succeeds on retry and alertJs loads cleanly.
         const secondResult = await env.win.AdasiAlert.info({ text: 'Check status again' });
-        assert.equal(swalCssAttempts, 2);
+        assert.equal(alertCssAttempts, 2);
         assert.equal(alertJsInjections, 1);
         assert.equal(realInfoCalls.length, 1);
         assert.equal(secondResult.value, 'styled-info');
         assert.equal(
-            env.headChildren.filter((el) => el.tagName === 'SCRIPT' && el.src === ALERT_CONFIG.swalJs).length,
+            env.headChildren.filter((el) => el.tagName === 'LINK' && el.href === ALERT_CONFIG.alertCss).length,
             1,
-            'already-loaded swalJs must not be re-injected on stylesheet retry',
+            'alertCss must be present once after retry',
         );
     } finally {
         restore();
@@ -308,7 +290,7 @@ test('MIN-04: nativeFallback uses per-type localized titles matching adasi-alert
     }
 });
 
-test('flash toasts flush idempotently without loading SweetAlert2 assets', async () => {
+test('flash toasts flush idempotently without loading alert assets', async () => {
     const env = createFakeDom({
         flashNodes: [
             { type: 'success', title: 'Logged out', message: 'See you soon', duration: '4000' },
@@ -320,7 +302,7 @@ test('flash toasts flush idempotently without loading SweetAlert2 assets', async
         mod.installAuthAlertBridge();
         mod.flushAuthFlashToasts(); // Second call must not duplicate consumed flash nodes.
 
-        assert.equal(env.headChildren.length, 0, 'flash toast flush must never inject SweetAlert2 scripts or stylesheets');
+        assert.equal(env.headChildren.length, 0, 'flash toast flush must never inject alert scripts or stylesheets');
         assert.equal(env.toasts.length, 2);
         assert.deepEqual(env.toasts[0], {
             type: 'success',

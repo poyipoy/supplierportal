@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\ExportProgressService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
+use App\Support\Export\ExportDefinitions;
 use App\Support\Export\ExportOptions;
 use App\Support\Export\ExportOptionsResolver;
 use App\Support\ExportDispatcher;
@@ -198,13 +199,14 @@ class ExportDownloadController extends Controller
                 }
 
                 $format = (string) ($exportJob->format ?? 'xlsx');
-                $downloadUrl = $exportJob->isDownloadable()
+                $menuAllowed = ExportDefinitions::menuAllowsClass((string) $exportJob->export_class, $request->user());
+                $downloadUrl = $menuAllowed && $exportJob->isDownloadable()
                     ? PortalPath::routePath('exports.download', $exportJob, $request)
                     : null;
                 $cancelUrl = $exportJob->isPending()
                     ? PortalPath::routePath('exports.cancel', $exportJob, $request)
                     : null;
-                $rerunUrl = $this->canRerun($exportJob)
+                $rerunUrl = $menuAllowed && $this->canRerun($exportJob)
                     ? PortalPath::routePath('exports.rerun', $exportJob, $request)
                     : null;
 
@@ -291,6 +293,7 @@ class ExportDownloadController extends Controller
     {
         $this->authorizeDomain($request, $exportJob);
         abort_unless((int) $exportJob->user_id === (int) $request->user()->getKey(), 403);
+        abort_unless(ExportDefinitions::menuAllowsClass((string) $exportJob->export_class, $request->user()), 403);
 
         if (! $exportJob->isDownloadable()) {
             abort(404, __('exports.feedback.not_ready'));
@@ -318,7 +321,8 @@ class ExportDownloadController extends Controller
         $this->authorizeDomain($request, $exportJob);
         abort_unless((int) $exportJob->user_id === (int) $request->user()->getKey(), 403);
 
-        $downloadUrl = $exportJob->isDownloadable()
+        $menuAllowed = ExportDefinitions::menuAllowsClass((string) $exportJob->export_class, $request->user());
+        $downloadUrl = $menuAllowed && $exportJob->isDownloadable()
             ? PortalPath::routePath('exports.download', $exportJob, $request)
             : null;
 
@@ -346,7 +350,7 @@ class ExportDownloadController extends Controller
             'cancel_url' => $exportJob->isPending()
                 ? PortalPath::routePath('exports.cancel', $exportJob, $request)
                 : null,
-            'rerun_url' => $this->canRerun($exportJob)
+            'rerun_url' => $menuAllowed && $this->canRerun($exportJob)
                 ? PortalPath::routePath('exports.rerun', $exportJob, $request)
                 : null,
         ]);
@@ -391,6 +395,7 @@ class ExportDownloadController extends Controller
     {
         $this->authorizeDomain($request, $exportJob);
         abort_unless((int) $exportJob->user_id === (int) $request->user()->getKey(), 403);
+        abort_unless(ExportDefinitions::menuAllowsClass((string) $exportJob->export_class, $request->user()), 403);
 
         if (! $exportJob->isTerminal()) {
             if ($request->wantsJson()) {
@@ -632,6 +637,10 @@ class ExportDownloadController extends Controller
 
     private function serialize(ExportJob $exportJob, ?Request $request = null): array
     {
+        $user = $request?->user();
+        $menuAllowed = ! $user instanceof User
+            || ExportDefinitions::menuAllowsClass((string) $exportJob->export_class, $user);
+
         return [
             'id' => $exportJob->getRouteKey(),
             'label' => $exportJob->label,
@@ -648,13 +657,13 @@ class ExportDownloadController extends Controller
             'created_at' => $exportJob->created_at?->toIso8601String(),
             'completed_at' => $exportJob->completed_at?->toIso8601String(),
             'expires_at' => $exportJob->expires_at?->toIso8601String(),
-            'download_url' => $exportJob->isDownloadable()
+            'download_url' => $menuAllowed && $exportJob->isDownloadable()
                 ? PortalPath::routePath('exports.download', $exportJob, $request)
                 : null,
             'cancel_url' => $exportJob->isPending()
                 ? PortalPath::routePath('exports.cancel', $exportJob, $request)
                 : null,
-            'rerun_url' => $this->canRerun($exportJob)
+            'rerun_url' => $menuAllowed && $this->canRerun($exportJob)
                 ? PortalPath::routePath('exports.rerun', $exportJob, $request)
                 : null,
         ];

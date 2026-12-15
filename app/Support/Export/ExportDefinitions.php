@@ -13,6 +13,26 @@ use App\Exports\Advanced\Definitions\QuotationDefinition;
 use App\Exports\Advanced\Definitions\RequisitionDefinition;
 use App\Exports\Advanced\Definitions\ShipmentDefinition;
 use App\Exports\Advanced\ExportDefinition;
+use App\Exports\AdvanceMonitoringExport;
+use App\Exports\GaEntertainmentNominativeExport;
+use App\Exports\InspectionsExport;
+use App\Exports\LocalInvoicesExport;
+use App\Exports\PaymentBatchDrpExport;
+use App\Exports\PaymentBatchTransferExport;
+use App\Exports\PaymentVouchersExport;
+use App\Exports\PurchaseOrderDetailExport;
+use App\Exports\PurchaseOrdersExport;
+use App\Exports\PurchaseRequisitionDetailExport;
+use App\Exports\PurchasingHistoricalPriceExport;
+use App\Exports\QuotationDetailExport;
+use App\Exports\QuotationsExport;
+use App\Exports\RequisitionsExport;
+use App\Exports\ShipmentsExport;
+use App\Exports\SupplierAuditExport;
+use App\Exports\SupplierPriceHistoryExport;
+use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
+use App\Support\PortalContext;
 use InvalidArgumentException;
 
 final class ExportDefinitions
@@ -36,6 +56,102 @@ final class ExportDefinitions
         'finance.ga-advances' => AdvanceMonitoringDefinition::class,
     ];
 
+    /**
+     * Owning menu slugs per export key so revoked module menus also block
+     * preview counts, search suggestions, definitions, presets, and reruns.
+     *
+     * @var array<string, list<string>>
+     */
+    private const EXPORT_KEY_MENU_SLUGS = [
+        'purchasing.quotations' => ['purchasing.quotations'],
+        'supplier.quotations' => ['supplier-import.quotations'],
+        'purchasing.pr' => ['purchasing.requisitions'],
+        'purchasing.shipments' => ['purchasing.shipments'],
+        'supplier.shipments' => ['supplier-import.shipments'],
+        'purchasing.po' => ['purchasing.purchase-orders'],
+        'supplier.po' => ['supplier-import.purchase-orders'],
+        'purchasing.price-history' => ['purchasing.comparison'],
+        'supplier.price-history' => ['supplier-import.price-history'],
+        'qc.inspections' => ['qc.inspections'],
+        'finance.local-invoices' => ['finance.invoices', 'finance.master-invoices'],
+        'accounting.local-invoices' => ['finance.invoices', 'finance.master-invoices'],
+        'finance.payment-vouchers' => ['finance.payment-vouchers'],
+        'purchasing.payment-vouchers' => ['purchasing.payment-vouchers'],
+        'ga.payment-vouchers' => ['ga.payment-vouchers'],
+        'finance.ga-advances' => ['finance.advance-monitoring'],
+    ];
+
+    /**
+     * Owning menu slugs per export class and operational profile for Export Center
+     * download & rerun guards.
+     *
+     * @var array<class-string, array<string, list<string>>>
+     */
+    private const EXPORT_CLASS_MENU_SLUGS = [
+        LocalInvoicesExport::class => [
+            'finance' => ['finance.invoices', 'finance.master-invoices'],
+        ],
+        PaymentBatchDrpExport::class => [
+            'finance' => ['finance.drp-supplier', 'finance.drp-paid'],
+        ],
+        PaymentBatchTransferExport::class => [
+            'finance' => ['finance.drp-supplier', 'finance.drp-ga', 'finance.drp-paid'],
+        ],
+        RequisitionsExport::class => [
+            'purchasing' => ['purchasing.requisitions'],
+        ],
+        PurchaseRequisitionDetailExport::class => [
+            'purchasing' => ['purchasing.requisitions'],
+        ],
+        PurchaseOrdersExport::class => [
+            'purchasing' => ['purchasing.purchase-orders'],
+            'supplier:import' => ['supplier-import.purchase-orders'],
+        ],
+        PurchaseOrderDetailExport::class => [
+            'purchasing' => ['purchasing.purchase-orders'],
+            'supplier:import' => ['supplier-import.purchase-orders'],
+        ],
+        QuotationsExport::class => [
+            'purchasing' => ['purchasing.quotations'],
+            'supplier:import' => ['supplier-import.quotations'],
+        ],
+        QuotationDetailExport::class => [
+            'purchasing' => ['purchasing.quotations'],
+            'supplier:import' => ['supplier-import.quotations'],
+        ],
+        InspectionsExport::class => [
+            'qc' => ['qc.inspections'],
+        ],
+        PurchasingHistoricalPriceExport::class => [
+            'purchasing' => ['purchasing.comparison'],
+        ],
+        SupplierPriceHistoryExport::class => [
+            'supplier:import' => ['supplier-import.price-history'],
+        ],
+        ShipmentsExport::class => [
+            'purchasing' => ['purchasing.shipments'],
+            'supplier:import' => ['supplier-import.shipments'],
+        ],
+        SupplierAuditExport::class => [
+            'purchasing' => ['purchasing.supplier-audits'],
+        ],
+        GaEntertainmentNominativeExport::class => [
+            'finance' => ['finance.payment-vouchers'],
+            'ga' => ['ga.payment-vouchers'],
+            'purchasing' => ['purchasing.payment-vouchers'],
+            'qc' => ['qc.claims'],
+            'employee' => ['employee.claims-history'],
+        ],
+        PaymentVouchersExport::class => [
+            'finance' => ['finance.payment-vouchers'],
+            'purchasing' => ['purchasing.payment-vouchers'],
+            'ga' => ['ga.payment-vouchers'],
+        ],
+        AdvanceMonitoringExport::class => [
+            'finance' => ['finance.advance-monitoring'],
+        ],
+    ];
+
     public static function get(string $key): ExportDefinition
     {
         $class = self::DEFINITIONS[$key] ?? null;
@@ -44,6 +160,75 @@ final class ExportDefinitions
         }
 
         return new $class($key);
+    }
+
+    /**
+     * Authorize an export definition against both its role/domain ceiling and active menu access.
+     */
+    public static function authorizeForUser(ExportDefinition $definition, User $user): bool
+    {
+        if (! $definition->authorize($user)) {
+            return false;
+        }
+
+        return self::menuAllows($definition->key(), $user);
+    }
+
+    /**
+     * Check whether the user holds active menu access for an export definition key.
+     */
+    public static function menuAllows(string $exportKey, User $user): bool
+    {
+        $menuAccess = app(MenuAccessService::class);
+        if (! $menuAccess->isEnforcementEnabled() || ! $menuAccess->isStorageReady()) {
+            return true;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        $slugs = self::EXPORT_KEY_MENU_SLUGS[$exportKey] ?? null;
+        if ($slugs === null) {
+            return false;
+        }
+
+        $scope = str_starts_with($exportKey, 'supplier.') ? PortalContext::SCOPE_IMPORT : null;
+
+        return $menuAccess->canAccessAnySlug($user, $slugs, $scope);
+    }
+
+    /**
+     * Check whether the user holds active menu access for an exported job class (download/rerun).
+     */
+    public static function menuAllowsClass(string $exportClass, User $user): bool
+    {
+        $menuAccess = app(MenuAccessService::class);
+        if (! $menuAccess->isEnforcementEnabled() || ! $menuAccess->isStorageReady()) {
+            return true;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        $byProfile = self::EXPORT_CLASS_MENU_SLUGS[$exportClass] ?? null;
+        if ($byProfile === null) {
+            return true;
+        }
+
+        $scope = $user->isSupplier() ? PortalContext::SCOPE_IMPORT : null;
+        $profileKey = $menuAccess->resolveProfileForUser($user, $scope);
+        if ($profileKey === null) {
+            return false;
+        }
+
+        $slugs = $byProfile[$profileKey] ?? null;
+        if ($slugs === null) {
+            return false;
+        }
+
+        return $menuAccess->canAccessAnySlug($user, $slugs, $scope);
     }
 
     public static function forClass(string $class, string $audience): ExportDefinition

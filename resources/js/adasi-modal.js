@@ -1,7 +1,7 @@
 const instances = new WeakMap();
 const bootedDocuments = new WeakSet();
 
-const TOP_DIALOG_BLOCKER_SELECTOR = '.swal2-container, [data-session-expired-modal][open]';
+const TOP_DIALOG_BLOCKER_SELECTOR = '[data-adasi-alert-dialog][open], [data-session-expired-modal][open]';
 const INNER_POPUP_SELECTOR = '.ui-calendar-panel:not([hidden]), .ui-time-panel:not([hidden])';
 const INNER_GRID_POPUP_SELECTOR = '.ag-popup-child';
 const INNER_SELECT_POPOVER_SELECTOR = '.ui-custom-select__popover[data-ui-select-open="true"], .ui-custom-select__popover.is-open, .ui-searchable-select__popover[data-ui-searchable-select-open="true"], .ui-searchable-select__popover.is-open, .ui-ag-operator-menu[data-ui-op-menu-open="true"], [data-ui-status-filter-open="true"]';
@@ -362,7 +362,7 @@ export class AdasiModal {
         }
 
         if (!doc) return;
-        const blocker = doc.querySelector?.('.swal2-container');
+        const blocker = doc.querySelector?.('[data-adasi-alert-dialog][open]');
         const remainingDialog = findTopOpenNativeDialog(doc);
         if (blocker) return;
         if (remainingDialog && !remainingDialog.contains?.(returnFocusEl)) return;

@@ -273,28 +273,36 @@ class VsBestPriceQueryService
 
     public function vsBestMaterialOptions(): Collection
     {
-        $rows = DB::table('quotation_items as current_items')
-            ->join('quotations as current_quotes', 'current_items.quotation_id', '=', 'current_quotes.id')
-            ->join('pr_items as current_pr_items', 'current_items.pr_item_id', '=', 'current_pr_items.id')
-            ->join('purchase_requisitions as current_pr', 'current_pr_items.pr_id', '=', 'current_pr.id')
-            ->whereIn('current_quotes.status', ['submitted', 'accepted'])
-            ->whereNull('current_quotes.deleted_at')
-            ->whereNull('current_pr.deleted_at')
-            ->where(fn ($query) => $query->whereNull('current_items.is_available')->orWhere('current_items.is_available', true))
-            ->whereNotNull('current_pr_items.material_name')
-            ->where('current_pr_items.material_name', '<>', '')
-            ->distinct()
-            ->orderBy('current_pr_items.material_name')
-            ->orderBy('current_pr_items.shape')
-            ->get(['current_pr_items.material_name', 'current_pr_items.shape']);
+        $cached = Cache::remember(
+            'purchasing:vs_best_material_options:v1:'.PurchaseOrder::totalsCacheVersion(),
+            now()->addMinutes(5),
+            static function (): array {
+                $rows = DB::table('quotation_items as current_items')
+                    ->join('quotations as current_quotes', 'current_items.quotation_id', '=', 'current_quotes.id')
+                    ->join('pr_items as current_pr_items', 'current_items.pr_item_id', '=', 'current_pr_items.id')
+                    ->join('purchase_requisitions as current_pr', 'current_pr_items.pr_id', '=', 'current_pr.id')
+                    ->whereIn('current_quotes.status', ['submitted', 'accepted'])
+                    ->whereNull('current_quotes.deleted_at')
+                    ->whereNull('current_pr.deleted_at')
+                    ->where(fn ($query) => $query->whereNull('current_items.is_available')->orWhere('current_items.is_available', true))
+                    ->whereNotNull('current_pr_items.material_name')
+                    ->where('current_pr_items.material_name', '<>', '')
+                    ->distinct()
+                    ->orderBy('current_pr_items.material_name')
+                    ->orderBy('current_pr_items.shape')
+                    ->get(['current_pr_items.material_name', 'current_pr_items.shape']);
 
-        $nameCounts = $rows->countBy('material_name');
+                $nameCounts = $rows->countBy('material_name');
 
-        return $rows->map(fn ($row) => [
-            'name' => $row->material_name,
-            'shape' => $row->shape,
-            'label' => $nameCounts[$row->material_name] > 1 && $row->shape !== null ? $row->material_name.' ('.$row->shape.')' : $row->material_name,
-        ])->values();
+                return $rows->map(fn ($row) => [
+                    'name' => $row->material_name,
+                    'shape' => $row->shape,
+                    'label' => $nameCounts[$row->material_name] > 1 && $row->shape !== null ? $row->material_name.' ('.$row->shape.')' : $row->material_name,
+                ])->values()->all();
+            }
+        );
+
+        return collect($cached);
     }
 
     public function applyVsBestKeywordFilter($query, string $keyword)

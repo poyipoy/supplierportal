@@ -27,7 +27,7 @@ import './asset-protection';
 import './server-tabs';
 import './smart-panel';
 import { navigateDrillInWorkspaceOrTop, navigateInWorkspaceOrTop, resolveEmbedSafeNavigation } from './workspace-navigation';
-import { adasiFileUploadComponent } from './file-upload';
+import { adasiFileUploadComponent, installDocumentDropGuard } from './file-upload';
 import { searchableSelect } from './searchable-select';
 import { bindSidebarSplitter } from './splitter';
 import { bindSidebarTree } from './sidebar-tree';
@@ -56,6 +56,8 @@ Alpine.data('searchableSelect', searchableSelect);
 Alpine.data('searchableFreeInput', searchableFreeInput);
 Alpine.data('adasiFileUploadComponent', adasiFileUploadComponent);
 Alpine.data('adasiSessionModal', adasiSessionModal);
+// A file dropped outside an upload control must never navigate away from an unsaved form.
+installDocumentDropGuard();
 
 // Page-specific modules load only where their markup is present. Module scripts run after parsing,
 // so the markers are already in the DOM here.
@@ -77,6 +79,13 @@ const pageComponents = [
         .then((module) => Alpine.data('gaClaimForm', module.gaClaimForm))],
     ['[x-data^="gaSettlementForm"]', () => import('./ga-claim-form')
         .then((module) => Alpine.data('gaSettlementForm', module.gaSettlementForm))],
+    ['[x-data^="vendorChangeForm"], [x-data^="vendorBankChangeForm"]', () => import('./vendor-change-form')
+        .then((module) => {
+            Alpine.data('vendorChangeForm', module.vendorChangeForm);
+            Alpine.data('vendorBankChangeForm', module.vendorBankChangeForm);
+        })],
+    ['[x-data^="adminMenuAccess"]', () => import('./pages/admin-menu-access')
+        .then((module) => Alpine.data('adminMenuAccess', module.adminMenuAccess))],
 ].filter(([selector]) => hasMarker(selector)).map(([, load]) => load());
 
 // Calendars initialize asynchronously (the engine itself is lazy), so this module loads on demand.

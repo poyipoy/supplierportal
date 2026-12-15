@@ -11,10 +11,13 @@ use App\Models\User;
 use App\Services\LocalInvoice\LocalProcurementImportProgress;
 use App\Services\LocalInvoice\LocalProcurementImportService;
 use App\Services\RegionalDisplayFormatter;
+use App\Support\SpreadsheetCellSanitizer;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LocalProcurementImportController extends Controller
 {
@@ -116,7 +119,43 @@ class LocalProcurementImportController extends Controller
     {
         Gate::authorize('view', $procurementImport);
 
+        if ($request->boolean('summary')) {
+            return response()->json(['groups' => $this->errorSummary($procurementImport)])->header('Cache-Control', 'private, no-store');
+        }
+
         return response()->json($this->page($procurementImport, true))->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Seluruh error validasi (semua halaman) sebagai CSV untuk diperbaiki di spreadsheet. */
+    public function downloadErrors(Request $request, LocalProcurementImport $procurementImport): StreamedResponse
+    {
+        Gate::authorize('view', $procurementImport);
+        $base = pathinfo((string) $procurementImport->original_filename, PATHINFO_FILENAME);
+        $base = trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $base), '-.') ?: 'import';
+        $filename = mb_substr($base, 0, 80).'-errors.csv';
+        $source = $this->errorSource($procurementImport);
+        $headings = [__('local_procurement.import.row'), __('local_procurement.large_import.error_column'),
+            __('local_procurement.large_import.error_code'), __('local_procurement.large_import.error_message'), 'PO', 'GR'];
+
+        return response()->streamDownload(function () use ($source, $headings) {
+            $out = fopen('php://output', 'wb');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $headings);
+            foreach (DB::query()->fromSub($source, 'import_errors')->orderBy('source_row')->cursor() as $row) {
+                foreach (json_decode($row->errors, true) ?: [] as $error) {
+                    $context = is_array($error['context'] ?? null) ? $error['context'] : [];
+                    fputcsv($out, [
+                        (string) ($error['row'] ?? $row->source_row),
+                        SpreadsheetCellSanitizer::text($this->columnLabel($error['column'] ?? null), ''),
+                        SpreadsheetCellSanitizer::text($error['code'] ?? 'ROW_INVALID', ''),
+                        SpreadsheetCellSanitizer::text($error['message'] ?? '', ''),
+                        SpreadsheetCellSanitizer::text($context['po_number'] ?? '', ''),
+                        SpreadsheetCellSanitizer::text($context['gr_number'] ?? '', ''),
+                    ]);
+                }
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
     }
 
     public function cancel(Request $request, LocalProcurementImport $procurementImport)
@@ -152,10 +191,21 @@ class LocalProcurementImportController extends Controller
         $request = request();
         $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:100000']]);
         $base = DB::table('local_procurement_import_records')->where('import_id', $import->id)->where('attempt', $import->attempt);
+        $filter = null;
         if ($errors) {
-            $source = DB::table('local_procurement_import_rows')->where('import_id', $import->id)->where('attempt', $import->attempt)
-                ->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors']);
-            $query = DB::query()->fromSub($base->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors'])->unionAll($source), 'import_errors');
+            $request->validate(['code' => ['nullable', 'string', 'regex:/^[A-Z_]{1,40}$/'], 'column' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/']]);
+            $query = DB::query()->fromSub($this->errorSource($import), 'import_errors');
+            if ($request->filled('code') && $request->filled('column')) {
+                $filter = [(string) $request->query('code'), (string) $request->query('column')];
+                // Hanya baris yang memuat error dengan kode + kolom terpilih (JSON_TABLE: MySQL 8 & MariaDB 10.6+).
+                $query = DB::query()->fromSub($this->errorSource($import), 'import_errors')
+                    ->join(DB::raw(self::ERROR_ENTRIES), DB::raw('1'), '=', DB::raw('1'))
+                    ->whereRaw("COALESCE(error_entries.error_code, 'ROW_INVALID') = ?", [$filter[0]])
+                    ->whereRaw("COALESCE(error_entries.error_column, 'other') = ?", [$filter[1]])
+                    ->distinct()->select(['import_errors.source_row', 'import_errors.errors']);
+                // Bungkus agar hitungan paginator memakai baris DISTINCT, bukan baris hasil join.
+                $query = DB::query()->fromSub($query, 'filtered_errors');
+            }
         } else {
             $query = $base->select(['source_row', 'source_count', 'kind', 'values']);
         }
@@ -178,10 +228,46 @@ class LocalProcurementImportController extends Controller
         })->all();
         if ($errors) {
             $data = array_merge([], ...$data);
+            if ($filter !== null) {
+                $data = array_values(array_filter($data, fn ($error) => ($error['code'] ?? 'ROW_INVALID') === $filter[0]
+                    && ($error['column'] ?? 'other') === $filter[1]));
+            }
             $data = $this->errorActions($request, $data);
         }
 
         return ['data' => $data, 'total' => $page->total(), 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()];
+    }
+
+    private const ERROR_ENTRIES = "JSON_TABLE(import_errors.errors, '$[*]' COLUMNS(error_code VARCHAR(64) PATH '$.code', error_column VARCHAR(64) PATH '$.column')) AS error_entries";
+
+    /** Baris (record + row sumber) yang memuat error pada attempt aktif. */
+    private function errorSource(LocalProcurementImport $import): Builder
+    {
+        $rows = DB::table('local_procurement_import_rows')->where('import_id', $import->id)->where('attempt', $import->attempt)
+            ->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors']);
+
+        return DB::table('local_procurement_import_records')->where('import_id', $import->id)->where('attempt', $import->attempt)
+            ->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors'])->unionAll($rows);
+    }
+
+    /** Jumlah error per kode + kolom, dihitung di database atas seluruh attempt (bukan halaman tampil). */
+    private function errorSummary(LocalProcurementImport $import): array
+    {
+        return DB::query()->fromSub($this->errorSource($import), 'import_errors')
+            ->join(DB::raw(self::ERROR_ENTRIES), DB::raw('1'), '=', DB::raw('1'))
+            ->selectRaw("COALESCE(error_entries.error_code, 'ROW_INVALID') AS code, COALESCE(error_entries.error_column, 'other') AS error_column, COUNT(*) AS errors, COUNT(DISTINCT import_errors.source_row) AS source_rows")
+            ->groupByRaw("COALESCE(error_entries.error_code, 'ROW_INVALID'), COALESCE(error_entries.error_column, 'other')")
+            ->orderByDesc('errors')->limit(50)->get()
+            ->map(fn ($group) => ['code' => (string) $group->code, 'column' => (string) $group->error_column,
+                'errors' => (int) $group->errors, 'rows' => (int) $group->source_rows])->all();
+    }
+
+    private function columnLabel(mixed $column): string
+    {
+        $key = is_string($column) && preg_match('/^[a-z_]{1,40}$/', $column) ? $column : 'other';
+        $label = __('js.local_import.column.'.$key);
+
+        return $label === 'js.local_import.column.'.$key ? __('js.local_import.column.other') : $label;
     }
 
     private function errorActions(Request $request, array $errors): array

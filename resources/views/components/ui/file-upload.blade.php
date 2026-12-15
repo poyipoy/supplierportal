@@ -18,6 +18,9 @@
     'existingFileUrl' => null,
     'layout' => 'stacked',
     'variant' => 'default',
+    // Row variant only: whether the document is mandatory for the workflow, even when the native
+    // `required` attribute is relaxed because stored files already satisfy it (revisions).
+    'mandatory' => null,
 ])
 
 @php
@@ -49,6 +52,37 @@
     $inputName = $multiple && !str_ends_with($name, '[]') ? $name . '[]' : $name;
     $isHorizontal = ($layout === 'horizontal');
     $isInfor = ($variant === 'infor');
+    $isRow = ($variant === 'row');
+    $isMandatory = (bool) ($mandatory ?? $required);
+
+    $uploadMessages = ['dropOutside' => __('common.upload.drop_outside')];
+    if ($isRow) {
+        $normalizedExtensions = array_map(fn ($extension) => strtolower(ltrim((string) $extension, '.')), (array) $allowedExtensions);
+        $fileKind = $normalizedExtensions === ['pdf'] ? 'PDF' : __('common.upload.file');
+        $rowLabel = $label ?: __('common.upload.file');
+        $chooseText = __('common.upload.choose_type', ['type' => $fileKind]);
+        $addText = __('common.upload.add_type', ['type' => $fileKind]);
+        $replaceText = __('common.upload.replace_type', ['type' => $fileKind]);
+        $rowRulesText = $formatText.' · '.($multiple
+            ? __('common.review.upload_maximum', ['count' => $maxFiles])
+            : __('common.upload.one_file'));
+        $uploadMessages += [
+            'statusEmpty' => __('common.upload.status_empty'),
+            'statusCount' => __('common.upload.status_count', ['count' => ':count']),
+            'statusCountOf' => __('common.upload.status_count_of', ['count' => ':count', 'max' => ':max']),
+            'singleOnly' => __('common.upload.single_only', ['count' => ':count']),
+            'viewNamed' => __('common.upload.view_named', ['name' => ':name']),
+            'excludeNamed' => __('common.upload.exclude_named', ['name' => ':name']),
+            'restoreNamed' => __('common.upload.restore_named', ['name' => ':name']),
+            'removeNamed' => __('common.upload.remove_named', ['name' => ':name']),
+            'chooseText' => $chooseText,
+            'addText' => $addText,
+            'replaceText' => $replaceText,
+            'chooseLabel' => __('common.upload.action_for', ['action' => $chooseText, 'label' => $rowLabel]),
+            'addLabel' => __('common.upload.action_for', ['action' => $addText, 'label' => $rowLabel]),
+            'replaceLabel' => __('common.upload.action_for', ['action' => $replaceText, 'label' => $rowLabel]),
+        ];
+    }
 @endphp
 
 <div
@@ -58,17 +92,21 @@
         maxSizeMb: @js($maxSizeMb),
         existingFiles: @js($normalizedExistingFiles),
         allowedExtensions: @js($allowedExtensions),
-        serverError: @js($message)
+        serverError: @js($message),
+        messages: @js($uploadMessages),
+        undoableRemoval: @js($isRow)
     })"
-    {{ $attributes->only('class')->class(['tw:h-full tw:min-w-0']) }}
+    {{ $attributes->only('class')->class(['tw:h-full tw:min-w-0' => ! $isRow, 'tw:min-w-0' => $isRow]) }}
 >
+    @unless($isRow)
     <span id="{{ $formatId }}" class="tw:sr-only">
         {{ $formatText }} @if($multiple) · {{ __('common.review.upload_maximum', ['count' => $maxFiles]) }} @endif
     </span>
-    {{-- Hidden inputs for retained existing documents (across revisions) --}}
+    @endunless
+    {{-- Hidden inputs for retained existing documents (across revisions); excluded rows are not kept --}}
     <template x-for="file in existingFiles" :key="'kept-' + (file.id || file.name)">
         <span>
-            <template x-if="file.id">
+            <template x-if="file.id && !file.excluded">
                 <input type="hidden" name="kept_document_ids[]" :value="file.id">
             </template>
         </span>
@@ -121,7 +159,7 @@
                                     class="ui-file-infor__icon-btn ui-motion ui-focus-ring"
                                     @click.stop="removeExistingFile(idx)"
                                     title="{{ __('common.upload.remove_saved') }}"
-                                    aria-label="{{ __('common.upload.remove_saved') }}"
+                                    :aria-label="@js(__('common.upload.remove_saved_named', ['name' => ':name'])).replace(':name', () => file.name)"
                                 >
                                     <x-ui.icon name="x" size="xs" aria-hidden="true" />
                                 </button>
@@ -137,7 +175,7 @@
                                     class="ui-file-infor__icon-btn ui-motion ui-focus-ring"
                                     @click.stop="removeStagedFile(idx)"
                                     title="{{ __('common.upload.cancel_file') }}"
-                                    aria-label="{{ __('common.upload.cancel_file') }}"
+                                    :aria-label="@js(__('common.upload.cancel_file_named', ['name' => ':name'])).replace(':name', () => file.name)"
                                 >
                                     <x-ui.icon name="x" size="xs" aria-hidden="true" />
                                 </button>
@@ -189,6 +227,143 @@
         >
 
         <p id="{{ $errorId }}" x-show="clientError || serverError" x-text="clientError || serverError" class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error tw:mt-1" role="alert">{{ $message }}</p>
+    @elseif($isRow)
+        {{-- Document checklist row: label, rules, status and action on one line; the whole row is the drop target --}}
+        <div
+            class="ui-file-row"
+            data-file-dropzone
+            :class="{ 'is-dragging': isDragging, 'is-invalid': Boolean(serverError || clientError) }"
+            @dragenter.prevent="dragEnter($event)"
+            @dragover.prevent="dragOver($event)"
+            @dragleave="dragLeave($event)"
+            @drop.prevent="handleDrop($event)"
+        >
+            <div class="ui-file-row__head">
+                <div class="ui-file-row__title">
+                    <label for="{{ $resolvedId }}" class="ui-file-row__label">
+                        {{ $rowLabel }}
+                        @if($isMandatory)
+                            <span class="tw:sr-only">({{ __('common.upload.required') }})</span>
+                        @endif
+                    </label>
+                    <p id="{{ $formatId }}" class="ui-file-row__rules">
+                        <span>{{ $rowRulesText }}</span>
+                        <span class="ui-file-row__drop-hint">· {{ __('common.upload.drag_row') }}</span>
+                    </p>
+                    @if($helper)
+                        <p id="{{ $helperId }}" class="ui-file-row__helper">{{ $helper }}</p>
+                    @endif
+                </div>
+
+                <p class="ui-file-row__status" :class="{ 'is-complete': totalFilesCount > 0 }" aria-live="polite" aria-atomic="true">
+                    <span class="ui-file-row__status-icon" x-show="totalFilesCount > 0" x-cloak aria-hidden="true">
+                        <x-ui.icon name="check" size="sm" />
+                    </span>
+                    <span x-text="rowStatus">{{ $hasExisting ? '' : __('common.upload.status_empty') }}</span>
+                </p>
+
+                <div class="ui-file-row__action">
+                    <x-ui.button
+                        type="button"
+                        variant="outline-primary"
+                        size="sm"
+                        class="ui-file-row__trigger"
+                        data-file-upload-trigger
+                        :disabled="$disabled"
+                        :aria-label="__('common.upload.action_for', ['action' => $chooseText, 'label' => $rowLabel])"
+                        :aria-describedby="$descriptionIdsWithError"
+                        x-show="isMultiple ? canAddMore : true"
+                        @click="$refs.fileInput.click()"
+                        x-bind:aria-label="triggerLabel"
+                    >
+                        <span x-text="triggerText">{{ $chooseText }}</span>
+                    </x-ui.button>
+                </div>
+            </div>
+
+            <ul class="ui-file-row__files" x-show="hasListedFiles" x-cloak>
+                <template x-for="(file, idx) in existingFiles" :key="'row-saved-' + (file.id || file.name) + '-' + idx">
+                    <li class="ui-file-row__file" :class="{ 'is-excluded': file.excluded }">
+                        <span class="ui-file-row__icon" aria-hidden="true"><x-ui.icon name="file-check" size="sm" /></span>
+                        <span class="ui-file-row__name" x-text="file.name"></span>
+                        <span class="ui-file-row__meta" x-text="file.excluded ? @js(__('common.upload.excluded_note')) : @js(__('common.upload.saved'))"></span>
+                        <span class="ui-file-row__file-actions">
+                            <template x-if="file.url && !file.excluded">
+                                <a
+                                    :href="file.url"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="ui-file-row__link ui-focus-ring"
+                                    :aria-label="message('viewNamed', { name: file.name })"
+                                >{{ __('common.actions.view') }}</a>
+                            </template>
+                            <button
+                                type="button"
+                                class="ui-file-row__link ui-file-row__link--danger ui-focus-ring"
+                                data-file-exclude
+                                x-show="!file.excluded"
+                                @click="removeExistingFile(idx); $nextTick(() => $el.parentElement.querySelector('[data-file-restore]')?.focus())"
+                                :aria-label="message('excludeNamed', { name: file.name })"
+                            >{{ __('common.upload.exclude') }}</button>
+                            <button
+                                type="button"
+                                class="ui-file-row__link ui-focus-ring"
+                                data-file-restore
+                                x-show="file.excluded"
+                                @click="restoreExistingFile(idx); $nextTick(() => { if (!file.excluded) $el.parentElement.querySelector('[data-file-exclude]')?.focus(); })"
+                                :aria-label="message('restoreNamed', { name: file.name })"
+                            >{{ __('common.upload.restore') }}</button>
+                        </span>
+                    </li>
+                </template>
+                <template x-for="(file, idx) in stagedFiles" :key="'row-new-' + file.name + '-' + file.size + '-' + idx">
+                    <li class="ui-file-row__file is-new">
+                        <span class="ui-file-row__icon" aria-hidden="true"><x-ui.icon name="file-text" size="sm" /></span>
+                        <span class="ui-file-row__name" x-text="file.name"></span>
+                        <span class="ui-file-row__meta">
+                            <span class="ui-tabular-nums" x-text="formatBytes(file.size)"></span>
+                            <span>· {{ __('common.upload.new') }}</span>
+                        </span>
+                        <span class="ui-file-row__file-actions">
+                            <button
+                                type="button"
+                                class="ui-file-row__link ui-focus-ring"
+                                @click="previewStaged(idx)"
+                                :aria-label="message('viewNamed', { name: file.name })"
+                            >{{ __('common.actions.view') }}</button>
+                            <button
+                                type="button"
+                                class="ui-file-row__link ui-file-row__link--danger ui-focus-ring"
+                                @click="removeStagedFile(idx); $nextTick(() => focusTrigger())"
+                                :aria-label="message('removeNamed', { name: file.name })"
+                            >{{ __('common.upload.remove') }}</button>
+                        </span>
+                    </li>
+                </template>
+            </ul>
+
+            <input
+                x-ref="fileInput"
+                id="{{ $resolvedId }}"
+                name="{{ $inputName }}"
+                type="file"
+                class="tw:sr-only"
+                tabindex="-1"
+                @if($required)
+                    @required(!$hasExisting)
+                    :required="includedExistingCount === 0"
+                    aria-required="true"
+                @endif
+                @disabled($disabled)
+                @if($multiple) multiple @endif
+                @if($accept) accept="{{ $accept }}" @endif
+                :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
+                :aria-invalid="(clientError || serverError) ? 'true' : 'false'"
+                {{ $attributes->except(['class', 'accept', 'id', 'name', 'type', 'layout', 'variant', 'mandatory']) }}
+            >
+
+            <p id="{{ $errorId }}" x-show="clientError || serverError" x-text="clientError || serverError" class="ui-file-row__error" role="alert">{{ $message }}</p>
+        </div>
     @else
     {{-- Balanced Document Card Container --}}
     <div
@@ -325,7 +500,7 @@
                                     class="ui-motion ui-focus-ring tw:inline-flex tw:min-h-7 tw:min-w-7 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-transparent tw:bg-error-container/30 tw:text-error tw:p-1 tw:text-ui-xs tw:font-semibold tw:hover:bg-error-container tw:hover:text-on-error-container"
                                     @click.stop="removeExistingFile(idx)"
                                     title="{{ __('common.upload.remove_saved') }}"
-                                    aria-label="{{ __('common.upload.remove_saved') }}"
+                                    :aria-label="@js(__('common.upload.remove_saved_named', ['name' => ':name'])).replace(':name', () => file.name)"
                                 >
                                     <x-ui.icon name="trash-2" size="sm" />
                                 </button>
@@ -356,7 +531,7 @@
                                     class="ui-motion ui-focus-ring tw:inline-flex tw:min-h-7 tw:min-w-7 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-transparent tw:bg-error-container/30 tw:text-error tw:p-1 tw:text-ui-xs tw:font-semibold tw:hover:bg-error-container tw:hover:text-on-error-container"
                                     @click.stop="removeStagedFile(idx)"
                                     title="{{ __('common.upload.cancel_file') }}"
-                                    aria-label="{{ __('common.upload.cancel_file') }}"
+                                    :aria-label="@js(__('common.upload.cancel_file_named', ['name' => ':name'])).replace(':name', () => file.name)"
                                 >
                                     <x-ui.icon name="trash-2" size="sm" />
                                 </button>

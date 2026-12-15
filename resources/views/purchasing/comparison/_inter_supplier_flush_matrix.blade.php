@@ -511,9 +511,7 @@
                                                 ])
                                             @elseif(! $isSelectable && $isAwarded)
                                                 <div class="ui-comparison-matrix__po-badge">
-                                                    <span class="ui-status-chip ui-status-chip--success">
-                                                        <x-ui.icon name="check" size="xs" aria-hidden="true" /> {{ __('purchasing.copy.po_created') }}
-                                                    </span>
+                                                    <span class="ui-status-chip ui-status-chip--success">{{ __('purchasing.copy.po_created') }}</span>
                                                     @if(! empty($p['purchase_order_url']))
                                                         <a href="{{ $p['purchase_order_url'] }}" class="ui-comparison-matrix__po-link ui-focus-ring" data-offer-ignore-click>
                                                             {{ $p['purchase_order_number'] ?? __('purchasing.copy.view_purchase_order') }}

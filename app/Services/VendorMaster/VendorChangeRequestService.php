@@ -245,7 +245,6 @@ class VendorChangeRequestService
 
                 if (($proposed['bank_confirmation_document_id'] ?? null) !== $document->id) {
                     $proposed['bank_confirmation_document_id'] = $document->id;
-                    $req->proposed_data = $proposed;
                 }
             }
 
@@ -294,6 +293,9 @@ class VendorChangeRequestService
                     'reviewed_by' => $reviewer->id,
                     'reviewed_at' => now(),
                     'review_notes' => $notes,
+                    // The state engine saves a freshly locked copy, so an edit to $req would be lost:
+                    // the bank letter chosen at approval must travel with the transition attributes.
+                    'proposed_data' => $proposed,
                 ],
             );
             app(LocalFinanceAuditService::class)->record($req, 'vendor_change_approved', $reviewer, $req->current_data_snapshot, $proposed, ['bank_confirmation_document_id' => $hasBankChange ? $document->id : null, 'review_notes' => $notes]);

@@ -31,11 +31,11 @@ class FrontendAssetLoadingTest extends TestCase
 
         $appSource = file_get_contents(resource_path('views/layouts/app.blade.php'));
         $preconnectPos = strpos($appSource, '<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>');
-        $swalCssPos = strpos($appSource, 'sweetalert2.min.css');
+        $alertCssPos = strpos($appSource, 'assets/css/adasi-alert.css');
         $this->assertNotFalse($preconnectPos);
-        $this->assertNotFalse($swalCssPos);
-        $this->assertLessThan($swalCssPos, $preconnectPos);
-        $this->assertMatchesRegularExpression('/sweetalert2\.all\.min\.js"[^>]*\bdefer\b/', $appSource);
+        $this->assertNotFalse($alertCssPos);
+        $this->assertLessThan($alertCssPos, $preconnectPos);
+        $this->assertStringNotContainsString('sweetalert2', $appSource);
         $this->assertMatchesRegularExpression('/adasi-alert\.js[^"]*"[^>]*\bdefer\b/', $appSource);
         $this->assertMatchesRegularExpression('/async-export\.js[^"]*"[^>]*\bdefer\b/', $appSource);
 
@@ -158,7 +158,8 @@ class FrontendAssetLoadingTest extends TestCase
                 $assets[$url] = true;
             }
         }
-        $this->assertCount(5, $assets);
+        $this->assertCount(3, $assets);
+        $this->assertSame([], preg_grep('~sweetalert2~', array_keys($assets)), 'SweetAlert2 CDN assets have been replaced by native <dialog> alerts');
         $this->assertSame([], preg_grep('~cdn\.datatables\.net~', array_keys($assets)), 'DataTables CDN assets have been retired in favor of AG Grid Community');
         $this->assertSame([], preg_grep('~/@fontsource/~', array_keys($assets)), 'web fonts are bundled by Vite, not loaded from a CDN');
         $this->assertArrayHasKey('https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js', $assets);

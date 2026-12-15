@@ -199,6 +199,11 @@ class PrItemRemarkTest extends TestCase
 
         $item = $pr->items()->create($this->materialPayload('Editable Material', 'Initial remark'));
 
+        // A raw database id is not a valid address for the item.
+        $this->actingAs($this->purchasing)
+            ->putJson(route('purchasing.pr-items.update', (string) $item->id), $this->materialPayload('Editable Material', 'Raw id'))
+            ->assertNotFound();
+
         $this->actingAs($this->purchasing)
             ->putJson(route('purchasing.pr-items.update', $item), $this->materialPayload('Editable Material', '  Updated remark  '))
             ->assertOk()

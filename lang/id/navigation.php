@@ -51,6 +51,7 @@ return [
     'exchange_rates' => 'Kurs',
     'materials' => 'Material dan Kode HS',
     'auth_audit' => 'Audit Autentikasi',
+    'menu_access' => 'Akses Menu',
     'maintenance' => 'Pemeliharaan',
     'users' => 'Pengguna',
     'user_management' => 'Pengelolaan Pengguna',
@@ -153,6 +154,7 @@ return [
     'quick' => [
         'dashboard' => 'Dashboard',
         'users' => 'Pengguna',
+        'menu_access' => 'Akses Menu',
         'registrations' => 'Pendaftaran Supplier',
         'exchange_rates' => 'Kurs',
         'materials' => 'Material dan Kode HS',

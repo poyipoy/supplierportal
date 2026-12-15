@@ -109,17 +109,41 @@
                     <div id="localGrImportResult" class="tw:hidden tw:space-y-3">
                         @include('finance.local-procurement._import_review_banner', ['importName' => 'Gr'])
 
-                        {{-- Panel Error Terstruktur --}}
-                        <div id="localGrImportErrorsPanel" class="ui-alert tw:hidden tw:rounded-ui-sm tw:border tw:border-error/40 tw:bg-error-container tw:p-3 tw:text-ui-xs tw:text-error-container-foreground" role="region" aria-labelledby="localGrImportErrorsTitle">
-                            <div class="tw:font-bold tw:mb-1 tw:flex tw:items-center tw:gap-1.5 tw:text-ui-sm">
-                                <x-ui.icon name="circle-x" size="sm" class="tw:shrink-0 tw:text-error" />
+                        {{-- Panel Messages gaya Infor LN: heading + hitungan error, daftar datar tanpa latar berwarna. --}}
+                        <section id="localGrImportErrorsPanel" class="local-import-messages tw:hidden" aria-labelledby="localGrImportErrorsTitle">
+                            <h3 class="local-import-messages__title">
                                 <span id="localGrImportErrorsTitle">{{ __('local_procurement.import.gr_error') }}</span>
+                                <span class="local-import-messages__count">
+                                    <x-ui.icon name="circle-x" size="sm" aria-hidden="true" />
+                                    <span id="localGrImportErrorsCount" class="ui-tabular-nums">0</span>
+                                </span>
+                            </h3>
+                            <p class="local-import-messages__help">{{ __('local_procurement.import.errors_help') }}</p>
+                            <div id="localGrImportErrorsSummaryPanel" class="local-import-messages__summary tw:hidden">
+                                <h4 class="local-import-messages__subtitle">{{ __('local_procurement.large_import.errors_by_type') }}</h4>
+                                <ul id="localGrImportErrorsSummary" class="local-import-messages__types" role="list"></ul>
                             </div>
-                            <p class="tw:mb-1.5 tw:text-ui-xs">
-                                {{ __('local_procurement.import.errors_help') }}
-                            </p>
-                            <ul id="localGrImportErrorsList" class="tw:mb-0 tw:ps-4 tw:space-y-0.5"></ul>
-                        </div>
+                            <div id="localGrImportErrorsToolbar" class="local-import-messages__toolbar">
+                                <a id="localGrImportErrorsDownload" href="#" download class="ui-ag-command ui-motion ui-focus-ring tw:ms-auto">
+                                    <x-ui.icon name="download" size="xs" aria-hidden="true" />
+                                    <span class="ui-ag-command__label">{{ __('local_procurement.large_import.errors_download') }}</span>
+                                </a>
+                            </div>
+                            <div id="localGrImportErrorsGrid" class="local-import-messages__grid ui-table-responsive">
+                                <table class="ui-table ui-table--sm ui-table--striped tw:mb-0 tw:text-ui-xs">
+                                    <caption class="tw:sr-only">{{ __('local_procurement.import.gr_error') }}</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col" class="tw:text-end" style="width: 4.5rem;">{{ __('local_procurement.import.row') }}</th>
+                                            <th scope="col" style="width: 10rem;">{{ __('local_procurement.large_import.error_column') }}</th>
+                                            <th scope="col">{{ __('local_procurement.large_import.error_message') }}</th>
+                                            <th scope="col" style="width: 14rem;">{{ __('local_procurement.large_import.error_reference') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="localGrImportErrorsList"></tbody>
+                                </table>
+                            </div>
+                        </section>
 
                         {{-- KPI Summary Strip --}}
                         <div data-import-metrics class="local-import-preview-metrics tw:grid tw:grid-cols-2 tw:sm:grid-cols-6 tw:gap-1 tw:border tw:border-outline-variant tw:rounded-ui-sm tw:p-2">
@@ -182,14 +206,8 @@
                 </div>
 
                 <div id="{{ $guideTabId }}" role="tabpanel" aria-labelledby="{{ $guideTabId }}-tab" tabindex="0" hidden class="tw:space-y-3">
-                    <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:p-3.5 tw:space-y-2.5">
-                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2">
-                            <h3 class="tw:m-0 tw:text-ui-sm tw:font-bold tw:text-on-surface">{{ __('local_procurement.import.gr_template') }}</h3>
-                            <x-ui.button :href="route($routePrefix.'.import.gr.template')" download variant="outline" size="sm">
-                                <x-ui.icon name="download" size="sm" />
-                                <span>{{ __('local_procurement.import.template') }}</span>
-                            </x-ui.button>
-                        </div>
+                    <section class="local-import-guide">
+                        <h3 class="ui-infor-dialog__section-title">{{ __('local_procurement.import.gr_template') }}</h3>
                         <p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-on-surface">{{ __('finance.review.gr_mapping') }}</p>
                         <ul class="tw:m-0 tw:list-disc tw:ps-4 tw:space-y-1 tw:text-ui-xs tw:text-on-surface-variant tw:leading-relaxed">
                             <li>{{ __('finance.review.column_j_gr') }}</li>
@@ -199,7 +217,7 @@
                             <li>{{ __('finance.review.aggregation', ['description' => __('local_procurement.import.combine_help')]) }}</li>
                             <li>{{ __('local_procurement.import.no_amount') }}</li>
                         </ul>
-                    </div>
+                    </section>
                 </div>
             </div>
 

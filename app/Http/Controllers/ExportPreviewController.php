@@ -46,7 +46,7 @@ class ExportPreviewController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        abort_unless($definition->authorize($user), 403);
+        abort_unless(ExportDefinitions::authorizeForUser($definition, $user), 403);
         abort_unless(ExportDefinitions::supportsColumns($definition), 422);
 
         $filterPayload = $request->except(['export_key', '_token', 'options']);

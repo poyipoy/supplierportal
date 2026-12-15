@@ -1474,4 +1474,11 @@ return [
         'query_allowlist' => [],
         'description' => 'Record Details',
     ],
+    'admmnu0000m000' => [
+        'route' => 'admin.menu-access.index',
+        'logical_id' => 'admin',
+        'params' => [],
+        'query_allowlist' => [],
+        'description' => 'Menu Access Management',
+    ],
 ];

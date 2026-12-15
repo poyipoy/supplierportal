@@ -213,7 +213,7 @@ class GridFirstPR5PagesTest extends TestCase
             );
             $this->assertSame(
                 1,
-                $rulesXpath->query('//section[@id="referencePriceRulesGrid"]//button[@role="menuitem"][@data-open-ui-dialog="referencePriceImportDialog"]')->length
+                $rulesXpath->query('//section[@id="referencePriceRulesGrid"]//button[@role="menuitem"][@data-ui-modal-open="#referencePriceImportDialog"]')->length
             );
             $this->assertSame(
                 1,

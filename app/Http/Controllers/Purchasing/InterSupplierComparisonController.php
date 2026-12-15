@@ -111,12 +111,17 @@ class InterSupplierComparisonController extends Controller
                 $existingAwards = $selectedPr->awards->keyBy('pr_item_id');
                 $awardService = app(PrItemAwardService::class);
                 $awardCoverage = $awardService->getCoverage($selectedPr);
-                $supplierGrouping = $awardService->getSupplierGrouping($selectedPr);
+                $supplierGrouping = collect();
 
                 $quotations = Quotation::with(['supplier.supplier', 'items.prItem', 'exchange_rate'])
                     ->where('pr_id', $selectedPr->id)
                     ->whereIn('status', ['submitted', 'accepted', 'rejected'])
                     ->get();
+
+                $quotationItemsByQuotationId = [];
+                foreach ($quotations as $q) {
+                    $quotationItemsByQuotationId[$q->id] = $q->items->keyBy('pr_item_id');
+                }
 
                 $suppliers = $quotations->map(fn ($q) => [
                     'id' => $q->supplier_id,
@@ -160,7 +165,7 @@ class InterSupplierComparisonController extends Controller
                     ];
 
                     foreach ($quotations as $quotation) {
-                        $quotationItem = $quotation->items->where('pr_item_id', $item->id)->first();
+                        $quotationItem = $quotationItemsByQuotationId[$quotation->id]->get($item->id);
                         $rate = $quotation->exchange_rate;
                         $rateToIdr = $rate ? (float) $rate->rate_to_idr : (strtoupper((string) $quotation->currency) === 'IDR' ? 1.0 : null);
                         $pricePerKg = $quotationItem?->price_per_kg === null
@@ -243,7 +248,7 @@ class InterSupplierComparisonController extends Controller
                         ];
                     }
 
-                    $row['indicators'] = $this->itemIndicators($item, $quotations, $currency, $context, $benchmarkYear, $benchmarkMonth);
+                    $row['indicators'] = $this->itemIndicators($item, $quotations, $currency, $context, $benchmarkYear, $benchmarkMonth, $quotationItemsByQuotationId);
                     $matrix[] = $row;
                 }
 
@@ -286,7 +291,7 @@ class InterSupplierComparisonController extends Controller
                     $quotedCount = 0;
 
                     foreach ($comparisonItems as $item) {
-                        $quotationItem = $quotation->items->where('pr_item_id', $item->id)->first();
+                        $quotationItem = $quotationItemsByQuotationId[$quotation->id]->get($item->id);
                         $converted = $quotationItem && $quotationItem->is_available && $quotationItem->price_per_kg !== null
                             ? app(PurchaseHistoryPriceService::class)->convert((string) $quotationItem->price_per_kg, $quotation->currency, $currency, $context)
                             : null;
@@ -417,7 +422,7 @@ class InterSupplierComparisonController extends Controller
         return implode(' × ', $parts).' mm';
     }
 
-    public function itemIndicators(PrItem $item, Collection $quotations, string $currency, EvaluationContext $context, ?int $benchmarkYear = null, ?int $benchmarkMonth = null): array
+    public function itemIndicators(PrItem $item, Collection $quotations, string $currency, EvaluationContext $context, ?int $benchmarkYear = null, ?int $benchmarkMonth = null, ?array $quotationItemsByQuotationId = null): array
     {
         $history = app(PurchaseHistoryPriceService::class);
         $best = null;
@@ -427,7 +432,9 @@ class InterSupplierComparisonController extends Controller
             if (! in_array($quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)) {
                 continue;
             }
-            $line = $quotation->items->firstWhere('pr_item_id', $item->id);
+            $line = $quotationItemsByQuotationId !== null
+                ? $quotationItemsByQuotationId[$quotation->id]?->get($item->id)
+                : $quotation->items->firstWhere('pr_item_id', $item->id);
             if (! $line || ! $line->is_available || $line->price_per_kg === null || (float) $line->price_per_kg <= 0) {
                 continue;
             }

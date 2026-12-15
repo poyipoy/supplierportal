@@ -469,6 +469,7 @@ test('Flush Historical workbench opens chart strictly in #historicalChartDialog 
     assert.match(cardBranch, /\{\!\!\s*\$historicalChartControls\s*\!\!\}/, 'Card branch retains inline chart controls');
 
     assert.match(view, /axisLabels\s*=\s*\{[\s\S]*?chart_axis_period[\s\S]*?chart_axis_material/, 'modal provider resolves axis labels from localization instead of DOM query');
+    assert.match(view, /axes:\s*\(index,\s*type\)\s*=>\s*\(isMulti\(\)\s*&&\s*index\s*===\s*0\s*&&\s*type\s*!==\s*'line'/, 'modal provider omits By Material axis option when Chart type is Line');
     assert.doesNotMatch(view, /querySelector\(`#historicalChartAxisSwitch/, 'modal provider no longer depends on inline #historicalChartAxisSwitch');
     assert.match(view, /syncChartDialogTriggers/, 'scripts sync modal trigger disabled state across data and empty states');
 });

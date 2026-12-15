@@ -243,8 +243,7 @@
     }
 
     html[data-surface="flush"] .ui-tab-strip > :is(a, button) .ui-icon {
-        inline-size: 1.25rem;
-        block-size: 1.25rem;
+        display: none;
     }
 
     /* The strip joins the session it switches: no stack gap between the strip

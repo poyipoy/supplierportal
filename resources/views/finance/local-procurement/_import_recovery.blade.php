@@ -3,16 +3,16 @@
 <section data-import-recovery hidden
     aria-labelledby="local{{ $importName }}ImportRecoveryTitle"
     data-slot-limit="{{ (int) config('local_procurement_imports.active_per_user') }}"
-    class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-3.5 tw:py-2.5">
+    class="local-import-recovery">
     <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1">
-        <h3 id="local{{ $importName }}ImportRecoveryTitle" class="tw:m-0 tw:text-balance tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+        <h3 id="local{{ $importName }}ImportRecoveryTitle" class="ui-infor-dialog__section-title tw:m-0 tw:text-balance">
             {{ __('local_procurement.large_import.recovery_title') }}
         </h3>
         <span data-recovery-slots class="tw:text-ui-xs tw:text-on-surface-variant tw:tabular-nums"></span>
-        <x-ui.button type="button" variant="outline" size="sm" class="tw:ms-auto" data-recovery-refresh>
-            <x-ui.icon name="refresh-cw" size="sm" />
-            <span>{{ __('local_procurement.large_import.refresh') }}</span>
-        </x-ui.button>
+        <button type="button" class="ui-ag-command ui-motion ui-focus-ring tw:ms-auto" data-recovery-refresh>
+            <x-ui.icon name="refresh-cw" size="xs" aria-hidden="true" />
+            <span class="ui-ag-command__label">{{ __('local_procurement.large_import.refresh') }}</span>
+        </button>
     </div>
     <p class="tw:mb-0 tw:mt-0.5 tw:text-pretty tw:text-ui-xs tw:text-on-surface-variant">
         {{ __('local_procurement.large_import.recovery_help') }}
@@ -38,5 +38,5 @@
 <template data-recovery-chip="queued"><x-ui.status-chip tone="neutral" icon="clock"><span data-chip-label></span></x-ui.status-chip></template>
 <template data-recovery-chip="processing"><x-ui.status-chip tone="info" icon="loader-circle"><span data-chip-label></span></x-ui.status-chip></template>
 <template data-recovery-chip="saving"><x-ui.status-chip tone="info" icon="database"><span data-chip-label></span></x-ui.status-chip></template>
-<template data-recovery-action><x-ui.button type="button" variant="outline" size="sm"><span data-button-label></span></x-ui.button></template>
-<template data-recovery-cancel><x-ui.button type="button" variant="danger-outline" size="sm"><x-ui.icon name="x" size="sm" /><span data-button-label></span></x-ui.button></template>
+<template data-recovery-action><button type="button" class="ui-ag-command ui-motion ui-focus-ring"><span class="ui-ag-command__label tw:font-bold" data-button-label></span></button></template>
+<template data-recovery-cancel><button type="button" class="ui-ag-command ui-motion ui-focus-ring"><x-ui.icon name="x" size="xs" aria-hidden="true" /><span class="ui-ag-command__label" data-button-label></span></button></template>

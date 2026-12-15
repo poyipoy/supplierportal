@@ -419,4 +419,131 @@
         color: var(--md-on-surface);
         font-weight: 600;
     }
+
+    /* Supplier Profile > Request changes: two forms of Infor field rows inside a record pane. */
+    html[data-surface="flush"] .ui-vendor-change > * + * {
+        margin-block-start: 1rem;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__intro,
+    html[data-surface="flush"] .ui-vendor-change__help {
+        max-inline-size: 72ch;
+        margin: 0;
+        font-size: var(--ui-font-size-sm);
+        line-height: 1.45;
+        color: var(--md-on-surface-variant);
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__form + .ui-vendor-change__form {
+        padding-block-start: 1.25rem;
+        border-block-start: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__head {
+        margin-block-end: 0.875rem;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__title {
+        margin: 0 0 0.25rem;
+        font-size: var(--ui-font-size-xl);
+        font-weight: 700;
+        line-height: 1.3;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__group-title {
+        margin: 0 0 0.5rem;
+        font-size: var(--ui-font-size-base);
+        font-weight: 700;
+        line-height: 1.3;
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__control {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        min-width: 0;
+    }
+
+    /* Basis 0: the Changed marker shares the input's line instead of wrapping under it, so the row
+       never grows when a value changes. Errors (flex-basis 100%) still take their own line. */
+    html[data-surface="flush"] .ui-vendor-change__input,
+    html[data-surface="flush"] .ui-vendor-change__control > .ui-custom-select {
+        flex: 1 1 0;
+        min-width: 0;
+        inline-size: auto;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__textarea {
+        min-block-size: 4.5rem;
+        font-size: var(--ui-font-size-sm);
+        resize: vertical;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__row--top {
+        align-items: start;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__row--top > .ui-infor-form__field-label {
+        padding-block-start: 0.375rem;
+    }
+
+    /* Text, not colour alone, says the row differs from the master. */
+    html[data-surface="flush"] .ui-vendor-change__marker {
+        flex: none;
+        font-size: var(--ui-font-size-xs);
+        font-weight: 700;
+        color: var(--ui-primary-text, var(--md-primary));
+    }
+
+    /* Server-rendered errors and the ones async-form-submit inserts after a 422 take their own line. */
+    html[data-surface="flush"] .ui-vendor-change__error,
+    html[data-surface="flush"] .ui-vendor-change__control > [data-async-error] {
+        flex-basis: 100%;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__summary:not([hidden]) {
+        max-inline-size: 42rem;
+        margin-block-end: 0.875rem;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__bank-rows {
+        max-inline-size: 42rem;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__notice {
+        max-inline-size: 42rem;
+        margin-block-end: 0.875rem;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__notice-action {
+        display: block;
+        margin-block-start: 0.5rem;
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__commands {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.375rem;
+        margin-block-start: 1rem;
+        padding-block-start: 0.75rem;
+        border-block-start: 1px solid var(--md-outline-variant);
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-vendor-change__commands .ui-infor-form__cmd-btn {
+            min-height: 2.75rem;
+        }
+    }
+
+    html[data-surface="flush"] .ui-vendor-change__status {
+        margin-block: 0;
+        margin-inline: 0 auto;
+        font-size: var(--ui-font-size-sm);
+        color: var(--md-on-surface-variant);
+    }
 }

@@ -111,6 +111,9 @@
 
     {{-- Header tab: profile change request form --}}
     <x-ui.record-pane id="vendor-change" :active="$topActive === 'vendor-change'">
+        @if(\App\Support\Ui\Surface::flush())
+        @include('local-supplier.vendor-profile._change_forms_flush')
+        @else
         <x-ui.alert tone="info">{{ __('local_procurement.vendor_ui.changes_help') }}</x-ui.alert>
 
         <form action="{{ route('local-supplier.vendor-profile.change-requests.store') }}" method="POST" class="tw:space-y-4">
@@ -226,6 +229,7 @@
                 </x-ui.button>
             </div>
         </form>
+        @endif
     </x-ui.record-pane>
 
     <x-slot:bottom>

@@ -96,7 +96,7 @@ final class VendorChangeRequestGridBuilder
                 default => ucwords(str_replace('_', ' ', (string) $cr->change_type)),
             };
 
-            $diffs = $this->buildDiffs($proposal, $current);
+            $diffs = self::buildDiffs($proposal, $current);
             $summaryParts = [];
             if ($hasBankChange) {
                 $summaryParts[] = __('finance.drp_ui.bank_details', [
@@ -416,7 +416,7 @@ final class VendorChangeRequestGridBuilder
      * @param  array<string, mixed>  $current
      * @return list<array{key: string, label: string, current: string|null, proposed: string|null, status: string}>
      */
-    private function buildDiffs(array $proposed, array $current): array
+    public static function buildDiffs(array $proposed, array $current): array
     {
         $labels = [
             'company_name' => __('local_procurement.change_details.company'),

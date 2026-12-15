@@ -110,6 +110,21 @@ class DeptHeadApprovalSettingsTest extends TestCase
         }
     }
 
+    public function test_index_renders_last_updated_line_after_a_policy_was_saved(): void
+    {
+        $this->actingAs($this->finance)
+            ->put(route('finance.approval-settings.update'), [
+                'is_enabled' => '1',
+                'claim_types' => [GaClaim::TYPE_ADVANCE_PAYMENT],
+            ])
+            ->assertRedirect(route('finance.approval-settings.index'));
+
+        $this->actingAs($this->finance)
+            ->get(route('finance.approval-settings.index'))
+            ->assertOk()
+            ->assertSee(e($this->finance->name));
+    }
+
     public function test_disabling_global_toggle_skips_dept_head_for_new_advance_payment(): void
     {
         $this->actingAs($this->finance)

@@ -17,6 +17,7 @@ use App\Models\QuotationItem;
 use App\Models\SupplierAudit;
 use App\Models\User;
 use App\Services\Ga\EmployeeAccountService;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Services\Pricing\HistoricalPriceQueryService;
 use App\Services\Pricing\VsBestPriceQueryService;
 use App\Services\RegionalDisplayFormatter;
@@ -28,6 +29,7 @@ use App\Support\Grid\GridQueryApplier;
 use App\Support\HashidCodec;
 use App\Support\Materials\UnitCatalog;
 use App\Support\Money;
+use App\Support\PortalContext;
 use App\Support\PortalPath;
 use App\Support\Pricing\HistoricalSupplierFilter;
 use App\Support\Procurement\ComparisonEligiblePrs;
@@ -79,6 +81,111 @@ final class LookupRegistry
         'audit_suppliers' => ['purchasing'],
     ];
 
+    /**
+     * Menu slugs per profile that legitimately consume each lookup entity.
+     * Prevents data exfiltration through `/ui/lookups/{entity}` after an admin revokes
+     * the corresponding module menu(s).
+     *
+     * @var array<string, array<string, list<string>>>
+     */
+    private const MENU_SLUG_ALLOWLIST = [
+        'comparison_prs' => [
+            'purchasing' => ['purchasing.comparison'],
+        ],
+        'historical_suppliers' => [
+            'purchasing' => ['purchasing.comparison'],
+        ],
+        'historical_materials' => [
+            'purchasing' => ['purchasing.comparison'],
+        ],
+        'comparison_pr_materials' => [
+            'purchasing' => ['purchasing.comparison'],
+        ],
+        'historical_pr_materials' => [
+            'purchasing' => ['purchasing.comparison'],
+        ],
+        'vs_best_materials' => [
+            'purchasing' => ['purchasing.comparison'],
+        ],
+        'currencies' => [
+            'purchasing' => ['purchasing.comparison', 'purchasing.exchange-rates', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.purchase-orders'],
+        ],
+        'audit_suppliers' => [
+            'purchasing' => ['purchasing.supplier-audits'],
+        ],
+        'source_documents' => [
+            'admin' => ['admin.dashboard'],
+            'finance' => ['finance.local-procurement', 'finance.invoices', 'finance.master-invoices', 'finance.payment-vouchers', 'finance.drp-supplier', 'finance.drp-ga', 'finance.drp-paid'],
+        ],
+        'local_prs' => [
+            'admin' => ['admin.dashboard'],
+            'finance' => ['finance.local-procurement', 'finance.invoices', 'finance.master-invoices', 'finance.drp-supplier', 'finance.payment-vouchers'],
+            'purchasing' => ['purchasing.local-procurement', 'purchasing.local-vendors', 'purchasing.drp-supplier', 'purchasing.payment-vouchers'],
+        ],
+        'local_pos' => [
+            'admin' => ['admin.dashboard'],
+            'finance' => ['finance.local-procurement', 'finance.invoices', 'finance.master-invoices', 'finance.drp-supplier', 'finance.payment-vouchers'],
+            'purchasing' => ['purchasing.local-procurement', 'purchasing.local-vendors', 'purchasing.drp-supplier', 'purchasing.payment-vouchers'],
+        ],
+        'supplier_materials' => [
+            'admin' => ['admin.materials', 'admin.reference-prices'],
+            'purchasing' => ['purchasing.materials', 'purchasing.reference-prices', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.outstanding-materials', 'purchasing.shipments', 'purchasing.claims'],
+            'supplier:import' => ['supplier-import.price-history', 'supplier-import.quotations', 'supplier-import.requests', 'supplier-import.purchase-orders', 'supplier-import.outstanding-materials', 'supplier-import.shipments', 'supplier-import.claims'],
+        ],
+        'materials' => [
+            'admin' => ['admin.materials', 'admin.reference-prices'],
+            'purchasing' => ['purchasing.materials', 'purchasing.reference-prices', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.outstanding-materials', 'purchasing.shipments', 'purchasing.claims'],
+            'qc' => ['qc.inspections', 'qc.dashboard'],
+        ],
+        'hs_code_rules' => [
+            'admin' => ['admin.materials', 'admin.reference-prices'],
+            'purchasing' => ['purchasing.materials', 'purchasing.reference-prices', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.outstanding-materials', 'purchasing.shipments', 'purchasing.claims'],
+            'qc' => ['qc.inspections', 'qc.dashboard'],
+        ],
+        'periods' => [
+            'admin' => ['admin.dashboard'],
+            'purchasing' => ['purchasing.periods', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.outstanding-materials', 'purchasing.shipments', 'purchasing.reports', 'purchasing.dashboard'],
+            'finance' => ['finance.dashboard', 'finance.invoices', 'finance.master-invoices'],
+            'qc' => ['qc.dashboard', 'qc.inspections'],
+        ],
+        'departments' => [
+            'admin' => ['admin.departments', 'admin.users', 'admin.approval-settings', 'admin.dept-head-approvals', 'admin.ga-approvals'],
+            'ga' => ['ga.employees', 'ga.payment-vouchers', 'ga.approvals', 'ga.dept-head-approvals', 'ga.dashboard'],
+            'finance' => ['finance.departments', 'finance.employees', 'finance.approval-settings', 'finance.payment-vouchers', 'finance.advance-monitoring', 'finance.drp-ga', 'finance.drp-paid'],
+            'purchasing' => ['purchasing.departments', 'purchasing.payment-vouchers', 'purchasing.drp-ga', 'purchasing.drp-paid'],
+        ],
+        'employees' => [
+            'admin' => ['admin.users', 'admin.approval-settings', 'admin.departments', 'admin.ga-approvals', 'admin.dept-head-approvals'],
+            'ga' => ['ga.employees', 'ga.payment-vouchers', 'ga.approvals', 'ga.dept-head-approvals', 'ga.dashboard'],
+            'finance' => ['finance.employees', 'finance.approval-settings', 'finance.payment-vouchers', 'finance.advance-monitoring', 'finance.drp-ga', 'finance.drp-paid'],
+            'purchasing' => ['purchasing.payment-vouchers', 'purchasing.drp-ga', 'purchasing.drp-paid'],
+        ],
+        'banks' => [
+            'admin' => ['admin.users', 'admin.supplier-registrations'],
+            'ga' => ['ga.employees', 'ga.payment-vouchers'],
+            'finance' => ['finance.vendor-master', 'finance.employees', 'finance.invoices', 'finance.drp-supplier', 'finance.drp-ga', 'finance.drp-paid', 'finance.payment-vouchers', 'finance.overpayments'],
+            'purchasing' => ['purchasing.import-suppliers', 'purchasing.local-vendors', 'purchasing.supplier-registrations', 'purchasing.payment-vouchers'],
+        ],
+        'users' => [
+            'admin' => ['admin.users', 'admin.auth-audit-logs', 'admin.approval-settings', 'admin.menu-access'],
+            'ga' => ['ga.employees', 'ga.approvals', 'ga.payment-vouchers'],
+            'finance' => ['finance.approval-settings', 'finance.employees', 'finance.invoices', 'finance.payment-vouchers', 'finance.advance-monitoring'],
+        ],
+        'suppliers' => [
+            'admin' => ['admin.users', 'admin.supplier-registrations', 'admin.dashboard'],
+            'purchasing' => ['purchasing.import-suppliers', 'purchasing.local-vendors', 'purchasing.supplier-registrations', 'purchasing.supplier-audits', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.outstanding-materials', 'purchasing.shipments', 'purchasing.claims', 'purchasing.local-procurement', 'purchasing.drp-supplier', 'purchasing.drp-paid', 'purchasing.payment-vouchers', 'purchasing.reports'],
+            'finance' => ['finance.vendor-master', 'finance.supplier-registrations', 'finance.invoices', 'finance.master-invoices', 'finance.local-procurement', 'finance.drp-supplier', 'finance.drp-paid', 'finance.payment-vouchers', 'finance.overpayments', 'finance.dashboard'],
+            'ga' => ['ga.payment-vouchers', 'ga.approvals', 'ga.dashboard'],
+            'qc' => ['qc.inspections', 'qc.dashboard'],
+        ],
+        'units' => [
+            'admin' => ['admin.materials', 'admin.reference-prices'],
+            'purchasing' => ['purchasing.materials', 'purchasing.reference-prices', 'purchasing.requisitions', 'purchasing.quotations', 'purchasing.comparison', 'purchasing.purchase-orders', 'purchasing.local-procurement'],
+            'finance' => ['finance.local-procurement', 'finance.invoices', 'finance.master-invoices'],
+            'qc' => ['qc.inspections'],
+        ],
+    ];
+
     public function __construct(
         private readonly RegionalDisplayFormatter $formatter,
     ) {}
@@ -91,11 +198,29 @@ final class LookupRegistry
     public function allows(User $user, string $entity): bool
     {
         $roles = self::ROLE_ALLOWLIST[$entity] ?? null;
-        if ($roles === null) {
+        if ($roles === null || ! in_array((string) $user->role, $roles, true)) {
             return false;
         }
 
-        return in_array((string) $user->role, $roles, true);
+        $menuAccess = app(MenuAccessService::class);
+        if (! $menuAccess->isEnforcementEnabled() || ! $menuAccess->isStorageReady()) {
+            return true;
+        }
+
+        $scope = $user->isSupplier() && $entity === 'supplier_materials'
+            ? PortalContext::SCOPE_IMPORT
+            : null;
+        $profileKey = $menuAccess->resolveProfileForUser($user, $scope);
+        if ($profileKey === null) {
+            return false;
+        }
+
+        $allowedSlugs = self::MENU_SLUG_ALLOWLIST[$entity][$profileKey] ?? null;
+        if ($allowedSlugs === null) {
+            return false;
+        }
+
+        return $menuAccess->canAccessAnySlug($user, $allowedSlugs, $scope);
     }
 
     /**
@@ -239,9 +364,13 @@ final class LookupRegistry
             default => [],
         };
 
-        return array_map(function (array $column) use ($routes): array {
+        $menuAccess = app(MenuAccessService::class);
+
+        return array_map(function (array $column) use ($actor, $routes, $menuAccess): array {
             $routeName = $routes[$column['key'] ?? ''] ?? null;
-            $column['source_url'] = $routeName !== null ? $this->safeRoutePath($routeName) : null;
+            $column['source_url'] = ($routeName !== null && $menuAccess->canAccessRoute($actor, $routeName))
+                ? $this->safeRoutePath($routeName)
+                : null;
 
             return $column;
         }, $columns);

@@ -16,7 +16,7 @@
                     aria-live="polite"
                 >
                     @if($hasPending)
-                        <x-ui.icon name="refresh-cw" size="sm" aria-hidden="true" />{{ __('common.export_history.refreshing') }}
+                        {{ __('common.export_history.refreshing') }}
                     @else
                         {{ __('common.export_history.none_active') }}
                     @endif
@@ -68,23 +68,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let hasPending = @json($hasPending);
     let pollTimer = null;
 
-    const cloneRefreshIcon = () => {
-        const tpl = document.querySelector('template[data-export-icon="refresh-cw"]');
-        return tpl?.content ? tpl.content.cloneNode(true) : null;
-    };
-
     const renderPollingState = (pending) => {
         stateEl.className = pending ? 'ui-status-chip ui-status-chip--info' : 'ui-status-chip ui-status-chip--neutral';
-        if (pending) {
-            const icon = cloneRefreshIcon();
-            if (icon) {
-                stateEl.replaceChildren(icon, document.createTextNode(copy.refreshing));
-                return;
-            }
-            stateEl.textContent = copy.refreshing;
-            return;
-        }
-        stateEl.textContent = copy.none_active;
+        stateEl.textContent = pending ? copy.refreshing : copy.none_active;
     };
 
     const clearPollTimer = () => {

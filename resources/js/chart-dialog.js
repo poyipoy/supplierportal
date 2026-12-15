@@ -11,7 +11,7 @@
  *       index: () => 0,                       // record shown first
  *       type: () => 'bar',                    // 'bar' | 'barH' | 'line'
  *       types: (index) => ['bar', 'barH', 'line'], // types offered for that record
- *       axes: (index) => [{ value: 'period', label: 'By Period' }],  // optional (Modify Chart)
+ *       axes: (index, type) => [{ value: 'period', label: 'By Period' }],  // optional (Modify Chart)
  *       axis: () => 'period',
  *       title: (index) => '...', subtitle: (index) => '...',
  *       build: ({ index, type, axis }) => chartJsConfig | null,
@@ -113,6 +113,12 @@ export function clampRecordIndex(index, count) {
     return Math.min(total - 1, Math.max(0, value));
 }
 
+/** Resolves Modify Chart axis options for the active record and chart type. */
+export function resolveDialogAxes(provider, index, type) {
+    const axes = typeof provider?.axes === 'function' ? provider.axes(index, type) : undefined;
+    return Array.isArray(axes) ? axes : [];
+}
+
 const providerFor = (dialog) => {
     const registry = typeof window !== 'undefined' ? window.AdasiChartDialogProviders : null;
     return registry && dialog?.id ? registry[dialog.id] || null : null;
@@ -179,8 +185,7 @@ function createController(dialog) {
     };
 
     const syncAxes = () => {
-        const axes = call(providerFor(dialog)?.axes, state.index);
-        const list = Array.isArray(axes) ? axes : [];
+        const list = resolveDialogAxes(providerFor(dialog), state.index, state.type);
         if (modifyBtn) modifyBtn.hidden = list.length < 2;
         if (list.length < 2) {
             if (modifyPanel) modifyPanel.hidden = true;
@@ -234,6 +239,9 @@ function createController(dialog) {
         if (canvas && title) canvas.setAttribute('aria-label', subtitle ? `${title}. ${subtitle}` : title);
 
         destroyChart();
+        if (typeof Chart === 'undefined' && typeof window !== 'undefined' && typeof window.AdasiLoadChartJs === 'function') {
+            window.AdasiLoadChartJs();
+        }
         const config = typeof Chart !== 'undefined'
             ? call(provider?.build, { index: state.index, type: state.type, axis: state.axis })
             : null;
@@ -364,7 +372,7 @@ export function bootChartDialogs(root = document) {
 
 if (typeof window !== 'undefined') {
     // Chart.js bakes theme colors into the config, so an open dialog redraws on a theme or accent switch.
-    ['adasi:theme-change', 'adasi:accent-change'].forEach((name) => {
+    ['adasi:theme-change', 'adasi:accent-change', 'adasi:chartjs-ready'].forEach((name) => {
         window.addEventListener(name, () => {
             document.querySelectorAll('dialog[data-adasi-chart-dialog][open]').forEach((dialog) => controllers.get(dialog)?.render());
         });

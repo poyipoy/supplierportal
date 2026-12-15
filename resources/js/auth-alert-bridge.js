@@ -96,12 +96,8 @@ function ensureAlertRuntime() {
     if (!cfg) return Promise.resolve(null);
 
     alertAssetsPromise = (async () => {
-        const [swalCssLoaded, alertCssLoaded, swalLoaded] = await Promise.all([
-            injectStylesheet(cfg.swalCss, cfg.swalCssIntegrity),
-            injectStylesheet(cfg.alertCss),
-            injectScript(cfg.swalJs, cfg.swalJsIntegrity),
-        ]);
-        if (!swalCssLoaded || !alertCssLoaded || !swalLoaded || !window.Swal) {
+        const alertCssLoaded = await injectStylesheet(cfg.alertCss);
+        if (!alertCssLoaded) {
             alertAssetsPromise = null;
             return null;
         }
@@ -199,6 +195,7 @@ export function installAuthAlertBridge() {
             confirm: (options) => invokeModal('confirm', options),
             confirmDanger: (options) => invokeModal('confirmDanger', options),
             prompt: (options) => invokeModal('prompt', options),
+            alert: (options) => invokeModal('alert', options),
             success: (options) => invokeModal('success', options),
             error: (options) => invokeModal('error', options),
             warning: (options) => invokeModal('warning', options),

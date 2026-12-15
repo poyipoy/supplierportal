@@ -33,9 +33,9 @@ class PrItemController extends Controller
         return response()->json(['success' => true, 'item' => $this->presentItem($item->fresh())]);
     }
 
-    public function update(SavePrItemRequest $request, string $id): JsonResponse
+    public function update(SavePrItemRequest $request, PrItem $pr_item): JsonResponse
     {
-        $item = PrItem::with('purchaseRequisition')->findOrFail($id);
+        $item = $pr_item->loadMissing('purchaseRequisition');
         $pr = $item->purchaseRequisition;
 
         if ($pr->created_by !== auth()->id() || ! in_array($pr->status, ['draft', 'rejected'], true)) {
@@ -72,9 +72,9 @@ class PrItemController extends Controller
         ]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(PrItem $pr_item): JsonResponse
     {
-        $item = PrItem::with('purchaseRequisition')->findOrFail($id);
+        $item = $pr_item->loadMissing('purchaseRequisition');
         $pr = $item->purchaseRequisition;
 
         if ($pr->created_by !== auth()->id() || ! in_array($pr->status, ['draft', 'rejected'], true)) {

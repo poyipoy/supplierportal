@@ -100,7 +100,7 @@
         </x-slot:sections>
         <x-slot:mobileSections>
             @foreach($sectionNav as $sectionId => $sectionLabel)
-                <a href="#{{ $sectionId }}" data-section-nav-link class="ui-focus-ring tw:flex tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.9375rem] tw:py-[0.4375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:text-on-surface">
+                <a href="#{{ $sectionId }}" data-section-nav-link class="ui-focus-ring tw:flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:text-on-surface">
                     {{ $sectionLabel }}
                 </a>
             @endforeach

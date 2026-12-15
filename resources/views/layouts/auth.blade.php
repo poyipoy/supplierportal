@@ -136,11 +136,7 @@
     @endif
 
     <script id="adasi-auth-alert-assets" type="application/json">{!! json_encode([
-        'swalCss' => 'https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.min.css',
-        'swalCssIntegrity' => 'sha384-e9JoBUb50niLuTodlxX3NLZZfrt9fQkX5bihGXOGWD/7QFJoXEH37S2df8UA2ehO',
         'alertCss' => asset('assets/css/adasi-alert.css').'?v='.filemtime(public_path('assets/css/adasi-alert.css')),
-        'swalJs' => 'https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js',
-        'swalJsIntegrity' => 'sha384-VNUenFzuMm/yuCawx3aXQgp6+Z5QL6nRMkX1fNFfqPzI1fdaooshPNCHt/Llz/bJ',
         'alertJs' => asset('assets/js/adasi-alert.js').'?v='.filemtime(public_path('assets/js/adasi-alert.js')),
     ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
     @yield('scripts')

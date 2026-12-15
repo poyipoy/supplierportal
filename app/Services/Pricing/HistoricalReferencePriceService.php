@@ -5,6 +5,7 @@ namespace App\Services\Pricing;
 use App\Models\ExchangeRate;
 use App\Models\HistoricalBenchmarkLine;
 use App\Models\PrItem;
+use App\Models\PurchaseOrder;
 use App\Models\QuotationItem;
 use App\Models\ReferencePriceRule;
 use App\Support\BusinessTime;
@@ -15,6 +16,7 @@ use App\Support\Money;
 use DateTimeInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class HistoricalReferencePriceService
@@ -745,17 +747,25 @@ class HistoricalReferencePriceService
                 ->get();
 
             if ($importedLines->isNotEmpty()) {
-                $activePoNormalized = [];
-                $activePoNumbers = DB::table('purchase_orders')
-                    ->whereNull('deleted_at')
-                    ->where('status', '<>', 'cancelled')
-                    ->pluck('po_number');
-                foreach ($activePoNumbers as $poNum) {
-                    $norm = HistoricalBenchmarkLine::normalizePoNumber((string) $poNum);
-                    if ($norm !== '') {
-                        $activePoNormalized[$norm] = true;
+                $activePoNormalized = Cache::remember(
+                    'purchasing:historical_reference_active_po_numbers:v1:'.PurchaseOrder::totalsCacheVersion(),
+                    now()->addMinutes(5),
+                    static function (): array {
+                        $normalized = [];
+                        $activePoNumbers = DB::table('purchase_orders')
+                            ->whereNull('deleted_at')
+                            ->where('status', '<>', 'cancelled')
+                            ->pluck('po_number');
+                        foreach ($activePoNumbers as $poNum) {
+                            $norm = HistoricalBenchmarkLine::normalizePoNumber((string) $poNum);
+                            if ($norm !== '') {
+                                $normalized[$norm] = true;
+                            }
+                        }
+
+                        return $normalized;
                     }
-                }
+                );
                 $importedLines = $importedLines
                     ->reject(static fn (object $line): bool => isset($activePoNormalized[(string) ($line->po_number_normalized ?? '')]))
                     ->values();

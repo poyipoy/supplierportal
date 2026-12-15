@@ -65,8 +65,8 @@
 
         {{-- 2. Operational Activity & Alerts: Chat + Notifications --}}
         <div class="tw:inline-flex tw:items-center tw:gap-1">
-            {{-- Chat Icon (Only for Purchasing and Supplier in Material Procurement context) --}}
-            @if(auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user()))
+            {{-- Chat Icon (Only for Purchasing and Supplier in Material Procurement context when Chat menu is allowed) --}}
+            @if((auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user())) && app(\App\Services\MenuAccess\MenuAccessService::class)->canAccessRoute(auth()->user(), auth()->user()->role . '.conversations.index'))
                 <x-ui.icon-button
                     :href="route(auth()->user()->role . '.conversations.index')"
                     icon="message-circle-more"

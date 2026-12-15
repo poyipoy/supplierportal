@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\HsCodeRuleController;
 use App\Http\Controllers\Admin\MaintenanceController;
 use App\Http\Controllers\Admin\MaterialHsCodeController;
 use App\Http\Controllers\Admin\MaterialMasterController;
+use App\Http\Controllers\Admin\MenuAccessController;
 use App\Http\Controllers\Admin\PurchaseRequisitionController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserTwoFactorController;
@@ -131,7 +132,7 @@ use App\Http\Controllers\UserTableViewController;
 use App\Http\Controllers\VendorLineDetailController;
 use App\Models\PurchaseRequisition;
 use App\Models\ShipmentDocument;
-use App\Support\PortalContext;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Support\PortalPath;
 use App\Support\WorkspaceShell;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -398,6 +399,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::get('/imports/{procurementImport}', [LocalProcurementImportController::class, 'status'])->name('imports.status');
             Route::get('/imports/{procurementImport}/records', [LocalProcurementImportController::class, 'records'])->name('imports.records');
             Route::get('/imports/{procurementImport}/errors', [LocalProcurementImportController::class, 'errors'])->name('imports.errors');
+            Route::get('/imports/{procurementImport}/errors/download', [LocalProcurementImportController::class, 'downloadErrors'])->middleware('throttle:10,1')->name('imports.errors.download');
             Route::post('/imports/{procurementImport}/cancel', [LocalProcurementImportController::class, 'cancel'])->middleware('throttle:15,1')->name('imports.cancel');
             Route::post('/imports/{procurementImport}/revalidate', [LocalProcurementImportController::class, 'revalidate'])->middleware('throttle:15,1')->name('imports.revalidate');
             Route::post('/', [LocalProcurementController::class, 'store'])->name('store');
@@ -631,15 +633,14 @@ Route::prefix(PortalPath::prefix())->group(function () {
                 return redirect()->to($shortcutsHome);
             }
 
-            return match ($user->role) {
-                'admin' => redirect()->route('admin.dashboard'),
-                'purchasing' => redirect()->route('purchasing.dashboard'),
-                'supplier', 'accounting', 'finance' => redirect(PortalContext::dashboard($user)),
-                'ga' => redirect()->route('ga.dashboard'),
-                'qc' => redirect()->route('qc.dashboard'),
-                'employee' => redirect()->route('employee.claims.index'),
-                default => redirect()->route('login'),
-            };
+            $landingUrl = app(MenuAccessService::class)->resolveLandingUrl($user);
+            if ($landingUrl !== null) {
+                return redirect()->to($landingUrl);
+            }
+
+            return response()
+                ->view('errors.no-menu-access', [], 403)
+                ->header('Cache-Control', 'no-store, private');
         })->name('dashboard');
 
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -745,7 +746,8 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->middleware('throttle:60,1')
             ->name('conversations.unmute');
         Route::post('/conversations/{id}/unmute', [ConversationMessageController::class, 'unmute'])
-            ->middleware('throttle:60,1');
+            ->middleware('throttle:60,1')
+            ->name('conversations.unmute.post');
         Route::get('/conversations/{id}/messages/latest', [ConversationMessageController::class, 'latest'])->name('conversations.messages.latest');
         Route::get('/conversations/{id}/messages/older', [ConversationMessageController::class, 'older'])->name('conversations.messages.older');
         Route::get('/conversations/unread-count', [ConversationMessageController::class, 'unreadCount'])->name('conversations.unread-count');
@@ -848,6 +850,29 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/maintenance/{maintenance}/activate', [MaintenanceController::class, 'activate'])->name('maintenance.activate');
         Route::post('/maintenance/{maintenance}/deactivate', [MaintenanceController::class, 'deactivate'])->name('maintenance.deactivate');
         Route::post('/maintenance/{maintenance}/modules/{module}/deactivate', [MaintenanceController::class, 'deactivateModule'])->name('maintenance.modules.deactivate');
+
+        // Manajemen Akses Menu (Infor LN-Style Role & Per-User Access Management)
+        Route::prefix('menu-access')->name('menu-access.')->controller(MenuAccessController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/roles', 'roles')->middleware(['throttle:60,1', 'no-store'])->name('roles.index');
+            Route::get('/roles/{profileKey}', 'showRole')
+                ->where('profileKey', '[a-z:_-]+')
+                ->middleware(['throttle:60,1', 'no-store'])
+                ->name('roles.show');
+            Route::put('/roles/{profileKey}', 'updateRole')
+                ->where('profileKey', '[a-z:_-]+')
+                ->middleware(['throttle:30,1', 'no-store'])
+                ->name('roles.update');
+            Route::get('/users', 'users')->middleware(['throttle:60,1', 'no-store'])->name('users.index');
+            Route::get('/users/{user}', 'showUser')->middleware(['throttle:60,1', 'no-store'])->name('users.show');
+            Route::put('/users/{user}', 'updateUser')
+                ->middleware(['throttle:30,1', 'no-store'])
+                ->name('users.update');
+            Route::delete('/users/{user}/overrides', 'resetUser')
+                ->middleware(['throttle:30,1', 'no-store'])
+                ->name('users.reset');
+            Route::get('/audit-logs', 'auditLogs')->middleware(['throttle:60,1', 'no-store'])->name('audit-logs.index');
+        });
     });
 
     /*
@@ -1101,6 +1126,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::get('/imports/{procurementImport}', [LocalProcurementImportController::class, 'status'])->name('imports.status');
             Route::get('/imports/{procurementImport}/records', [LocalProcurementImportController::class, 'records'])->name('imports.records');
             Route::get('/imports/{procurementImport}/errors', [LocalProcurementImportController::class, 'errors'])->name('imports.errors');
+            Route::get('/imports/{procurementImport}/errors/download', [LocalProcurementImportController::class, 'downloadErrors'])->middleware('throttle:10,1')->name('imports.errors.download');
             Route::post('/imports/{procurementImport}/cancel', [LocalProcurementImportController::class, 'cancel'])->middleware('throttle:15,1')->name('imports.cancel');
             Route::post('/imports/{procurementImport}/revalidate', [LocalProcurementImportController::class, 'revalidate'])->middleware('throttle:15,1')->name('imports.revalidate');
             Route::get('/', 'index')->name('index');

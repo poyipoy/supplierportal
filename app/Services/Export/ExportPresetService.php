@@ -41,7 +41,7 @@ class ExportPresetService
         } catch (InvalidArgumentException) {
             abort(404);
         }
-        abort_unless($definition->authorize($actor), 404);
+        abort_unless(ExportDefinitions::authorizeForUser($definition, $actor), 404);
         abort_if($presets && ! ExportDefinitions::supportsColumns($definition), 404);
 
         return $definition;

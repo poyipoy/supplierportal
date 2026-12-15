@@ -63,7 +63,7 @@ class ExportSearchSuggestionController extends Controller
             abort(404);
         }
 
-        abort_unless($definition->authorize($user), 403);
+        abort_unless(ExportDefinitions::authorizeForUser($definition, $user), 403);
 
         $isSupplier = $user->isSupplier() || str_starts_with($exportKey, 'supplier.');
         $forcedSupplierId = $isSupplier ? (int) $user->getKey() : null;

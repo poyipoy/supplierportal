@@ -380,9 +380,6 @@
     <link rel="icon" href="{{ asset('assets/images/logo-adasi.png') }}" type="image/png">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 
-    {{-- SweetAlert2 CSS --}}
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.min.css" integrity="sha384-e9JoBUb50niLuTodlxX3NLZZfrt9fQkX5bihGXOGWD/7QFJoXEH37S2df8UA2ehO" crossorigin="anonymous">
-
     {{-- ADASI Alert Theme --}}
     <link rel="stylesheet" href="{{ asset('assets/css/adasi-alert.css') }}?v={{ filemtime(public_path('assets/css/adasi-alert.css')) }}">
 
@@ -500,8 +497,7 @@
         });
     </script>
 
-    {{-- SweetAlert2 JS --}}
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js" integrity="sha384-VNUenFzuMm/yuCawx3aXQgp6+Z5QL6nRMkX1fNFfqPzI1fdaooshPNCHt/Llz/bJ" crossorigin="anonymous" defer></script>
+    {{-- ADASI Alert Runtime --}}
     <script src="{{ asset('assets/js/adasi-alert.js') }}?v={{ filemtime(public_path('assets/js/adasi-alert.js')) }}" defer></script>
 
     @unless(app()->isProduction() || config('app.env') === 'production')

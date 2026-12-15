@@ -11,6 +11,7 @@ use App\Models\LocalInvoice;
 use App\Models\PaymentBatch;
 use App\Models\PaymentGroup;
 use App\Models\PaymentItem;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Services\Payment\PaymentBatchService;
 use App\Services\Payment\PaymentTransferGuard;
 use App\Services\Payment\PaymentVoucherService;
@@ -124,8 +125,10 @@ class FinanceDrpController extends Controller
         return redirect()->route('finance.drp.show', $batch)->with('success', __('finance.feedback.batch_created', ['number' => $batch->batch_number]));
     }
 
-    public function show(PaymentBatch $batch, PaymentVoucherService $voucherService)
+    public function show(Request $request, PaymentBatch $batch, PaymentVoucherService $voucherService)
     {
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: true);
+
         $batch->load([
             'groups.items.payable' => static function (MorphTo $morphTo): void {
                 $morphTo->morphWith([
@@ -155,11 +158,15 @@ class FinanceDrpController extends Controller
         PaymentVoucherService $voucherService,
         Request $request,
     ) {
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: true);
+
         return $this->renderDrpLine($batch, $paymentItem, $voucherService, $request, readOnly: false);
     }
 
     public function finalize(PaymentBatch $batch, Request $request, PaymentBatchService $service)
     {
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
+
         $data = $request->validate(['override_reason' => ['nullable', 'string', 'max:1000']]);
         $service->finalizeBatch($batch, $request->user(), $data['override_reason'] ?? null);
 
@@ -168,6 +175,11 @@ class FinanceDrpController extends Controller
 
     public function removeItem(PaymentItem $item, Request $request, PaymentBatchService $service)
     {
+        $batch = $item->group?->batch;
+        if ($batch instanceof PaymentBatch) {
+            $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
+        }
+
         $request->validate(['reason' => 'required|string|max:500']);
         $service->removeItem($item, $request->user(), $request->input('reason'));
 
@@ -176,6 +188,8 @@ class FinanceDrpController extends Controller
 
     public function cancelBatch(PaymentBatch $batch, Request $request, PaymentBatchService $service)
     {
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
+
         $request->validate(['reason' => 'required|string|max:500']);
         $service->cancelBatch($batch, $request->user(), $request->input('reason'));
 
@@ -185,6 +199,11 @@ class FinanceDrpController extends Controller
 
     public function overrideFee(PaymentGroup $group, Request $request, PaymentBatchService $service)
     {
+        $batch = $group->batch;
+        if ($batch instanceof PaymentBatch) {
+            $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
+        }
+
         $request->validate([
             'bank_fee' => 'required|numeric|min:0',
             'reason' => 'required|string|max:500',
@@ -197,6 +216,11 @@ class FinanceDrpController extends Controller
 
     public function assignVoucher(PaymentGroup $group, Request $request, PaymentVoucherService $service)
     {
+        $batch = $group->batch;
+        if ($batch instanceof PaymentBatch) {
+            $this->authorizeBatchMenu($request, $batch, allowPaidView: false);
+        }
+
         $request->validate([
             'voucher_number' => 'required|string|max:100',
             'voucher_date' => 'required|date',
@@ -210,6 +234,7 @@ class FinanceDrpController extends Controller
 
     public function export(PaymentBatch $batch, Request $request)
     {
+        $this->authorizeBatchMenu($request, $batch, allowPaidView: true);
         if ($batch->batch_type !== PaymentBatch::TYPE_SUPPLIER) {
             abort(422, __('finance.export_validation.supplier_only'));
         }
@@ -324,6 +349,10 @@ class FinanceDrpController extends Controller
             abort(422, __('finance.export_validation.missing_batches', ['ids' => implode(', ', $missing)]));
         }
 
+        foreach ($batches as $batch) {
+            $this->authorizeBatchMenu($request, $batch, allowPaidView: true);
+        }
+
         // Validate: all batches must be eligible batch types (SUPPLIER or CLAIM/GA)
         $ineligibleType = $batches->filter(fn ($b) => ! in_array($b->batch_type, PaymentTransferGuard::ELIGIBLE_BATCH_TYPES, true));
         if ($ineligibleType->isNotEmpty()) {
@@ -410,6 +439,20 @@ class FinanceDrpController extends Controller
         }
 
         return back()->with('info', $message);
+    }
+
+    private function authorizeBatchMenu(Request $request, PaymentBatch $batch, bool $allowPaidView): void
+    {
+        $user = $request->user();
+        if ($user === null) {
+            abort(403);
+        }
+
+        abort_unless(
+            app(MenuAccessService::class)->canAccessPaymentBatch($user, $batch, 'finance', $allowPaidView),
+            403,
+            __('menu_access.errors.route_forbidden'),
+        );
     }
 
     private function decodeHashedIdArray(Request $request, string $field): void

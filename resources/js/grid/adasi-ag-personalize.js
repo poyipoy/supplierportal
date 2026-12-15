@@ -432,7 +432,7 @@ export function attachGridPersonalization({
 
     const handleDeleteView = async (view) => {
         if (busy || !view?.can_delete || !view.delete_url) return;
-        // Close Top-Layer popover BEFORE opening SweetAlert2 (regular stacking context) so it never occludes the confirm modal.
+        // Close Top-Layer popover before opening the native confirm dialog so it never stacks unexpectedly.
         closePopover();
         const confirmed = await confirmViewDeletion(
             win,

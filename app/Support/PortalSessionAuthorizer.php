@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Str;
@@ -78,7 +79,11 @@ final class PortalSessionAuthorizer
             return false;
         }
 
-        return self::passesSupplierDomainRules($user, $routeName, $activeSupplierScope, allowLocalAttachments: $allowPasswordConfirm);
+        if (! self::passesSupplierDomainRules($user, $routeName, $activeSupplierScope, allowLocalAttachments: $allowPasswordConfirm)) {
+            return false;
+        }
+
+        return app(MenuAccessService::class)->canAccessRoute($user, $routeName, $activeSupplierScope);
     }
 
     /**

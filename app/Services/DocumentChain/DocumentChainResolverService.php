@@ -9,7 +9,9 @@ use App\Models\PaymentItem;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Support\HashidCodec;
+use App\Support\PortalContext;
 use App\Support\PortalPath;
 use App\Support\StatusHelper;
 use Illuminate\Support\Facades\Gate;
@@ -70,8 +72,11 @@ class DocumentChainResolverService
      */
     private function resolveImportPr(User $actor, int $id): array
     {
+        $menuAccess = app(MenuAccessService::class);
+
         if ($actor->isSupplier()) {
-            if (! $actor->hasSupplierScope('import')) {
+            if (! $actor->hasSupplierScope('import')
+                || ! $menuAccess->canAccessAnySlug($actor, ['supplier-import.requests', 'supplier-import.quotations'], PortalContext::SCOPE_IMPORT)) {
                 throw new AccessDeniedHttpException;
             }
 
@@ -106,7 +111,7 @@ class DocumentChainResolverService
                             'status' => 'CANCELLED',
                             'tone' => 'error',
                             'date' => $cancelledAt?->format('Y-m-d') ?? $pr->created_at?->format('Y-m-d'),
-                            'url' => PortalPath::routePath('supplier.requests.show', $pr),
+                            'url' => $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT),
                             'current' => true,
                         ],
                     ],
@@ -115,6 +120,9 @@ class DocumentChainResolverService
                 ];
             }
         } elseif (in_array($actor->role, ['admin', 'purchasing'], true)) {
+            if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.requisitions')) {
+                throw new AccessDeniedHttpException;
+            }
             $pr = PurchaseRequisition::query()->findOrFail($id);
         } else {
             throw new AccessDeniedHttpException;
@@ -133,8 +141,8 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::prTone((string) $pr->status),
                 'date' => $pr->created_at?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('supplier.requests.show', $pr)
-                    : PortalPath::routePath('purchasing.requisitions.show', $pr),
+                    ? $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT)
+                    : $this->menuAwareRoutePath($actor, 'purchasing.requisitions.show', $pr),
                 'current' => true,
             ],
         ];
@@ -154,8 +162,8 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::quotationTone((string) $quotation->status),
                 'date' => $quotation->submitted_at?->format('Y-m-d') ?? $quotation->created_at?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('supplier.quotations.show', $quotation)
-                    : PortalPath::routePath('purchasing.quotations.show', $quotation),
+                    ? $this->menuAwareRoutePath($actor, 'supplier.quotations.show', $quotation, PortalContext::SCOPE_IMPORT)
+                    : $this->menuAwareRoutePath($actor, 'purchasing.quotations.show', $quotation),
                 'current' => false,
             ];
         }
@@ -185,8 +193,8 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::poTone((string) $po->status),
                 'date' => $po->created_at?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('supplier.purchase-orders.show', $po)
-                    : PortalPath::routePath('purchasing.purchase-orders.show', $po),
+                    ? $this->menuAwareRoutePath($actor, 'supplier.purchase-orders.show', $po, PortalContext::SCOPE_IMPORT)
+                    : $this->menuAwareRoutePath($actor, 'purchasing.purchase-orders.show', $po),
                 'current' => false,
             ];
         }
@@ -221,8 +229,11 @@ class DocumentChainResolverService
      */
     private function resolveImportPo(User $actor, int $id): array
     {
+        $menuAccess = app(MenuAccessService::class);
+
         if ($actor->isSupplier()) {
-            if (! $actor->hasSupplierScope('import')) {
+            if (! $actor->hasSupplierScope('import')
+                || ! $menuAccess->canAccessAnySlug($actor, ['supplier-import.purchase-orders', 'supplier-import.shipments', 'supplier-import.claims'], PortalContext::SCOPE_IMPORT)) {
                 throw new AccessDeniedHttpException;
             }
 
@@ -235,6 +246,12 @@ class DocumentChainResolverService
                 throw new AccessDeniedHttpException;
             }
         } else {
+            if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.purchase-orders')) {
+                throw new AccessDeniedHttpException;
+            }
+            if ($actor->role === 'qc' && ! $menuAccess->canAccessSlug($actor, 'qc.inspections')) {
+                throw new AccessDeniedHttpException;
+            }
             $po = PurchaseOrder::query()->findOrFail($id);
         }
 
@@ -267,8 +284,8 @@ class DocumentChainResolverService
                     'tone' => StatusHelper::prTone((string) $pr->status),
                     'date' => $pr->created_at?->format('Y-m-d'),
                     'url' => $actor->isSupplier()
-                        ? PortalPath::routePath('supplier.requests.show', $pr)
-                        : ($actor->role === 'qc' ? null : PortalPath::routePath('purchasing.requisitions.show', $pr)),
+                        ? $this->menuAwareRoutePath($actor, 'supplier.requests.show', $pr, PortalContext::SCOPE_IMPORT)
+                        : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.requisitions.show', $pr)),
                     'current' => false,
                 ];
             }
@@ -281,8 +298,8 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::quotationTone((string) $quotation->status),
                 'date' => $quotation->submitted_at?->format('Y-m-d') ?? $quotation->created_at?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('supplier.quotations.show', $quotation)
-                    : ($actor->role === 'qc' ? null : PortalPath::routePath('purchasing.quotations.show', $quotation)),
+                    ? $this->menuAwareRoutePath($actor, 'supplier.quotations.show', $quotation, PortalContext::SCOPE_IMPORT)
+                    : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.quotations.show', $quotation)),
                 'current' => false,
             ];
         }
@@ -295,8 +312,8 @@ class DocumentChainResolverService
             'tone' => StatusHelper::poTone((string) $po->status),
             'date' => $po->created_at?->format('Y-m-d'),
             'url' => $actor->isSupplier()
-                ? PortalPath::routePath('supplier.purchase-orders.show', $po)
-                : ($actor->role === 'qc' ? null : PortalPath::routePath('purchasing.purchase-orders.show', $po)),
+                ? $this->menuAwareRoutePath($actor, 'supplier.purchase-orders.show', $po, PortalContext::SCOPE_IMPORT)
+                : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.purchase-orders.show', $po)),
             'current' => true,
         ];
 
@@ -313,8 +330,8 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::shipmentTone((string) $shipment->status),
                 'date' => $shipment->shipped_at?->format('Y-m-d') ?? $shipment->created_at?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('supplier.shipments.show', $shipment)
-                    : ($actor->role === 'qc' ? null : PortalPath::routePath('purchasing.shipments.show', $shipment)),
+                    ? $this->menuAwareRoutePath($actor, 'supplier.shipments.show', $shipment, PortalContext::SCOPE_IMPORT)
+                    : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.shipments.show', $shipment)),
                 'current' => false,
             ];
         }
@@ -327,7 +344,7 @@ class DocumentChainResolverService
                 'status' => strtoupper((string) $inspection->status),
                 'tone' => $inspection->status === 'ok' ? 'success' : 'danger',
                 'date' => $inspection->inspected_at?->format('Y-m-d'),
-                'url' => $actor->role === 'qc' ? PortalPath::routePath('qc.inspections.show', $inspection) : null,
+                'url' => $actor->role === 'qc' ? $this->menuAwareRoutePath($actor, 'qc.inspections.show', $inspection) : null,
                 'current' => false,
             ];
         }
@@ -345,8 +362,8 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::claimTone((string) $claim->status),
                 'date' => $claim->created_at?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('supplier.claims.show', $claim)
-                    : ($actor->role === 'qc' ? null : PortalPath::routePath('purchasing.claims.show', $claim)),
+                    ? $this->menuAwareRoutePath($actor, 'supplier.claims.show', $claim, PortalContext::SCOPE_IMPORT)
+                    : ($actor->role === 'qc' ? null : $this->menuAwareRoutePath($actor, 'purchasing.claims.show', $claim)),
                 'current' => false,
             ];
         }
@@ -405,8 +422,11 @@ class DocumentChainResolverService
      */
     private function resolveLocalPo(User $actor, int $id): array
     {
+        $menuAccess = app(MenuAccessService::class);
+
         if ($actor->isSupplier()) {
-            if (! $actor->hasSupplierScope('local')) {
+            if (! $actor->hasSupplierScope('local')
+                || ! $menuAccess->canAccessSlug($actor, 'supplier-local.purchase-orders', PortalContext::SCOPE_LOCAL)) {
                 throw new AccessDeniedHttpException;
             }
 
@@ -419,6 +439,13 @@ class DocumentChainResolverService
                 throw new AccessDeniedHttpException;
             }
         } else {
+            if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.local-procurement')) {
+                throw new AccessDeniedHttpException;
+            }
+            if (in_array($actor->role, ['finance', 'accounting'], true)
+                && ! $menuAccess->canAccessSlug($actor, 'finance.local-procurement')) {
+                throw new AccessDeniedHttpException;
+            }
             $localPo = LocalPurchaseOrder::query()->findOrFail($id);
         }
 
@@ -435,10 +462,10 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::localFinanceTone((string) $localPo->status),
                 'date' => $localPo->po_date?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('local-supplier.purchase-orders.show', $localPo)
+                    ? $this->menuAwareRoutePath($actor, 'local-supplier.purchase-orders.show', $localPo, PortalContext::SCOPE_LOCAL)
                     : ($actor->role === 'purchasing'
-                        ? PortalPath::routePath('purchasing.local-procurement.show', $localPo)
-                        : (in_array($actor->role, ['finance', 'admin'], true) ? PortalPath::routePath('finance.local-procurement.show', $localPo) : null)),
+                        ? $this->menuAwareRoutePath($actor, 'purchasing.local-procurement.show', $localPo)
+                        : (in_array($actor->role, ['finance', 'admin'], true) ? $this->menuAwareRoutePath($actor, 'finance.local-procurement.show', $localPo) : null)),
                 'current' => true,
             ],
         ];
@@ -469,11 +496,11 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::localInvoiceTone((string) $invoice->status),
                 'date' => $invoice->invoice_date?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('local-supplier.invoices.show', $invoice)
+                    ? $this->menuAwareRoutePath($actor, 'local-supplier.invoices.show', $invoice, PortalContext::SCOPE_LOCAL)
                     : match ($actor->role) {
-                        'purchasing' => PortalPath::routePath('purchasing.local-invoices.show', $invoice),
-                        'accounting' => PortalPath::routePath('accounting.invoices.show', $invoice),
-                        default => PortalPath::routePath('finance.invoices.show', $invoice),
+                        'purchasing' => $this->menuAwareRoutePath($actor, 'purchasing.local-invoices.show', $invoice),
+                        'accounting' => $this->menuAwareRoutePath($actor, 'accounting.invoices.show', $invoice),
+                        default => $this->menuAwareRoutePath($actor, 'finance.invoices.show', $invoice),
                     },
                 'current' => false,
             ];
@@ -517,8 +544,11 @@ class DocumentChainResolverService
      */
     private function resolveLocalInvoice(User $actor, int $id): array
     {
+        $menuAccess = app(MenuAccessService::class);
+
         if ($actor->isSupplier()) {
-            if (! $actor->hasSupplierScope('local')) {
+            if (! $actor->hasSupplierScope('local')
+                || ! $menuAccess->canAccessSlug($actor, 'supplier-local.invoices', PortalContext::SCOPE_LOCAL)) {
                 throw new AccessDeniedHttpException;
             }
 
@@ -531,6 +561,13 @@ class DocumentChainResolverService
                 throw new AccessDeniedHttpException;
             }
         } else {
+            if ($actor->role === 'purchasing' && ! $menuAccess->canAccessSlug($actor, 'purchasing.local-vendors')) {
+                throw new AccessDeniedHttpException;
+            }
+            if (in_array($actor->role, ['finance', 'accounting'], true)
+                && ! $menuAccess->canAccessAnySlug($actor, ['finance.invoices', 'finance.master-invoices'])) {
+                throw new AccessDeniedHttpException;
+            }
             $invoice = LocalInvoice::query()->findOrFail($id);
         }
 
@@ -555,10 +592,10 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::localFinanceTone((string) $po->status),
                 'date' => $po->po_date?->format('Y-m-d'),
                 'url' => $actor->isSupplier()
-                    ? PortalPath::routePath('local-supplier.purchase-orders.show', $po)
+                    ? $this->menuAwareRoutePath($actor, 'local-supplier.purchase-orders.show', $po, PortalContext::SCOPE_LOCAL)
                     : ($actor->role === 'purchasing'
-                        ? PortalPath::routePath('purchasing.local-procurement.show', $po)
-                        : (in_array($actor->role, ['finance', 'admin'], true) ? PortalPath::routePath('finance.local-procurement.show', $po) : null)),
+                        ? $this->menuAwareRoutePath($actor, 'purchasing.local-procurement.show', $po)
+                        : (in_array($actor->role, ['finance', 'admin'], true) ? $this->menuAwareRoutePath($actor, 'finance.local-procurement.show', $po) : null)),
                 'current' => false,
             ];
         }
@@ -603,6 +640,7 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::localFinanceTone((string) $batch->status),
                 'date' => ($batch->finalized_at ?? $batch->created_at)?->format('Y-m-d'),
                 'url' => in_array($actor->role, ['finance', 'admin'], true)
+                    && $menuAccess->canAccessPaymentBatch($actor, $batch, 'finance', allowPaidView: true)
                     ? PortalPath::routePath('finance.drp.show', $batch)
                     : null,
                 'current' => false,
@@ -679,6 +717,12 @@ class DocumentChainResolverService
             ->with(['groups.items.payable', 'groups.items.localInvoiceVoucher'])
             ->findOrFail($id);
 
+        $menuAccess = app(MenuAccessService::class);
+        $area = $actor->role === 'purchasing' ? 'purchasing' : 'finance';
+        if (! $menuAccess->canAccessPaymentBatch($actor, $batch, $area, allowPaidView: true)) {
+            throw new AccessDeniedHttpException;
+        }
+
         $nodes = [
             [
                 'type' => 'DRP',
@@ -688,6 +732,7 @@ class DocumentChainResolverService
                 'tone' => StatusHelper::localFinanceTone((string) $batch->status),
                 'date' => ($batch->finalized_at ?? $batch->created_at)?->format('Y-m-d'),
                 'url' => in_array($actor->role, ['finance', 'admin'], true)
+                    && $menuAccess->canAccessPaymentBatch($actor, $batch, 'finance', allowPaidView: true)
                     ? PortalPath::routePath('finance.drp.show', $batch)
                     : null,
                 'current' => true,
@@ -707,6 +752,7 @@ class DocumentChainResolverService
                         'tone' => StatusHelper::localFinanceTone((string) $voucher->status),
                         'date' => $voucher->voucher_date?->format('Y-m-d'),
                         'url' => in_array($actor->role, ['finance', 'admin'], true)
+                            && $menuAccess->canAccessPaymentBatch($actor, $batch, 'finance', allowPaidView: true)
                             ? PortalPath::routePath('finance.vouchers.show', $voucher)
                             : null,
                         'current' => false,
@@ -723,8 +769,8 @@ class DocumentChainResolverService
                         'tone' => StatusHelper::localInvoiceTone((string) $payable->status),
                         'date' => $payable->invoice_date?->format('Y-m-d'),
                         'url' => match (true) {
-                            in_array($actor->role, ['finance', 'admin'], true) => PortalPath::routePath('finance.invoices.show', $payable),
-                            $actor->role === 'purchasing' => PortalPath::routePath('purchasing.local-invoices.show', $payable),
+                            in_array($actor->role, ['finance', 'admin'], true) => $this->menuAwareRoutePath($actor, 'finance.invoices.show', $payable),
+                            $actor->role === 'purchasing' => $this->menuAwareRoutePath($actor, 'purchasing.local-invoices.show', $payable),
                             default => null,
                         },
                         'current' => false,
@@ -754,5 +800,14 @@ class DocumentChainResolverService
                 ],
             ],
         ];
+    }
+
+    private function menuAwareRoutePath(User $actor, string $routeName, mixed $parameters = [], ?string $scope = null): ?string
+    {
+        if (! app(MenuAccessService::class)->canAccessRoute($actor, $routeName, $scope)) {
+            return null;
+        }
+
+        return PortalPath::routePath($routeName, $parameters);
     }
 }

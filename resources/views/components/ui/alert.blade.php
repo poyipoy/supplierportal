@@ -2,18 +2,18 @@
 
 @php
     $tones = [
-        'info' => ['tw:border-primary/40 tw:bg-primary-container tw:text-primary-container-foreground', 'tw:text-primary', 'info'],
-        'success' => ['tw:border-success/40 tw:bg-success-container tw:text-success-container-foreground', 'tw:text-success', 'circle-check'],
-        'warning' => ['tw:border-warning/40 tw:bg-warning-container tw:text-warning-container-foreground', 'tw:text-warning', 'triangle-alert'],
-        'error' => ['tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground', 'tw:text-error', 'circle-x'],
+        'info' => ['tw:border-primary/40 tw:bg-primary-container tw:text-primary-container-foreground', 'tw:border-primary/30 tw:bg-surface/75 tw:text-primary', 'info'],
+        'success' => ['tw:border-success/40 tw:bg-success-container tw:text-success-container-foreground', 'tw:border-success/30 tw:bg-surface/75 tw:text-success', 'circle-check'],
+        'warning' => ['tw:border-warning/40 tw:bg-warning-container tw:text-warning-container-foreground', 'tw:border-warning/35 tw:bg-surface/75 tw:text-warning', 'triangle-alert'],
+        'error' => ['tw:border-error/40 tw:bg-error-container tw:text-error-container-foreground', 'tw:border-error/35 tw:bg-surface/75 tw:text-error', 'circle-x'],
     ];
     [$toneClasses, $iconToneClass, $icon] = $tones[$tone] ?? $tones['info'];
     // `band`: a page-level message that spans the panel edge to edge on the flush surface.
     // Inline alerts keep their bordered box.
     $isAlertBand = $band && \App\Support\Ui\Surface::flush();
     $alertBaseClass = $isAlertBand
-        ? 'ui-alert ui-alert--band ui-flush-edge tw:flex tw:items-start tw:gap-3 tw:border-y tw:py-3'
-        : 'ui-alert tw:flex tw:items-start tw:gap-3 tw:rounded-ui-md tw:border tw:p-4';
+        ? 'ui-alert ui-alert--band ui-flush-edge tw:flex tw:items-start tw:gap-2.5 tw:border-y tw:py-2.5'
+        : 'ui-alert tw:flex tw:items-start tw:gap-2.5 tw:rounded-ui-md tw:border tw:px-3.5 tw:py-2.5';
 @endphp
 
 <div
@@ -21,7 +21,9 @@
     role="{{ $tone === 'error' ? 'alert' : 'status' }}"
     {{ $attributes->class([$alertBaseClass, $toneClasses]) }}
 >
-    <x-ui.icon :name="$icon" size="sm" class="tw:mt-0.5 tw:shrink-0 {{ $iconToneClass }}" />
+    <span class="tw:inline-flex tw:h-6 tw:w-6 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border {{ $iconToneClass }}" aria-hidden="true">
+        <x-ui.icon :name="$icon" size="sm" />
+    </span>
     <div class="tw:min-w-0 tw:flex-1">
         @if($title)<div class="tw:text-ui-sm tw:font-semibold tw:leading-snug tw:text-balance">{{ $title }}</div>@endif
         <div class="tw:text-ui-sm tw:leading-normal tw:text-pretty @if($title) tw:mt-0.5 @endif">{{ $slot }}</div>

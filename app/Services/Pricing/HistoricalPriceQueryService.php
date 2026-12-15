@@ -935,43 +935,9 @@ class HistoricalPriceQueryService
             $seriesIndexByKey[$entry['summary']['key']] = $entry['index'];
         }
 
-        $tableData = collect($lines['rows'])->map(function (array $line) use ($currency, $seriesIndexByKey) {
-            $purchaseAt = $line['po_created_at'] ? Carbon::parse($line['po_created_at'], 'UTC') : null;
-            $matKey = self::encodeMaterialKey((string) ($line['material_name'] ?? ''), $line['shape'] ?? null);
-
-            return [
-                'period' => $purchaseAt ? $this->regionalFormatter->monthYear($purchaseAt) : __('purchasing.copy.unknown_period'),
-                'period_sort' => $purchaseAt?->format('Y-m-d H:i:s'),
-                'series_index' => $seriesIndexByKey[$matKey] ?? 0,
-                'source_type' => $line['source_type'] ?? 'portal_po',
-                'row_key' => $line['row_key'] ?? null,
-                'purchase_order_id' => $line['po_id'],
-                'purchase_order_number' => $line['po_number'],
-                'po_number' => $line['po_number'],
-                'purchase_order_at' => $purchaseAt?->toIso8601String(),
-                'purchase_order_at_display' => $purchaseAt ? $this->regionalFormatter->timestamp($purchaseAt, 'date') : '-',
-                'pr_id' => $line['pr_id'],
-                'pr_number' => $line['pr_number'] ?? '-',
-                'pr_url' => $line['pr_id'] ? route('purchasing.requisitions.show', HashidCodec::encode($line['pr_id'])) : null,
-                'material_name' => $line['material_name'] ?? '-',
-                'shape' => $line['shape'] ?? null,
-                'dimension_display' => $line['dimension_display'] ?? '-',
-                'range_classification' => $line['range_classification'] ?? '-',
-                'category_key' => $line['category_key'] ?? null,
-                'supplier' => $line['supplier'] ?? '-',
-                'price_per_kg' => (float) $line['price_per_kg'],
-                'currency' => $line['currency'],
-                'kg' => (float) $line['kg'],
-                'price_idr' => $line['converted_price_per_kg'] === null ? null : (float) $line['converted_price_per_kg'],
-                'annual_price_display' => ($line['converted_price_per_kg'] === null ? __('purchasing.comparison_analytics.rate_unavailable') : $currency.' '.$this->formatPrice($line['converted_price_per_kg'], 4).'/kg').' · '.__('annual_rates.year').' '.$line['rate_year'],
-                'total_idr' => $line['converted_total'] === null ? null : (float) $line['converted_total'],
-                'min_idr' => null,
-                'max_idr' => null,
-                'submitted_at' => $purchaseAt?->toIso8601String(),
-                'submitted_at_display' => $purchaseAt ? $this->regionalFormatter->timestamp($purchaseAt, 'date') : '-',
-                'change_pct' => $line['change_pct'],
-            ];
-        });
+        $tableData = collect($lines['rows'])->map(
+            fn (array $line): array => $this->formatHistoricalLineRow($line, $currency, $seriesIndexByKey)
+        );
         $firstRow = $totalRows > 0 ? (($page - 1) * self::HISTORICAL_TABLE_PER_PAGE) + 1 : 0;
 
         return [$chartData, $tableData, [
@@ -982,6 +948,102 @@ class HistoricalPriceQueryService
             'from' => $firstRow,
             'to' => $totalRows > 0 ? min($totalRows, $firstRow + self::HISTORICAL_TABLE_PER_PAGE - 1) : 0,
         ], $summary];
+    }
+
+    /**
+     * Fetch a monthly supporting-records window directly without computing chart period summaries.
+     *
+     * @param  array<int, array<string, mixed>>  $selectedMaterials
+     * @param  array<string, mixed>  $baseFilter
+     * @return array{rows: Collection<int, array<string, mixed>>, total: int}
+     */
+    public function buildMonthlySupportingWindow(
+        array $selectedMaterials,
+        array $baseFilter,
+        string $currency,
+        EvaluationContext $context,
+        int $offset,
+        int $limit,
+    ): array {
+        $this->ensureRegionalFormatter();
+
+        $multiLinesFilter = array_merge($baseFilter, [
+            'materials' => array_map(fn (array $m) => [
+                'name' => $m['name'],
+                'master_id' => $m['master_id'] ?? null,
+                'shape' => $m['shape'] ?? null,
+            ], $selectedMaterials),
+            'sort_direction' => self::normalizeSortDirection($baseFilter['sort_direction'] ?? null),
+        ]);
+
+        $lines = app(PurchaseHistoryPriceService::class)->lines(
+            $multiLinesFilter,
+            $currency,
+            $context,
+            1,
+            max(1, $limit),
+            true,
+            max(0, $offset),
+        );
+
+        $seriesIndexByKey = [];
+        foreach (array_values($selectedMaterials) as $idx => $mat) {
+            $key = $mat['key'] ?? self::encodeMaterialKey((string) ($mat['name'] ?? ''), $mat['shape'] ?? null);
+            $seriesIndexByKey[$key] = $idx;
+        }
+
+        return [
+            'rows' => collect($lines['rows'])->map(
+                fn (array $line): array => $this->formatHistoricalLineRow($line, $currency, $seriesIndexByKey)
+            ),
+            'total' => (int) ($lines['total'] ?? 0),
+        ];
+    }
+
+    /**
+     * Format one purchase-history line row for Historical Supporting grid presentation.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, int>  $seriesIndexByKey
+     * @return array<string, mixed>
+     */
+    private function formatHistoricalLineRow(array $line, string $currency, array $seriesIndexByKey = []): array
+    {
+        $purchaseAt = $line['po_created_at'] ? Carbon::parse($line['po_created_at'], 'UTC') : null;
+        $matKey = self::encodeMaterialKey((string) ($line['material_name'] ?? ''), $line['shape'] ?? null);
+
+        return [
+            'period' => $purchaseAt ? $this->regionalFormatter->monthYear($purchaseAt) : __('purchasing.copy.unknown_period'),
+            'period_sort' => $purchaseAt?->format('Y-m-d H:i:s'),
+            'series_index' => $seriesIndexByKey[$matKey] ?? 0,
+            'source_type' => $line['source_type'] ?? 'portal_po',
+            'row_key' => $line['row_key'] ?? null,
+            'purchase_order_id' => $line['po_id'],
+            'purchase_order_number' => $line['po_number'],
+            'po_number' => $line['po_number'],
+            'purchase_order_at' => $purchaseAt?->toIso8601String(),
+            'purchase_order_at_display' => $purchaseAt ? $this->regionalFormatter->timestamp($purchaseAt, 'date') : '-',
+            'pr_id' => $line['pr_id'],
+            'pr_number' => $line['pr_number'] ?? '-',
+            'pr_url' => $line['pr_id'] ? route('purchasing.requisitions.show', HashidCodec::encode($line['pr_id'])) : null,
+            'material_name' => $line['material_name'] ?? '-',
+            'shape' => $line['shape'] ?? null,
+            'dimension_display' => $line['dimension_display'] ?? '-',
+            'range_classification' => $line['range_classification'] ?? '-',
+            'category_key' => $line['category_key'] ?? null,
+            'supplier' => $line['supplier'] ?? '-',
+            'price_per_kg' => (float) $line['price_per_kg'],
+            'currency' => $line['currency'],
+            'kg' => (float) $line['kg'],
+            'price_idr' => $line['converted_price_per_kg'] === null ? null : (float) $line['converted_price_per_kg'],
+            'annual_price_display' => ($line['converted_price_per_kg'] === null ? __('purchasing.comparison_analytics.rate_unavailable') : $currency.' '.$this->formatPrice($line['converted_price_per_kg'], 4).'/kg').' · '.__('annual_rates.year').' '.$line['rate_year'],
+            'total_idr' => $line['converted_total'] === null ? null : (float) $line['converted_total'],
+            'min_idr' => null,
+            'max_idr' => null,
+            'submitted_at' => $purchaseAt?->toIso8601String(),
+            'submitted_at_display' => $purchaseAt ? $this->regionalFormatter->timestamp($purchaseAt, 'date') : '-',
+            'change_pct' => $line['change_pct'],
+        ];
     }
 
     public static function normalizeSortDirection(mixed $value): string

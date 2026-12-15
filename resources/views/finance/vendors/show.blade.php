@@ -18,13 +18,19 @@
         ['id' => 'finance-vendor-changes', 'label' => __('local_invoice.labels.change_history'), 'icon' => 'history', 'count' => $vendorChangesLocal['total']],
         ['id' => 'finance-vendor-scorecard', 'label' => __('scorecard.title'), 'icon' => 'gauge'],
     ];
+    // Pending requests are reviewed here as well as on the list; the tab only exists while one waits.
+    $vendorReviews = \App\Support\VendorChangeReview::pendingFor($vendor, 'finance.vendor-change-requests.approve', 'finance.vendor-change-requests.reject', request());
+    if ($vendorReviews !== []) {
+        array_unshift($bottomTabs, ['id' => 'finance-vendor-review', 'label' => __('local_procurement.vendor_review.pending_tab'), 'icon' => 'clipboard-check', 'count' => count($vendorReviews), 'tone' => 'warning']);
+    }
+    $bottomActive = $vendorReviews !== [] ? 'finance-vendor-review' : 'finance-vendor-banks';
 @endphp
 
 <x-ui.record-workspace
     id="finance-vendor-ws"
     storage-key="finance.vendor"
     :bottom-tabs="$bottomTabs"
-    bottom-active="finance-vendor-banks"
+    :bottom-active="$bottomActive"
 >
     <x-slot:header>
         <x-ui.page-header
@@ -81,8 +87,14 @@
     </x-ui.record-columns>
 
     <x-slot:bottom>
+        @if($vendorReviews !== [])
+            <x-ui.record-pane id="finance-vendor-review" :active="$bottomActive === 'finance-vendor-review'">
+                @include('partials.vendor-change-review', ['reviews' => $vendorReviews, 'idPrefix' => 'finance-vendor'])
+            </x-ui.record-pane>
+        @endif
+
         {{-- Bank accounts history (Requirement 5) --}}
-        <x-ui.record-pane id="finance-vendor-banks" :active="true" :fill="$financeVendorBanksLocal['total'] > 0">
+        <x-ui.record-pane id="finance-vendor-banks" :active="$bottomActive === 'finance-vendor-banks'" :fill="$financeVendorBanksLocal['total'] > 0">
             @if($financeVendorBanksLocal['total'] === 0)
                 <x-ui.empty-state icon="landmark" :title="__('local_invoice.empty.bank')" :description="__('local_procurement.vendor_ui.bank_history_help')" />
             @else
@@ -152,4 +164,8 @@
         </x-ui.record-pane>
     </x-slot:bottom>
 </x-ui.record-workspace>
+
+@if($vendorReviews !== [])
+    @include('partials.vendor-change-review-dialogs', ['reviews' => $vendorReviews, 'idPrefix' => 'finance-vendor'])
+@endif
 @endsection

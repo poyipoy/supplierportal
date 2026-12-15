@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CHART_DIALOG_TYPES, clampRecordIndex, horizontalPlotHeight, presentDialogConfig } from '../../resources/js/chart-dialog.js';
+import { CHART_DIALOG_TYPES, clampRecordIndex, horizontalPlotHeight, presentDialogConfig, resolveDialogAxes } from '../../resources/js/chart-dialog.js';
 
 const barConfig = () => ({
     type: 'bar',
@@ -101,4 +101,15 @@ test('ownTooltip keeps the page tooltip callbacks; barH adds room past the longe
     assert.equal(presented.options.layout.padding.right, 16);
     assert.equal(presented.options.layout.padding.top, 16);
     assert.equal(config.options.layout.padding.right, undefined, 'page config untouched');
+});
+
+test('resolveDialogAxes forwards both record index and chart type to provider.axes', () => {
+    const provider = {
+        axes: (index, type) => (index === 0 && type !== 'line' ? [{ value: 'period' }, { value: 'material' }] : []),
+    };
+    assert.deepEqual(resolveDialogAxes(provider, 0, 'bar'), [{ value: 'period' }, { value: 'material' }]);
+    assert.deepEqual(resolveDialogAxes(provider, 0, 'barH'), [{ value: 'period' }, { value: 'material' }]);
+    assert.deepEqual(resolveDialogAxes(provider, 0, 'line'), []);
+    assert.deepEqual(resolveDialogAxes(provider, 1, 'bar'), []);
+    assert.deepEqual(resolveDialogAxes(null, 0, 'bar'), []);
 });

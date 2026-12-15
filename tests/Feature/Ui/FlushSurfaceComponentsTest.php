@@ -61,14 +61,14 @@ class FlushSurfaceComponentsTest extends TestCase
             ],
             'tab_list' => [
                 'blade' => '<x-ui.tab-list label="Tabs" active="a" :tabs="[[\'id\' => \'a\', \'label\' => \'A\', \'count\' => 3], [\'id\' => \'b\', \'label\' => \'B\']]" />',
-                'flush_has' => ['ui-tab-strip', 'ui-flush-edge', 'tw:min-h-[2.625rem]', 'tw:border-b-[2.5px]', 'tw:text-[0.9375rem]', 'tw:min-w-[1.5625rem]'],
+                'flush_has' => ['ui-tab-strip', 'ui-flush-edge', 'tw:min-h-[2.5rem]', 'tw:border-b-[2.5px]', 'tw:text-[0.875rem]', 'tw:min-w-[1.5rem]'],
                 'flush_lacks' => ['tw:bg-surface-container', 'tw:border-b-2'],
                 'card_has' => ['tw:bg-surface-container', 'tw:text-ui-xs'],
                 'card_lacks' => ['ui-tab-strip', 'tw:border-b-[2.5px]'],
             ],
             'server_tab_nav' => [
                 'blade' => '<x-ui.server-tab-nav label="Queue"><a href="#a" class="{{ \App\Support\Ui\ServerTabNav::linkClass(\'tw:text-ui-xs\') }}" aria-current="page">All <span class="{{ \App\Support\Ui\ServerTabNav::countClass(\'tw:px-1.5 tw:py-0.5 tw:text-ui-xs\') }}">1</span></a></x-ui.server-tab-nav>',
-                'flush_has' => ['ui-server-tab-nav', 'ui-flush-edge', 'tw:min-h-[2.625rem]', 'tw:border-b-[2.5px]', 'tw:text-[0.9375rem]', 'tw:min-w-[1.5625rem]'],
+                'flush_has' => ['ui-server-tab-nav', 'ui-flush-edge', 'tw:min-h-[2.5rem]', 'tw:border-b-[2.5px]', 'tw:text-[0.875rem]', 'tw:min-w-[1.5rem]'],
                 'flush_lacks' => ['tw:bg-surface-container', 'tw:border-b-2'],
                 'card_has' => ['tw:bg-surface-container', 'tw:text-ui-xs'],
                 'card_lacks' => ['ui-server-tab-nav', 'tw:border-b-[2.5px]'],

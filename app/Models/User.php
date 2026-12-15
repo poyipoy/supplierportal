@@ -135,6 +135,11 @@ class User extends Authenticatable implements OAuthenticatable
         return $this->hasMany(SupplierScope::class, 'supplier_id');
     }
 
+    public function menuOverrides(): HasMany
+    {
+        return $this->hasMany(UserMenuOverride::class, 'user_id');
+    }
+
     public function hasSupplierScope(string $scope): bool
     {
         return $this->isSupplier() && in_array($scope, $this->supplierScopeValues(), true);

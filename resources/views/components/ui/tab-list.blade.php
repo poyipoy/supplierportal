@@ -24,13 +24,13 @@
         ? 'ui-tab-strip tw:flex tw:w-full tw:min-w-0 tw:items-end tw:gap-x-1 tw:overflow-x-auto tw:bg-surface'
         : 'tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-1 tw:rounded-ui-md tw:border tw:border-outline tw:bg-surface-container tw:p-1 tw:sm:inline-flex tw:sm:w-auto';
     $tabClass = $isTabStrip
-        ? 'tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[2.625rem] tw:pointer-coarse:min-h-[3.125rem] tw:shrink-0 tw:items-center tw:justify-center tw:gap-2.5 tw:whitespace-nowrap tw:rounded-none tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:px-[0.9375rem] tw:py-[0.4375rem] tw:text-[0.9375rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:not-aria-selected:hover:text-on-surface tw:not-aria-selected:hover:border-outline tw:aria-selected:border-primary tw:aria-selected:font-bold tw:aria-selected:text-on-surface'
+        ? 'tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:items-center tw:justify-center tw:gap-2 tw:whitespace-nowrap tw:rounded-none tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:bg-transparent tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:not-aria-selected:hover:text-on-surface tw:not-aria-selected:hover:border-outline tw:aria-selected:border-primary tw:aria-selected:font-bold tw:aria-selected:text-on-surface'
         : 'tw:group ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:pointer-coarse:min-h-[var(--ui-control-height-md)] tw:grow tw:items-center tw:justify-center tw:gap-2 tw:sm:grow-0 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3.5 tw:py-1.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:not-aria-selected:hover:bg-surface tw:not-aria-selected:hover:text-on-surface tw:aria-selected:bg-primary tw:aria-selected:text-primary-foreground';
     $selectedChipClass = $isTabStrip
         ? 'tw:group-aria-selected:bg-primary tw:group-aria-selected:text-primary-foreground'
         : 'tw:group-aria-selected:bg-primary-foreground tw:group-aria-selected:text-primary';
     $countChipSizeClass = $isTabStrip
-        ? 'tw:min-w-[1.5625rem] tw:px-[0.4375rem] tw:py-[0.125rem] tw:text-[0.9375rem] tw:leading-none'
+        ? 'tw:min-w-[1.5rem] tw:px-[0.4375rem] tw:py-[0.125rem] tw:text-[0.875rem] tw:leading-none'
         : 'tw:px-2 tw:py-0.5 tw:text-ui-xs';
 @endphp
 

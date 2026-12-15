@@ -109,13 +109,9 @@
     >
         <x-slot:meta>
             @if($pr->status === 'rejected')
-                <span class="ui-status-chip ui-status-chip--error">
-                    <x-ui.icon name="rotate-ccw" size="sm" class="tw:me-1" />{{ __('purchasing.copy.rejected_revision_required') }}
-                </span>
+                <span class="ui-status-chip ui-status-chip--error">{{ __('purchasing.copy.rejected_revision_required') }}</span>
             @else
-                <span class="ui-status-chip ui-status-chip--neutral">
-                    <x-ui.icon name="square-pen" size="sm" class="tw:me-1" />{{ __('purchasing.copy.draft') }}
-                </span>
+                <span class="ui-status-chip ui-status-chip--neutral">{{ __('purchasing.copy.draft') }}</span>
             @endif
         </x-slot:meta>
     </x-ui.page-header>

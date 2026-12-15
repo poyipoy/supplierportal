@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\LocalInvoicePayment;
 use App\Models\LocalInvoiceVoucher;
+use App\Models\PaymentBatch;
 use App\Models\PaymentItem;
 use App\Models\SupplierOverpaymentRefund;
 use App\Models\User;
+use App\Services\MenuAccess\MenuAccessService;
 use App\Services\Payment\LocalInvoicePaymentService;
 use App\Services\Payment\LocalInvoiceVoucherService;
 use App\Services\Payment\SupplierOverpaymentService;
@@ -22,6 +24,8 @@ class LocalInvoiceSettlementController extends Controller
 {
     public function finalizeVoucher(Request $request, PaymentItem $item, LocalInvoiceVoucherService $service)
     {
+        $this->authorizeBatchMenu($request, $item->group?->batch, allowPaidView: false);
+
         if (! $request->filled('payment_method')) {
             $request->merge(['payment_method' => LocalInvoiceVoucher::METHOD_BANK]);
         }
@@ -33,6 +37,8 @@ class LocalInvoiceSettlementController extends Controller
 
     public function generateVoucher(Request $request, PaymentItem $item, LocalInvoiceVoucherService $service)
     {
+        $this->authorizeBatchMenu($request, $item->group?->batch, allowPaidView: false);
+
         if (! $request->filled('payment_method')) {
             $request->merge(['payment_method' => LocalInvoiceVoucher::METHOD_BANK]);
         }
@@ -47,8 +53,10 @@ class LocalInvoiceSettlementController extends Controller
         return redirect()->route('finance.vouchers.show', $voucher)->with('success', __('finance.feedback.voucher_created'));
     }
 
-    public function showVoucher(LocalInvoiceVoucher $voucher)
+    public function showVoucher(Request $request, LocalInvoiceVoucher $voucher)
     {
+        $this->authorizeBatchMenu($request, $voucher->batch, allowPaidView: true);
+
         $voucher->load(['invoice.supplier.supplier', 'batch', 'group', 'payment.transfers']);
 
         return view('finance.vouchers.show', compact('voucher'));
@@ -56,6 +64,8 @@ class LocalInvoiceSettlementController extends Controller
 
     public function printVoucher(Request $request, LocalInvoiceVoucher $voucher)
     {
+        $this->authorizeBatchMenu($request, $voucher->batch, allowPaidView: true);
+
         $voucher->load(['invoice.supplier.supplier', 'batch', 'group.activeItems.payable']);
         $filename = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $voucher->voucher_number).'.pdf';
         $pdf = Pdf::loadView('finance.vouchers.print', compact('voucher'))->setPaper('a4');
@@ -73,6 +83,8 @@ class LocalInvoiceSettlementController extends Controller
 
     public function correction(Request $request, LocalInvoicePayment $payment, LocalInvoicePaymentService $service)
     {
+        $this->authorizeBatchMenu($request, $payment->voucher?->batch, allowPaidView: true);
+
         $service->recordCorrection($payment, $this->paymentData($request, true), $request->user());
 
         return back()->with('success', __('finance.feedback.correction_recorded'));
@@ -160,6 +172,26 @@ class LocalInvoiceSettlementController extends Controller
         }
 
         return back()->with('success', __('finance.feedback.refund_settled'));
+    }
+
+    private function authorizeBatchMenu(Request $request, ?PaymentBatch $batch, bool $allowPaidView): void
+    {
+        if (! $batch instanceof PaymentBatch) {
+            return;
+        }
+
+        $user = $request->user();
+        if (! $user instanceof User) {
+            abort(403);
+        }
+
+        $area = $user->role === 'purchasing' ? 'purchasing' : 'finance';
+
+        abort_unless(
+            app(MenuAccessService::class)->canAccessPaymentBatch($user, $batch, $area, $allowPaidView),
+            403,
+            __('menu_access.errors.route_forbidden'),
+        );
     }
 
     private function paymentData(Request $request, bool $correction = false): array

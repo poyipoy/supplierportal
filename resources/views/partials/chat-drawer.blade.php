@@ -1,5 +1,5 @@
 @auth
-    @if(auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user()))
+    @if((auth()->user()->isPurchasing() || \App\Support\PortalContext::isImport(auth()->user())) && app(\App\Services\MenuAccess\MenuAccessService::class)->canAccessRoute(auth()->user(), auth()->user()->role . '.conversations.index'))
         <div id="chatDrawerScrim" class="chat-drawer-scrim" data-chat-drawer-close hidden></div>
         <aside class="chat-drawer" tabindex="-1" id="chatDrawer" role="dialog" aria-modal="true" aria-labelledby="chatDrawerTitle" hidden>
             <div class="offcanvas-header tw:flex tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-outline-variant tw:bg-surface tw:px-4 tw:py-3">

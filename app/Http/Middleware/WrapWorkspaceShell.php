@@ -150,7 +150,7 @@ class WrapWorkspaceShell
                     'cache_control' => str_contains($responseCacheControl, 'public')
                         ? $responseCacheControl
                         : 'no-store, private',
-                ], now()->addSeconds(15));
+                ], now()->addSeconds(60));
             }
         }
 

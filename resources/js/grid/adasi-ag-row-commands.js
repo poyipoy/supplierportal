@@ -407,6 +407,16 @@ export function createRowCommandsController({
         return sep;
     };
 
+    const dedupeDrillAliasActions = (actions) => {
+        const seen = new Set();
+        return actions.filter((action) => {
+            const sig = `${String(action.method || 'GET').toUpperCase()}:${String(action.url || '')}`;
+            if (drillKey && action.key === drillKey && seen.has(sig)) return false;
+            seen.add(sig);
+            return true;
+        });
+    };
+
     const rebuildDynamicMenus = () => {
         // Clear previous dynamic entries in Actions, References, and Print/Export menus.
         actionsMenu?.querySelectorAll?.('[data-adasi-dynamic-row-action]')?.forEach?.((el) => el.remove());
@@ -414,7 +424,8 @@ export function createRowCommandsController({
         exportMenuEl?.querySelectorAll?.('[data-adasi-dynamic-row-action]')?.forEach?.((el) => el.remove());
 
         if (selectedRows.length === 1 && currentRow) {
-            if (actionsMenu && currentClassified.menuActions.length > 0) {
+            const visibleMenuActions = dedupeDrillAliasActions(currentClassified.menuActions);
+            if (actionsMenu && visibleMenuActions.length > 0) {
                 const firstStatic = actionsMenu.firstElementChild;
                 const frag = doc.createDocumentFragment();
                 const headingLi = doc.createElement('li');
@@ -424,7 +435,7 @@ export function createRowCommandsController({
                 headingLi.textContent = resolveRowContextLabel(currentRow) || (t.selected_row_actions || 'Selected record');
                 frag.appendChild(headingLi);
 
-                for (const action of currentClassified.menuActions) {
+                for (const action of visibleMenuActions) {
                     frag.appendChild(buildDynamicMenuItem(action, currentRow, actionsMenu, actionsTrigger));
                 }
 
@@ -439,7 +450,7 @@ export function createRowCommandsController({
             }
 
             if (referencesMenu) {
-                const getRefs = currentClassified.menuActions.filter((a) => String(a.method || 'GET').toUpperCase() === 'GET' && !PRINT_KEY_RE.test(String(a.key || '')));
+                const getRefs = visibleMenuActions.filter((a) => String(a.method || 'GET').toUpperCase() === 'GET' && !PRINT_KEY_RE.test(String(a.key || '')));
                 const refFrag = doc.createDocumentFragment();
                 if (currentClassified.smartPanelUrl) {
                     const spLi = doc.createElement('li');

@@ -30,7 +30,6 @@
         <link rel="icon" href="{{ asset('assets/images/logo-adasi.png') }}" type="image/png">
 
         {{-- ADASI Alert --}}
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.min.css" integrity="sha384-e9JoBUb50niLuTodlxX3NLZZfrt9fQkX5bihGXOGWD/7QFJoXEH37S2df8UA2ehO" crossorigin="anonymous">
         <link rel="stylesheet" href="{{ asset('assets/css/adasi-alert.css') }}?v={{ filemtime(public_path('assets/css/adasi-alert.css')) }}">
 
         {{-- Scripts --}}
@@ -57,7 +56,6 @@
         @if (! isset($exception) && request()->attributes->get('ui.auth_splash_rendered'))
             <template data-auth-splash-layout-ready="guest" data-readiness="native-document"></template>
         @endif
-        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js" integrity="sha384-VNUenFzuMm/yuCawx3aXQgp6+Z5QL6nRMkX1fNFfqPzI1fdaooshPNCHt/Llz/bJ" crossorigin="anonymous"></script>
         <script src="{{ asset('assets/js/adasi-alert.js') }}?v={{ filemtime(public_path('assets/js/adasi-alert.js')) }}"></script>
     </body>
 </html>

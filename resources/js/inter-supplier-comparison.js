@@ -236,7 +236,7 @@ let disposeActive = null;
 // The chart re-renders on theme/accent changes; the listener is registered once per page.
 let renderActiveChart = null;
 if (typeof window !== 'undefined') {
-    ['adasi:theme-change', 'adasi:accent-change'].forEach((name) => {
+    ['adasi:theme-change', 'adasi:accent-change', 'adasi:chartjs-ready'].forEach((name) => {
         window.addEventListener(name, () => renderActiveChart?.());
     });
 }
@@ -554,7 +554,7 @@ function initInterSupplierComparison(document, configEl, config) {
 
     // Comparison Bar Chart (builders: <inter-supplier-chart> above)
     const chartCanvas = document.getElementById('comparisonChart');
-    if (comparisonChartData && chartCanvas && typeof window.Chart !== 'undefined') {
+    if (comparisonChartData && chartCanvas) {
         const chartLib = interSupplierChart;
         const chartI18n = config.chartI18n || {};
         const formatPrice = (value) => window.formatAnalyticMoney(value, comparisonChartData.currency);
@@ -611,7 +611,7 @@ function initInterSupplierComparison(document, configEl, config) {
         };
 
         const renderComparisonChart = () => {
-            if (!document.body.contains(chartCanvas)) return;
+            if (!document.body.contains(chartCanvas) || typeof window.Chart === 'undefined') return;
             const data = chartState.materialIndex === -1
                 ? comparisonChartData
                 : chartLib.subset(comparisonChartData, chartState.materialIndex);
