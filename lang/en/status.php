@@ -19,6 +19,15 @@ return [
         'all_unavailable' => 'All Unavailable',
         'cancelled' => 'Cancelled',
     ],
+    'negotiation' => [
+        'DRAFT' => 'Draft',
+        'SUBMITTED' => 'Submitted',
+        'COUNTERED' => 'Countered',
+        'PENDING_APPROVAL' => 'Pending Approval',
+        'AGREED' => 'Agreed',
+        'REJECTED' => 'Rejected',
+        'EXPIRED' => 'Expired',
+    ],
     'po' => [
         'active' => 'Active',
         'waiting_qc' => 'Waiting QC',
@@ -136,7 +145,7 @@ return [
     'meta' => [
         'unknown_value' => 'Unrecognized status: :value',
         'not_applicable' => 'N/A',
-        'no_available_items' => 'The quotation contains no available items; validity duration is not applicable.',
+        'no_available_items' => 'The quotation contains no available items, so validity duration is not applicable.',
         'valid_until_missing' => 'Valid Until Missing',
         'validity_missing' => 'The supplier has not filled in the quotation validity date.',
         'quotation_expired' => 'The quotation has expired and cannot be used to create a PO until the supplier submits a revision.',

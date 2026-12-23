@@ -1,6 +1,8 @@
 import { createColumnDesigner } from './export-column-designer.js';
 import { yieldToMain } from './task-yield.js';
 import { readGridExportState, resolveExportTrigger, visibleFocusTarget } from './advanced-export-grid.js';
+import { AdasiTabs } from './adasi-tabs.js';
+import { syncBrowseFieldDisplay } from './lookup-proxy.js';
 
 const controllers = new WeakMap();
 const formatForms = new WeakSet();
@@ -133,10 +135,14 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         previewEl.textContent = text('preview_summary', { rows: fmtNumber(previewState.totalRows), columns: fmtNumber(columnCount), format: fmt });
     };
     const designer = suppliedDesigner || createColumnDesigner(root, { text, onStateChange: () => renderPreview() });
-    const listen = (target, name, handler) => {
+    const listen = (target, name, handler, options) => {
         if (!target) return;
-        target.addEventListener(name, handler);
-        listeners.push(() => target.removeEventListener(name, handler));
+        target.addEventListener(name, handler, options);
+        listeners.push(() => target.removeEventListener(name, handler, options));
+    };
+    const showTabOf = (node) => {
+        const panel = node?.closest?.('[role="tabpanel"]');
+        if (panel?.hidden) AdasiTabs.show(document.getElementById(panel.getAttribute('aria-labelledby')));
     };
     const chosenPreset = () => presets.find((preset) => preset.id === select.value);
     const canEditPreset = (preset) => preset ? (preset.can_edit !== undefined ? Boolean(preset.can_edit) : preset.scope !== 'team') : false;
@@ -229,6 +235,8 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
     const begin = (kind, button) => {
         invalidate();
         clearError();
+        // A finished action's message must not sit next to the result of the next one.
+        status.textContent = '';
         const operation = { epoch, kind, button, abort: new (window.AbortController || AbortController)() };
         pending = operation;
         if (button) busy(button, true);
@@ -337,6 +345,7 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
             }
             const nextVal = String(rawVal);
             input.value = nextVal;
+            syncBrowseFieldDisplay(input);
             if (input.id && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
                 window.dispatchEvent(new CustomEvent('set-select-value', { detail: { id: input.id, value: nextVal, silent: true } }));
             }
@@ -659,7 +668,8 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         else root.querySelector('.modal-title')?.focus();
     });
     listen(modal, 'adasi:modal-hide', () => { opening = false; shown = false; closing = true; invalidate(); ready = false; previewState = null; renderPreview(); designer.suspend(); updateControls(); });
-    listen(modal, 'adasi:modal-hidden', () => { closing = false; if (!disposed) visibleFocusTarget(opener, document)?.focus?.(); });
+    // Every session starts on the first tab; the invoker gets focus back.
+    listen(modal, 'adasi:modal-hidden', () => { closing = false; showTabOf(form.querySelector('[data-filter-name], [data-export-format]')); if (!disposed) visibleFocusTarget(opener, document)?.focus?.(); });
     listen(quick, 'click', async () => {
         if (quick.disabled) return;
         opener = quick;
@@ -681,6 +691,8 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
         catch (e) { if (current(operation)) showError(e.message || text('failed')); }
         finally { finish(operation); }
     });
+    // Constraint validation cannot focus a field inside a hidden tab panel, so reveal it first.
+    listen(form, 'invalid', (event) => showTabOf(event.target), true);
     listen(select, 'change', () => {
         if (!ready || pending || exportFlight) return;
         clearError();
@@ -709,6 +721,14 @@ export function createAdvancedExport(root, { designer: suppliedDesigner } = {}) 
             schedulePreview(PREVIEW_DEBOUNCE_MS);
         }
     };
+    // Enter in a zoom field opens the zoom (Period) or applies the typed text (Search); it must not start the export.
+    listen(form, 'keydown', (event) => {
+        const input = event.key === 'Enter' && !event.isComposing ? event.target?.closest?.('[data-ui-browse-display]') : null;
+        if (!input) return;
+        event.preventDefault();
+        if (input.readOnly) input.closest('[data-ui-browse-field]')?.querySelector('[data-ui-browse-trigger]')?.click();
+        else schedulePreview(0);
+    });
     listen(form, 'change', handleFilterChange);
     listen(form, 'input', handleFilterChange);
     listen(retry, 'click', () => runLoad(begin('load')));

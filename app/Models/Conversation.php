@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\DB;
 
 class Conversation extends Model
 {
@@ -36,6 +38,39 @@ class Conversation extends Model
         return [
             'resolved_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::created(function (Conversation $conversation): void {
+            ConversationParticipant::insert([
+                ['conversation_id' => $conversation->id, 'user_id' => $conversation->purchasing_user_id, 'side' => 'BUYER', 'role' => 'OWNER', 'can_decide' => true],
+                ['conversation_id' => $conversation->id, 'user_id' => $conversation->supplier_user_id, 'side' => 'SUPPLIER', 'role' => 'OWNER', 'can_decide' => false],
+            ]);
+        });
+    }
+
+    public function negotiationThread(): HasOne
+    {
+        return $this->hasOne(NegotiationThread::class);
+    }
+
+    public function participants(): HasMany
+    {
+        return $this->hasMany(ConversationParticipant::class);
+    }
+
+    public function activeParticipant(User $user): ?ConversationParticipant
+    {
+        if (! $user->isAuthenticationEligible() || (! $user->isImportEligible() && $user->role !== 'purchasing')) {
+            return null;
+        }
+        if ($user->isSupplier() && (int) $this->supplier_user_id !== (int) $user->id) {
+            return null;
+        }
+
+        return $this->participants()->where('user_id', $user->id)
+            ->where('side', $user->isSupplier() ? 'SUPPLIER' : 'BUYER')->whereNull('removed_at')->first();
     }
 
     // ─── Relationships ───
@@ -90,7 +125,7 @@ class Conversation extends Model
 
     private function messagePage(?int $beforeId, int $limit): array
     {
-        $page = $this->messages()->reorder()->with(['sender', 'attachments'])
+        $page = $this->messages()->visibleTo(auth()->user())->reorder()->with(['sender', 'attachments'])
             ->when($beforeId !== null, fn ($query) => $query->where('id', '<', $beforeId))
             ->orderByDesc('id')->limit($limit + 1)->get();
         $hasMore = $page->count() > $limit;
@@ -105,10 +140,14 @@ class Conversation extends Model
      */
     public function scopeForUser($query, $userId)
     {
-        return $query->where(function ($q) use ($userId) {
-            $q->where('purchasing_user_id', $userId)
-                ->orWhere('supplier_user_id', $userId);
-        });
+        $user = $userId instanceof User ? $userId : (auth()->id() == $userId ? auth()->user() : User::find($userId));
+        if (! $user || ! $user->isAuthenticationEligible() || (! $user->isImportEligible() && $user->role !== 'purchasing')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereHas('participants', fn ($q) => $q->where('user_id', $user->id)
+            ->where('side', $user->isSupplier() ? 'SUPPLIER' : 'BUYER')->whereNull('removed_at'))
+            ->when($user->isSupplier(), fn ($q) => $q->where('supplier_user_id', $user->id));
     }
 
     // ─── Helpers ───
@@ -118,7 +157,9 @@ class Conversation extends Model
      */
     public function isMember($userId): bool
     {
-        return $this->purchasing_user_id == $userId || $this->supplier_user_id == $userId;
+        $user = $userId instanceof User ? $userId : (auth()->id() == $userId ? auth()->user() : User::find($userId));
+
+        return $user !== null && $this->activeParticipant($user) !== null;
     }
 
     /**
@@ -126,7 +167,7 @@ class Conversation extends Model
      */
     public function getPartner($userId): ?User
     {
-        if ($this->purchasing_user_id == $userId) {
+        if ($this->supplier_user_id != $userId) {
             return $this->supplierUser;
         }
 
@@ -135,7 +176,7 @@ class Conversation extends Model
 
     public function markWaitingForPartner(User $sender): void
     {
-        if ($sender->id === $this->purchasing_user_id) {
+        if ($sender->role === 'purchasing') {
             $this->forceFill([
                 'status' => self::STATUS_WAITING_SUPPLIER,
                 'resolved_at' => null,
@@ -166,7 +207,7 @@ class Conversation extends Model
             self::STATUS_WAITING_SUPPLIER => $viewer->id === $this->supplier_user_id
                 ? __('purchasing.copy.needs_reply')
                 : __('purchasing.copy.waiting_for_supplier'),
-            self::STATUS_WAITING_PURCHASING => $viewer->id === $this->purchasing_user_id
+            self::STATUS_WAITING_PURCHASING => $viewer->role === 'purchasing'
                 ? __('purchasing.copy.needs_reply')
                 : __('purchasing.copy.waiting_for_purchasing'),
             self::STATUS_RESOLVED => __('purchasing.copy.completed'),
@@ -182,7 +223,7 @@ class Conversation extends Model
 
         if (
             ($this->status === self::STATUS_WAITING_SUPPLIER && $viewer->id === $this->supplier_user_id)
-            || ($this->status === self::STATUS_WAITING_PURCHASING && $viewer->id === $this->purchasing_user_id)
+            || ($this->status === self::STATUS_WAITING_PURCHASING && $viewer->role === 'purchasing')
         ) {
             return 'bg-warning text-dark';
         }
@@ -195,10 +236,36 @@ class Conversation extends Model
      */
     public function unreadCountFor($userId): int
     {
-        return $this->messages()
-            ->where('sender_id', '!=', $userId)
-            ->whereNull('read_at')
-            ->count();
+        $user = auth()->id() == $userId ? auth()->user() : User::find($userId);
+
+        return $user ? $this->messages()->unreadFor($user)->count() : 0;
+    }
+
+    public function markVisibleRead(User $user, ?int $through = null): void
+    {
+        DB::transaction(function () use ($user, $through): void {
+            $participant = $this->activeParticipant($user);
+            if (! $participant) {
+                return;
+            }
+            $participant = $this->participants()->whereKey($participant->id)->whereNull('removed_at')->lockForUpdate()->first();
+            if (! $participant) {
+                return;
+            }
+            $visible = $this->messages()->visibleTo($user)->reorder()->when($through !== null, fn ($q) => $q->where('messages.id', '<=', $through));
+            $max = (int) (clone $visible)->max('messages.id');
+            if ($max > (int) $participant->last_read_message_id) {
+                $participant->update(['last_read_message_id' => $max]);
+            }
+            // Pick the ids with a plain read, then update by primary key only. An UPDATE carrying the
+            // visibleTo EXISTS(conversations) took next-key locks on messages and then a shared lock
+            // on the conversation row, the reverse of a writer (conversation, then INSERT messages),
+            // and deadlocked the writer on MariaDB (NEG-28).
+            $visible->where('messages.id', '<=', $max)->where('sender_id', '!=', $user->id)
+                ->whereNull('read_at')->pluck('messages.id')
+                ->chunk(500)
+                ->each(fn ($ids) => Message::query()->whereKey($ids->all())->whereNull('read_at')->update(['read_at' => now()]));
+        });
     }
 
     /**
@@ -206,7 +273,13 @@ class Conversation extends Model
      */
     public function latestMessage()
     {
-        return $this->hasOne(Message::class)->latestOfMany();
+        return $this->hasOne(Message::class)->ofMany(['id' => 'max'], function ($query): void {
+            if (auth()->user()) {
+                $query->visibleTo(auth()->user());
+            } else {
+                $query->where('visibility', 'external');
+            }
+        });
     }
 
     /**

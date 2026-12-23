@@ -34,8 +34,7 @@ class AttachmentPolicy
         }
 
         if ($attachable instanceof Message) {
-            return $attachable->conversation !== null
-                && $attachable->conversation->isMember($user->id);
+            return $attachable->exists && Message::query()->visibleTo($user)->whereKey($attachable->id)->exists();
         }
 
         if ($attachable instanceof SupplierAudit) {

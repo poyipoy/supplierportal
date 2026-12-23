@@ -48,7 +48,7 @@ class NotificationDomain
         // Import procurement events
         $importPrefixes = [
             'pr.', 'quotation.', 'po.', 'po_document.', 'claim.',
-            'chat.', 'conversation.', 'shipment.', 'qc.', 'inspection.',
+            'chat.', 'conversation.', 'negotiation.', 'shipment.', 'qc.', 'inspection.',
         ];
         foreach ($importPrefixes as $prefix) {
             if (Str::startsWith($event, $prefix)) {

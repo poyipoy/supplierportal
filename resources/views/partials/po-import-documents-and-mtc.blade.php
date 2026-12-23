@@ -184,8 +184,7 @@
                                             </a>
                                             <span class="tw:text-on-surface-variant" aria-hidden="true">&middot;</span>
                                             <a href="{{ route('attachments.show', $sDoc['attachment']) }}"
-                                               target="_blank"
-                                               rel="noopener noreferrer"
+                                               data-pdf-preview
                                                class="tw:inline-flex tw:items-center tw:gap-1 tw:text-on-surface tw:hover:text-primary tw:no-underline tw:hover:underline tw:min-w-0"
                                                data-ui-tooltip="{{ $sDoc['attachment']->file_name }}"
                                                data-ui-tooltip-when="overflow">

@@ -673,7 +673,7 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
 
             $errors = $this->ruleImportService->validateRuleIntervals($allRules);
             if (! empty($errors)) {
-                return implode('; ', $errors);
+                return implode(', ', $errors);
             }
 
             usort($allRules, fn (array $a, array $b): int => $a['dimension_min'] <=> $b['dimension_min']);
@@ -780,7 +780,7 @@ class MaterialReferencePriceController extends Controller implements HasMiddlewa
 
                 $errors = $this->ruleImportService->validateRuleIntervals($activeRules);
                 if (! empty($errors)) {
-                    return implode('; ', $errors);
+                    return implode(', ', $errors);
                 }
             }
 

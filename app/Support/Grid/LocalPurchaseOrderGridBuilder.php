@@ -560,7 +560,6 @@ final class LocalPurchaseOrderGridBuilder
                     href: $docUrl,
                     formatted: 'PDF',
                     tooltip: __('local_procurement.actions.view_po').' — '.$po->po_number,
-                    target: '_blank',
                 )
                 : GridCells::text(null, __('local_invoice.empty.not_uploaded'));
         } else {
@@ -588,7 +587,6 @@ final class LocalPurchaseOrderGridBuilder
                 label: __('local_procurement.actions.view_po'),
                 url: $docUrl,
                 icon: 'file-text',
-                target: '_blank',
             );
         }
 

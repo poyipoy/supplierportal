@@ -26,7 +26,6 @@ class GaClaimDocumentPolicy
             return true;
         }
 
-        return ($user->isEmployee() || $user->isQc())
-            && $claim->isOwnedByUser($user);
+        return $user->isEmployee() && $claim->isOwnedByUser($user);
     }
 }

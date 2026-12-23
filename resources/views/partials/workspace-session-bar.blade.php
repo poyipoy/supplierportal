@@ -11,7 +11,7 @@
         'key' => $initialModuleKey ?? 'dashboard',
         'label' => $initialTitle ?? 'Dashboard',
         'url' => $initialCleanUrl ?? request()->fullUrl(),
-        'embedUrl' => $initialEmbedUrl ?? \App\Support\WorkspaceShell::appendEmbedParam(request()->fullUrl()),
+        'embedUrl' => $isShortcutsInitial ? null : ($initialEmbedUrl ?? \App\Support\WorkspaceShell::appendEmbedParam(request()->fullUrl())),
         'pinned' => false,
         'closable' => true,
     ];

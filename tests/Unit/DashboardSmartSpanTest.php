@@ -35,6 +35,8 @@ class DashboardSmartSpanTest extends TestCase
             'purchasing' => ['purchasing.recent_requisitions' => 5, 'purchasing.arrivals' => 7],
             'admin' => ['admin.rates' => 8, 'admin.shortcuts' => 4],
             'supplier.import' => ['supplier.import.orders' => 8, 'supplier.import.updates' => 4],
+            // Not a legacy width: the QC figures became three groups side by side (Infor LN role dashboard).
+            'qc' => ['qc.waiting' => 4, 'qc.metrics' => 4, 'qc.charts' => 4],
         ];
 
         foreach (config('dashboard_widgets.audiences') as $audience => $definition) {

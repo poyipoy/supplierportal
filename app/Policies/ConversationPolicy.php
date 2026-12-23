@@ -12,7 +12,7 @@ class ConversationPolicy
      */
     public function view(User $user, Conversation $conversation): bool
     {
-        return $conversation->isMember($user->id);
+        return $conversation->activeParticipant($user) !== null;
     }
 
     /**
@@ -20,7 +20,7 @@ class ConversationPolicy
      */
     public function create(User $user): bool
     {
-        return $user->role === 'purchasing';
+        return $user->isAuthenticationEligible() && $user->role === 'purchasing';
     }
 
     /**
@@ -28,6 +28,33 @@ class ConversationPolicy
      */
     public function message(User $user, Conversation $conversation): bool
     {
-        return $conversation->isMember($user->id);
+        $participant = $conversation->activeParticipant($user);
+
+        return $participant !== null && $participant->role !== 'AUDITOR';
+    }
+
+    public function viewInternal(User $user, Conversation $conversation): bool
+    {
+        return $user->role === 'purchasing' && $this->view($user, $conversation);
+    }
+
+    public function noteInternal(User $user, Conversation $conversation): bool
+    {
+        return $this->viewInternal($user, $conversation) && $this->message($user, $conversation);
+    }
+
+    public function decide(User $user, Conversation $conversation): bool
+    {
+        return $this->noteInternal($user, $conversation) && $conversation->activeParticipant($user)->can_decide;
+    }
+
+    public function join(User $user, Conversation $conversation): bool
+    {
+        return $this->create($user) && ! $conversation->participants()->where('user_id', $user->id)->whereNotNull('removed_at')->exists();
+    }
+
+    public function manageParticipants(User $user, Conversation $conversation): bool
+    {
+        return $this->viewInternal($user, $conversation) && $conversation->activeParticipant($user)->role === 'OWNER';
     }
 }

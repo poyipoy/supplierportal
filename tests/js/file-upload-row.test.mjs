@@ -131,23 +131,29 @@ test('dropping several files on a single-file row keeps none of them and says wh
     assert.equal(uploader.triggerText, 'Choose PDF');
 }));
 
-test('a new file opens from memory and its object URL is released on removal', () => withDataTransfer(() => {
+test('a new file opens in the in-app blob preview and its object URL is released on removal', async () => withDataTransfer(async () => {
     const previousWindow = globalThis.window;
     const created = [];
     const revoked = [];
+    const previewCalls = [];
     const opened = [];
     const createObjectURL = URL.createObjectURL;
     const revokeObjectURL = URL.revokeObjectURL;
     URL.createObjectURL = file => { created.push(file); return `blob:preview-${created.length}`; };
     URL.revokeObjectURL = url => revoked.push(url);
-    globalThis.window = { open: (url, target, features) => opened.push([url, target, features]) };
+    globalThis.window = {
+        open: (...args) => opened.push(args),
+        AdasiPdfViewer: {
+            openBlobPreview: async (payload) => { previewCalls.push(payload); return true; },
+        },
+    };
     try {
         const { uploader } = rowUploader({ multiple: true, maxFiles: 5 });
         uploader.handleFiles([{ name: 'gr.pdf', size: 10 }]);
         assert.equal(uploader.previewStaged(0), 'blob:preview-1');
-        assert.equal(uploader.previewStaged(0), 'blob:preview-1');
-        assert.equal(created.length, 1);
-        assert.deepEqual(opened.at(-1), ['blob:preview-1', '_blank', 'noopener']);
+        assert.equal(opened.length, 0, 'previewStaged must never call window.open');
+        assert.equal(previewCalls.length, 1);
+        assert.equal(previewCalls[0].title, 'gr.pdf');
         uploader.removeStagedFile(0);
         assert.deepEqual(revoked, ['blob:preview-1']);
     } finally {

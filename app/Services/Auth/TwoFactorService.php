@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use App\Support\PortalPath;
+use App\Support\WorkspaceShell;
 use chillerlan\QRCode\QRCode;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -40,10 +41,19 @@ class TwoFactorService
         bool $remember,
         ?string $intended = null,
         bool $rotateRememberCookie = false,
+        ?int $intendedUserId = null,
     ): void {
+        $sessionIntendedUserId = $request->session()->pull(CompleteLoginService::INTENDED_USER_ID_KEY);
+        $ownerId = $intendedUserId ?? (is_numeric($sessionIntendedUserId) ? (int) $sessionIntendedUserId : null);
+
         $intended ??= $request->session()->get('url.intended', route('dashboard', absolute: false));
         $intended = $this->safeIntendedUrl($request, $intended);
         $request->session()->forget('url.intended');
+
+        if ($ownerId !== null && $ownerId !== (int) $user->getKey()) {
+            $intended = route('dashboard', absolute: false);
+            $ownerId = null;
+        }
 
         if ($rotateRememberCookie) {
             $request->attributes->set('auth_security.suppress_logout_audit', true);
@@ -65,6 +75,7 @@ class TwoFactorService
             'user_id' => $user->getKey(),
             'remember' => $remember,
             'intended' => $intended,
+            'intended_user_id' => $ownerId,
             'started_at' => now()->timestamp,
             'auth_session_version' => (int) $user->auth_session_version,
             'password_hash' => hash('sha256', (string) $user->password),
@@ -531,7 +542,14 @@ class TwoFactorService
             return $defaultUrl;
         }
 
-        $trimmedPath = ltrim(PortalPath::strip((string) parse_url($path, PHP_URL_PATH)), '/');
+        $path = self::stripQueryParam($path, WorkspaceShell::EMBED_QUERY_PARAM);
+
+        $normalizedPath = self::normalizePathForMatch((string) parse_url($decodedAfterStrip, PHP_URL_PATH));
+        if ($normalizedPath === '') {
+            $normalizedPath = self::normalizePathForMatch((string) parse_url($path, PHP_URL_PATH));
+        }
+
+        $trimmedPath = strtolower(ltrim(PortalPath::strip($normalizedPath), '/'));
         $disallowedPatterns = [
             'notifications/*',
             'conversations/*',
@@ -540,6 +558,44 @@ class TwoFactorService
             'api/*',
             '*/unread-count',
             '*/status',
+            'login',
+            'login/*',
+            'logout',
+            'two-factor-challenge',
+            'two-factor-challenge/*',
+            'confirm-password',
+            'password/*',
+            'forgot-password',
+            'session/*',
+            'sso/*',
+            'broadcasting/*',
+            'locale/*',
+            'up',
+            'verify-receipt/*',
+            'supplier/register',
+            'supplier/register/*',
+            'supplier/registration/*',
+            'profile/print-defaults/*',
+            'export-presets',
+            '*/materials',
+            '*/grid-data',
+            '*/satellite',
+            '*/items-preview',
+            '*/mark-paid-modal',
+            '*/search',
+            '*/eligible-prs',
+            '*/po-suggestions',
+            '*/pr-suggestions',
+            '*/records',
+            '*/history',
+            '*/summary',
+            '*/errors',
+            '*/errors/download',
+            'ui/lookups/*',
+            'table-views/*',
+            'context-panel/*',
+            'supplier/quotations/availability',
+            'supplier/goods-locations/options',
         ];
 
         foreach ($disallowedPatterns as $pattern) {
@@ -549,5 +605,49 @@ class TwoFactorService
         }
 
         return $path;
+    }
+
+    private static function normalizePathForMatch(string $rawPath): string
+    {
+        if ($rawPath === '') {
+            return '';
+        }
+
+        $segments = [];
+        foreach (explode('/', $rawPath) as $segment) {
+            if ($segment === '..') {
+                array_pop($segments);
+            } elseif ($segment !== '' && $segment !== '.') {
+                $segments[] = $segment;
+            }
+        }
+
+        return '/'.implode('/', $segments);
+    }
+
+    private static function stripQueryParam(string $url, string $paramName): string
+    {
+        [$beforeFragment, $fragment] = array_pad(explode('#', $url, 2), 2, null);
+        [$pathPart, $queryPart] = array_pad(explode('?', $beforeFragment, 2), 2, '');
+
+        if ($queryPart === '') {
+            return $url;
+        }
+
+        $keptPairs = [];
+        foreach (explode('&', $queryPart) as $pair) {
+            if ($pair === '') {
+                continue;
+            }
+            $rawKey = explode('=', $pair, 2)[0];
+            if (rawurldecode($rawKey) === $paramName) {
+                continue;
+            }
+            $keptPairs[] = $pair;
+        }
+
+        $rebuilt = $keptPairs !== [] ? $pathPart.'?'.implode('&', $keptPairs) : $pathPart;
+
+        return $fragment !== null && $fragment !== '' ? $rebuilt.'#'.$fragment : $rebuilt;
     }
 }

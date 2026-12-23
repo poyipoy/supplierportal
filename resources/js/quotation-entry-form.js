@@ -1106,6 +1106,7 @@ function createQuotationEntryForm(config, document) {
                     }
                 }
             }
+            if (config.revisionDraftVersion) data.revisionDraftVersion = config.revisionDraftVersion;
             sessionStorage.setItem(draftKey, JSON.stringify(data));
             try { localStorage.removeItem(draftKey); } catch { /* Storage may be blocked. */ }
 
@@ -1136,6 +1137,7 @@ function createQuotationEntryForm(config, document) {
 
         let data;
         try { data = JSON.parse(saved); } catch { return; }
+        if (config.revisionDraftVersion && data?.revisionDraftVersion !== config.revisionDraftVersion) return;
         for (const key in data) {
             const val = data[key];
             if (typeof val !== 'string') continue;

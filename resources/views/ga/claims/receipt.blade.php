@@ -3,68 +3,124 @@
 @section('page-title', __('ga.receipt.title'))
 
 @section('content')
-<div class="local-invoice-receipt tw:max-w-2xl tw:mx-auto tw:my-6">
-    <x-ui.page-header
-        :title="__('ga.receipt.heading')"
-        :description="$claim->receipt?->receipt_number"
-    >
-        <x-slot:actions>
-            @php
-                $resolvedDetailUrl = $detailUrl ?? route('finance.ga-claims.show', $claim);
-            @endphp
-            <x-ui.button :href="$resolvedDetailUrl" variant="outline" size="sm" class="tw:print:hidden">
-                <x-ui.icon name="arrow-left" size="sm" />
-                <span>{{ __('ga.actions.back_detail') }}</span>
-            </x-ui.button>
-            <x-ui.button :href="route('ga.claims.receipt.print', $claim)" variant="primary" size="sm" class="tw:print:hidden" data-download-pdf data-no-loader>
-                <x-ui.icon name="printer" size="sm" />
-                <span>{{ __('local_invoice.actions.print_receipt') }}</span>
-            </x-ui.button>
-        </x-slot:actions>
-    </x-ui.page-header>
+@php
+    $resolvedDetailUrl = $detailUrl ?? route('finance.ga-claims.show', $claim);
+    $resolvedIndexUrl = $indexUrl ?? route('finance.payment-vouchers.index', ['tab' => 'claims']);
+    $claimBank = $claim->resolvedBankDetails();
+    $receiptNumber = $claim->receipt?->receipt_number;
+    $receiptTabs = [['id' => 'ga-receipt-general', 'label' => __('ga.receipt.tab_receipt')]];
+@endphp
 
-    <x-ui.card :title="__('ga.receipt.company_title')">
-        <div class="tw:flex tw:flex-col tw:sm:flex-row tw:gap-6 tw:items-start">
-            <dl class="tw:grid tw:grid-cols-12 tw:gap-x-3 tw:gap-y-1.5 tw:text-ui-xs tw:flex-1 tw:m-0">
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('local_invoice.receipt.number') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0"><strong class="ui-tabular-nums tw:text-primary">{{ $claim->receipt?->receipt_number }}</strong></dd>
+<x-ui.record-workspace
+    id="ga-receipt-ws"
+    storage-key="ga.claim.receipt"
+    variant="single"
+    :top-tabs="$receiptTabs"
+    top-active="ga-receipt-general"
+    class="local-invoice-receipt"
+>
+    <x-slot:header>
+        <x-ui.page-header
+            variant="toolbar"
+            menu-id="ga-receipt-menu"
+            :title="__('ga.receipt.heading')"
+            :description="$receiptNumber"
+            :breadcrumbs="[
+                ['label' => __('ga.receipt.back_claims'), 'url' => $resolvedIndexUrl],
+                ['label' => $claim->claim_number, 'url' => $resolvedDetailUrl],
+                ['label' => __('ga.receipt.tab_receipt')],
+            ]"
+        >
+            <x-slot:status>
+                <x-ui.status-chip tone="info" size="sm">{{ __('ga.receipt.registered') }}</x-ui.status-chip>
+            </x-slot:status>
+            <x-slot:references>
+                <x-ui.grid-command-item :href="$resolvedDetailUrl" icon="file-text">{{ __('ga.actions.back_detail') }}</x-ui.grid-command-item>
+                <x-ui.grid-command-item :href="$resolvedIndexUrl" icon="list">{{ __('ga.receipt.back_claims') }}</x-ui.grid-command-item>
+            </x-slot:references>
+            <x-slot:actions>
+                <x-ui.button :href="$resolvedDetailUrl" variant="outline" size="sm">
+                    <x-ui.icon name="arrow-left" size="sm" />
+                    <span>{{ __('ga.actions.back_detail') }}</span>
+                </x-ui.button>
+                <x-ui.button :href="route('ga.claims.receipt.print', $claim)" variant="outline" size="sm" data-download-pdf data-no-loader>
+                    <x-ui.icon name="download" size="sm" />
+                    <span>{{ __('local_invoice.actions.download') }}</span>
+                </x-ui.button>
+                <x-ui.button :href="route('ga.claims.receipt.print', $claim)" variant="primary" size="sm" data-pdf-preview>
+                    <x-ui.icon name="printer" size="sm" />
+                    <span>{{ __('local_invoice.actions.print_receipt') }}</span>
+                </x-ui.button>
+            </x-slot:actions>
+        </x-ui.page-header>
 
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.receipt.claim_number') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0"><strong class="ui-tabular-nums">{{ $claim->claim_number }}</strong></dd>
+        <aside class="ui-record-line-context" aria-label="{{ __('ga.receipt.context_label') }}">
+            <span class="ui-record-line-context__item">
+                <span class="ui-record-line-context__label">{{ __('local_invoice.receipt.number') }}:</span>
+                <span class="ui-record-line-context__value ui-tabular-nums"><strong class="tw:text-primary-text">{{ $receiptNumber ?? '-' }}</strong></span>
+            </span>
+            <span class="ui-record-line-context__item">
+                <span class="ui-record-line-context__label">{{ __('ga.receipt.claim_number') }}:</span>
+                <span class="ui-record-line-context__value ui-tabular-nums">{{ $claim->claim_number }}</span>
+            </span>
+            <span class="ui-record-line-context__item">
+                <span class="ui-record-line-context__label">{{ __('local_invoice.receipt.entity_label') }}:</span>
+                <span class="ui-record-line-context__value">{{ __('ga.receipt.company_title') }}</span>
+            </span>
+        </aside>
 
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.labels.employee_name') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0"><strong>{{ $claim->employee?->name }}</strong> ({{ $claim->employee?->department }})</dd>
+        @if(session('success'))
+            <x-ui.alert tone="success" :band="true" class="ui-receipt-status-alert" :title="__('ga.receipt.registered')">
+                {{ session('success') }}
+            </x-ui.alert>
+        @endif
+    </x-slot:header>
 
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.labels.claim_type') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ \App\Models\GaClaim::claimTypeLabel($claim->claim_type) }}</dd>
-
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.labels.claim_date') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $regionalFormatter->fixedDate($claim->claim_date, 'd M Y') }}</dd>
-
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.labels.claim_amount') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0"><strong class="ui-tabular-nums tw:text-ui-sm">Rp {{ number_format($claim->amount, 0, ',', '.') }}</strong></dd>
-
-                @php $claimBank = $claim->resolvedBankDetails(); @endphp
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('ga.receipt.bank_account') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $claimBank['bank_name'] }} - {{ $claimBank['account_number'] }} {{ __('finance.drp_surface.account_holder') }} {{ $claimBank['account_holder_name'] }}</dd>
-
-                <dt class="tw:col-span-12 tw:sm:col-span-4 tw:font-semibold tw:text-on-surface-variant">{{ __('local_invoice.labels.submitted_time') }}</dt>
-                <dd class="tw:min-w-0 tw:col-span-12 tw:sm:col-span-8 tw:m-0">{{ $regionalFormatter->businessTime($claim->created_at, 'd M Y H:i') }}</dd>
-            </dl>
+    <x-ui.record-pane id="ga-receipt-general" :active="true">
+        <x-ui.record-columns :count="2" class="ui-record-columns--receipt">
+            <x-ui.record-fields :title="__('ga.receipt.details_heading')">
+                <x-ui.record-field :label="__('local_invoice.receipt.number')" :numeric="true">
+                    @if(filled($receiptNumber))
+                        <strong class="tw:text-primary-text">{{ $receiptNumber }}</strong>
+                    @endif
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('ga.receipt.claim_number')" :value="$claim->claim_number" :numeric="true" />
+                <x-ui.record-field :label="__('ga.labels.employee_name')">
+                    <strong>{{ $claim->employee?->name }}</strong> ({{ $claim->employee?->department }})
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('ga.labels.claim_type')" :value="\App\Models\GaClaim::claimTypeLabel($claim->claim_type)" />
+                <x-ui.record-field :label="__('ga.labels.claim_date')" :value="$regionalFormatter->fixedDate($claim->claim_date, 'd M Y')" :numeric="true" />
+                <x-ui.record-field :label="__('ga.labels.claim_amount')" :numeric="true">
+                    <strong>Rp {{ number_format($claim->amount, 0, ',', '.') }}</strong>
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('ga.receipt.bank_account')">
+                    {{ $claimBank['bank_name'] }} - {{ $claimBank['account_number'] }} {{ __('finance.drp_surface.account_holder') }} {{ $claimBank['account_holder_name'] }}
+                </x-ui.record-field>
+                <x-ui.record-field :label="__('local_invoice.labels.submitted_time')" :value="$regionalFormatter->businessTime($claim->created_at, 'd M Y H:i')" :numeric="true" />
+            </x-ui.record-fields>
 
             @if(isset($qrCode))
-                <div class="tw:text-center tw:shrink-0 tw:p-3 tw:bg-surface-container tw:rounded-lg tw:border tw:border-outline-variant">
-                    <img src="{{ $qrCode }}" alt="{{ __('local_invoice.receipt.qr_alt') }}" class="tw:w-28 tw:h-28 tw:mx-auto">
-                    <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant tw:mt-1.5">{{ __('local_invoice.receipt.scan_valid') }}</span>
-                </div>
+                <section class="ui-record-group" aria-labelledby="ga-receipt-qr-heading">
+                    <h2 id="ga-receipt-qr-heading" class="ui-record-group__title">{{ __('local_invoice.receipt.qr_alt') }}</h2>
+                    <div class="ui-receipt-qr">
+                        <div class="ui-receipt-qr__frame">
+                            <img src="{{ $qrCode }}" alt="{{ __('local_invoice.receipt.qr_alt') }}" class="ui-receipt-qr__img" width="160" height="160">
+                        </div>
+                        <p class="ui-receipt-qr__caption">{{ __('local_invoice.receipt.scan_valid') }}</p>
+                        <p class="ui-receipt-qr__meta">{{ __('ga.receipt.registered') }}</p>
+                    </div>
+                </section>
             @endif
-        </div>
+        </x-ui.record-columns>
 
-        <div class="tw:mt-4 tw:p-3 tw:rounded-sm tw:bg-surface-container tw:text-ui-xs tw:text-on-surface-variant">
-            <p class="tw:m-0">
-                <strong>{{ __('local_invoice.receipt.important') }}</strong> {{ __('ga.receipt.instruction') }}
-            </p>
-        </div>
-    </x-ui.card>
-</div>
+        <x-ui.record-columns :count="1">
+            <section class="ui-record-group" aria-labelledby="ga-receipt-notes-heading">
+                <h2 id="ga-receipt-notes-heading" class="ui-record-group__title">{{ __('local_invoice.receipt.notes_heading') }}</h2>
+                <div class="ui-receipt-notes">
+                    <p class="ui-receipt-notes__body">{{ __('ga.receipt.instruction') }}</p>
+                </div>
+            </section>
+        </x-ui.record-columns>
+    </x-ui.record-pane>
+</x-ui.record-workspace>
 @endsection

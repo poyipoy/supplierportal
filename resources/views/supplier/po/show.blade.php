@@ -100,7 +100,7 @@
                 <x-ui.grid-command-item :href="route('supplier.export.purchase-orders.detail', $po)" icon="file-spreadsheet" data-async-export data-export-source-singular="{{ __('exports.sources.purchase_order') }}" data-export-source-plural="{{ __('exports.sources.purchase_orders') }}" data-export-source-count="1" data-export-filtered="false" data-export-row-label="{{ __('supplier.copy.ordered_material_rows') }}" data-export-row-explanation="{{ __('supplier.copy.each_ordered_material_item_will_be_written_as_a_separate_excel_row') }}">
                     {{ __('supplier.copy.export_excel') }}
                 </x-ui.grid-command-item>
-                <x-ui.grid-command-item :href="route('shared.pdf.purchase-order', $po)" icon="printer" target="_blank" rel="noopener" :title="__('supplier.copy.print_purchase_order')" data-pdf-confirm>
+                <x-ui.grid-command-item :href="route('shared.pdf.purchase-order', $po)" icon="printer" :title="__('supplier.copy.print_purchase_order')" data-pdf-preview>
                     {{ __('supplier.copy.print_pdf') }}
                 </x-ui.grid-command-item>
             </x-slot:menu>
@@ -121,6 +121,7 @@
                     <x-status-badge type="po" :status="$po->status" :is-overdue="$po->is_overdue" :has-active-shipments="$po->hasActiveShipments()" />
                 </x-ui.record-field>
                 <x-ui.record-field :label="__('purchasing.po_record.pr_created')" :value="$firstPr?->created_at ? $regionalFormatter->timestamp($firstPr->created_at, 'date') : null" :numeric="true" />
+                @include('conversations.partials.po-offer-basis')
                 <x-ui.record-field :label="__('purchasing.copy.po_created')" :value="$regionalFormatter->timestamp($po->created_at, 'date')" :numeric="true" />
                 <x-ui.record-field :label="__('purchasing.po_record.target_arrival')" :numeric="true">
                     @if($po->estimated_arrival)

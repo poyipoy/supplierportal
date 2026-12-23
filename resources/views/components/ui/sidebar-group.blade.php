@@ -50,7 +50,7 @@
             </span>
             <span class="sidebar-tree__label sidebar-type-text" style="--sidebar-type-steps: {{ $typingSteps }};">{{ $visibleLabel }}</span>
             <span
-                class="sidebar-tree__group-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-1.5 tw:text-ui-xs tw:font-semibold {{ $badgeTone === 'primary' ? 'tw:bg-primary tw:text-primary-foreground' : 'tw:bg-error tw:text-error-foreground' }} {{ $pendingCount > 0 ? '' : 'tw:hidden' }}"
+                class="sidebar-tree__group-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-1.5 tw:text-ui-xs tw:font-semibold {{ $badgeTone === 'primary' ? 'tw:bg-button-primary tw:text-button-primary-foreground' : 'tw:bg-badge-danger tw:text-badge-danger-foreground' }} {{ $pendingCount > 0 ? '' : 'tw:hidden' }}"
                 data-sidebar-group-badge="{{ $id }}"
                 aria-hidden="true"
                 data-locale-ignore

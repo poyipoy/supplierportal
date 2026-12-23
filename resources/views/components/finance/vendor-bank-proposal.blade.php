@@ -10,7 +10,7 @@
     <div class="tw:mt-2 tw:text-ui-xs">
         <p class="tw:m-0 tw:font-semibold">{{ __('finance.drp_ui.bank_details', ['bank' => $proposal['bank_name'] ?? '-', 'account' => $proposal['account_number'] ?? '-', 'holder' => $proposal['account_holder_name'] ?? '-']) }}</p>
         @if($bankDocument)
-            <a href="{{ route('supplier-master-documents.show', $bankDocument) }}" target="_blank" rel="noopener" class="tw:text-primary tw:underline tw:inline-flex tw:items-center tw:gap-1 tw:mt-0.5">
+            <a href="{{ route('supplier-master-documents.show', $bankDocument) }}" data-pdf-preview class="tw:text-primary tw:underline tw:inline-flex tw:items-center tw:gap-1 tw:mt-0.5">
                 <x-ui.icon name="file-text" size="xs" />
                 <span>{{ __('finance_controls.bank_document_label') }}: {{ $bankDocument->original_filename }}</span>
             </a>

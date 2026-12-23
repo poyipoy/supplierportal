@@ -5,15 +5,17 @@ namespace App\Exports;
 use App\Contracts\TracksExportProgress;
 use App\Exports\Concerns\InteractsWithExportProgress;
 use App\Models\Quotation;
+use App\Support\BusinessTime;
 use App\Support\Procurement\SnapshotRate;
 use App\Support\SpreadsheetCellSanitizer;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
-class QuotationDetailExport implements \Illuminate\Contracts\Translation\HasLocalePreference, FromCollection, TracksExportProgress, WithColumnWidths, WithHeadings
+class QuotationDetailExport implements FromCollection, HasLocalePreference, TracksExportProgress, WithColumnWidths, WithHeadings
 {
     use InteractsWithExportProgress;
 
@@ -35,6 +37,8 @@ class QuotationDetailExport implements \Illuminate\Contracts\Translation\HasLoca
 
         if ($this->forcedSupplierId !== null) {
             $query->where('supplier_id', $this->forcedSupplierId);
+        } else {
+            $query->where('status', '!=', Quotation::STATUS_DRAFT);
         }
 
         $quotation = $query->firstOrFail();
@@ -58,7 +62,7 @@ class QuotationDetailExport implements \Illuminate\Contracts\Translation\HasLoca
                 SpreadsheetCellSanitizer::text($supplierName),
                 SpreadsheetCellSanitizer::text(strtoupper((string) $quotation->currency)),
                 SpreadsheetCellSanitizer::text($quotation->statusLabel()),
-                $quotation->submitted_at ? \App\Support\BusinessTime::format($quotation->submitted_at, 'Y-m-d H:i:s', false) : '-',
+                $quotation->submitted_at ? BusinessTime::format($quotation->submitted_at, 'Y-m-d H:i:s', false) : '-',
                 $quotation->estimated_delivery?->format('Y-m-d') ?? '-',
                 $quotation->validity_period?->format('Y-m-d') ?? '-',
                 SpreadsheetCellSanitizer::text($quotation->payment_terms),
@@ -104,7 +108,7 @@ class QuotationDetailExport implements \Illuminate\Contracts\Translation\HasLoca
             __('exports.headings.supplier'),
             __('exports.headings.currency'),
             __('exports.headings.status'),
-            __('exports.headings.submitted_at').' ('.\App\Support\BusinessTime::label().')',
+            __('exports.headings.submitted_at').' ('.BusinessTime::label().')',
             __('exports.closure.estimated_delivery'),
             __('exports.closure.valid_until'),
             __('exports.closure.payment_terms'),

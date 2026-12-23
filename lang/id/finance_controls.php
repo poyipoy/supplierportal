@@ -26,7 +26,7 @@ return [
     'transfer_locked' => 'DRP ini sudah memiliki export transfer sehingga keanggotaan atau biayanya tidak dapat diubah.',
     'voucher_status' => 'Voucher hanya dapat diberikan pada group belum dibayar dalam DRP yang sudah final.',
     'override_label' => 'Alasan override administrator',
-    'override_help' => 'Hanya diperlukan saat tindakan ini menggunakan override pemisahan reviewer; alasan dicatat dalam audit.',
+    'override_help' => 'Hanya diperlukan saat tindakan ini menggunakan override pemisahan reviewer. Alasannya dicatat dalam audit.',
     'password_required' => 'Administrator telah menetapkan password Anda. Ganti password sebelum melanjutkan.',
     'password_notice_title' => 'Password ditetapkan administrator',
     'password_notice_body' => 'Administrator menetapkan password akun Anda. Masuk dan ganti password sebelum menggunakan portal. Hubungi administrator jika tindakan ini tidak Anda harapkan.',

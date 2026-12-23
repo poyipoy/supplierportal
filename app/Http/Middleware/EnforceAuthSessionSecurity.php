@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Events\AuthSecurityEvent;
 use App\Models\User;
+use App\Services\Auth\CompleteLoginService;
 use App\Services\Auth\RememberTokenService;
 use App\Services\Auth\SessionReconnectService;
 use App\Services\Auth\TwoFactorService;
@@ -70,6 +71,7 @@ class EnforceAuthSessionSecurity
                 true,
                 $request->fullUrl(),
                 true,
+                intendedUserId: (int) $user->getKey(),
             );
             event(new AuthSecurityEvent('remember_mfa_required', $user));
 
@@ -201,6 +203,7 @@ class EnforceAuthSessionSecurity
 
         if ($preserveIntended && $request->isMethod('GET')) {
             $request->session()->put('url.intended', TwoFactorService::safeIntendedUrl($request, $request->fullUrl()));
+            $request->session()->put(CompleteLoginService::INTENDED_USER_ID_KEY, (int) $user->getKey());
         }
 
         return redirect()->route('login')->with('status', __('auth.feedback.session_ended'));

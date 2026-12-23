@@ -40,7 +40,7 @@ function fixture(t, forms = []) {
         } },
         AdasiAlert: { confirmDanger: () => { calls.dialogs += 1; return Promise.resolve(answer); } },
     });
-    vm.runInNewContext(guardSource, { window, document, HTMLFormElement: Form, setTimeout: setTimer, clearTimeout: (id) => timers.delete(id) }, {
+    vm.runInNewContext(guardSource, { window, document, HTMLFormElement: Form, CustomEvent, setTimeout: setTimer, clearTimeout: (id) => timers.delete(id) }, {
         filename: fileURLToPath(new URL('../../resources/js/unsaved-changes.js', import.meta.url)),
     });
     const original = { window: globalThis.window, document: globalThis.document, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
@@ -166,6 +166,17 @@ test('audit pending, inflight, failed and expired saves protect shortcuts; succe
     component.pending = {};
     assert.equal(f.guard.isDirty(), false);
     await Promise.resolve();
+});
+
+test('a saved page clears the unsaved mark on its workspace tab when it is replaced', (t) => {
+    const f = fixture(t);
+    const marks = [];
+    f.window.addEventListener('adasi:dirty-change', (event) => marks.push(event.detail.dirty));
+    f.guard.markDirty();
+    f.guard.setSubmitting(true);
+    f.window.dispatchEvent(new Event('pagehide'));
+    f.window.dispatchEvent(new Event('pagehide'));
+    assert.deepEqual(marks, [true, false]);
 });
 
 test('confirmed state-only reload runs once without a second native prompt', async (t) => {

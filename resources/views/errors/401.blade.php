@@ -34,7 +34,7 @@
         </button>
 
         <a href="{{ route('login') }}"
-            class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:no-underline tw:hover:brightness-95">
+            class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:no-underline tw:hover:bg-button-primary-hover">
             <x-ui.icon name="log-in" size="sm" />
             <span>{{ __('common.review.sign_in_page') }}</span>
         </a>

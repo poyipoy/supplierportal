@@ -10,12 +10,15 @@ export const MAX_ARGUMENT_LENGTH = 1024;
 export const MAX_VALUE_LENGTH = 256;
 
 const PLAIN_INT_KEYS = new Set(['announcement', 'period_id']);
+const BOOLEAN_FLAG_KEYS = new Set(['download', 'inline']);
+const TOKEN_KEYS = new Set(['printJob', 'recordJob']);
 const PAYLOAD_KEYS = new Set(['description', 'application', 'type', 'action', 'path', 'argument']);
 const LOGICAL_ID_RE = /^lid:\/\/adasi\.portal\.[a-z0-9_.-]{1,32}$/;
 const ACTION_RE = /^[a-z0-9._-]{3,64}$/;
 const STRICT_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 const ARG_KEY_RE = /^[a-zA-Z0-9_]{1,64}$/;
 const PLAIN_INT_RE = /^[1-9]\d{0,17}$/;
+const TOKEN_RE = /^[a-z0-9]{16,64}$/;
 const HASH_TOKEN_RE = /^[A-Za-z0-9]{1,64}$/;
 const DIGITS_ONLY_RE = /^\d+$/;
 const CONTROL_CHARS_RE = /[\x00-\x1F\x7F]/;
@@ -225,6 +228,14 @@ export function decodeScv2Payload(raw, { allowResource = false } = {}) {
 function validateTypedValue(key, value, entry) {
     if (PLAIN_INT_KEYS.has(key)) {
         return PLAIN_INT_RE.test(value);
+    }
+
+    if (TOKEN_KEYS.has(key)) {
+        return TOKEN_RE.test(value);
+    }
+
+    if (BOOLEAN_FLAG_KEYS.has(key)) {
+        return value === '0' || value === '1' || value === 'true' || value === 'false';
     }
 
     const hashedKeys = Array.isArray(entry.hashedKeys) ? entry.hashedKeys : [];

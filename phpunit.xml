@@ -28,6 +28,7 @@
             <exclude>tests/Feature/LocalInvoice/CancelledRecoveryConcurrencyTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/LegacyDatabaseUpgradeTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/LocalGrReservationConcurrencyTest.php</exclude>
+            <exclude>tests/Feature/LocalInvoice/LocalImportCommitConcurrencyTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/LocalImportProgressTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/LocalImportRevalidationConcurrencyTest.php</exclude>
             <exclude>tests/Feature/LocalInvoice/LocalImportRevalidationTest.php</exclude>
@@ -38,6 +39,8 @@
             <exclude>tests/Feature/LocalInvoice/ManualPoPrConcurrencyTest.php</exclude>
             <exclude>tests/Feature/LocaleRuntimeTest.php</exclude>
             <exclude>tests/Feature/Maintenance/MaintenanceMigrationTest.php</exclude>
+            <exclude>tests/Feature/Negotiation/NegotiationMigrationTest.php</exclude>
+            <exclude>tests/Feature/Negotiation/NegotiationConcurrencyTest.php</exclude>
             <exclude>tests/Feature/LocalizationExportTest.php</exclude>
             <exclude>tests/Feature/LocalizationPerformanceTest.php</exclude>
             <exclude>tests/Feature/LocalizationRenderingTest.php</exclude>
@@ -70,6 +73,7 @@
             <file>tests/Feature/LocalInvoice/CancelledRecoveryConcurrencyTest.php</file>
             <file>tests/Feature/LocalInvoice/LegacyDatabaseUpgradeTest.php</file>
             <file>tests/Feature/LocalInvoice/LocalGrReservationConcurrencyTest.php</file>
+            <file>tests/Feature/LocalInvoice/LocalImportCommitConcurrencyTest.php</file>
             <file>tests/Feature/LocalInvoice/LocalImportProgressTest.php</file>
             <file>tests/Feature/LocalInvoice/LocalImportRevalidationConcurrencyTest.php</file>
             <file>tests/Feature/LocalInvoice/LocalImportRevalidationTest.php</file>
@@ -80,6 +84,8 @@
             <file>tests/Feature/LocalInvoice/ManualPoPrConcurrencyTest.php</file>
             <file>tests/Feature/LocaleRuntimeTest.php</file>
             <file>tests/Feature/Maintenance/MaintenanceMigrationTest.php</file>
+            <file>tests/Feature/Negotiation/NegotiationMigrationTest.php</file>
+            <file>tests/Feature/Negotiation/NegotiationConcurrencyTest.php</file>
             <file>tests/Feature/LocalizationExportTest.php</file>
             <file>tests/Feature/LocalizationPerformanceTest.php</file>
             <file>tests/Feature/LocalizationRenderingTest.php</file>
@@ -146,6 +152,8 @@
         <!-- GA approval stage: general GA suites submit straight to Finance/DRP; GaApprovalTest turns it on. -->
         <env name="GA_APPROVAL_ENABLED" value="false"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
+        <env name="NEGOTIATION_AUDIT_KEY" value="synthetic-negotiation-audit-key-for-phpunit-only" force="true"/>
+        <env name="NEGOTIATION_AUDIT_KEY_ID" value="phpunit" force="true"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="mysql"/>
         <env name="DB_DATABASE" value="adasi_portal_test"/>

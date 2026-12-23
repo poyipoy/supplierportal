@@ -58,6 +58,10 @@ test('design tokens and server-rendered action classes survive source discovery'
     assert.match(css, /--md-primary:\s*#1[fF]5[fF][aA]6/);
     assert.ok(rules.some(rule => rule.selector.includes('.ui-data-action--danger')));
     assert.ok(rules.some(rule => rule.selector.includes(escapeClass('tw:bg-primary')) && rule.toString().includes('var(--md-primary)')));
+    assert.ok(rules.some(rule => rule.selector.includes(escapeClass('tw:bg-button-primary')) && rule.toString().includes('var(--ui-button-primary-bg)')));
+    assert.ok(rules.some(rule => rule.selector.includes(escapeClass('tw:bg-button-danger')) && rule.toString().includes('var(--ui-button-danger-bg)')));
+    assert.ok(rules.some(rule => rule.selector.includes(escapeClass('tw:bg-badge-danger')) && rule.toString().includes('var(--ui-badge-danger-bg)')));
+    assert.ok(rules.some(rule => rule.selector.includes(escapeClass('tw:border-dialog-divider')) && rule.toString().includes('var(--ui-dialog-divider)')));
     assert.doesNotMatch(css, /<alpha-value>|@tailwind\s+utilities/);
 });
 

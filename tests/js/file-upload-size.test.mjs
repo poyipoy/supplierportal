@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adasiFileUploadComponent } from '../../resources/js/file-upload.js';
 
-function uploadState(maxSizeMb = 50) {
-    const state = adasiFileUploadComponent({ maxSizeMb });
+function uploadState(maxSizeMb = 50, maxSizeMbByExtension = {}) {
+    const state = adasiFileUploadComponent({ maxSizeMb, maxSizeMbByExtension });
     const input = { files: [], value: '', addEventListener() {} };
     state.$refs = { fileInput: input };
     return state;
@@ -62,6 +62,26 @@ test('an 11 MiB spreadsheet is rejected by 10 MiB dropzone while 10 MiB is accep
         state.handleFiles([valid]);
         assert.equal(state.clientError, '');
         assert.deepEqual(state.stagedFiles, [valid]);
+    } finally {
+        globalThis.DataTransfer = previousTransfer;
+    }
+});
+
+test('a CSV may be larger than the other spreadsheet formats', () => {
+    const previousTransfer = globalThis.DataTransfer;
+    globalThis.DataTransfer = class {
+        files = [];
+        items = { add: (file) => this.files.push(file) };
+    };
+    const select = (name, mebibytes) => {
+        const state = uploadState(10, { csv: 25 });
+        state.handleFiles([{ name, size: mebibytes * 1024 * 1024 }]);
+        return state.clientError;
+    };
+    try {
+        assert.equal(select('receipts.CSV', 25), '');
+        assert.equal(select('receipts.csv', 26), 'js.upload.size');
+        assert.equal(select('receipts.xlsx', 11), 'js.upload.size');
     } finally {
         globalThis.DataTransfer = previousTransfer;
     }

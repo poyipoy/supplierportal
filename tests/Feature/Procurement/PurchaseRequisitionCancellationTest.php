@@ -9,7 +9,6 @@ use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\User;
 use App\Notifications\SystemNotification;
-use App\Services\ConversationMessageService;
 use App\Services\DocumentChain\DocumentChainResolverService;
 use App\Services\NotificationService;
 use App\Services\NotificationUrlResolver;
@@ -26,7 +25,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use RuntimeException;
 use Tests\TestCase;
@@ -425,17 +423,13 @@ class PurchaseRequisitionCancellationTest extends TestCase
             'purchasing_user_id' => $this->purchasing->id,
             'supplier_user_id' => $this->supplier->id,
         ]);
-        $this->actingAs($this->purchasing);
-        try {
-            app(ConversationMessageService::class)->executeQuickAction($conversation, [
+        $this->actingAs($this->purchasing)
+            ->postJson(route('conversations.quick-action', $conversation), [
                 'action' => 'accept_quotation',
-                'quotation_id' => $quotation->id,
-                'note' => '',
-            ]);
-            $this->fail('Conversation quick action must reject cancelled PR');
-        } catch (ValidationException) {
-            $this->assertTrue(true);
-        }
+                'expected_offer_version' => 1,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', __('purchasing.copy.pr_cancelled_action_blocked'));
     }
 
     public function test_cancellation_migrations_refuse_rollback_when_cancelled_data_exists(): void

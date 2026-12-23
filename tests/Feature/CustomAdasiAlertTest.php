@@ -106,17 +106,13 @@ class CustomAdasiAlertTest extends TestCase
         $this->assertSame(1, substr_count($layout, 'window.location.href = exportBtn.href'));
     }
 
-    public function test_pdf_links_use_the_global_confirmation_guard(): void
+    public function test_pdf_links_use_in_app_preview_without_confirmation_or_new_tab(): void
     {
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
 
-        $this->assertStringContainsString('data-pdf-confirm', $layout);
-        $this->assertStringContainsString('window.pdfConfirmationOpen', $layout);
-        $this->assertStringContainsString("title: @js(__('navigation.pdf_confirm'))", $layout);
-        $this->assertSame('Download PDF Document?', __('navigation.pdf_confirm', [], 'en'));
-        $this->assertSame('Unduh Dokumen PDF?', __('navigation.pdf_confirm', [], 'id'));
-        $this->assertStringContainsString("confirmText: @js(__('js.actions.yes_download'))", $layout);
-        $this->assertStringContainsString("window.open(pdfBtn.href, '_blank'", $layout);
+        $this->assertStringNotContainsString('data-pdf-confirm', $layout);
+        $this->assertStringNotContainsString("window.open(pdfBtn.href, '_blank'", $layout);
+        $this->assertStringContainsString('<x-ui.pdf-viewer-modal />', $layout);
 
         foreach ([
             'purchasing/po/show.blade.php',
@@ -124,7 +120,8 @@ class CustomAdasiAlertTest extends TestCase
             'qc/inspections/show.blade.php',
         ] as $view) {
             $contents = file_get_contents(resource_path('views/'.$view));
-            $this->assertStringContainsString('data-pdf-confirm', $contents, "PDF confirmation is missing from {$view}");
+            $this->assertStringContainsString('data-pdf-preview', $contents, "In-app PDF preview attribute is missing from {$view}");
+            $this->assertStringNotContainsString('data-pdf-confirm', $contents, "Obsolete data-pdf-confirm attribute still present in {$view}");
         }
     }
 

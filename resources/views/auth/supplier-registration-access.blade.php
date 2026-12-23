@@ -135,7 +135,7 @@
             @error('access_key')<p class="tw:m-0 tw:text-ui-xs tw:font-semibold tw:text-error">{{ $message }}</p>@enderror
         </div>
 
-        <button type="submit" class="ui-focus-ring ui-motion tw:mt-1 tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:hover:brightness-95 tw:active:brightness-90 tw:active:scale-[0.96]">
+        <button type="submit" class="ui-focus-ring ui-motion tw:mt-1 tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:brightness-95 tw:active:scale-[0.96]">
             <x-ui.icon name="arrow-right" size="sm" />
             <span>{{ __('registration.view_status') }}</span>
         </button>
@@ -216,7 +216,7 @@
             </div>
         @endif
 
-        <button type="submit" class="ui-focus-ring ui-motion tw:mt-1 tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:hover:brightness-95 tw:active:brightness-90 tw:active:scale-[0.96]">
+        <button type="submit" class="ui-focus-ring ui-motion tw:mt-1 tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:brightness-95 tw:active:scale-[0.96]">
             <x-ui.icon name="arrow-right" size="sm" />
             <span>{{ __('registration.credential_access.submit') }}</span>
         </button>

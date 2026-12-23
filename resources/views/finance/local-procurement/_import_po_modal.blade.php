@@ -96,7 +96,8 @@
                                 id="localPoImportFile"
                                 :label="__('local_procurement.import.po_file')"
                                 :helper="__('local_procurement.import.po_format')"
-                                :max-size-mb="10"
+                                :max-size-mb="intdiv(config('local_procurement_imports.max_file_kib'), 1024)"
+                                :max-size-mb-by-extension="['csv' => intdiv(config('local_procurement_imports.max_csv_file_kib'), 1024)]"
                                 accept=".xlsx,.csv,.xls"
                             />
                         </div>

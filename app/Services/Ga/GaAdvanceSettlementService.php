@@ -518,7 +518,7 @@ class GaAdvanceSettlementService
             actor: $actor,
             event: 'approved',
             reason: __('ga.settlement.events.'.$event),
-            sourceDepartment: ($actor->isEmployee() || $actor->isQc()) ? PaymentVoucher::DEPT_GA : PaymentVoucher::departmentForUser($actor),
+            sourceDepartment: $actor->isEmployee() ? PaymentVoucher::DEPT_GA : PaymentVoucher::departmentForUser($actor),
         );
 
         $settlement->update(['shortfall_claim_id' => $claim->id, 'status' => GaAdvanceSettlementStatus::AWAITING_PAYMENT->value]);
@@ -578,7 +578,7 @@ class GaAdvanceSettlementService
             employee: $employee,
             bankAccount: $bankAccount,
             financeActor: $actor,
-            sourceDepartment: ($actor->isEmployee() || $actor->isQc()) ? PaymentVoucher::DEPT_GA : PaymentVoucher::departmentForUser($actor),
+            sourceDepartment: $actor->isEmployee() ? PaymentVoucher::DEPT_GA : PaymentVoucher::departmentForUser($actor),
             initialStatus: PaymentVoucher::STATUS_PENDING_APPROVAL,
             auditEvent: 'ga_settlement_pending_shortfall_voucher_issued',
         );

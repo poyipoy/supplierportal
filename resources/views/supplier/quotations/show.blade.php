@@ -48,14 +48,23 @@
             <x-slot:status>
                 <x-status-badge type="quotation" :status="$quotation->status" size="lg" />
             </x-slot:status>
-            @if($quotation->status === 'revision_requested')
-                <x-slot:actions>
+            <x-slot:actions>
+                @if(!$conversation && in_array($quotation->status, \App\Models\Quotation::CHAT_STATUSES, true))
+                    <form action="{{ route('supplier.conversations.start', $quotation) }}" method="POST" data-chat-start-form data-managed-submit>
+                        @csrf
+                        <x-ui.button type="submit" variant="outline" size="sm">
+                            <x-ui.icon name="message-square" size="sm" />
+                            <span>{{ __('common.chat.title') }}</span>
+                        </x-ui.button>
+                    </form>
+                @endif
+                @if($quotation->status === 'revision_requested')
                     <x-ui.button :href="route('supplier.quotations.create', $requisition)" variant="primary" size="sm">
                         <x-ui.icon name="square-pen" size="sm" />
                         <span>{{ __('supplier.copy.revise_quotation') }}</span>
                     </x-ui.button>
-                </x-slot:actions>
-            @endif
+                @endif
+            </x-slot:actions>
             @if($relatedPos->isNotEmpty())
                 <x-slot:references>
                     @foreach($relatedPos as $po)
@@ -67,12 +76,12 @@
                 </x-slot:references>
             @endif
             <x-slot:menu>
-                @if($quotation->status === 'revision_requested' && $conversation)
+                @if($conversation)
                     <x-ui.grid-command-item
                         icon="message-square"
                         :href="route('supplier.conversations.show', $conversation)"
                         data-open-chat-conversation="{{ $conversation->getRouteKey() }}"
-                    >{{ __('supplier.copy.open_revision_chat') }}</x-ui.grid-command-item>
+                    >{{ $quotation->status === 'revision_requested' ? __('supplier.copy.open_revision_chat') : __('common.chat.title') }}</x-ui.grid-command-item>
                     <x-ui.grid-command-item :separator="true" />
                 @endif
                 <x-ui.grid-command-item

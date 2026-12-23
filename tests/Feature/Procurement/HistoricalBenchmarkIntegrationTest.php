@@ -124,9 +124,21 @@ class HistoricalBenchmarkIntegrationTest extends TestCase
             ->assertSee('PO-REV-ALT')
             ->assertDontSee('PO-REV-2025');
 
-        // Zero inputs/selects/forms inside detail table
+        // PO sources open via the toolbar Actions menu into a 2-level zoom dialog (materials -> PO sources),
+        // never as buttons inside table cells or nested <dialog> inside <table>.
+        $response->assertSee('data-ui-modal-open="#quotationReferenceSourcesModal"', false)
+            ->assertSee('id="quotationReferenceSourcesModal"', false)
+            ->assertSee('data-ui-modal-open="#refSources-', false)
+            ->assertSee('data-reference-sources-dialog', false)
+            ->assertSee('Back to Materials')
+            ->assertDontSee('<details class="tw:mt-1 tw:text-start" data-reference-sources>', false);
+
+        // Zero inputs/selects/forms or PO-source modal buttons inside detail table
         $html = $response->getContent();
+        $this->assertDoesNotMatchRegularExpression('/data-quotation-readonly(?:(?!<\/table>)[\s\S])*<dialog\b/i', $html, 'A <dialog> must not be nested inside the detail table.');
+        $this->assertDoesNotMatchRegularExpression('/data-quotation-readonly(?:(?!<\/table>)[\s\S])*data-ui-modal-open="#refSources-/i', $html, 'PO source modal buttons must not be rendered inside table cells.');
         $this->assertDoesNotMatchRegularExpression('/data-quotation-readonly(?:(?!<\/table>)[\s\S])*<(input|select|textarea|form)\b/i', $html);
+        $this->assertDoesNotMatchRegularExpression('/id="quotationReferenceSourcesModal"(?:(?!<\/dialog>)[\s\S])*data-reference-sources-dialog/i', $html, 'Level-2 PO source dialogs must be siblings after Level-1 dialog.');
 
         // Supplier view remains strictly isolated
         $this->actingAs($this->supplier)

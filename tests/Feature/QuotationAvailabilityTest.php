@@ -234,7 +234,7 @@ class QuotationAvailabilityTest extends TestCase
             ->assertSee('offered_weight_manual_override', false)
             ->assertSee('Offer Qty cannot exceed the requested Qty', false)
             ->assertDontSee('Extra supply capacity belongs in Notes; Offer Qty cannot exceed Requested Qty.', false)
-            ->assertSee('Accepted files: PDF, JPG, or PNG; maximum 5MB.', false)
+            ->assertSee('Accepted files: PDF, JPG, or PNG (maximum 5MB).', false)
             ->assertSee('aria-describedby="mtcFileHelp', false)
             ->assertSee('availability-toggle', false)
             ->assertSee('quotation-material-section', false)
@@ -255,6 +255,24 @@ class QuotationAvailabilityTest extends TestCase
             ->assertOk()
             // D14: shared read-only detail uses the canonical comparison label.
             ->assertSee('Not Specified');
+
+        $this->actingAs($this->purchasing)
+            ->get(route('purchasing.quotations.show', $quotation))
+            ->assertNotFound();
+
+        ExchangeRate::create([
+            'currency' => 'USD',
+            'rate_to_idr' => 16000,
+            'valid_from' => now()->subDay(),
+            'created_by' => $this->purchasing->id,
+        ]);
+        $this->actingAs($this->supplier)
+            ->post(route('supplier.quotations.store', $pr), [
+                ...$this->quotationPayload($pr),
+                'action' => 'submitted',
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
 
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.quotations.show', $quotation))
@@ -347,6 +365,7 @@ class QuotationAvailabilityTest extends TestCase
     {
         $pr = $this->createRequisition();
         $quotation = $this->createDraftQuotation($pr, $this->supplier, 2.5);
+        $quotation->update(['status' => Quotation::STATUS_SUBMITTED, 'submitted_at' => now()]);
         $item = $quotation->items()->firstOrFail();
         $item->update(['amount' => 0]);
 
@@ -724,14 +743,29 @@ class QuotationAvailabilityTest extends TestCase
 
         $this->actingAs($this->purchasing)
             ->get(route('purchasing.quotations.show', $quotation))
-            ->assertOk()
-            ->assertSee('Surplus +5');
+            ->assertNotFound();
 
         // Zero is still refused with the flag on.
-        $payload['items'][0]['available_qty'] = 0;
+        $invalidPayload = $payload;
+        $invalidPayload['items'][0]['available_qty'] = 0;
         $this->actingAs($this->supplier)
-            ->post(route('supplier.quotations.store', $pr), $payload)
+            ->post(route('supplier.quotations.store', $pr), $invalidPayload)
             ->assertSessionHasErrors('items.0.available_qty');
+
+        ExchangeRate::create([
+            'currency' => 'USD',
+            'rate_to_idr' => 16000,
+            'valid_from' => now()->subDay(),
+            'created_by' => $this->purchasing->id,
+        ]);
+        $this->post(route('supplier.quotations.store', $pr), [...$payload, 'action' => 'submitted'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->purchasing)
+            ->get(route('purchasing.quotations.show', $quotation))
+            ->assertOk()
+            ->assertSee('Surplus +5');
     }
 
     public function test_not_available_clears_offer_fields_and_can_be_submitted(): void
@@ -793,13 +827,14 @@ class QuotationAvailabilityTest extends TestCase
 
         // Purchasing cannot accept a quotation with no available items
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.accept', $quotation))
+            ->post(route('purchasing.quotations.accept', $quotation), ['expected_offer_version' => 1])
             ->assertRedirect()
             ->assertSessionHas('error');
 
         // Purchasing cannot reject a quotation with no available items
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.reject', $quotation), [
+                'expected_offer_version' => 1,
                 'reviewer_notes' => 'Unavailable quotation rejection',
             ])
             ->assertRedirect()
@@ -817,6 +852,7 @@ class QuotationAvailabilityTest extends TestCase
         // Purchasing CAN request revision for an all_unavailable quotation
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.request-revision', $quotation), [
+                'expected_offer_version' => 1,
                 'revision_note' => 'Please provide alternative specifications.',
             ])
             ->assertRedirect()
@@ -868,6 +904,7 @@ class QuotationAvailabilityTest extends TestCase
         // 2. Purchasing requests revision
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.request-revision', $quotation), [
+                'expected_offer_version' => 1,
                 'revision_note' => 'Please check if Plate A can be supplied.',
             ])
             ->assertRedirect()
@@ -905,6 +942,7 @@ class QuotationAvailabilityTest extends TestCase
         // 4. Purchasing requests another revision
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.request-revision', $quotation), [
+                'expected_offer_version' => 2,
                 'revision_note' => 'Please recheck Plate A stock.',
             ])
             ->assertRedirect()
@@ -939,6 +977,7 @@ class QuotationAvailabilityTest extends TestCase
         ]);
         $conversation = $this->quotationConversation($quotation);
         $this->actingAs($this->purchasing)->postJson(route('conversations.quick-action', $conversation), [
+            'expected_offer_version' => 1,
             'action' => 'request_price_revision', 'note' => 'Stale revision attempt',
         ])->assertUnprocessable()->assertJsonValidationErrors('action');
         $this->assertSame('accepted', $quotation->fresh()->status);
@@ -1032,6 +1071,7 @@ class QuotationAvailabilityTest extends TestCase
             }
         });
         $this->actingAs($this->purchasing)->postJson(route('conversations.quick-action', $conversation), [
+            'expected_offer_version' => 1,
             'action' => 'request_price_revision', 'note' => 'Please revise',
         ])->assertUnprocessable()->assertJsonValidationErrors('action');
         $this->assertTrue($changed);

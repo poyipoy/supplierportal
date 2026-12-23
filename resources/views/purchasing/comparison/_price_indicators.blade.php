@@ -9,6 +9,8 @@
 @php
     $pc = 'purchasing.comparison_analytics';
     $money = fn ($value, $code = null) => $value === null ? '—' : ($code ?? $currency).' '.$regionalFormatter->groupedDecimal($value, ($code ?? $currency) === 'IDR' ? 2 : 4);
+    // PO-source dialogs are collected here and printed after the table (a <dialog> must not sit in a <td>).
+    $sourceDialogs = new \ArrayObject;
     $currentYear = (int) \App\Support\BusinessTime::now()->year;
     $yearOptions = range($currentYear, $currentYear - 5);
     $selectedYear = isset($benchmarkYear) && $benchmarkYear ? (int) $benchmarkYear : null;
@@ -134,6 +136,9 @@
                                 @include('procurement._reference_source_list', [
                                     'mainSources' => $ind['reference']['source_lines'],
                                     'currencyLabel' => $currency,
+                                    'dialogKey' => $row['item']->id,
+                                    'material' => $row['item']->material_name,
+                                    'dialogSink' => $sourceDialogs,
                                     'fmt' => fn ($v, $d = 2) => $v === null ? '—' : $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($v, $d), 'decimal'),
                                     'fmtPrice' => fn ($v, $d = 2) => $v === null ? '—' : $regionalFormatter->groupedDecimal($v, $d),
                                 ])
@@ -163,3 +168,4 @@
         </tbody>
     </table>
 </x-ui.data-table>
+{!! implode('', $sourceDialogs->getArrayCopy()) !!}

@@ -1,0 +1,124 @@
+/*
+ * Flush surface: QC sessions. The inspection entry form fills the window like an Infor LN lines session:
+ * commands, header fields and filters on top, the lines scrolling in between, the result at the bottom.
+ * Base rules: ../qc-inspection.css. `data-fill` and the height come from resources/js/qc-inspection-form.js,
+ * so phones, short windows and no-JS keep the normal page flow.
+ * The dashboard is a 360 workbench (workbench.css); its tiles and groups are in ../qc-dashboard.css.
+ */
+@media screen {
+    html[data-surface="flush"] .ui-qc-dashboard {
+        border-block-start: 0;
+    }
+
+    html[data-surface="flush"] .ui-qc-dashboard .ui-workbench360__overview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Editing the panels and reading the chart's table need their whole height, not the share of the splitter. */
+    html[data-surface="flush"] .ui-qc-dashboard .ui-workbench360__top:has([data-dashboard-editing], .ui-qc-trend details[open]) {
+        max-block-size: none;
+    }
+
+    /* Headings separate the groups, so the tile dividers and paddings of the other dashboards stay out. */
+    html[data-surface="flush"] .ui-qc-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) {
+        gap: 1rem 1.5rem;
+        overflow: visible;
+    }
+
+    html[data-surface="flush"] .ui-qc-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-dashboard-widget]::after {
+        content: none;
+    }
+
+    html[data-surface="flush"] .ui-qc-figures > .ui-dashboard-layout--flush > [data-dashboard-widget] > .ui-qc-group {
+        padding: 0;
+    }
+
+    html[data-surface="flush"] .ui-qc-figures > .ui-dashboard-layout--flush:not([data-dashboard-editing]) > [data-editor-toolbar] {
+        padding: 0;
+    }
+
+    html[data-surface="flush"] :is(.ui-qc-entry__toolbar, .ui-qc-entry__errors, .ui-qc-entry__status) {
+        padding-inline: var(--ui-flush-inline, 1rem);
+    }
+
+    html[data-surface="flush"] .ui-qc-entry__status {
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] .ui-qc-lines > thead > tr > th {
+        background-color: var(--md-surface);
+    }
+
+    html[data-surface="flush"] .ui-qc-entry .ui-infor-form__command-bar {
+        flex-wrap: nowrap;
+        padding-inline: var(--ui-flush-inline, 1rem);
+    }
+
+    html[data-surface="flush"] .ui-qc-entry .ui-infor-form__cmd-btn {
+        min-inline-size: 0;
+        white-space: nowrap;
+    }
+
+    html[data-surface="flush"] .ui-qc-entry .ui-infor-form__cmd-btn--primary {
+        flex: none;
+    }
+
+    html[data-surface="flush"] .ui-qc-entry .ui-infor-form__cmd-btn > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Page flow: Save stays within reach, and the sticky line titles stop right below it. */
+    html[data-surface="flush"] .ui-qc-entry:not([data-fill]) {
+        --ui-qc-bar: 2.75rem;
+    }
+
+    html[data-surface="flush"] .ui-qc-entry:not([data-fill]) .ui-infor-form__command-bar {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 6;
+    }
+
+    html[data-surface="flush"] .ui-qc-entry:not([data-fill]) .ui-qc-entry__status {
+        position: sticky;
+        inset-block-end: 0;
+        z-index: 5;
+        border-block-start: 1px solid var(--md-outline-variant);
+    }
+
+    html[data-surface="flush"] .ui-qc-entry[data-fill] {
+        block-size: var(--ui-qc-entry-height);
+    }
+
+    html[data-surface="flush"] .ui-qc-entry[data-fill] > .ui-qc-entry__lines {
+        flex: 1 1 0;
+        min-block-size: 0;
+    }
+
+    html[data-surface="flush"] .ui-qc-entry[data-fill] .ui-qc-entry__scroll {
+        flex: 1 1 0;
+        max-block-size: none;
+        min-block-size: 0;
+    }
+
+    @container qc-lines (max-width: 61.99rem) {
+        html[data-surface="flush"] .ui-qc-entry__scroll {
+            padding-inline: var(--ui-flush-inline, 1rem);
+        }
+
+        /* grid.css gives semantic table cells the grid row height; a stacked cell is as tall as its content. */
+        html[data-surface="flush"] .ui-qc-entry .ui-qc-lines > tbody > tr > :is(th, td) {
+            block-size: auto;
+        }
+    }
+
+    @media (pointer: coarse) {
+        html[data-surface="flush"] .ui-qc-entry:not([data-fill]) {
+            --ui-qc-bar: 3.5rem;
+        }
+
+        html[data-surface="flush"] .ui-qc-entry .ui-infor-form__cmd-btn {
+            min-block-size: 2.75rem;
+        }
+    }
+}

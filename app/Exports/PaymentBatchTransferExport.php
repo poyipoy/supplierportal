@@ -87,7 +87,7 @@ class PaymentBatchTransferExport implements GeneratesWorkbook, HasLocalePreferen
         if (! empty($bankFailures)) {
             $details = collect($bankFailures)
                 ->map(fn ($f) => "[{$f['batch_number']}] bank: {$f['bank_name']}")
-                ->join('; ');
+                ->join(', ');
 
             throw new RuntimeException(
                 "Bank mapping validation failed for transfer export. Unresolvable banks: {$details}"

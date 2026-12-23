@@ -86,14 +86,36 @@ function progressMeter(body, labelId) {
     return track;
 }
 
+function formatRemaining(seconds, number = value => String(value)) {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '';
+    const time = seconds < 60
+        ? t('js.local_import.eta_seconds', { count: number(Math.ceil(seconds)) })
+        : t('js.local_import.eta_minutes', { count: number(Math.ceil(seconds / 60)) });
+    return t('js.local_import.eta', { time });
+}
+
+/** Rows per second and the estimated time left, when the worker has reported enough work. */
+function pace(data, number) {
+    return [data?.rate_per_second > 0 ? t('js.local_import.rate', { count: number(data.rate_per_second) }) : '',
+        formatRemaining(data?.eta_seconds, number)].filter(Boolean).map(part => ` · ${part}`).join('');
+}
+
 function progressDetails(body, kind, number) {
     const data = body.progress;
     if (data?.total > 0 && ['SAVING', 'FINALIZING', 'PREPARING', 'RETRYING'].includes(data.phase)) {
         return t('js.local_import.record_progress', { current: number(data.current), total: number(data.total), kind })
-            + (data.percent === null ? '' : ` · ${number(data.percent)}%`);
+            + (data.percent === null ? '' : ` · ${number(data.percent)}%`) + pace(data, number);
     }
-    return ['READING', 'VALIDATING'].includes(body.status)
-        ? t('js.local_import.progress', { count: number(body.processed_rows ?? 0) }) : '';
+    if (['READING', 'VALIDATING'].includes(body.status)) {
+        const count = data?.phase === 'READING' ? data.current : body.processed_rows;
+        return t('js.local_import.progress', { count: number(count ?? body.processed_rows ?? 0) }) + pace(data, number);
+    }
+    return '';
+}
+
+function queueHelp(body, number = value => String(value)) {
+    const help = t('js.local_import.queued_help');
+    return body.queue_position > 0 ? `${t('js.local_import.queue_position', { position: number(body.queue_position) })}. ${help}` : help;
 }
 
 export function bootLocalProcurementImports(root = document) {
@@ -132,7 +154,8 @@ export function bootLocalProcurementImports(root = document) {
         progress.setAttribute('aria-live', 'polite');
         progress.id = `local${name}ImportProgressLabel`;
         const statusPanel = document.createElement('section');
-        statusPanel.className = 'tw:w-full tw:min-w-0 tw:rounded-ui-sm tw:border tw:border-solid tw:border-outline-variant tw:bg-surface-container tw:p-3 tw:space-y-1.5';
+        // Infor LN: status sebagai section datar (garis bawah), bukan kartu berlatar.
+        statusPanel.className = 'tw:w-full tw:min-w-0 tw:border-0 tw:border-b tw:border-solid tw:border-outline-variant tw:pb-2 tw:space-y-1.5';
         statusPanel.hidden = true;
         const filename = document.createElement('div');
         filename.className = 'tw:text-ui-xs tw:text-on-surface-variant tw:break-all';
@@ -161,6 +184,9 @@ export function bootLocalProcurementImports(root = document) {
         const reload = document.createElement('button');
         const pageLabel = document.createElement('span');
         [previous, next, cancel, reload].forEach(button => { button.type = 'button'; button.className = 'ui-data-action ui-motion ui-focus-ring'; });
+        // Infor LN: pager pratinjau juga perintah teks, seragam dengan pager error.
+        [previous, next].forEach(button => { button.className = 'ui-ag-command ui-motion ui-focus-ring'; });
+        pageLabel.className = 'ui-tabular-nums tw:text-ui-xs';
         const reloadHost = modal.querySelector('[data-import-reload-host]');
         if (reloadHost && reloadHost !== bodyHost) {
             reload.className = 'ui-ag-command ui-motion ui-focus-ring tw:font-bold';
@@ -168,6 +194,8 @@ export function bootLocalProcurementImports(root = document) {
         previous.textContent = config.dataset.previous;
         next.textContent = config.dataset.next;
         cancel.textContent = config.dataset.cancel;
+        // Perintah teks Infor LN, sama dengan Cancel import process pada daftar "Your imports".
+        cancel.className = 'ui-ag-command ui-motion ui-focus-ring';
         reload.textContent = t('js.local_import.view_results');
         reload.hidden = true;
         reload.addEventListener('click', () => { if (last?.status === 'COMPLETED') resultAction(last).onClick(); });
@@ -514,7 +542,7 @@ export function bootLocalProcurementImports(root = document) {
             countLabel.textContent = progressDetails(body, kind, number);
             meter.replaceChildren(progressMeter(body, progress.id));
             helper.textContent = body.progress?.stale ? t('js.local_import.stale_progress')
-                : body.status === 'QUEUED' || phase === 'WAITING_SAVE' ? t('js.local_import.queued_help')
+                : body.status === 'QUEUED' || phase === 'WAITING_SAVE' ? queueHelp(body, number)
                     : body.status === 'IMPORTING' ? t('js.local_import.saving_help')
                         : body.status === 'READY' ? t('js.local_import.ready_help') : '';
             const milestone = Math.floor((body.progress?.percent ?? 0) / 25) * 25;
@@ -527,6 +555,13 @@ export function bootLocalProcurementImports(root = document) {
             if (picker) picker.hidden = body.can_revalidate || !['VALIDATION_FAILED', 'FAILED', 'EXPIRED', 'CANCELLED'].includes(body.status);
             reload.hidden = body.status !== 'COMPLETED';
             warnings.replaceChildren();
+            if (body.previous_import) {
+                // Only a reminder: saving the same file again skips its registered documents.
+                const item = document.createElement('li');
+                item.textContent = t(body.previous_import.by_you ? 'js.local_import.previous_import_you' : 'js.local_import.previous_import_other',
+                    { date: body.previous_import.finished_at ?? '—' });
+                warnings.append(item);
+            }
             (body.warnings ?? []).slice(0, 100).forEach(warning => {
                 const item = document.createElement('li');
                 item.textContent = warning.message;

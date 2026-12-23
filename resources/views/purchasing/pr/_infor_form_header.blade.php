@@ -554,8 +554,8 @@
     class="ui-workbench360__splitter"
     data-pr-splitter
     controls="prHeaderPane"
-    :min="20"
-    :max="62"
+    :min="0"
+    :max="100"
     :value="36"
     valuetext="36%"
     :label="__('purchasing.infor.resize_header_lines')"

@@ -31,7 +31,7 @@
                     : number_format($count);
                 $countTone = $key === 'claims' && $count > 0
                     ? 'tw:bg-error-container tw:text-on-error-container'
-                    : ($isFlush ? 'tw:bg-surface tw:text-on-surface-variant' : 'tw:bg-surface-high tw:text-on-surface');
+                    : ($isFlush ? 'ui-tab-strip__count--neutral' : 'tw:bg-surface-high tw:text-on-surface');
             @endphp
             <a
                 href="{{ route('purchasing.purchase-orders.satellite', ['id' => $po, 'tab' => $key]) }}"

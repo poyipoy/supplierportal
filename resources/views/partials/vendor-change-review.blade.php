@@ -66,7 +66,7 @@
                 @if($review['selected_document'])
                     <p class="ui-vendor-review__doc tw:m-0 tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:text-ui-sm tw:text-on-surface-variant">
                         <span>{{ __('local_procurement.vendor_review.bank_document') }}:</span>
-                        <a href="{{ $review['selected_document']['url'] }}" target="_blank" rel="noopener" class="tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold tw:text-primary-text tw:underline">
+                        <a href="{{ $review['selected_document']['url'] }}" data-pdf-preview class="tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold tw:text-primary-text tw:underline">
                             <x-ui.icon name="file-text" size="xs" />
                             <span>{{ $review['selected_document']['name'] }}</span>
                         </a>

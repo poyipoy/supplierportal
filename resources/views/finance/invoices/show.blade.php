@@ -44,7 +44,8 @@
 
 <x-ui.record-workspace
     id="invoice-ws"
-    storage-key="finance.invoice"
+    :storage-key="($isWaitingPhysical || $canDecide) ? 'finance.invoice.verify' : 'finance.invoice'"
+    :default-ratio="($isWaitingPhysical || $canDecide) ? 70 : 40"
     :top-tabs="$topTabs"
     :top-active="$topActive"
     :bottom-tabs="$bottomTabs"
@@ -66,7 +67,7 @@
             </x-slot:status>
             <x-slot:actions>
                 @if($canDecide)
-                    <form method="POST" action="{{ route('finance.invoices.approve-ready-to-pay', $invoice) }}">
+                    <form id="form-approve-ready-to-pay" method="POST" action="{{ route('finance.invoices.approve-ready-to-pay', $invoice) }}">
                         @csrf
                         <x-ui.button
                             id="btn-approve-ready-to-pay"
@@ -81,7 +82,7 @@
                     </form>
                 @endif
                 @if($invoice->receipt)
-                    <x-ui.button :href="route('finance.invoices.receipt', $invoice)" variant="outline" size="sm" target="_blank">
+                    <x-ui.button :href="route('finance.invoices.receipt', $invoice)" variant="outline" size="sm">
                         <x-ui.icon name="printer" size="sm" />
                         <span>{{ __('local_invoice.actions.print_receipt') }}</span>
                     </x-ui.button>
@@ -173,287 +174,29 @@
         </x-ui.record-columns>
     </x-ui.record-pane>
 
-    {{-- Header tab: cashier receipt, Section A and Section B (forms and ids kept for the page script) --}}
+    {{-- Header tab: cashier receipt, Section A and Section B (partials + lazy finance-invoice-verification module) --}}
     @if($isWaitingPhysical || $showSections)
         <x-ui.record-pane id="invoice-verification" :active="$topActive === 'invoice-verification'">
-        @if($invoice->status === \App\Models\LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT)
-            <x-ui.card
-                :title="__('common.final_review.cashier_receipt')"
-                :description="__('finance.labels.physical_received_help')"
-            >
-                <form method="POST" action="{{ route('finance.invoices.receive-physical', $invoice) }}">
-                    @csrf
-                    <div class="ui-density-list">
-                        <div>
-                            <label for="receipt_qr" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.scan_receipt') }}</label>
-                            <input type="text" name="receipt_qr" id="receipt_qr" class="ui-input ui-input--sm" inputmode="none" autocomplete="off" autofocus required maxlength="2048" placeholder="{{ __('finance.labels.scan_instruction') }}">
-                            <p class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('finance.invoice_ui.qr_help') }}</p>
-                            @error('receipt_qr')
-                                <div class="tw:text-error tw:text-ui-xs" role="alert">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div>
-                            <label for="cashier-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.labels.cashier_notes') }}</label>
-                            <input type="text" name="notes" id="cashier-notes" class="ui-input ui-input--sm" placeholder="{{ __('finance.copy_review.cashier_example') }}">
-                        </div>
-                        <x-ui.button type="submit" variant="primary" size="sm">
-                            <x-ui.icon name="inbox" size="sm" />
-                            <span>{{ __('finance.invoice_ui.receive') }}</span>
-                        </x-ui.button>
-                    </div>
-                </form>
-            </x-ui.card>
-        @endif
+            @if($invoice->status === \App\Models\LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT)
+                @include('finance.invoices.partials._verification_cashier', [
+                    'invoice' => $invoice,
+                    'rupiah' => $rupiah,
+                    'regionalFormatter' => $regionalFormatter,
+                ])
+            @endif
+
             @if($showSections)
-            <x-ui.card
-                id="section-a"
-                class="tw:scroll-mt-20"
-                :title="__('finance.labels.document_checks')"
-                :description="__('finance.invoice_ui.section_a_help')"
-            >
-                <x-slot:actions>
-                    @if($isLocked)
-                        <x-ui.status-chip tone="neutral">
-                            <x-ui.icon name="lock" size="xs" />
-                            <span>{{ __('local_invoice.labels.read_only') }}</span>
-                        </x-ui.status-chip>
-                    @elseif($verification?->is_section_a_passed)
-                        <x-ui.status-chip tone="success">
-                            <x-ui.icon name="check" size="xs" />
-                            <span>{{ __('finance.invoice_ui.passed') }}</span>
-                        </x-ui.status-chip>
-                    @endif
-                </x-slot:actions>
-
-                @if($isLocked)
-                    <div class="tw:mb-4 tw:p-3 tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant tw:flex tw:items-center tw:gap-2.5 tw:text-ui-xs tw:text-on-surface-variant">
-                        <x-ui.icon name="lock" size="sm" class="tw:text-primary tw:shrink-0" />
-                        <span>
-                            {{ __('finance.invoice_ui.section_a_locked') }}
-                            {{ __('finance.invoice_ui.locked_details', ['name' => $verification?->verifier?->name ?? '—', 'date' => $verification?->verified_at ? $regionalFormatter->businessTime($verification->verified_at) : '—']) }}
-                        </span>
-                    </div>
-                @endif
-
-                <form id="form-verify-section-a" method="POST" action="{{ route('finance.invoices.verify-section-a', $invoice) }}">
-                    @csrf
-                    <fieldset @disabled($isLocked) class="tw:m-0 tw:p-0 tw:border-0 tw:space-y-4">
-                        {{-- 1. Invoice Check --}}
-                        <div class="tw:p-3 tw:rounded-ui-sm tw:bg-surface-container tw:border tw:border-outline-variant">
-                            <div class="tw:flex tw:items-center tw:justify-between tw:mb-2">
-                                <span class="tw:font-semibold tw:text-ui-xs">{{ __('finance.labels.doc_invoice_stamp') }}</span>
-                                <div class="tw:flex tw:gap-3">
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="invoice_check" value="OK" @checked(($verification->invoice_check ?? '') === 'OK') required> OK
-                                    </label>
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="invoice_check" value="NOT_OK" @checked(($verification->invoice_check ?? '') === 'NOT_OK')> {{ __('finance.invoice_ui.not_ok') }}
-                                    </label>
-                                </div>
-                            </div>
-                            <input type="text" name="invoice_notes" class="ui-input ui-input--sm" placeholder="{{ __('finance.invoice_ui.check_notes') }}" value="{{ $verification->invoice_notes ?? '' }}">
-                        </div>
-
-                        {{-- 2. Faktur Pajak Check --}}
-                        <div class="tw:p-3 tw:rounded-ui-sm tw:bg-surface-container tw:border tw:border-outline-variant">
-                            <div class="tw:flex tw:items-center tw:justify-between tw:mb-2">
-                                <div>
-                                    <span class="tw:font-semibold tw:text-ui-xs tw:block">{{ __('finance.labels.doc_tax_required') }}</span>
-                                    @if($invoice->tax_invoice_number)
-                                        <span class="tw:text-ui-xs ui-tabular-nums tw:text-primary tw:block tw:mt-0.5">
-                                            NSFP: {{ $invoice->tax_invoice_number }}
-                                        </span>
-                                    @endif
-                                </div>
-                                <div class="tw:flex tw:gap-3">
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="tax_invoice_check" value="OK" @checked(($verification->tax_invoice_check ?? '') === 'OK') required> OK
-                                    </label>
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="tax_invoice_check" value="NOT_OK" @checked(($verification->tax_invoice_check ?? '') === 'NOT_OK')> {{ __('finance.invoice_ui.not_ok') }}
-                                    </label>
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="tax_invoice_check" value="NOT_APPLICABLE" @checked(($verification->tax_invoice_check ?? '') === 'NOT_APPLICABLE' || !$invoice->supplier->supplier?->is_pkp)> {{ __('finance.invoice_ui.not_applicable_pkp') }}
-                                    </label>
-                                </div>
-                            </div>
-                            <input type="text" name="tax_invoice_notes" class="ui-input ui-input--sm" placeholder="{{ __('finance.copy_review.tax_notes') }}" value="{{ $verification->tax_invoice_notes ?? '' }}">
-                        </div>
-
-                        {{-- 3. PO Check --}}
-                        <div class="tw:p-3 tw:rounded-ui-sm tw:bg-surface-container tw:border tw:border-outline-variant">
-                            <div class="tw:flex tw:items-center tw:justify-between tw:mb-2">
-                                <span class="tw:font-semibold tw:text-ui-xs">{{ __('finance.labels.doc_po_match') }}</span>
-                                <div class="tw:flex tw:gap-3">
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="po_check" value="OK" @checked(($verification->po_check ?? '') === 'OK') required> OK
-                                    </label>
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="po_check" value="NOT_OK" @checked(($verification->po_check ?? '') === 'NOT_OK')> {{ __('finance.invoice_ui.not_ok') }}
-                                    </label>
-                                </div>
-                            </div>
-                            <input type="text" name="po_notes" class="ui-input ui-input--sm" placeholder="{{ __('local_procurement.labels.po_notes') }}" value="{{ $verification->po_notes ?? '' }}">
-                        </div>
-
-                        {{-- 4. Surat Jalan Check --}}
-                        <div class="tw:p-3 tw:rounded-ui-sm tw:bg-surface-container tw:border tw:border-outline-variant">
-                            <div class="tw:flex tw:items-center tw:justify-between tw:mb-2">
-                                <span class="tw:font-semibold tw:text-ui-xs">{{ __('finance.labels.doc_dn_required') }}</span>
-                                <div class="tw:flex tw:gap-3">
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="delivery_note_check" value="OK" @checked(($verification->delivery_note_check ?? '') === 'OK') required> OK
-                                    </label>
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="delivery_note_check" value="NOT_OK" @checked(($verification->delivery_note_check ?? '') === 'NOT_OK')> {{ __('finance.invoice_ui.not_ok') }}
-                                    </label>
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="delivery_note_check" value="NOT_APPLICABLE" @checked(($verification->delivery_note_check ?? '') === 'NOT_APPLICABLE' || $invoice->supplier->supplier?->vendor_category === 'Jasa')> {{ __('finance.invoice_ui.not_applicable_services') }}
-                                    </label>
-                                </div>
-                            </div>
-                            <input type="text" name="delivery_note_notes" class="ui-input ui-input--sm" placeholder="{{ __('finance.copy_review.delivery_notes') }}" value="{{ $verification->delivery_note_notes ?? '' }}">
-                        </div>
-
-                        {{-- 5. GR Check --}}
-                        <div class="tw:p-3 tw:rounded-ui-sm tw:bg-surface-container tw:border tw:border-outline-variant">
-                            <div class="tw:flex tw:items-center tw:justify-between tw:mb-2">
-                                <span class="tw:font-semibold tw:text-ui-xs">{{ __('finance.labels.doc_gr_confirm') }}</span>
-                                <div class="tw:flex tw:gap-3">
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="gr_check" value="OK" @checked(($verification->gr_check ?? '') === 'OK') required> OK
-                                    </label>
-                                    <label class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs">
-                                        <input type="radio" class="ui-check tw:mt-0" name="gr_check" value="NOT_OK" @checked(($verification->gr_check ?? '') === 'NOT_OK')> {{ __('finance.invoice_ui.not_ok') }}
-                                    </label>
-                                </div>
-                            </div>
-                            <input type="text" name="gr_notes" class="ui-input ui-input--sm @error('gr_notes') is-invalid @enderror" placeholder="{{ __('local_procurement.labels.gr_notes') }}" value="{{ old('gr_notes', $verification->gr_notes ?? '') }}">
-                            @error('gr_notes')
-                                <div class="ui-field-error tw:text-ui-xs">{{ $message }}</div>
-                            @enderror
-                        </div>
-
-                        @if(!$isLocked)
-                            <div class="tw:flex tw:justify-end">
-                                <x-ui.button id="btn-submit-section-a" type="submit" variant="primary" size="sm">
-                                    <x-ui.icon name="save" size="sm" />
-                                    <span>{{ __('finance.actions.save_a') }}</span>
-                                </x-ui.button>
-                            </div>
-                        @endif
-                    </fieldset>
-                </form>
-            </x-ui.card>
-
-            {{-- Step 3: SECTION B — Tax Verification --}}
-            <x-ui.card
-                id="section-b"
-                class="tw:scroll-mt-20"
-                :title="__('finance.labels.tax_checks')"
-                :description="__('finance.labels.tax_help')"
-            >
-                <x-slot:actions>
-                    @if($isLocked)
-                        <x-ui.status-chip tone="neutral">
-                            <x-ui.icon name="lock" size="xs" />
-                            <span>{{ __('local_invoice.labels.read_only') }}</span>
-                        </x-ui.status-chip>
-                    @elseif($verification?->is_section_b_passed)
-                        <x-ui.status-chip tone="success">
-                            <x-ui.icon name="check" size="xs" />
-                            <span>{{ __('finance.invoice_ui.passed') }}</span>
-                        </x-ui.status-chip>
-                    @endif
-                </x-slot:actions>
-
-                @if($isLocked)
-                    <div class="tw:mb-4 tw:p-3 tw:rounded-ui-md tw:bg-surface-container tw:border tw:border-outline-variant tw:flex tw:items-center tw:gap-2.5 tw:text-ui-xs tw:text-on-surface-variant">
-                        <x-ui.icon name="lock" size="sm" class="tw:text-primary tw:shrink-0" />
-                        <span>
-                            {{ __('finance.labels.tax_locked') }}
-                        </span>
-                    </div>
-                @endif
-
-                <form id="form-verify-section-b" method="POST" action="{{ route('finance.invoices.verify-section-b', $invoice) }}">
-                    @csrf
-                    <fieldset @disabled($isLocked) class="tw:m-0 tw:p-0 tw:border-0 tw:space-y-4">
-                        @if($invoice->tax_invoice_number)
-                            <div class="tw:p-2.5 tw:rounded-ui-sm tw:bg-surface-container tw:border tw:border-outline-variant tw:flex tw:items-center tw:justify-between">
-                                <span class="tw:text-ui-xs tw:text-on-surface-variant">{{ __('local_invoice.detail.tax_number') }}:</span>
-                                <span class="ui-tabular-nums tw:font-bold tw:text-ui-xs tw:text-primary">{{ $invoice->tax_invoice_number }}</span>
-                            </div>
-                        @endif
-                        <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
-                            <div>
-                                <label for="ppn-status" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.ppn_match') }}</label>
-                                <select id="ppn-status" name="ppn_status" class="ui-select ui-select--sm" required>
-                                    <option value="SESUAI" @selected(($verification->ppn_status ?? 'SESUAI') === 'SESUAI')>{{ __('finance.labels.tax_conform') }}</option>
-                                    <option value="TIDAK_SESUAI" @selected(($verification->ppn_status ?? '') === 'TIDAK_SESUAI')>{{ __('finance.labels.tax_mismatch') }}</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="verified-ppn" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.verified_ppn') }}</label>
-                                <input id="verified-ppn" type="number" step="0.01" name="verified_ppn" class="ui-input ui-input--sm" value="{{ $verification->verified_ppn ?? $invoice->tax_amount }}">
-                            </div>
-                        </div>
-
-                        <div class="tw:border-t tw:border-outline-variant tw:pt-3">
-                            <span class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:block tw:mb-2">{{ __('finance.invoice_ui.pph23') }}</span>
-                            <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-4 tw:gap-3">
-                                <div class="tw:flex tw:items-center tw:gap-2">
-                                    <input type="checkbox" class="ui-check tw:mt-0" name="pph_23_applicable" id="pph23-app" value="1" @checked($verification->pph_23_applicable ?? false)>
-                                    <label for="pph23-app" class="tw:text-ui-sm tw:text-on-surface">{{ __('finance.invoice_ui.deduct_pph23') }}</label>
-                                </div>
-                                <div>
-                                    <label for="pph23-base" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">DPP PPh 23</label>
-                                    <input type="number" step="0.01" id="pph23-base" name="pph_23_base" class="ui-input ui-input--sm" value="{{ $verification->pph_23_base ?? $invoice->invoice_amount }}">
-                                </div>
-                                <div>
-                                    <label for="pph23-rate" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.pph23_rate') }}</label>
-                                    <input type="number" step="0.01" id="pph23-rate" name="pph_23_rate" class="ui-input ui-input--sm" value="{{ $verification->pph_23_rate ?? 2 }}">
-                                </div>
-                                <div>
-                                    <label for="pph23-amount" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('finance.invoice_ui.pph23_amount') }}</label>
-                                    <input type="number" step="0.01" id="pph23-amount" name="pph_23_amount" class="ui-input ui-input--sm" value="{{ $verification->pph_23_amount ?? 0 }}">
-                                    <span id="pph23-calc-hint" class="tw:text-ui-xs tw:text-primary ui-tabular-nums tw:mt-1 tw:block"></span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="tw:border-t tw:border-outline-variant tw:pt-3">
-                            <span class="tw:text-ui-sm tw:font-bold tw:text-on-surface tw:block tw:mb-2">{{ __('finance.invoice_ui.other_pph') }}</span>
-                            <div class="tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-4">
-                                <div class="tw:flex tw:items-center tw:gap-3">
-                                    <input type="checkbox" class="ui-check tw:mt-0" name="pph_4_2_applicable" id="pph42-app" value="1" @checked($verification->pph_4_2_applicable ?? false)>
-                                    <label for="pph42-app" class="tw:text-ui-sm tw:text-on-surface tw:shrink-0">PPh 4(2)</label>
-                                    <input type="number" step="0.01" name="pph_4_2_amount" class="ui-input ui-input--sm" placeholder="{{ __('finance.invoice_ui.amount_rp') }}" value="{{ $verification->pph_4_2_amount ?? 0 }}">
-                                </div>
-                                <div class="tw:flex tw:items-center tw:gap-3">
-                                    <input type="checkbox" class="ui-check tw:mt-0" name="pph_21_applicable" id="pph21-app" value="1" @checked($verification->pph_21_applicable ?? false)>
-                                    <label for="pph21-app" class="tw:text-ui-sm tw:text-on-surface tw:shrink-0">PPh 21</label>
-                                    <input type="number" step="0.01" name="pph_21_amount" class="ui-input ui-input--sm" placeholder="{{ __('finance.invoice_ui.amount_rp') }}" value="{{ $verification->pph_21_amount ?? 0 }}">
-                                </div>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label for="tax-notes" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('local_invoice.labels.tax_notes') }}</label>
-                            <textarea id="tax-notes" name="tax_notes" class="ui-textarea" rows="2" placeholder="{{ __('finance.invoice_ui.tax_notes') }}">{{ $verification->tax_notes ?? '' }}</textarea>
-                        </div>
-
-                        @if(!$isLocked)
-                            <div class="tw:flex tw:justify-end">
-                                <x-ui.button id="btn-submit-section-b" type="submit" variant="primary" size="sm">
-                                    <x-ui.icon name="save" size="sm" />
-                                    <span>{{ __('finance.actions.save_b') }}</span>
-                                </x-ui.button>
-                            </div>
-                        @endif
-                    </fieldset>
-                </form>
-            </x-ui.card>
+                @include('finance.invoices.partials._verification_workspace', [
+                    'invoice' => $invoice,
+                    'verification' => $verification,
+                    'isLocked' => $isLocked,
+                    'canDecide' => $canDecide,
+                    'canReject' => $canReject,
+                    'bank' => $bank,
+                    'latestRev' => $latestRev,
+                    'rupiah' => $rupiah,
+                    'regionalFormatter' => $regionalFormatter,
+                ])
             @endif
         </x-ui.record-pane>
     @endif
@@ -595,243 +338,3 @@
 </dialog>
 @endif
 @endsection
-
-@push('scripts')
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    // 1. Restore scroll position if previously stored before full page reload/redirect
-    const savedScroll = sessionStorage.getItem('finance_invoice_verify_scroll');
-    if (savedScroll !== null) {
-        sessionStorage.removeItem('finance_invoice_verify_scroll');
-        window.scrollTo({
-            top: parseInt(savedScroll, 10),
-            behavior: 'instant'
-        });
-    } else if (window.location.hash) {
-        const target = document.querySelector(window.location.hash);
-        if (target) {
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-    }
-
-    // Helper to toggle button loading state
-    function setBtnLoading(btn, isLoading, loadingText) {
-        if (!btn) return;
-        if (window.AdasiButton && typeof window.AdasiButton.startLoading === 'function') {
-            if (isLoading) {
-                window.AdasiButton.startLoading(btn, { text: loadingText });
-            } else {
-                window.AdasiButton.stopLoading(btn);
-            }
-            return;
-        }
-        if (isLoading) {
-            btn.dataset.originalHtml = btn.innerHTML;
-            btn.disabled = true;
-            btn.classList.add('disabled', 'tw:opacity-75');
-            btn.innerHTML = '<span class="ui-spinner tw:mr-1.5" aria-hidden="true"></span><span></span>';
-            btn.lastElementChild.textContent = loadingText;
-        } else {
-            if (btn.dataset.originalHtml) {
-                btn.innerHTML = btn.dataset.originalHtml;
-            }
-            btn.disabled = false;
-            btn.classList.remove('disabled', 'tw:opacity-75');
-        }
-    }
-
-    @if(!$isLocked)
-    // Helper to update approval button state
-    function updateApprovalButton(canApprove) {
-        const approveBtn = document.getElementById('btn-approve-ready-to-pay');
-        if (!approveBtn) return;
-        if (canApprove) {
-            approveBtn.removeAttribute('disabled');
-            approveBtn.disabled = false;
-            approveBtn.classList.remove('disabled', 'tw:cursor-not-allowed', 'tw:opacity-50');
-        } else {
-            approveBtn.setAttribute('disabled', 'disabled');
-            approveBtn.disabled = true;
-            approveBtn.classList.add('disabled', 'tw:cursor-not-allowed', 'tw:opacity-50');
-        }
-    }
-    // 2. AJAX Submission for Section A
-    const formSectionA = document.getElementById('form-verify-section-a');
-    if (formSectionA) {
-        formSectionA.addEventListener('submit', async function (e) {
-            e.preventDefault();
-            const submitBtn = document.getElementById('btn-submit-section-a') || formSectionA.querySelector('button[type="submit"]');
-            setBtnLoading(submitBtn, true, @js(__('finance.verification_ui.saving_a')));
-
-            try {
-                const response = await fetch(formSectionA.action, {
-                    method: 'POST',
-                    body: new FormData(formSectionA),
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json'
-                    }
-                });
-
-                const data = await response.json();
-
-                if (response.ok && data.success) {
-                    if (window.AdasiToast) {
-                        window.AdasiToast.success(data.message || @js(__('local_invoice.feedback.section_a_saved')));
-                    }
-                    updateApprovalButton(data.can_approve);
-
-                    // Smoothly guide user to Section B if section A passed
-                    if (data.is_section_a_passed) {
-                        const secB = document.getElementById('section-b');
-                        if (secB) {
-                            secB.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }
-                    }
-                } else {
-                    let errMsg = data.message || @js(__('finance.verification_ui.error_a'));
-                    if (data.errors) {
-                        const firstKey = Object.keys(data.errors)[0];
-                        if (firstKey && data.errors[firstKey][0]) {
-                            errMsg = data.errors[firstKey][0];
-                        }
-                    }
-                    if (window.AdasiToast) {
-                        window.AdasiToast.error(errMsg);
-                    } else {
-                        alert(errMsg);
-                    }
-                }
-            } catch (err) {
-                window.AdasiDebug?.error('Section A save error:', err);
-                sessionStorage.setItem('finance_invoice_verify_scroll', window.scrollY.toString());
-                formSectionA.submit();
-                return;
-            } finally {
-                setBtnLoading(submitBtn, false);
-            }
-        });
-    }
-
-    // 3. AJAX Submission for Section B
-    const formSectionB = document.getElementById('form-verify-section-b');
-    if (formSectionB) {
-        formSectionB.addEventListener('submit', async function (e) {
-            e.preventDefault();
-            const submitBtn = document.getElementById('btn-submit-section-b') || formSectionB.querySelector('button[type="submit"]');
-            setBtnLoading(submitBtn, true, @js(__('finance.verification_ui.saving_b')));
-
-            try {
-                const response = await fetch(formSectionB.action, {
-                    method: 'POST',
-                    body: new FormData(formSectionB),
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json'
-                    }
-                });
-
-                const data = await response.json();
-
-                if (response.ok && data.success) {
-                    if (window.AdasiToast) {
-                        window.AdasiToast.success(data.message || @js(__('local_invoice.feedback.section_b_saved')));
-                    }
-                    updateApprovalButton(data.can_approve);
-                } else {
-                    let errMsg = data.message || @js(__('finance.verification_ui.error_b'));
-                    if (data.errors) {
-                        const firstKey = Object.keys(data.errors)[0];
-                        if (firstKey && data.errors[firstKey][0]) {
-                            errMsg = data.errors[firstKey][0];
-                        }
-                    }
-                    if (window.AdasiToast) {
-                        window.AdasiToast.error(errMsg);
-                    } else {
-                        alert(errMsg);
-                    }
-                }
-            } catch (err) {
-                window.AdasiDebug?.error('Section B save error:', err);
-                sessionStorage.setItem('finance_invoice_verify_scroll', window.scrollY.toString());
-                formSectionB.submit();
-                return;
-            } finally {
-                setBtnLoading(submitBtn, false);
-            }
-        });
-    }
-    @endif
-
-    // 4. Auto-calculation for PPh 23
-    const pph23App = document.getElementById('pph23-app');
-    const pph23Base = document.getElementById('pph23-base');
-    const pph23Rate = document.getElementById('pph23-rate');
-    const pph23Amount = document.getElementById('pph23-amount');
-    const pph23Hint = document.getElementById('pph23-calc-hint');
-
-    if (pph23App && pph23Base && pph23Rate && pph23Amount) {
-        function formatRupiah(num) {
-            const raw = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
-            return window.AdasiPreferences?.displayNumber ? window.AdasiPreferences.displayNumber(raw, 'indonesian') : raw;
-        }
-
-        @if(!$isLocked)
-        function calculatePph23() {
-            if (!pph23App.checked) {
-                pph23Amount.value = '0.00';
-                if (pph23Hint) pph23Hint.textContent = '';
-                return;
-            }
-
-            const base = parseFloat(pph23Base.value) || 0;
-            const rate = parseFloat(pph23Rate.value) || 0;
-            const calculated = Math.round(base * (rate / 100) * 100) / 100;
-
-            pph23Amount.value = calculated.toFixed(2);
-        }
-
-        pph23App.addEventListener('change', function () {
-            if (pph23App.checked) {
-                if (!parseFloat(pph23Base.value)) {
-                    pph23Base.value = '{{ (float) $invoice->invoice_amount }}';
-                }
-                if (!parseFloat(pph23Rate.value)) {
-                    pph23Rate.value = '2';
-                }
-            }
-            calculatePph23();
-        });
-
-        pph23Base.addEventListener('input', calculatePph23);
-        pph23Rate.addEventListener('input', calculatePph23);
-
-        // Initial setup on load if checked
-        if (pph23App.checked) {
-            const currentAmt = parseFloat(pph23Amount.value) || 0;
-            if (currentAmt === 0) {
-                calculatePph23();
-            } else {
-                const base = parseFloat(pph23Base.value) || 0;
-                const rate = parseFloat(pph23Rate.value) || 0;
-                if (pph23Hint && base > 0 && rate > 0) {
-                    pph23Hint.textContent = @js(__('finance.verification_ui.automatic_pph')).replace(':rate', () => String(rate)).replace(':base', () => formatRupiah(base)).replace(':amount', () => formatRupiah(currentAmt));
-                }
-            }
-        }
-        @else
-        // Read-only calculation hint display
-        if (pph23App.checked) {
-            const currentAmt = parseFloat(pph23Amount.value) || 0;
-            const base = parseFloat(pph23Base.value) || 0;
-            const rate = parseFloat(pph23Rate.value) || 0;
-            if (pph23Hint && base > 0 && rate > 0) {
-                pph23Hint.textContent = @js(__('finance.verification_ui.applied_pph')).replace(':rate', () => String(rate)).replace(':base', () => formatRupiah(base)).replace(':amount', () => formatRupiah(currentAmt));
-            }
-        }
-        @endif
-    }
-});
-</script>
-@endpush

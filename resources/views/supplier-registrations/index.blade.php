@@ -6,14 +6,6 @@
 <div class="tw:grid tw:gap-3">
     <x-ui.grid-page-title :title="__('navigation.quick.registrations')" />
 
-    @if (session('success'))
-        <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
-    @endif
-
-    @if (session('error'))
-        <x-ui.alert tone="error">{{ session('error') }}</x-ui.alert>
-    @endif
-
     <div id="supplierRegistrationContainer" class="tw:grid tw:min-w-0 tw:gap-3" data-server-tabs-container>
         {{-- STATUS FILTER TABS: isi dirender server (_status_nav) dan ikut dikirim di setiap fragmen server tabs. --}}
         <x-ui.server-tab-nav :label="__('local_procurement.registration.nav_aria')">

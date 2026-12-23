@@ -90,7 +90,7 @@
             </x-slot:references>
             <x-slot:menu>
                 @if($latestPoDocument)
-                    <x-ui.grid-command-item :href="route('attachments.show', $latestPoDocument)" target="_blank" rel="noopener" icon="file-text">
+                    <x-ui.grid-command-item :href="route('attachments.show', $latestPoDocument)" data-pdf-preview icon="file-text">
                         {{ __('local_procurement.labels.po_pdf') }}
                     </x-ui.grid-command-item>
                 @endif

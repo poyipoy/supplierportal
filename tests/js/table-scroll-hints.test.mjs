@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readCssWithImports } from './helpers/read-css.mjs';
 import {
     syncStickyColumnOffsets,
     syncStickyScrollPadding,
@@ -8,7 +9,7 @@ import {
     syncTableScrollState,
 } from '../../resources/js/table-scroll-hints.js';
 
-const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+const css = readCssWithImports(new URL('../../resources/css/app.css', import.meta.url));
 
 function makeNode(tag, { classes = [], attrs = {}, width = 0, height = 0, colSpan = 1, children = [], parent = null } = {}) {
     const classSet = new Set(classes);

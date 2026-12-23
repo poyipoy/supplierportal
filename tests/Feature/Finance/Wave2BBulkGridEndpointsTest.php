@@ -131,6 +131,8 @@ class Wave2BBulkGridEndpointsTest extends TestCase
         $modalRes = $this->actingAs($this->finance)->get($modalUrl)->assertOk();
         $this->assertNoStoreHeader($modalRes->headers->get('Cache-Control'));
         $modalRes->assertSee('id="markPaidModal-'.$finalBatch->getRouteKey().'"', false);
+        $modalRes->assertSee('modal-dialog-scrollable', false);
+        $modalRes->assertSee('md:grid-cols-2', false);
 
         // Raw numeric batch ID -> 404
         $this->actingAs($this->finance)->get('/finance/drp-paid/'.$finalBatch->id.'/mark-paid-modal')->assertNotFound();

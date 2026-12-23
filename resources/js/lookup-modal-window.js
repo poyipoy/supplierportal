@@ -12,11 +12,21 @@
 
 import { isSafeLookupUrl } from './lookup-modal-helpers.js';
 
-export const LOOKUP_BLOCK_SIZE = 20;
+/**
+ * One block = one request. 50 is the server page ceiling (`LookupController::queryRules` / `LookupRegistry::MAX_PER_PAGE`)
+ * and equals MAX_WINDOW, so a window of up to 50 rows is a single request per query. Smaller blocks multiplied the
+ * requests of every filter change (up to 3) and exhausted the per-minute throttle of the lookup endpoints.
+ */
+export const LOOKUP_BLOCK_SIZE = 50;
+/** Rows shown before the dialog has measured how many fit. */
+export const LOOKUP_DEFAULT_WINDOW = 20;
 export const LOOKUP_WHEEL_ROWS = 3;
 const WHEEL_TICK_PX = 100;
 const MIN_WINDOW = 3;
 const MAX_WINDOW = 50;
+const RATE_LIMIT_DEFAULT_WAIT_S = 5;
+const RATE_LIMIT_MAX_WAIT_S = 60;
+const RATE_LIMIT_MAX_RETRIES = 3;
 
 function parentWorkspaceShell(win) {
     try {
@@ -41,6 +51,10 @@ export function openLookupUrl(rawUrl, { label = '', win = typeof window !== 'und
     const shell = parentWorkspaceShell(win);
     if (shell) {
         shell.openUrl(absUrl, label ? { label } : {});
+        return true;
+    }
+    if (typeof win.AdasiNavigateUrl === 'function') {
+        win.AdasiNavigateUrl(absUrl, label ? { label } : {});
         return true;
     }
     win.location.assign(absUrl);
@@ -73,6 +87,67 @@ export function lookupWheelTicks(event, carry = 0, pageHeight = 600) {
         next -= ticks * WHEEL_TICK_PX;
     }
     return { ticks, carry: next };
+}
+
+/** Seconds to wait after a 429: the server's `Retry-After`, bounded to the throttle window, with a safe default. */
+export function lookupRetryAfterSeconds(raw) {
+    const seconds = Math.ceil(Number(raw));
+    if (!Number.isFinite(seconds) || seconds <= 0) return RATE_LIMIT_DEFAULT_WAIT_S;
+    return Math.min(RATE_LIMIT_MAX_WAIT_S, seconds);
+}
+
+/**
+ * Fetch one lookup block. A 401/419 hands over to the session sync and aborts quietly; a 429 throws an error carrying
+ * `status` and `retryAfter` (seconds) so the dialog can wait instead of reporting a generic failure.
+ */
+export async function fetchLookupBlock(url, signal, { fetchImpl = (...args) => globalThis.fetch(...args), win = globalThis.window } = {}) {
+    const res = await fetchImpl(url, {
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin',
+        signal,
+    });
+    if (res.status === 401 || res.status === 419) {
+        win?.AdasiSessionSync?.handleActionResponse?.(res);
+        throw Object.assign(new Error('session'), { name: 'AbortError' });
+    }
+    if (res.status === 429) {
+        throw Object.assign(new Error('HTTP 429'), { status: 429, retryAfter: lookupRetryAfterSeconds(res.headers?.get?.('Retry-After')) });
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const payload = await res.json();
+    return { rows: Array.isArray(payload.rows) ? payload.rows : [], total: Number(payload.pagination?.total) || 0, payload };
+}
+
+/**
+ * Re-runs the query once the server's Retry-After has elapsed, at most `maxRetries` times in a row, so a throttled
+ * dialog recovers by itself without ever looping against the limiter. `schedule(error)` returns the seconds to wait,
+ * or null when the error is not a retryable 429 (the caller then shows its generic error).
+ */
+export function createLookupRateLimitRetry({ retry, setTimer = setTimeout, clearTimer = clearTimeout, maxRetries = RATE_LIMIT_MAX_RETRIES } = {}) {
+    let timer = null;
+    let attempts = 0;
+    const cancel = () => {
+        if (timer !== null) clearTimer(timer);
+        timer = null;
+    };
+    return Object.freeze({
+        cancel,
+        reset() {
+            cancel();
+            attempts = 0;
+        },
+        schedule(error) {
+            if (error?.status !== 429 || attempts >= maxRetries) return null;
+            attempts += 1;
+            const seconds = lookupRetryAfterSeconds(error.retryAfter);
+            cancel();
+            timer = setTimer(() => {
+                timer = null;
+                retry();
+            }, seconds * 1000);
+            return seconds;
+        },
+    });
 }
 
 /**

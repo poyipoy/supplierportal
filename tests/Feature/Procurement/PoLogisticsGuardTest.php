@@ -123,6 +123,7 @@ class PoLogisticsGuardTest extends TestCase
         $quotation2 = $this->createQuotation($pr2);
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation2), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ])

@@ -6,6 +6,7 @@ import { AdasiDropdown, bootAdasiDropdowns } from './adasi-dropdown.js';
 import { AdasiSelect, bootAdasiSelects } from './adasi-select.js';
 import { AdasiTooltip, bootAdasiTooltips } from './adasi-tooltip.js';
 import { AdasiTabs, bootAdasiTabs } from './adasi-tabs.js';
+import { bootPdfViewer } from './pdf-viewer.js';
 import { t } from './i18n.js';
 import Alpine from 'alpinejs';
 import { searchableFreeInput } from './searchable-free-input';
@@ -52,6 +53,7 @@ bootDialogDrag(document, window);
 bootAdasiDropdowns(document);
 bootAdasiTooltips(document);
 bootAdasiTabs(document);
+bootPdfViewer(window);
 Alpine.data('searchableSelect', searchableSelect);
 Alpine.data('searchableFreeInput', searchableFreeInput);
 Alpine.data('adasiFileUploadComponent', adasiFileUploadComponent);
@@ -86,6 +88,8 @@ const pageComponents = [
         })],
     ['[x-data^="adminMenuAccess"]', () => import('./pages/admin-menu-access')
         .then((module) => Alpine.data('adminMenuAccess', module.adminMenuAccess))],
+    ['[x-data^="profileAvatarForm"]', () => import('./profile-avatar-cropper')
+        .then((module) => Alpine.data('profileAvatarForm', module.profileAvatarForm))],
 ].filter(([selector]) => hasMarker(selector)).map(([, load]) => load());
 
 // Calendars initialize asynchronously (the engine itself is lazy), so this module loads on demand.
@@ -708,7 +712,23 @@ const bootImports = () => {
         const recordWorkspaceImport = import('./record-workspace').then(module => module.bootRecordWorkspaces(document));
         embedReadiness?.trackPromise?.(recordWorkspaceImport);
     }
+    if (hasMarker('[data-negotiation-workspace]')) {
+        const negotiationWorkspaceImport = import('./negotiation/workspace').then(module => module.bootNegotiationWorkspaces(document));
+        embedReadiness?.trackPromise?.(negotiationWorkspaceImport);
+    }
+    if (hasMarker('[data-negotiation-drawer]')) {
+        if (!window.AdasiNegotiationDrawerReady) {
+            window.AdasiNegotiationDrawerReady = import('./negotiation/drawer');
+            document.dispatchEvent(new Event('adasi:negotiation-drawer-ready'));
+        }
+    }
+    if (hasMarker('[data-qc-inspection-form]')) {
+        const qcInspectionFormImport = import('./qc-inspection-form').then(module => module.bootQcInspectionForm(document));
+        embedReadiness?.trackPromise?.(qcInspectionFormImport);
+    }
+    if (hasMarker('[data-finance-invoice-verification]')) import('./finance-invoice-verification').then(module => module.bootFinanceInvoiceVerification(document));
     if (hasMarker('[data-ui-browse-field], [data-ui-lookup-modal]')) import('./lookup-modal').then(module => module.bootLookupFields(document));
+    if (hasMarker('[data-security-password-form]')) import('./security-password-form').then(module => module.bootSecurityPasswordForm(document));
     if (hasMarker('form[data-login-splash-form]')) import('./auth-login-splash').then(module => module.bootAuthLoginSplashForms());
 };
 
@@ -759,6 +779,7 @@ document.addEventListener('adasi:server-tabs:updated', (event) => {
     if (root?.querySelector('[data-workbench-360]')) import('./workbench-360').then(module => module.bootWorkbench360(root));
     if (root?.querySelector('[data-adasi-chart-dialog]')) import('./chart-dialog').then(module => module.bootChartDialogs(root));
     if (root?.querySelector('[data-record-workspace]')) import('./record-workspace').then(module => module.bootRecordWorkspaces(root));
+    if (root?.querySelector('[data-finance-invoice-verification]')) import('./finance-invoice-verification').then(module => module.bootFinanceInvoiceVerification(root));
 });
 
 // Registered last so the synchronous DOM-ready work above completes first.

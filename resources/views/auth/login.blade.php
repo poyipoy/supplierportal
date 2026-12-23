@@ -61,8 +61,8 @@
                 type="email"
                 name="email"
                 x-ref="email"
-                class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:hover:border-outline-strong tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ (isset($errors) && $errors->has('email')) ? 'tw:border-error' : 'tw:border-outline' }}"
-                :class="{ 'tw:border-error': emailError || {{ $errors->has('email') ? 'true' : 'false' }}, 'tw:border-outline': !(emailError || {{ $errors->has('email') ? 'true' : 'false' }}) }"
+                class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-3 tw:text-ui-sm tw:text-on-surface tw:hover:border-outline-strong tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ (isset($errors) && $errors->has('email')) ? 'tw:border-error' : 'tw:border-outline-strong' }}"
+                :class="{ 'tw:border-error': emailError || {{ $errors->has('email') ? 'true' : 'false' }}, 'tw:border-outline-strong': !(emailError || {{ $errors->has('email') ? 'true' : 'false' }}) }"
                 placeholder="{{ __('common.fields.email') }}"
                 value="{{ old('email') }}"
                 autocomplete="username"
@@ -104,8 +104,8 @@
                 :type="visible ? 'text' : 'password'"
                 name="password"
                 x-ref="password"
-                class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:hover:border-outline-strong tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ (isset($errors) && $errors->has('password')) ? 'tw:border-error' : 'tw:border-outline' }}"
-                :class="{ 'tw:border-error': passwordError || {{ $errors->has('password') ? 'true' : 'false' }}, 'tw:border-outline': !(passwordError || {{ $errors->has('password') ? 'true' : 'false' }}) }"
+                class="ui-motion tw:h-11 tw:w-full tw:rounded-ui-sm tw:border tw:bg-surface tw:pl-10 tw:pr-11 tw:text-ui-sm tw:text-on-surface tw:hover:border-outline-strong tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary {{ (isset($errors) && $errors->has('password')) ? 'tw:border-error' : 'tw:border-outline-strong' }}"
+                :class="{ 'tw:border-error': passwordError || {{ $errors->has('password') ? 'true' : 'false' }}, 'tw:border-outline-strong': !(passwordError || {{ $errors->has('password') ? 'true' : 'false' }}) }"
                 placeholder="{{ __('auth.login.password') }}"
                 autocomplete="current-password"
                 enterkeyhint="done"
@@ -146,7 +146,7 @@
         </div>
     @endif
 
-    <button type="submit" data-login-submit-btn aria-label="{{ __('auth.login.sign_in') }}" class="ui-focus-ring ui-motion tw:mt-1 tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:hover:brightness-95 tw:active:brightness-90">
+    <button type="submit" data-login-submit-btn aria-label="{{ __('auth.login.sign_in') }}" class="ui-focus-ring ui-motion tw:mt-1 tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:brightness-95">
         <span class="ui-spinner" data-login-submit-spinner hidden aria-hidden="true"></span>
         <span data-login-submit-label>{{ __('auth.login.sign_in') }}</span>
     </button>

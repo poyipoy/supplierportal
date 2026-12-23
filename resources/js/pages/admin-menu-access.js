@@ -12,9 +12,10 @@
  */
 export function adminMenuAccess() {
     const STORAGE_KEY_WIDTH = 'adasi.menuAccess.leftWidth';
-    const MIN_LEFT_WIDTH = 260;
-    const MAX_LEFT_WIDTH = 480;
+    const DESKTOP_BREAKPOINT = 1024;
+    const MIN_LEFT_WIDTH = 0;
     const DEFAULT_LEFT_WIDTH = 320;
+    const SPLITTER_FALLBACK_WIDTH = 10;
 
     function readBootstrap() {
         const el = document.getElementById('menuAccessBootstrap');
@@ -56,6 +57,12 @@ export function adminMenuAccess() {
         mode: 'role', // 'role' | 'user'
         leftWidth: DEFAULT_LEFT_WIDTH,
         isDraggingSplitter: false,
+        viewportWidth: typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280,
+        splitContainerWidth: 0,
+        splitterTrackWidth: SPLITTER_FALLBACK_WIDTH,
+        resizeObserver: null,
+        windowResizeHandler: null,
+        dragCleanup: null,
 
         // Left pane — Roles
         roles: [],
@@ -115,7 +122,35 @@ export function adminMenuAccess() {
             this.roles = Array.isArray(data.roles) ? data.roles : [];
             this.selectedProfileKey = data.initialProfileKey || (this.roles[0]?.profile_key ?? null);
 
+            this.measureSplitBounds();
             this.restoreLeftWidth();
+
+            if (typeof this.$nextTick === 'function') {
+                this.$nextTick(() => {
+                    this.measureSplitBounds();
+                    if (this.leftWidth > this.maxLeftWidth) {
+                        this.leftWidth = this.maxLeftWidth;
+                    }
+                    const splitEl = this.$refs?.splitContainer;
+                    if (splitEl && typeof ResizeObserver === 'function') {
+                        this.resizeObserver = new ResizeObserver(() => {
+                            this.measureSplitBounds();
+                            if (this.leftWidth > this.maxLeftWidth) {
+                                this.leftWidth = this.maxLeftWidth;
+                            }
+                        });
+                        this.resizeObserver.observe(splitEl);
+                    }
+                });
+            }
+
+            this.windowResizeHandler = () => {
+                this.measureSplitBounds();
+                if (this.leftWidth > this.maxLeftWidth) {
+                    this.leftWidth = this.maxLeftWidth;
+                }
+            };
+            window.addEventListener('resize', this.windowResizeHandler, { passive: true });
 
             if (data.initialMatrix) {
                 this.applyMatrix(data.initialMatrix);
@@ -133,6 +168,11 @@ export function adminMenuAccess() {
         },
 
         destroy() {
+            this.dragCleanup?.();
+            this.resizeObserver?.disconnect();
+            if (this.windowResizeHandler) {
+                window.removeEventListener('resize', this.windowResizeHandler);
+            }
             if (this.beforeUnloadHandler) {
                 window.removeEventListener('beforeunload', this.beforeUnloadHandler);
             }
@@ -145,10 +185,71 @@ export function adminMenuAccess() {
         },
 
         // ─── Split Pane Resizing ───
+        get isDesktopSplit() {
+            return this.viewportWidth >= DESKTOP_BREAKPOINT;
+        },
+
+        get maxLeftWidth() {
+            const containerWidth = this.splitContainerWidth > 0
+                ? this.splitContainerWidth
+                : Math.max(360, this.viewportWidth - 64);
+            const splitterWidth = this.splitterTrackWidth > 0
+                ? this.splitterTrackWidth
+                : SPLITTER_FALLBACK_WIDTH;
+            return Math.max(1, Math.floor(containerWidth - splitterWidth));
+        },
+
+        get isLeftCollapsed() {
+            return this.isDesktopSplit && this.leftWidth <= MIN_LEFT_WIDTH;
+        },
+
+        get isRightCollapsed() {
+            return this.isDesktopSplit && this.leftWidth >= this.maxLeftWidth;
+        },
+
+        get splitterEdge() {
+            if (this.isLeftCollapsed) return 'start';
+            if (this.isRightCollapsed) return 'end';
+            return null;
+        },
+
+        get splitterValueText() {
+            return `${Math.round(this.leftWidth)}px`;
+        },
+
+        measureSplitBounds() {
+            if (typeof window !== 'undefined') {
+                this.viewportWidth = window.innerWidth || 1280;
+            }
+            const splitEl = this.$refs?.splitContainer;
+            if (!splitEl) {
+                return;
+            }
+            const splitWidth = Math.round(splitEl.getBoundingClientRect?.().width || 0);
+            if (splitWidth > 0) {
+                this.splitContainerWidth = splitWidth;
+            }
+            const splitterEl = this.$refs?.splitterEl || splitEl.querySelector?.('.ui-menu-access-splitter');
+            const splitterWidth = Math.round(splitterEl?.getBoundingClientRect?.().width || 0);
+            if (splitterWidth > 0) {
+                this.splitterTrackWidth = splitterWidth;
+            }
+        },
+
+        clearStoredLeftWidth() {
+            try {
+                window.localStorage.removeItem(STORAGE_KEY_WIDTH);
+            } catch {
+                // Storage unavailable
+            }
+        },
+
         restoreLeftWidth() {
+            this.measureSplitBounds();
             try {
                 const raw = Number.parseInt(window.localStorage.getItem(STORAGE_KEY_WIDTH) || '', 10);
-                if (Number.isFinite(raw) && raw >= MIN_LEFT_WIDTH && raw <= MAX_LEFT_WIDTH) {
+                const max = this.maxLeftWidth;
+                if (Number.isFinite(raw) && raw > MIN_LEFT_WIDTH && raw < max) {
                     this.leftWidth = raw;
                 }
             } catch {
@@ -156,53 +257,118 @@ export function adminMenuAccess() {
             }
         },
 
-        persistLeftWidth(width) {
-            const clamped = Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, Math.round(width)));
+        applyLeftWidth(width, { persist = true, clear = false } = {}) {
+            this.measureSplitBounds();
+            const max = this.maxLeftWidth;
+            const hasValue = width !== null && width !== undefined && String(width).trim() !== '';
+            const numeric = hasValue ? Number(width) : NaN;
+            const target = Number.isFinite(numeric) ? Math.round(numeric) : DEFAULT_LEFT_WIDTH;
+            const clamped = Math.max(MIN_LEFT_WIDTH, Math.min(max, target));
             this.leftWidth = clamped;
-            try {
-                window.localStorage.setItem(STORAGE_KEY_WIDTH, String(clamped));
-            } catch {
-                // Ignore storage quota issues
+
+            if (clear || (persist && (clamped <= MIN_LEFT_WIDTH || clamped >= max))) {
+                this.clearStoredLeftWidth();
+            } else if (persist) {
+                try {
+                    window.localStorage.setItem(STORAGE_KEY_WIDTH, String(clamped));
+                } catch {
+                    // Ignore storage quota issues
+                }
             }
+            return clamped;
+        },
+
+        persistLeftWidth(width) {
+            return this.applyLeftWidth(width, { persist: true });
+        },
+
+        resetSplitterWidth() {
+            const applied = this.applyLeftWidth(DEFAULT_LEFT_WIDTH, { persist: false, clear: true });
+            this.announce(`${applied}px`);
+            return applied;
         },
 
         startSplitterDrag(event) {
-            const splitEl = this.$refs.splitContainer;
-            if (!splitEl) {
+            const splitEl = this.$refs?.splitContainer;
+            if (!splitEl || !this.isDesktopSplit) {
+                return;
+            }
+            if (event.button !== undefined && event.button !== 0) {
                 return;
             }
             event.preventDefault();
+            this.dragCleanup?.();
+            this.measureSplitBounds();
             this.isDraggingSplitter = true;
-            const rect = splitEl.getBoundingClientRect();
+
+            const splitterEl = this.$refs?.splitterEl || event.currentTarget;
+            const pointerId = event.pointerId;
+            const startX = event.touches ? event.touches[0].clientX : event.clientX;
+            const startWidth = this.leftWidth;
+            let latestWidth = startWidth;
 
             const onMove = (moveEvent) => {
                 const clientX = moveEvent.touches ? moveEvent.touches[0].clientX : moveEvent.clientX;
-                this.persistLeftWidth(clientX - rect.left);
+                latestWidth = this.applyLeftWidth(startWidth + (clientX - startX), { persist: false });
             };
-            const onUp = () => {
+            const finish = () => {
                 this.isDraggingSplitter = false;
                 window.removeEventListener('pointermove', onMove);
-                window.removeEventListener('pointerup', onUp);
+                window.removeEventListener('pointerup', finish);
+                window.removeEventListener('pointercancel', finish);
+                window.removeEventListener('blur', finish);
+                splitterEl?.removeEventListener?.('lostpointercapture', finish);
+                this.dragCleanup = null;
+                try {
+                    if (pointerId !== undefined && pointerId !== null && splitterEl?.hasPointerCapture?.(pointerId)) {
+                        splitterEl.releasePointerCapture(pointerId);
+                    }
+                } catch {
+                    // Ignore pointer capture release failures
+                }
+                this.applyLeftWidth(latestWidth, { persist: true });
             };
 
+            this.dragCleanup = finish;
             window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointerup', finish);
+            window.addEventListener('pointercancel', finish);
+            window.addEventListener('blur', finish);
+            splitterEl?.addEventListener?.('lostpointercapture', finish, { once: true });
+            try {
+                if (pointerId !== undefined && pointerId !== null) {
+                    splitterEl?.setPointerCapture?.(pointerId);
+                }
+            } catch {
+                // Ignore pointer capture failures
+            }
         },
 
         handleSplitterKeydown(event) {
+            if (!this.isDesktopSplit) {
+                return;
+            }
             const step = event.shiftKey ? 40 : 16;
+            let applied = null;
             if (event.key === 'ArrowLeft') {
                 event.preventDefault();
-                this.persistLeftWidth(this.leftWidth - step);
+                applied = this.applyLeftWidth(this.leftWidth - step, { persist: true });
             } else if (event.key === 'ArrowRight') {
                 event.preventDefault();
-                this.persistLeftWidth(this.leftWidth + step);
+                applied = this.applyLeftWidth(this.leftWidth + step, { persist: true });
             } else if (event.key === 'Home') {
                 event.preventDefault();
-                this.persistLeftWidth(MIN_LEFT_WIDTH);
+                applied = this.applyLeftWidth(MIN_LEFT_WIDTH, { persist: true });
             } else if (event.key === 'End') {
                 event.preventDefault();
-                this.persistLeftWidth(MAX_LEFT_WIDTH);
+                applied = this.applyLeftWidth(this.maxLeftWidth, { persist: true });
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                this.resetSplitterWidth();
+                return;
+            }
+            if (applied !== null) {
+                this.announce(`${applied}px`);
             }
         },
 

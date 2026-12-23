@@ -9,6 +9,8 @@
     $snapshots = $po->referencePriceSnapshots;
     $num = fn ($value) => $value === null ? '—' : \App\Support\NumberFormat::maxDecimals($value, 4);
     $money = fn ($value) => $value === null ? '—' : $regionalFormatter->groupedDecimal($value, 4);
+    // PO-source dialogs are collected here and printed after the table (a <dialog> must not sit in a <td>).
+    $sourceDialogs = new \ArrayObject;
 @endphp
 <x-ui.card :title="__($rp.'.snapshot.title')" id="sec-reference-price" class="tw:min-w-0 tw:scroll-mt-24" data-reference-snapshot-panel>
     @if($snapshots->isEmpty())
@@ -85,6 +87,9 @@
                                         'mainSources' => $mainSources,
                                         'altSources' => $altSources,
                                         'currencyLabel' => $snapshot->po_currency,
+                                        'dialogKey' => $snapshot->id,
+                                        'material' => $snapshot->award?->prItem?->material_name,
+                                        'dialogSink' => $sourceDialogs,
                                         'fmt' => $num,
                                         'fmtPrice' => $money,
                                     ])
@@ -119,3 +124,4 @@
         </div>
     @endif
 </x-ui.card>
+{!! implode('', $sourceDialogs->getArrayCopy()) !!}

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\BusinessRuleException;
 use App\Http\Requests\Department\MoveDepartmentMemberRequest;
 use App\Http\Requests\Department\StoreDepartmentRequest;
 use App\Http\Requests\Department\UpdateDepartmentRequest;
@@ -17,10 +18,14 @@ use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
 use App\Support\Grid\GridEloquentFilters;
 use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridInlineBatch;
+use App\Support\Grid\GridInlineConflictException;
+use App\Support\Grid\GridInlineVersion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
+use App\Support\HashidCodec;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +33,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class DepartmentController extends Controller
@@ -80,6 +88,15 @@ class DepartmentController extends Controller
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $routePrefix = $this->routePrefix($request);
         $headCandidates = $this->departments->eligibleHeadCandidates();
+        $headOptions = $headCandidates->map(static function (Employee $candidate): array {
+            $originDept = $candidate->departmentRef?->name ?? $candidate->department;
+
+            return [
+                'value' => $candidate->hash,
+                'label' => $candidate->name,
+                ...($originDept ? ['sublabel' => $originDept] : []),
+            ];
+        })->values()->all();
 
         $initialFilters = [];
         if ($status !== '') {
@@ -92,7 +109,7 @@ class DepartmentController extends Controller
         return view('departments.index', [
             'pageSize' => $pageSize,
             'tableViewPayload' => TableViewRegistry::ssrPayload($request->user(), 'departments.index', $request),
-            'gridColumns' => $this->gridColumnDefinitions(),
+            'gridColumns' => $this->gridColumnDefinitions($headOptions),
             'initialSearch' => $search,
             'initialFilters' => $initialFilters,
             'headCandidates' => $headCandidates,
@@ -137,106 +154,248 @@ class DepartmentController extends Controller
 
         $response = GridResponse::fromPage(
             page: $page,
-            rowMapper: static function (Department $dept) use ($request, $routePrefix): array {
-                $showUrl = PortalPath::routePath($routePrefix.'.show', $dept, $request);
-                $updateUrl = PortalPath::routePath($routePrefix.'.update', $dept, $request);
-                $statusUrl = PortalPath::routePath($routePrefix.'.status', $dept, $request);
-                $destroyUrl = PortalPath::routePath($routePrefix.'.destroy', $dept, $request);
-
-                $nameBadges = [];
-                if ($dept->dept_head_approval_mode && $dept->dept_head_approval_mode !== Department::DEPT_HEAD_MODE_DEFAULT) {
-                    $nameBadges[] = [
-                        'label' => Department::deptHeadModeLabel($dept->dept_head_approval_mode),
-                        'tone' => $dept->dept_head_approval_mode === Department::DEPT_HEAD_MODE_REQUIRED ? 'warning' : 'info',
-                    ];
-                }
-
-                $isInvalidHead = $dept->hasInvalidHead();
-                $headCell = $dept->head
-                    ? GridCells::text(
-                        raw: $dept->head->name,
-                        formatted: $dept->head->name,
-                        subtitle: $isInvalidHead ? __('departments.status.invalid_head') : null,
-                        subtitleTone: $isInvalidHead ? 'warning' : null,
-                    )
-                    : GridCells::text(null, __('departments.status.no_head'));
-
-                $activeCount = (int) ($dept->active_employees_count ?? 0);
-
-                return GridResponse::row(
-                    id: $dept->getRouteKey(),
-                    cells: [
-                        'name' => GridCells::link(
-                            raw: $dept->name,
-                            href: $showUrl,
-                            formatted: $dept->name,
-                            badges: $nameBadges,
-                        ),
-                        'head_name' => $headCell,
-                        'active_members' => GridCells::number($activeCount, number_format($activeCount), 0),
-                        'status' => GridCells::status(
-                            raw: $dept->is_active ? 'active' : 'inactive',
-                            label: __($dept->is_active ? 'departments.status.active' : 'departments.status.inactive'),
-                            tone: $dept->is_active ? 'success' : 'neutral',
-                        ),
-                    ],
-                    actions: [
-                        GridAction::make(
-                            key: 'detail',
-                            label: __('departments.actions.detail'),
-                            url: $showUrl,
-                            primary: true,
-                            icon: 'eye',
-                        ),
-                        GridAction::make(
-                            key: 'edit_department',
-                            label: __('departments.actions.edit'),
-                            url: $updateUrl,
-                            method: 'PUT',
-                            tone: 'default',
-                            icon: 'pencil',
-                        ),
-                        GridAction::make(
-                            key: 'toggle_department_status',
-                            label: __($dept->is_active ? 'departments.actions.deactivate' : 'departments.actions.activate'),
-                            url: $statusUrl,
-                            method: 'PATCH',
-                            tone: $dept->is_active ? 'warning' : 'success',
-                            icon: $dept->is_active ? 'pause-circle' : 'play-circle',
-                        ),
-                        GridAction::make(
-                            key: 'delete_department',
-                            label: __('departments.actions.delete'),
-                            url: $destroyUrl,
-                            method: 'DELETE',
-                            tone: 'danger',
-                            confirm: true,
-                            confirmTitle: __('departments.confirm.delete_title'),
-                            confirmMessage: __('departments.confirm.delete_text', ['name' => $dept->name]),
-                            icon: 'trash-2',
-                        ),
-                    ],
-                    mmtRef: $dept->name,
-                    extraMeta: [
-                        'department' => [
-                            'hash' => $dept->hash,
-                            'name' => $dept->name,
-                            'head_hash' => $dept->hasValidHead() ? ($dept->head?->hash ?? '') : '',
-                            'head_name' => $dept->hasValidHead() ? ($dept->head?->name ?? '') : '',
-                            'has_invalid_head' => $isInvalidHead,
-                            'dept_head_approval_mode' => $dept->deptHeadApprovalMode(),
-                            'is_active' => (bool) $dept->is_active,
-                            'update_url' => $updateUrl,
-                            'status_url' => $statusUrl,
-                        ],
-                    ],
-                );
-            },
+            rowMapper: fn (Department $dept): array => $this->mapGridRow($dept, $request, $routePrefix),
         );
 
         PurchasingNavigation::rememberRowWindow($routePrefix.'.index', $response->rows);
 
         return $response;
+    }
+
+    public function inlineUpdate(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Department::class);
+
+        $routePrefix = $this->routePrefix($request);
+        $entries = GridInlineBatch::parse($request, ['name', 'head_name', 'status'], GridInlineBatch::ID_HASHID);
+
+        return GridInlineBatch::execute($entries, function (array $entry) use ($request, $routePrefix): array {
+            /** @var Department $department */
+            $department = Department::query()
+                ->with([
+                    'head:id,user_id,name,department,department_id,is_active',
+                    'head.user:id,name,email,is_active,account_status',
+                    'head.departmentRef:id,name',
+                ])
+                ->withCount(['activeEmployees', 'employees'])
+                ->whereKey($entry['modelId'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            Gate::authorize('update', $department);
+            $changes = $entry['changes'];
+            if (array_key_exists('status', $changes)) {
+                Gate::authorize('toggleStatus', $department);
+            }
+
+            $snapshot = $this->inlineSnapshot($department);
+            if (! GridInlineVersion::matches($entry['version'], $department, $snapshot)) {
+                throw new GridInlineConflictException(
+                    __('table.inline.conflict_message'),
+                    $this->mapGridRow($department, $request, $routePrefix),
+                );
+            }
+
+            $headChanged = array_key_exists('head_name', $changes);
+            $nextName = array_key_exists('name', $changes)
+                ? Department::normalizeName((string) ($changes['name'] ?? ''))
+                : $department->name;
+            $nextHeadId = $department->head_employee_id !== null ? (int) $department->head_employee_id : null;
+
+            if ($headChanged) {
+                $rawHead = $changes['head_name'];
+                $trimmedHead = is_string($rawHead) ? trim($rawHead) : '';
+                if ($rawHead === null || $trimmedHead === '') {
+                    $nextHeadId = null;
+                } else {
+                    $decodedHeadId = is_string($rawHead) ? HashidCodec::decode($trimmedHead) : null;
+                    if ($decodedHeadId === null || ! Employee::query()->whereKey($decodedHeadId)->exists()) {
+                        throw ValidationException::withMessages([
+                            'head_name' => [__('departments.validation.head_invalid')],
+                        ]);
+                    }
+                    $nextHeadId = $decodedHeadId;
+                }
+            }
+
+            $statusChanged = array_key_exists('status', $changes);
+            $validated = Validator::make([
+                'name' => $nextName,
+                'status' => $statusChanged ? trim((string) ($changes['status'] ?? '')) : ($department->is_active ? 'active' : 'inactive'),
+            ], [
+                'name' => ['required', 'string', 'max:100'],
+                'status' => ['required', Rule::in(['active', 'inactive'])],
+            ])->validate();
+
+            $working = $department;
+            if (array_key_exists('name', $changes) || $headChanged) {
+                try {
+                    $working = $this->departments->update(
+                        $working,
+                        $validated['name'],
+                        $nextHeadId,
+                        $request->user(),
+                        null,
+                        skipUnchangedHeadValidation: ! $headChanged,
+                    );
+                } catch (ValidationException $e) {
+                    if (array_key_exists('head_employee_id', $e->errors())) {
+                        GridInlineBatch::rethrowMappedValidation($e->errors(), ['head_employee_id' => 'head_name']);
+                    }
+                    throw $e;
+                }
+            }
+
+            if ($statusChanged) {
+                try {
+                    $working = $this->departments->setActive(
+                        $working,
+                        $validated['status'] === 'active',
+                        $request->user(),
+                    );
+                } catch (BusinessRuleException $e) {
+                    throw ValidationException::withMessages([
+                        'status' => [$e->getMessage()],
+                    ]);
+                }
+            }
+
+            $fresh = $working->fresh([
+                'head:id,user_id,name,department,department_id,is_active',
+                'head.user:id,name,email,is_active,account_status',
+                'head.departmentRef:id,name',
+            ]);
+            $fresh?->loadCount(['activeEmployees', 'employees']);
+
+            return $this->mapGridRow($fresh ?? $working, $request, $routePrefix);
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function inlineSnapshot(Department $dept): array
+    {
+        return [
+            'name' => (string) $dept->name,
+            'head_name' => $dept->head?->hash,
+            'status' => $dept->is_active ? 'active' : 'inactive',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function mapGridRow(Department $dept, Request $request, string $routePrefix): array
+    {
+        $showUrl = PortalPath::routePath($routePrefix.'.show', $dept, $request);
+        $updateUrl = PortalPath::routePath($routePrefix.'.update', $dept, $request);
+        $statusUrl = PortalPath::routePath($routePrefix.'.status', $dept, $request);
+        $destroyUrl = PortalPath::routePath($routePrefix.'.destroy', $dept, $request);
+
+        $nameBadges = [];
+        if ($dept->dept_head_approval_mode && $dept->dept_head_approval_mode !== Department::DEPT_HEAD_MODE_DEFAULT) {
+            $nameBadges[] = [
+                'label' => Department::deptHeadModeLabel($dept->dept_head_approval_mode),
+                'tone' => $dept->dept_head_approval_mode === Department::DEPT_HEAD_MODE_REQUIRED ? 'warning' : 'info',
+            ];
+        }
+
+        $isInvalidHead = $dept->hasInvalidHead();
+        $headCell = $dept->head
+            ? GridCells::text(
+                raw: $dept->head->name,
+                formatted: $dept->head->name,
+                subtitle: $isInvalidHead ? __('departments.status.invalid_head') : null,
+                subtitleTone: $isInvalidHead ? 'warning' : null,
+            )
+            : GridCells::text(null, __('departments.status.no_head'));
+
+        $activeCount = (int) ($dept->active_employees_count ?? 0);
+        $snapshot = $this->inlineSnapshot($dept);
+        $extraOptions = [];
+        if ($dept->head !== null && $isInvalidHead) {
+            $extraOptions['head_name'] = [[
+                'value' => $dept->head->hash,
+                'label' => $dept->head->name.' ('.__('departments.status.invalid_head').')',
+            ]];
+        }
+
+        return GridResponse::row(
+            id: $dept->getRouteKey(),
+            cells: [
+                'name' => GridCells::link(
+                    raw: $dept->name,
+                    href: $showUrl,
+                    formatted: $dept->name,
+                    badges: $nameBadges,
+                ),
+                'head_name' => $headCell,
+                'active_members' => GridCells::number($activeCount, number_format($activeCount), 0),
+                'status' => GridCells::status(
+                    raw: $dept->is_active ? 'active' : 'inactive',
+                    label: __($dept->is_active ? 'departments.status.active' : 'departments.status.inactive'),
+                    tone: $dept->is_active ? 'success' : 'neutral',
+                ),
+            ],
+            actions: [
+                GridAction::make(
+                    key: 'detail',
+                    label: __('departments.actions.detail'),
+                    url: $showUrl,
+                    primary: true,
+                    icon: 'eye',
+                ),
+                GridAction::make(
+                    key: 'edit_department',
+                    label: __('departments.actions.edit'),
+                    url: $updateUrl,
+                    method: 'PUT',
+                    tone: 'default',
+                    icon: 'pencil',
+                ),
+                GridAction::make(
+                    key: 'toggle_department_status',
+                    label: __($dept->is_active ? 'departments.actions.deactivate' : 'departments.actions.activate'),
+                    url: $statusUrl,
+                    method: 'PATCH',
+                    tone: $dept->is_active ? 'warning' : 'success',
+                    icon: $dept->is_active ? 'pause-circle' : 'play-circle',
+                ),
+                GridAction::make(
+                    key: 'delete_department',
+                    label: __('departments.actions.delete'),
+                    url: $destroyUrl,
+                    method: 'DELETE',
+                    tone: 'danger',
+                    confirm: true,
+                    confirmTitle: __('departments.confirm.delete_title'),
+                    confirmMessage: __('departments.confirm.delete_text', ['name' => $dept->name]),
+                    icon: 'trash-2',
+                ),
+            ],
+            mmtRef: $dept->name,
+            extraMeta: [
+                'department' => [
+                    'hash' => $dept->hash,
+                    'name' => $dept->name,
+                    'head_hash' => $dept->hasValidHead() ? ($dept->head?->hash ?? '') : '',
+                    'head_name' => $dept->hasValidHead() ? ($dept->head?->name ?? '') : '',
+                    'has_invalid_head' => $isInvalidHead,
+                    'dept_head_approval_mode' => $dept->deptHeadApprovalMode(),
+                    'is_active' => (bool) $dept->is_active,
+                    'update_url' => $updateUrl,
+                    'status_url' => $statusUrl,
+                ],
+                'inline' => [
+                    'editable' => Gate::allows('update', $dept),
+                    'version' => GridInlineVersion::token($dept, $snapshot),
+                    'values' => $snapshot,
+                    'disabled_fields' => [],
+                    ...($extraOptions !== [] ? ['extra_options' => $extraOptions] : []),
+                ],
+            ],
+        );
     }
 
     public function show(Request $request, Department $department, UserPreferenceService $preferences): View|JsonResponse
@@ -549,10 +708,16 @@ class DepartmentController extends Controller
     }
 
     /**
+     * @param  list<array<string, mixed>>  $headOptions
      * @return list<array<string, mixed>>
      */
-    private function gridColumnDefinitions(): array
+    private function gridColumnDefinitions(array $headOptions = []): array
     {
+        $statusOptions = [
+            ['value' => 'active', 'label' => __('departments.status.active'), 'tone' => 'success'],
+            ['value' => 'inactive', 'label' => __('departments.status.inactive'), 'tone' => 'neutral'],
+        ];
+
         return [
             [
                 'field' => 'name',
@@ -566,6 +731,12 @@ class DepartmentController extends Controller
                 'filter' => 'text',
                 'flex' => 1.4,
                 'minWidth' => 210,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'required' => true,
+                    'maxLength' => 100,
+                ],
             ],
             [
                 'field' => 'head_name',
@@ -575,6 +746,14 @@ class DepartmentController extends Controller
                 'filter' => 'text',
                 'flex' => 1.2,
                 'minWidth' => 180,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'searchable' => true,
+                    'nullable' => true,
+                    'nullLabel' => __('departments.status.no_head'),
+                    'options' => $headOptions,
+                ],
             ],
             [
                 'field' => 'active_members',
@@ -598,6 +777,12 @@ class DepartmentController extends Controller
                 ],
                 'width' => 145,
                 'minWidth' => 120,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'required' => true,
+                    'options' => $statusOptions,
+                ],
             ],
             [
                 'field' => 'actions',

@@ -61,17 +61,17 @@ class FlushSurfaceComponentsTest extends TestCase
             ],
             'tab_list' => [
                 'blade' => '<x-ui.tab-list label="Tabs" active="a" :tabs="[[\'id\' => \'a\', \'label\' => \'A\', \'count\' => 3], [\'id\' => \'b\', \'label\' => \'B\']]" />',
-                'flush_has' => ['ui-tab-strip', 'ui-flush-edge', 'tw:min-h-[2.5rem]', 'tw:border-b-[2.5px]', 'tw:text-[0.875rem]', 'tw:min-w-[1.5rem]'],
-                'flush_lacks' => ['tw:bg-surface-container', 'tw:border-b-2'],
+                'flush_has' => ['ui-tab-strip', 'ui-flush-edge', 'tw:min-h-[2.5rem]', 'tw:border-b-2', 'tw:text-[0.875rem]', 'ui-tab-strip__count--neutral', 'ui-tab-strip__count--selected'],
+                'flush_lacks' => ['tw:bg-surface-container', 'tw:border-b-[2.5px]', 'tw:rounded-full'],
                 'card_has' => ['tw:bg-surface-container', 'tw:text-ui-xs'],
-                'card_lacks' => ['ui-tab-strip', 'tw:border-b-[2.5px]'],
+                'card_lacks' => ['ui-tab-strip', 'tw:border-b-2'],
             ],
             'server_tab_nav' => [
                 'blade' => '<x-ui.server-tab-nav label="Queue"><a href="#a" class="{{ \App\Support\Ui\ServerTabNav::linkClass(\'tw:text-ui-xs\') }}" aria-current="page">All <span class="{{ \App\Support\Ui\ServerTabNav::countClass(\'tw:px-1.5 tw:py-0.5 tw:text-ui-xs\') }}">1</span></a></x-ui.server-tab-nav>',
-                'flush_has' => ['ui-server-tab-nav', 'ui-flush-edge', 'tw:min-h-[2.5rem]', 'tw:border-b-[2.5px]', 'tw:text-[0.875rem]', 'tw:min-w-[1.5rem]'],
-                'flush_lacks' => ['tw:bg-surface-container', 'tw:border-b-2'],
+                'flush_has' => ['ui-server-tab-nav', 'ui-flush-edge', 'tw:min-h-[2.5rem]', 'tw:border-b-2', 'tw:text-[0.875rem]', 'ui-tab-strip__count--selected'],
+                'flush_lacks' => ['tw:bg-surface-container', 'tw:border-b-[2.5px]', 'tw:rounded-full'],
                 'card_has' => ['tw:bg-surface-container', 'tw:text-ui-xs'],
-                'card_lacks' => ['ui-server-tab-nav', 'tw:border-b-[2.5px]'],
+                'card_lacks' => ['ui-server-tab-nav', 'tw:border-b-2'],
             ],
         ];
 
@@ -106,11 +106,14 @@ class FlushSurfaceComponentsTest extends TestCase
 
         config(['ui.flush_layout.enabled' => true]);
         $masterFlush = view('finance.master-invoices._status_nav', $masterData)->render();
-        $this->assertStringContainsString('tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-bold', $masterFlush);
-        $this->assertStringContainsString('tw:group-aria-[current=page]:bg-primary tw:group-aria-[current=page]:text-primary-foreground', $masterFlush);
+        $this->assertStringContainsString('tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-semibold', $masterFlush);
+        $this->assertStringContainsString('ui-tab-strip__count--selected tw:group-aria-[current=page]:font-semibold', $masterFlush);
+        $this->assertStringContainsString('ui-tab-strip__count--neutral', $masterFlush);
         $this->assertStringContainsString('tw:bg-warning-container tw:text-on-warning-container', $masterFlush);
         $this->assertStringContainsString('tw:bg-success-container tw:text-on-success-container', $masterFlush);
+        $this->assertStringNotContainsString('tw:bg-surface-container-high', $masterFlush);
         $this->assertStringNotContainsString('tw:aria-[current=page]:bg-primary', $masterFlush);
+        $this->assertStringNotContainsString('tw:group-aria-[current=page]:bg-primary', $masterFlush);
 
         config(['ui.flush_layout.enabled' => false]);
         $masterCard = view('finance.master-invoices._status_nav', $masterData)->render();
@@ -141,6 +144,6 @@ class FlushSurfaceComponentsTest extends TestCase
         ])->render();
         $this->assertStringContainsString(ServerTabNav::FLUSH_EMBEDDED_NAV, $localFlush);
         $this->assertStringNotContainsString('ui-tab-strip-host', $localFlush);
-        $this->assertStringContainsString('tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-bold', $localFlush);
+        $this->assertStringContainsString('tw:aria-[current=page]:border-primary tw:aria-[current=page]:font-semibold', $localFlush);
     }
 }

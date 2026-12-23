@@ -868,12 +868,28 @@ test('programmatic focusin during RELEASED does not cut fade early while pointer
     assert.equal(e.window.AdasiAuthSplash.state, 'REMOVED');
 });
 
-test('auth-splash.css exits with ease-out and disables transition under reduced motion', () => {
+test('auth-splash.css exits with ease-out, adapts dark background, and disables transition under reduced motion', () => {
     const cssPath = new URL('../../resources/css/auth-splash.css', import.meta.url);
     const css = readFileSync(cssPath, 'utf8');
     const splashRule = css.match(/\.auth-splash\s*\{[\s\S]*?\}/);
     assert.ok(splashRule, '.auth-splash rule must exist');
     assert.equal(splashRule[0].includes('transition-timing-function: ease-out;'), true);
+    assert.match(css, /:root\[data-theme="dark"\]\s+\.auth-splash\s*\{[^}]*--splash-bg:\s*var\(--ui-workspace-bg,\s*#14171B\);/s);
     assert.equal(css.includes('@media (prefers-reduced-motion: reduce)'), true);
     assert.equal(css.includes('.auth-splash { transition: none; }'), true);
+});
+
+test('dark theme swaps splash media away from white-backed animation to transparent wordmark fallback', () => {
+    const e = environment({ mode: 'native-login', body: false, minVisible: '600', mediaComplete: true });
+    e.document.documentElement.dataset.theme = 'dark';
+    e.document.body = e.root;
+    e.root.appendChild(e.overlay);
+    e.root.appendChild(e.workspace);
+    e.mutate();
+    assert.equal(e.window.AdasiAuthSplash.state, 'WAITING');
+    assert.equal(e.media.getAttribute('src'), FALLBACK_SRC);
+    e.parsed();
+    e.mediaLoad(384);
+    e.advance(632);
+    assert.equal(e.window.AdasiAuthSplash.state, 'RELEASED');
 });

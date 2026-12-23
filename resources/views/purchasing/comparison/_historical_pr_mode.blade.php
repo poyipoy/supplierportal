@@ -16,8 +16,8 @@
     $pca = 'purchasing.comparison_analytics';
     $prPlotClass = $isFlushPr ? 'tw:h-56' : 'tw:h-72';
     $prModeButtonClass = $isFlushPr
-        ? 'ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:not-aria-pressed:hover:bg-surface-container tw:aria-pressed:bg-primary tw:aria-pressed:text-primary-foreground'
-        : 'ui-focus-ring tw:min-h-8 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:bg-primary tw:aria-pressed:text-primary-foreground';
+        ? 'ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:not-aria-pressed:hover:bg-surface-container tw:aria-pressed:bg-button-primary tw:aria-pressed:text-button-primary-foreground'
+        : 'ui-focus-ring tw:min-h-8 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:bg-button-primary tw:aria-pressed:text-button-primary-foreground';
 @endphp
 
 @php ob_start(); @endphp
@@ -112,8 +112,6 @@
     id="historicalPrWorkbench360"
     :company-bar="false"
     :default-ratio="52"
-    :min-ratio="20"
-    :max-ratio="70"
     grid-id="historicalPrHistoryGrid"
     :splitter-label="__($pca.'.resize_panes')"
     class="ui-comparison-workbench ui-comparison-workbench--pr"

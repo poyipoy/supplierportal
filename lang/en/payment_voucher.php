@@ -164,7 +164,7 @@ return [
         'void_help' => 'Voiding marks this numbered voucher as Cancelled with an immutable reason and audit log.',
         'void_confirm_title' => 'Void Payment Voucher?',
         'void_confirm_text' => 'Voucher :number will be marked Cancelled permanently. Use Duplicate if you need a corrected voucher.',
-        'bank_preview_missing' => 'Selected Supplier does not have a verified bank account; verify the bank account in Vendor Master or use Manual Payee.',
+        'bank_preview_missing' => 'Selected Supplier does not have a verified bank account. Verify the bank account in Vendor Master or use Manual Payee.',
     ],
     'feedback' => [
         'export_queued' => 'Payment Voucher export queued. Track it in Export History.',

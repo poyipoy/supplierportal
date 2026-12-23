@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readCssWithImports } from './helpers/read-css.mjs';
 import {
     bootEmbedReadiness,
     createEmbedReadinessController,
@@ -28,12 +29,16 @@ import {
     DEFAULT_MAX_PINNED_SESSIONS,
     DEFAULT_MAX_RECENTLY_CLOSED,
     DEFAULT_SHORTCUTS_WEIGHTS,
+    formatDirtyExitConfirm,
     formatSessionContextHint,
     formatSessionDuplicateBadge,
+    forwardSignalStateToFrames,
+    forwardSignalToFrames,
     isDownloadOrBinaryUrl,
     isNonMutatingPostUrl,
     isSameOriginUrl,
     isTopLevelOnlyUrl,
+    capUsageMap,
     mergeWorkspaceShortcutsState,
     MIN_SHORTCUTS_PANE_WIDTH_PX,
     normalizeShortcutsLayout,
@@ -1372,7 +1377,7 @@ test('workspace-shell.js wires bottom-dock minimize/restore, narrow sliver class
 test('workspace and page transitions run ease-in enter and ease-out exit simultaneously over page fade duration', () => {
     const testDir = dirname(fileURLToPath(import.meta.url));
     const shellCss = readFileSync(resolve(testDir, '../../resources/css/workspace-shell.css'), 'utf8');
-    const appCss = readFileSync(resolve(testDir, '../../resources/css/app.css'), 'utf8');
+    const appCss = readCssWithImports(resolve(testDir, '../../resources/css/app.css'));
     const shellJs = readFileSync(resolve(testDir, '../../resources/js/workspace-shell.js'), 'utf8');
 
     assert.equal(appCss.includes('--ui-easing-enter: ease-in;'), true);
@@ -2271,6 +2276,39 @@ test('group-pages menu marks the current page by the check icon alone, with no f
         'Unscoped .is-current override is defeated by source order; keep it scoped under the group-pages menu',
     );
     assert.equal(css.includes('.workspace-session-menu__item.is-current'), true, 'Generic current fill still exists for the other menus');
+});
+
+test('capUsageMap keeps the usage payload within the 50-entry server limit and never evicts the module just opened', () => {
+    const usage = {};
+    for (let i = 0; i < 80; i += 1) {
+        usage[`/module/${i}`] = { count: i === 0 ? 1 : 5 + i, lastUsedAt: 1000 + i };
+    }
+
+    // Already within the limit: returned untouched.
+    const small = { '/a': { count: 1, lastUsedAt: 1 } };
+    assert.equal(capUsageMap(small), small);
+
+    // Over the limit: capped to 50, least-used entries are evicted first.
+    const capped = capUsageMap(usage);
+    assert.equal(Object.keys(capped).length, 50);
+    assert.equal('/module/0' in capped, false, 'lowest count is evicted');
+    assert.equal('/module/79' in capped, true, 'highest count survives');
+
+    // The just-opened module has the lowest count but must survive.
+    const kept = capUsageMap(usage, { keepPath: '/module/0' });
+    assert.equal(Object.keys(kept).length, 50);
+    assert.equal('/module/0' in kept, true);
+
+    // Equal counts: the oldest lastUsedAt goes first.
+    const ties = {};
+    for (let i = 0; i < 51; i += 1) ties[`/t/${i}`] = { count: 3, lastUsedAt: 100 + i };
+    const tied = capUsageMap(ties);
+    assert.equal(Object.keys(tied).length, 50);
+    assert.equal('/t/0' in tied, false);
+
+    // Non-object input is normalised to an empty map.
+    assert.deepEqual(capUsageMap(null), {});
+    assert.deepEqual(capUsageMap([1, 2]), {});
 });
 
 test('canonicalizeShortcutModulePath and mergeWorkspaceShortcutsState preserve Frequently Used, Favorites, Bookmarks, and Layout across logout and prefix switches', () => {
@@ -3387,7 +3425,6 @@ test('bootWorkspaceShell supports right-click, Shift+F10, row trigger, and all s
                 cancel: 'Cancel',
                 emptyFavorites: 'No favorites yet.',
                 emptyBookmarks: 'No bookmarked sessions yet.',
-                emptyFrequent: 'No history yet.',
             },
         },
     };
@@ -3779,10 +3816,525 @@ test('embed bridge projects anchors and keeps in-place, download, and security r
         assert.equal(evDownload.defaultPrevented, true);
         assert.equal(assignedUrls[1], 'http://adasi_portal_supplier.test/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1');
 
+        // 2b. Voucher .print?download=1 link does NOT call breakoutToTop (stays inside page as binary download)
+        const voucherDownloadAnchor = makeFakeAnchor('http://adasi_portal_supplier.test/v1/ADSI_DEV/finance/vouchers/AbCdEfGhIjKlMnOpQrStUvWx/print?download=1');
+        const evVoucherDownload = dispatchClick(voucherDownloadAnchor);
+        assert.equal(evVoucherDownload.defaultPrevented, false);
+        assert.equal(breakoutUrls.length, 0, '.print?download=1 must never trigger breakoutToTop');
+
         // 3. Projected security resource breaks out to top window
         const evSecurity = dispatchClick(securityAnchor);
         assert.equal(evSecurity.defaultPrevented, true);
         assert.deepEqual(breakoutUrls, ['http://adasi_portal_supplier.test/v1/ADSI_DEV/profile/security']);
+
+        // 4. mailto: and tel: links without target get target="_blank" so WorkspaceShell iframes never navigate away
+        const mailtoAnchor = makeFakeAnchor('mailto:finance-local@adasi.co.id?subject=Refund');
+        const telAnchor = makeFakeAnchor('tel:+6282136753958');
+        const evMailto = dispatchClick(mailtoAnchor);
+        const evTel = dispatchClick(telAnchor);
+        assert.equal(evMailto.defaultPrevented, false);
+        assert.equal(evTel.defaultPrevented, false);
+        assert.equal(mailtoAnchor.getAttribute('target'), '_blank');
+        assert.equal(mailtoAnchor.getAttribute('rel'), 'noopener noreferrer');
+        assert.equal(telAnchor.getAttribute('target'), '_blank');
+        assert.equal(telAnchor.getAttribute('rel'), 'noopener noreferrer');
+    } finally {
+        if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
+        if (previous.document === undefined) delete globalThis.document; else globalThis.document = previous.document;
+        if (previous.HTMLFormElement === undefined) delete globalThis.HTMLFormElement; else globalThis.HTMLFormElement = previous.HTMLFormElement;
+    }
+});
+
+test('formatDirtyExitConfirm returns null when clean and formats leave vs logout prompts with session overflow', () => {
+    assert.equal(formatDirtyExitConfirm({ dirtyFrames: [], mode: 'leave' }), null);
+
+    const leaveCopy = formatDirtyExitConfirm({
+        dirtyFrames: [{ title: 'Purchase Orders' }, { title: 'Shipments' }],
+        mode: 'leave',
+        i18n: {
+            leaveDirtyTitle: 'Unsaved work',
+            leaveDirtyConfirm: ':count dirty (:sessions). Continue?',
+            leaveDirtyAction: 'Leave now',
+            cancel: 'Stay',
+        },
+    });
+    assert.equal(leaveCopy.title, 'Unsaved work');
+    assert.equal(leaveCopy.text, '2 dirty (Purchase Orders, Shipments). Continue?');
+    assert.equal(leaveCopy.confirmButtonText, 'Leave now');
+    assert.equal(leaveCopy.cancelButtonText, 'Stay');
+
+    const logoutCopy = formatDirtyExitConfirm({
+        dirtyFrames: [
+            { title: 'PO 1' },
+            { title: 'PO 2' },
+            { title: 'PO 3' },
+            { title: 'PO 4' },
+            { title: 'PO 5' },
+        ],
+        mode: 'logout',
+    });
+    assert.match(logoutCopy.text, /5 open session\(s\)/);
+    assert.match(logoutCopy.text, /PO 1, PO 2, PO 3 \(\+2\)/);
+    assert.equal(logoutCopy.confirmButtonText, 'Sign out anyway');
+});
+
+test('forwardSignalToFrames forwards negotiation signals to live mounted iframes and skips disconnected or throwing frames', () => {
+    class MockSignalEvent {
+        constructor(type, init = {}) {
+            this.type = type;
+            this.detail = init.detail;
+        }
+    }
+
+    const received = [];
+    const liveFrame = {
+        isConnected: true,
+        contentWindow: {
+            closed: false,
+            CustomEvent: MockSignalEvent,
+            dispatchEvent(evt) {
+                received.push({ target: 'live', evt });
+            },
+        },
+    };
+    const detachedFrame = {
+        isConnected: false,
+        contentWindow: {
+            closed: false,
+            CustomEvent: MockSignalEvent,
+            dispatchEvent() {
+                throw new Error('detached iframe must not receive signals');
+            },
+        },
+    };
+    const closedWinFrame = {
+        isConnected: true,
+        contentWindow: {
+            closed: true,
+            CustomEvent: MockSignalEvent,
+            dispatchEvent() {
+                throw new Error('closed window must not receive signals');
+            },
+        },
+    };
+    const nullWinFrame = { isConnected: true, contentWindow: null };
+    const throwingFrame = {
+        isConnected: true,
+        contentWindow: {
+            closed: false,
+            CustomEvent: MockSignalEvent,
+            dispatchEvent() {
+                throw new DOMException('Blocked a frame with origin', 'SecurityError');
+            },
+        },
+    };
+
+    const signal = {
+        v: 1,
+        conversation: 'convHash1',
+        negotiation: 'negHash1',
+        last_message_id: 99,
+        offer_version: 3,
+        status: 'COUNTERED',
+        occurred_at: '2026-12-18T02:00:00Z',
+    };
+
+    const frames = new Map([
+        ['f-detached', detachedFrame],
+        ['f-closed', closedWinFrame],
+        ['f-null', nullWinFrame],
+        ['f-throwing', throwingFrame],
+        ['f-live', liveFrame],
+    ]);
+
+    const delivered = forwardSignalToFrames(frames, signal, MockSignalEvent);
+    assert.equal(delivered, 1);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].evt.type, 'adasi:negotiation-signal');
+    assert.deepEqual(received[0].evt.detail, signal);
+    assert.equal(forwardSignalToFrames(frames, null, MockSignalEvent), 0);
+
+    const shellSource = readFileSync(new URL('../../resources/js/workspace-shell.js', import.meta.url), 'utf8');
+    assert.match(shellSource, /broadcastNegotiationSignal\s*\(\s*signal\s*\)/);
+});
+
+test('forwardSignalStateToFrames forwards realtime signal state to live mounted iframes and skips disconnected or throwing frames', () => {
+    class MockStateEvent {
+        constructor(type, init = {}) {
+            this.type = type;
+            this.detail = init.detail;
+        }
+    }
+
+    const received = [];
+    const liveFrame = {
+        isConnected: true,
+        contentWindow: {
+            closed: false,
+            CustomEvent: MockStateEvent,
+            dispatchEvent(evt) {
+                received.push(evt);
+            },
+        },
+    };
+    const detachedFrame = {
+        isConnected: false,
+        contentWindow: {
+            closed: false,
+            CustomEvent: MockStateEvent,
+            dispatchEvent() {
+                throw new Error('detached iframe must not receive signal state');
+            },
+        },
+    };
+    const closedWinFrame = {
+        isConnected: true,
+        contentWindow: {
+            closed: true,
+            CustomEvent: MockStateEvent,
+            dispatchEvent() {
+                throw new Error('closed window must not receive signal state');
+            },
+        },
+    };
+    const nullWinFrame = { isConnected: true, contentWindow: null };
+    const throwingFrame = {
+        isConnected: true,
+        contentWindow: {
+            closed: false,
+            CustomEvent: MockStateEvent,
+            dispatchEvent() {
+                throw new DOMException('Blocked a frame with origin', 'SecurityError');
+            },
+        },
+    };
+
+    const frames = new Map([
+        ['f-detached', detachedFrame],
+        ['f-closed', closedWinFrame],
+        ['f-null', nullWinFrame],
+        ['f-throwing', throwingFrame],
+        ['f-live', liveFrame],
+    ]);
+
+    const delivered = forwardSignalStateToFrames(frames, { connected: true, state: 'connected' }, MockStateEvent);
+    assert.equal(delivered, 1);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].type, 'adasi:negotiation-signal-state');
+    assert.deepEqual(received[0].detail, { connected: true, state: 'connected' });
+    assert.equal(forwardSignalStateToFrames(frames, null, MockStateEvent), 0);
+
+    const shellSource = readFileSync(new URL('../../resources/js/workspace-shell.js', import.meta.url), 'utf8');
+    assert.match(shellSource, /broadcastNegotiationSignalState\s*\(/);
+    assert.match(shellSource, /getNegotiationSignalState\s*\(/);
+    assert.match(shellSource, /forwardSignalStateToFrames\s*\(/);
+});
+
+test('isPortalPagePath unconditionally detects portal.page UUID paths regardless of favoriteContext payload', async () => {
+    const core = await import('../../resources/js/workspace-shell-core.js');
+    assert.equal(typeof core.isPortalPagePath, 'function', 'isPortalPagePath must be exported');
+
+    const appUuid = '934f47ee-06a4-4f2d-a619-e7cf35e9d91b';
+    const sessionCtx = encodeScv2Payload('Create Local PO', 'finlpro100m000', '');
+    const resourceCtx = encodeScv2Payload('Security Settings', 'resprfsec0r000', '', TYPE_RESOURCE);
+
+    assert.equal(core.isPortalPagePath(`${ORIGIN}${PREFIX}/${appUuid}?favoriteContext=${encodeURIComponent(sessionCtx)}`, ORIGIN, PREFIX), true);
+    assert.equal(core.isPortalPagePath(`${ORIGIN}${PREFIX}/${appUuid}?favoriteContext=${encodeURIComponent(resourceCtx)}`, ORIGIN, PREFIX), true);
+    assert.equal(core.isPortalPagePath(`${ORIGIN}${PREFIX}/${appUuid}?favoriteContext=invalid`, ORIGIN, PREFIX), true);
+    assert.equal(core.isPortalPagePath(`${ORIGIN}${PREFIX}/${appUuid}`, ORIGIN, PREFIX), true);
+    assert.equal(core.isPortalPagePath(`${ORIGIN}/adasi_portal_supplier/public${PREFIX}/${appUuid}`, ORIGIN, `/adasi_portal_supplier/public${PREFIX}`), true);
+    assert.equal(core.isPortalPagePath(`${ORIGIN}${PREFIX}/purchasing/shipments`, ORIGIN, PREFIX), false);
+    assert.equal(core.isPortalPagePath(`${ORIGIN}${PREFIX}/purchasing/shipments/${appUuid}`, ORIGIN, PREFIX), false);
+    assert.equal(core.isPortalPagePath(`https://evil.example${PREFIX}/${appUuid}`, ORIGIN, PREFIX), false);
+});
+
+test('workspace-navigation resolves projected session/resource URLs and never appends _embed=1 onto portal.page', async () => {
+    const {
+        resolveEmbedSafeNavigation,
+        navigateInWorkspaceOrTop,
+        navigateDrillInWorkspaceOrTop,
+    } = await import('../../resources/js/workspace-navigation.js');
+
+    const appUuid = '934f47ee-06a4-4f2d-a619-e7cf35e9d91b';
+    const contextLinks = {
+        enabled: true,
+        linkProjection: true,
+        appUuid,
+        basePath: '',
+        pathPrefix: '/v1/ADSI_DEV',
+        sessionMap: [{
+            action: 'finlpro100m000',
+            route: 'finance.local-procurement.create',
+            logicalId: 'lid://adasi.portal.finance',
+            pathTemplate: '/v1/ADSI_DEV/finance/local-procurement/create',
+            params: [],
+            queryAllowlist: [],
+            hashedKeys: [],
+            description: 'Create Local PO',
+        }],
+        resourceMap: [
+            {
+                action: 'resatt4100r000',
+                route: 'attachments.show',
+                logicalId: 'lid://adasi.portal.shared',
+                pathTemplate: '/v1/ADSI_DEV/attachments/{attachment}',
+                params: ['attachment'],
+                queryAllowlist: ['download'],
+                hashedKeys: ['attachment'],
+                description: 'Attachment Document',
+            },
+            {
+                action: 'resprfsec0r000',
+                route: 'profile.security',
+                logicalId: 'lid://adasi.portal.shared',
+                pathTemplate: '/v1/ADSI_DEV/profile/security',
+                params: [],
+                queryAllowlist: [],
+                hashedKeys: [],
+                description: 'Security Settings',
+            },
+        ],
+    };
+
+    const assigned = [];
+    const breakouts = [];
+    const handledLinks = [];
+    const drilled = [];
+    const parentWin = {
+        location: { origin: ORIGIN, href: `${ORIGIN}/v1/ADSI_DEV/${appUuid}` },
+        AdasiWorkspaceShellConfig: { contextLinks },
+        AdasiWorkspaceShell: {
+            breakoutToTop(url) { breakouts.push(url); },
+            handleEmbedLinkClick(_win, url) {
+                handledLinks.push(url);
+                return 'in-place';
+            },
+            openChildFrame(_win, url) {
+                drilled.push(url);
+                return true;
+            },
+            openUrl() {},
+        },
+    };
+    const embedWin = {
+        top: parentWin,
+        parent: parentWin,
+        document: { documentElement: { dataset: { workspaceEmbed: 'true' } } },
+        location: {
+            origin: ORIGIN,
+            href: `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement?_embed=1`,
+            assign(url) { assigned.push(url); },
+        },
+        AdasiPortal: { pathPrefix: 'v1/ADSI_DEV', httpPrefix: '/v1/ADSI_DEV' },
+    };
+    embedWin.self = embedWin;
+
+    const sessionCtxUrl = projectPortalLink(`${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create`, ORIGIN, contextLinks);
+    const downloadCtxUrl = projectPortalLink(`${ORIGIN}/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1`, ORIGIN, contextLinks);
+    const securityCtxUrl = projectPortalLink(`${ORIGIN}/v1/ADSI_DEV/profile/security`, ORIGIN, contextLinks);
+    const unresolvableSessionCtx = encodeScv2Payload('Other Role', 'admusr0000m000', '');
+    const unresolvableCtxUrl = `${ORIGIN}/v1/ADSI_DEV/${appUuid}?favoriteContext=${encodeURIComponent(unresolvableSessionCtx)}&LogicalId=lid%3A%2F%2Fadasi.portal.admin`;
+
+    assert.deepEqual(resolveEmbedSafeNavigation(sessionCtxUrl, embedWin), {
+        mode: 'assign',
+        url: `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create?_embed=1`,
+        binary: false,
+    });
+    assert.deepEqual(resolveEmbedSafeNavigation(downloadCtxUrl, embedWin), {
+        mode: 'assign',
+        url: `${ORIGIN}/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1`,
+        binary: true,
+    });
+    assert.deepEqual(resolveEmbedSafeNavigation(securityCtxUrl, embedWin), {
+        mode: 'breakout',
+        url: `${ORIGIN}/v1/ADSI_DEV/profile/security`,
+        binary: false,
+    });
+    const unresolvablePlan = resolveEmbedSafeNavigation(unresolvableCtxUrl, embedWin);
+    assert.equal(unresolvablePlan.mode, 'breakout');
+    assert.ok(!unresolvablePlan.url.includes('_embed=1'), 'unresolvable portal.page must never receive _embed=1');
+
+    const navResult = await navigateInWorkspaceOrTop(sessionCtxUrl, { win: embedWin });
+    assert.equal(navResult.url, `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create?_embed=1`);
+    assert.equal(assigned[0], `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create?_embed=1`);
+    assert.deepEqual(handledLinks, [`${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create`]);
+
+    await navigateInWorkspaceOrTop(downloadCtxUrl, { win: embedWin });
+    assert.equal(assigned[1], `${ORIGIN}/v1/ADSI_DEV/attachments/AbCdEfGhIjKlMnOpQrStUvWx?download=1`);
+
+    await navigateInWorkspaceOrTop(unresolvableCtxUrl, { win: embedWin });
+    assert.equal(breakouts[0], unresolvableCtxUrl);
+
+    await navigateDrillInWorkspaceOrTop(sessionCtxUrl, { win: embedWin });
+    assert.deepEqual(drilled, [`${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create`]);
+});
+
+test('embed bridge blocks unresolvable portal.page clicks, resolves form redirects, targets portal.page forms _top, and avoids portal.page history _embed=1', async () => {
+    const { bootWorkspaceEmbedBridge } = await import('../../resources/js/workspace-embed-bridge.js');
+    const previous = {
+        window: globalThis.window,
+        document: globalThis.document,
+        HTMLFormElement: globalThis.HTMLFormElement,
+    };
+
+    const appUuid = '934f47ee-06a4-4f2d-a619-e7cf35e9d91b';
+    const contextLinks = {
+        enabled: true,
+        linkProjection: true,
+        appUuid,
+        basePath: '',
+        pathPrefix: '/v1/ADSI_DEV',
+        sessionMap: [{
+            action: 'finlpro100m000',
+            route: 'finance.local-procurement.create',
+            logicalId: 'lid://adasi.portal.finance',
+            pathTemplate: '/v1/ADSI_DEV/finance/local-procurement/create',
+            params: [],
+            queryAllowlist: [],
+            hashedKeys: [],
+            description: 'Create Local PO',
+        }],
+        resourceMap: [{
+            action: 'resprfsec0r000',
+            route: 'profile.security',
+            logicalId: 'lid://adasi.portal.shared',
+            pathTemplate: '/v1/ADSI_DEV/profile/security',
+            params: [],
+            queryAllowlist: [],
+            hashedKeys: [],
+            description: 'Security Settings',
+        }],
+    };
+
+    const makeAnchor = (href) => {
+        const attrs = new Map([['href', href]]);
+        const anchor = {
+            nodeType: 1,
+            tagName: 'A',
+            dataset: {},
+            textContent: 'Link',
+            get href() { return attrs.get('href') || ''; },
+            set href(val) { attrs.set('href', String(val)); },
+            getAttribute: (name) => attrs.get(name) ?? null,
+            setAttribute: (name, val) => attrs.set(name, String(val)),
+            hasAttribute: (name) => attrs.has(name),
+            closest: (sel) => (sel === 'a[href]' ? anchor : null),
+            matches: (sel) => sel === 'a[href]',
+            querySelector: () => null,
+        };
+        return anchor;
+    };
+
+    class FakeForm {
+        constructor(action) {
+            this.attrs = new Map([['method', 'get'], ['action', action]]);
+            this.appended = [];
+            this.target = '';
+        }
+        hasAttribute(name) { return this.attrs.has(name); }
+        getAttribute(name) { return this.attrs.get(name) ?? null; }
+        querySelector() { return null; }
+        appendChild(node) { this.appended.push(node); }
+    }
+
+    const assignedUrls = [];
+    const breakoutUrls = [];
+    const replacedHistoryUrls = [];
+
+    const parentWin = new EventTarget();
+    Object.assign(parentWin, {
+        location: { origin: ORIGIN, href: `${ORIGIN}/v1/ADSI_DEV/${appUuid}` },
+        AdasiWorkspaceShellConfig: { contextLinks },
+        AdasiWorkspaceShell: {
+            syncPreferencesFromEmbed() {},
+            notifyEmbedBooted() {},
+            notifyEmbedReady() {},
+            notifyDirty() {},
+            notifyMutation() {},
+            notifyEmbedNavigated() {},
+            handleEmbedLinkClick() { return 'in-place'; },
+            breakoutToTop(url) { breakoutUrls.push(url); },
+            openSmartPanel() {},
+        },
+    });
+
+    const childWin = new EventTarget();
+    const childDoc = Object.assign(new EventTarget(), {
+        title: 'Local PO',
+        documentElement: { dataset: { workspaceEmbed: 'true' } },
+        querySelectorAll: () => [],
+        createElement: (tag) => ({ tagName: tag.toUpperCase(), name: '', type: '', value: '' }),
+    });
+    Object.assign(childWin, {
+        top: parentWin,
+        parent: parentWin,
+        document: childDoc,
+        location: {
+            origin: ORIGIN,
+            href: `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement?_embed=1`,
+            assign(url) { assignedUrls.push(url); },
+        },
+        history: {
+            pushState(_s, _u, url) { replacedHistoryUrls.push(url); },
+            replaceState(_s, _u, url) { replacedHistoryUrls.push(url); },
+        },
+        AdasiPortal: { pathPrefix: 'v1/ADSI_DEV', httpPrefix: '/v1/ADSI_DEV' },
+    });
+    childWin.self = childWin;
+    globalThis.window = childWin;
+    globalThis.document = childDoc;
+    globalThis.HTMLFormElement = FakeForm;
+
+    try {
+        bootWorkspaceEmbedBridge();
+
+        const unresolvableSessionCtx = encodeScv2Payload('Admin Users', 'admusr0000m000', '');
+        const unresolvableUrl = `${ORIGIN}/v1/ADSI_DEV/${appUuid}?favoriteContext=${encodeURIComponent(unresolvableSessionCtx)}&LogicalId=lid%3A%2F%2Fadasi.portal.admin`;
+        const sessionCtxUrl = projectPortalLink(`${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create`, ORIGIN, contextLinks);
+        const securityCtxUrl = projectPortalLink(`${ORIGIN}/v1/ADSI_DEV/profile/security`, ORIGIN, contextLinks);
+
+        // 1. Unresolvable portal.page click breaks out to top and never appends _embed=1
+        const badAnchor = makeAnchor(unresolvableUrl);
+        const badClick = new Event('click', { cancelable: true });
+        Object.defineProperty(badClick, 'target', { value: badAnchor });
+        Object.defineProperty(badClick, 'button', { value: 0 });
+        childDoc.dispatchEvent(badClick);
+        assert.equal(badClick.defaultPrevented, true);
+        assert.equal(breakoutUrls[0], unresolvableUrl);
+        assert.equal(assignedUrls.length, 0);
+
+        // 2. adasi:form-success resolves projected session URL to internalUrl?_embed=1
+        const formSuccessSession = new CustomEvent('adasi:form-success', { cancelable: true, detail: { redirect: sessionCtxUrl } });
+        childDoc.dispatchEvent(formSuccessSession);
+        assert.equal(formSuccessSession.defaultPrevented, true);
+        assert.equal(assignedUrls[0], `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create?_embed=1`);
+
+        // 3. adasi:form-success breaks out for projected security resource and unresolvable portal.page
+        const formSuccessSecurity = new CustomEvent('adasi:form-success', { cancelable: true, detail: { redirect: securityCtxUrl } });
+        childDoc.dispatchEvent(formSuccessSecurity);
+        assert.equal(formSuccessSecurity.defaultPrevented, true);
+        assert.equal(breakoutUrls[1], `${ORIGIN}/v1/ADSI_DEV/profile/security`);
+
+        const formSuccessBad = new CustomEvent('adasi:form-success', { cancelable: true, detail: { redirect: unresolvableUrl } });
+        childDoc.dispatchEvent(formSuccessBad);
+        assert.equal(formSuccessBad.defaultPrevented, true);
+        assert.equal(breakoutUrls[2], unresolvableUrl);
+
+        // 4. GET form targeting portal.page switches to _top instead of injecting hidden _embed=1
+        const portalForm = new FakeForm(unresolvableUrl);
+        const submitEv = new Event('submit', { cancelable: true });
+        Object.defineProperty(submitEv, 'target', { value: portalForm });
+        childDoc.dispatchEvent(submitEv);
+        assert.equal(portalForm.target, '_top');
+        assert.equal(portalForm.appended.length, 0);
+
+        // 5. history.replaceState resolves projected session URL before appending _embed=1 and leaves unresolvable portal.page untouched
+        childWin.history.replaceState({}, '', sessionCtxUrl);
+        assert.equal(replacedHistoryUrls[0], `${ORIGIN}/v1/ADSI_DEV/finance/local-procurement/create?_embed=1`);
+
+        childWin.history.replaceState({}, '', unresolvableUrl);
+        assert.equal(replacedHistoryUrls[1], unresolvableUrl);
+        assert.ok(!String(replacedHistoryUrls[1]).includes('_embed=1'));
     } finally {
         if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
         if (previous.document === undefined) delete globalThis.document; else globalThis.document = previous.document;

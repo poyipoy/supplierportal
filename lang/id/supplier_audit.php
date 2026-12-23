@@ -412,7 +412,7 @@ return [
         'saved' => 'Tersimpan :time',
         'failed' => 'Gagal menyimpan. Mencoba lagi…',
         'retry' => 'Coba sekarang',
-        'session_expired' => 'Sesi Anda berakhir. Muat ulang halaman untuk melanjutkan; jawaban yang belum tersimpan tetap ada di halaman ini sampai itu.',
+        'session_expired' => 'Sesi Anda berakhir. Muat ulang halaman untuk melanjutkan. Jawaban yang belum tersimpan tetap ada di halaman ini sampai itu.',
         'reload' => 'Muat ulang',
         'unsaved' => 'Ada jawaban yang belum tersimpan.',
     ],

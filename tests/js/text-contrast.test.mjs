@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCssWithImports } from './helpers/read-css.mjs';
 
 // Grey text and control boundaries (DESIGN.md §9): text never goes lighter than on-surface-variant
 // (WCAG 1.4.3, 4.5:1) and field borders use --ui-input-border (WCAG 1.4.11, 3:1), in light and dark.
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const css = readFileSync(path.join(root, 'resources/css/app.css'), 'utf8');
+const css = readCssWithImports(path.join(root, 'resources/css/app.css'));
 const darkStart = css.indexOf(':root[data-theme="dark"] {');
 const lightBlock = css.slice(css.indexOf(':root {'), darkStart);
 const darkBlock = css.slice(darkStart, css.indexOf('}', darkStart));
@@ -76,9 +77,23 @@ test('all action button and icon-button variants pass WCAG 2.2 AA across all 10 
             const t = themeResolver(mode, accent);
             const label = `${mode}/${accent}`;
 
-            // Primary solid fill
+            // Primary solid fill (both legacy --md-primary and decoupled --ui-button-primary-bg)
             const primaryRatio = contrast(t('--md-on-primary'), t('--md-primary'));
             assert.ok(primaryRatio >= 4.5, `${label} primary text contrast is ${primaryRatio.toFixed(2)}:1`);
+
+            const solidBtnRatio = contrast(t('--ui-button-primary-fg'), t('--ui-button-primary-bg'));
+            const solidBtnHoverRatio = contrast(t('--ui-button-primary-fg'), t('--ui-button-primary-hover'));
+            const solidBtnSurfaceRatio = contrast(t('--ui-button-primary-bg'), t('--md-surface'));
+            assert.ok(solidBtnRatio >= 4.5, `${label} decoupled solid button primary contrast is ${solidBtnRatio.toFixed(2)}:1`);
+            assert.ok(solidBtnHoverRatio >= 4.5, `${label} decoupled solid button primary hover contrast is ${solidBtnHoverRatio.toFixed(2)}:1`);
+            assert.ok(solidBtnSurfaceRatio >= 3.0, `${label} decoupled solid button primary vs surface is ${solidBtnSurfaceRatio.toFixed(2)}:1`);
+
+            const solidDangerRatio = contrast(t('--ui-button-danger-fg'), t('--ui-button-danger-bg'));
+            const solidDangerHoverRatio = contrast(t('--ui-button-danger-fg'), t('--ui-button-danger-hover'));
+            const solidDangerSurfaceRatio = contrast(t('--ui-button-danger-bg'), t('--md-surface'));
+            assert.ok(solidDangerRatio >= 4.5, `${label} decoupled solid button danger contrast is ${solidDangerRatio.toFixed(2)}:1`);
+            assert.ok(solidDangerHoverRatio >= 4.5, `${label} decoupled solid button danger hover contrast is ${solidDangerHoverRatio.toFixed(2)}:1`);
+            assert.ok(solidDangerSurfaceRatio >= 3.0, `${label} decoupled solid button danger vs surface is ${solidDangerSurfaceRatio.toFixed(2)}:1`);
 
             // Outline / .ui-data-action: --md-on-surface text + --ui-input-border (--md-outline-strong) on --md-surface
             const outlineTextRatio = contrast(t('--md-on-surface'), t('--md-surface'));
@@ -137,7 +152,9 @@ test('all action button and icon-button variants pass WCAG 2.2 AA across all 10 
     assert.match(css, /\.ui-data-action\s*\{[^}]*background-color:\s*var\(--md-surface\);/s);
     assert.match(css, /\.ui-data-action\s*\{[^}]*border:\s*1px solid var\(--md-outline-strong\);/s);
     assert.match(css, /\.ui-data-action--primary\s*\{[^}]*background-color:\s*var\(--md-surface\);[^}]*border-color:\s*var\(--ui-primary-text\);[^}]*color:\s*var\(--ui-primary-text\);/s);
-    assert.match(css, /:root\[data-theme="dark"\]\s*:is\(\.ui-button,\s*\.ui-icon-button\)\.tw\\:hover\\:text-error-container-foreground:hover\s*\{\s*color:\s*var\(--md-on-error-container\)\s*!important;/s);
+    // Semantic tokens resolve dark text colors natively; no !important dark text utility overrides should return.
+    assert.doesNotMatch(css, /:root\[data-theme="dark"\]\s+\.tw\\:text-(?:primary|success|error|warning)\b/);
+    assert.doesNotMatch(css, /:root\[data-theme="dark"\]\s+:is\(\.ui-button,\s*\.ui-icon-button\)\.tw\\:hover\\:text-error-container-foreground:hover/);
 });
 
 test('row-action CSS ordering and 5-accent x 2-mode contrast guarantees hold', () => {
@@ -193,7 +210,7 @@ test('Infor LN data-name column tokens pass WCAG AA across 5 accents x 2 modes a
     assert.match(css, /\.ui-table-sticky \.ui-sticky-col\s*\{[^}]*background-color:\s*var\(--ui-table-cell-bg,\s*var\(--md-surface\)\);/s);
     assert.match(css, /\.ui-table-sticky-col\s*\{[^}]*background-color:\s*var\(--ui-table-cell-bg,\s*var\(--md-surface\)\);/s);
     assert.match(css, /\.ui-sticky-col-right\s*\{[^}]*background-color:\s*var\(--ui-table-cell-bg,\s*var\(--md-surface\)\);/s);
-    assert.match(css, /:is\(\.pr-items-table,\s*\.quotation-items-table,\s*\.qc-dimension-grid,\s*\[data-annual-rates-matrix\],\s*\.ui-export-designer-modal,\s*\.ui-table--borderless,\s*\.local-import-modal\)\s*\{[^}]*--ui-table-row-stripe-bg:\s*var\(--md-surface\);[^}]*--ui-table-col-name-bg:\s*var\(--md-surface\);/s);
+    assert.match(css, /:is\(\.pr-items-table,\s*\.quotation-items-table,\s*\[data-annual-rates-matrix\],\s*\.ui-export-designer-modal,\s*\.ui-table--borderless,\s*\.local-import-modal\)\s*\{[^}]*--ui-table-row-stripe-bg:\s*var\(--md-surface\);[^}]*--ui-table-col-name-bg:\s*var\(--md-surface\);/s);
     assert.match(css, /@media print\s*\{[^}]*--ui-table-row-stripe-bg:\s*var\(--md-surface\);[^}]*--ui-table-col-name-bg:\s*var\(--md-surface\);/s);
 
     const fgTokens = ['--md-on-surface', '--md-on-surface-variant', '--ui-primary-text', '--md-error', '--md-on-warning-container', '--md-on-success-container'];
@@ -288,7 +305,7 @@ test('all 5 accents and semantic tokens pass WCAG 2.2 AA on highest surfaces, di
         }
     }
 
-    const authCss = readFileSync(path.join(root, 'resources/css/auth.css'), 'utf8');
+    const authCss = readCssWithImports(path.join(root, 'resources/css/auth.css'));
     assert.match(authCss, /@custom-variant dark \(&:where\(\[data-theme="dark"\], \[data-theme="dark"\] \*\)\);/);
     assert.match(authCss, /--auth-media-on-dark:\s*#FFFFFF;/);
     assert.doesNotMatch(authCss, /stroke='%23fff'|fill='%23fff'/);
@@ -296,6 +313,25 @@ test('all 5 accents and semantic tokens pass WCAG 2.2 AA on highest surfaces, di
     const alertCss = readFileSync(path.join(root, 'public/assets/css/adasi-alert.css'), 'utf8');
     assert.match(alertCss, /--adasi-alert-surface:\s*var\(--ui-dialog-bg/);
     assert.match(alertCss, /@media\s*\(forced-colors:\s*active\)/);
+
+    // Cool Graphite surface neutrality guard: dark neutral surfaces must never drift back into saturated navy (OKLCH C <= 0.015).
+    const oklabChroma = (value) => {
+        const [r, g, b] = channel(value).map(linear);
+        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+        const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+        const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+        const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+        const ob = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+        return Math.hypot(a, ob);
+    };
+    const dt = themeResolver('dark', 'brand');
+    for (const surfaceKey of SURFACES) {
+        const chroma = oklabChroma(dt(surfaceKey));
+        assert.ok(chroma <= 0.015, `dark ${surfaceKey} (${dt(surfaceKey)}) chroma ${chroma.toFixed(4)} exceeds Cool Graphite ceiling 0.015`);
+    }
+    assert.ok(luminance(dt('--ui-input-disabled-bg')) < luminance(dt('--md-surface')), 'dark disabled/readonly inputs must recess below active --md-surface');
+    assert.ok(contrast(dt('--ui-dialog-divider'), dt('--ui-dialog-bg')) >= 1.3, 'dark dialog divider must stay visible on --ui-dialog-bg');
+    assert.ok(contrast(dt('--ui-tooltip-fg'), dt('--ui-tooltip-bg')) >= 4.5, 'dark tooltip text must pass AA on --ui-tooltip-bg');
 });
 
 test('unified table header token, best-price tokens, and zero hardcoded accent rgba hold across all 10 themes', () => {
@@ -324,7 +360,7 @@ test('unified table header token, best-price tokens, and zero hardcoded accent r
         }
     }
 
-    const authCss = readFileSync(path.join(root, 'resources/css/auth.css'), 'utf8');
+    const authCss = readCssWithImports(path.join(root, 'resources/css/auth.css'));
     const authDarkStart = authCss.indexOf(':root[data-theme="dark"] {');
     const authLight = authCss.slice(authCss.indexOf(':root {'), authDarkStart);
     const authDark = authCss.slice(authDarkStart, authCss.indexOf('}', authDarkStart));

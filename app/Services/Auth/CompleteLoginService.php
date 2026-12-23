@@ -8,14 +8,62 @@ use App\Services\MenuAccess\MenuAccessService;
 use App\Services\NotificationService;
 use App\Support\Auth\SessionLifecycle;
 use App\Support\NotificationDomain;
+use App\Support\PortalContextCodec;
+use App\Support\PortalPath;
+use App\Support\PortalSessionAuthorizer;
 use App\Support\WorkspaceShell;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class CompleteLoginService
 {
+    public const INTENDED_USER_ID_KEY = 'url.intended_user_id';
+
+    public const SSO_INTENDED_USER_ID_KEY = 'sso.intended_user_id';
+
+    /** @var list<string> */
+    private const NON_PAGE_ROUTE_PATTERNS = [
+        'session.*',
+        'sso.*',
+        '*.grid-data',
+        '*.satellite',
+        '*.status',
+        '*.unread-count',
+        '*.search',
+        '*.items-preview',
+        '*.mark-paid-modal',
+        '*.eligible-prs',
+        '*.po-suggestions',
+        '*.pr-suggestions',
+        '*.records',
+        '*.history',
+        '*.summary',
+        '*.errors',
+        '*.errors.download',
+        '*.materials',
+        'ui.lookups.*',
+        'table-views.*',
+        'context-panel.*',
+        'profile.print-defaults.*',
+        'export-presets.*',
+        'finance.invoices.summary',
+        'supplier.goods-locations.options',
+        'supplier.quotations.availability',
+        'admin.menu-access.roles.*',
+        'admin.menu-access.users.*',
+        'admin.menu-access.audit-logs.*',
+        'exports.definitions.*',
+        'exports.search-suggestions',
+        'exports.document-lookup',
+        'notifications.summary',
+        'conversations.drawer.*',
+        'conversations.messages.*',
+    ];
+
     public function __construct(
         private readonly KnownDeviceService $knownDevices,
         private readonly SessionInventoryService $sessions,
@@ -49,6 +97,24 @@ class CompleteLoginService
 
         Auth::guard('web')->login($user, $remember);
         $request->session()->regenerate(true);
+        $request->session()->forget([
+            'supplier_context',
+            'purchasing.last_list_url',
+            'purchasing.index_urls',
+            'purchasing.record_windows',
+            'purchasing.record_window_recent',
+            'sso.verified_at',
+            'sso.client_id',
+            'auth.password_confirmation_action',
+            'benchmark_import_id',
+            'registration_access_id',
+            'registration_user_id',
+            'registration_cycle_reference',
+        ]);
+        $ssoIntendedUserId = $request->session()->get(self::SSO_INTENDED_USER_ID_KEY);
+        if (is_numeric($ssoIntendedUserId) && (int) $ssoIntendedUserId !== (int) $user->getKey()) {
+            $request->session()->forget(['sso.intended', self::SSO_INTENDED_USER_ID_KEY]);
+        }
         $request->session()->put([
             'auth_session_version' => (int) $user->auth_session_version,
             SessionLifecycle::ABSOLUTE_STARTED_KEY => $now,
@@ -108,14 +174,29 @@ class CompleteLoginService
 
     /**
      * Resolve post-login destination directly to the role dashboard when the splash
-     * handshake requests an immediate single-hop navigation.
+     * handshake requests an immediate single-hop navigation, ensuring cross-role
+     * or cross-user stale intended URLs fall back silently to an authorized landing.
      */
-    public function resolvePostLoginDestination(Request $request, User $user, ?string $intended): string
-    {
-        $redirectUrl = TwoFactorService::safeIntendedUrl($request, $intended, route('dashboard', absolute: false));
+    public function resolvePostLoginDestination(
+        Request $request,
+        User $user,
+        ?string $intended,
+        ?int $intendedUserId = null,
+    ): string {
+        if ($intendedUserId !== null && $intendedUserId !== (int) $user->getKey()) {
+            $intended = null;
+        }
 
-        $dashboardPath = rtrim((string) parse_url(route('dashboard', absolute: false), PHP_URL_PATH), '/');
+        $defaultDashboard = route('dashboard', absolute: false);
+        $redirectUrl = TwoFactorService::safeIntendedUrl($request, $intended, $defaultDashboard);
+
+        $dashboardPath = rtrim((string) parse_url($defaultDashboard, PHP_URL_PATH), '/');
         $redirectPath = rtrim((string) parse_url($redirectUrl, PHP_URL_PATH), '/');
+
+        if ($redirectPath !== $dashboardPath && ! $this->isIntendedUrlAuthorizedForUser($request, $user, $redirectUrl)) {
+            $redirectUrl = $defaultDashboard;
+            $redirectPath = $dashboardPath;
+        }
 
         if ($redirectPath === $dashboardPath && ! $user->must_change_password) {
             $shortcutsHome = WorkspaceShell::shortcutsHomeUrl($user, absolute: false);
@@ -137,6 +218,144 @@ class CompleteLoginService
         }
 
         return app(MenuAccessService::class)->resolveLandingUrl($user, absolute: false)
-            ?? route('dashboard', absolute: false);
+            ?? $defaultDashboard;
+    }
+
+    private function isIntendedUrlAuthorizedForUser(Request $request, User $user, string $targetUrl): bool
+    {
+        $probe = $this->buildProbeRequest($request, $targetUrl);
+        if (! $probe instanceof Request) {
+            return false;
+        }
+
+        $matched = $this->matchProbeRoute($probe);
+        if (! $matched instanceof Route || $matched->isFallback) {
+            $strippedPath = PortalPath::strip($probe->getPathInfo());
+            $canonicalPath = PortalPath::enabled()
+                ? PortalPath::path($strippedPath)
+                : $strippedPath;
+
+            if ($canonicalPath !== $probe->getPathInfo()) {
+                $query = $probe->getQueryString();
+                $canonicalTarget = $canonicalPath.($query !== null && $query !== '' ? '?'.$query : '');
+                $canonicalProbe = $this->buildProbeRequest($request, $canonicalTarget);
+                if ($canonicalProbe instanceof Request) {
+                    $matched = $this->matchProbeRoute($canonicalProbe);
+                    $probe = $canonicalProbe;
+                }
+            }
+        }
+
+        if (! $matched instanceof Route || $matched->isFallback || ! in_array('GET', $matched->methods(), true)) {
+            return false;
+        }
+
+        $routeName = (string) ($matched->getName() ?? '');
+        if ($routeName === '') {
+            return false;
+        }
+
+        if ($routeName === 'dashboard') {
+            return true;
+        }
+
+        if ($routeName === 'passport.authorizations.authorize') {
+            return (bool) config('sso.enabled');
+        }
+
+        if ($routeName === 'supplier-context.index') {
+            return $user->isSupplier() && $user->isAuthenticationEligible();
+        }
+
+        if ($routeName === 'portal.page') {
+            return $this->authorizePortalPageTarget($probe, $matched, $user);
+        }
+
+        $middlewares = $matched->gatherMiddleware();
+        if (! in_array('auth', $middlewares, true) || in_array('registration.session', $middlewares, true)) {
+            return false;
+        }
+
+        if (Str::is(self::NON_PAGE_ROUTE_PATTERNS, $routeName)) {
+            return false;
+        }
+
+        return PortalSessionAuthorizer::canAccessResource($user, $routeName);
+    }
+
+    private function matchProbeRoute(Request $probe): ?Route
+    {
+        try {
+            return app('router')->getRoutes()->match($probe);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function authorizePortalPageTarget(Request $probe, Route $matched, User $user): bool
+    {
+        $pageUuid = strtolower((string) $matched->parameter('pageUuid', ''));
+        if ($pageUuid === '') {
+            return false;
+        }
+
+        $contextAppUuid = strtolower((string) config('portal_urls.context_urls.app_uuid', ''));
+        if ($contextAppUuid !== '' && $pageUuid === $contextAppUuid) {
+            if (! config('portal_urls.context_urls.enabled', false)) {
+                return false;
+            }
+
+            if (! $probe->query->has('favoriteContext') && ! $probe->query->has('LogicalId')) {
+                return $probe->query() === [] && $user->isAuthenticationEligible();
+            }
+
+            $rawFavoriteContext = $probe->query('favoriteContext');
+            if (! is_string($rawFavoriteContext) || $rawFavoriteContext === '') {
+                return false;
+            }
+
+            try {
+                $decoded = PortalContextCodec::decodeScv2Payload($rawFavoriteContext, allowResource: true);
+                if ($decoded['type'] === PortalContextCodec::TYPE_RESOURCE) {
+                    PortalContextCodec::resolveResource($probe, $user);
+                } else {
+                    PortalContextCodec::resolve($probe, $user);
+                }
+
+                return true;
+            } catch (Throwable) {
+                return false;
+            }
+        }
+
+        $mappedRoute = config('page_registry.'.$pageUuid);
+
+        return is_string($mappedRoute) && PortalSessionAuthorizer::canAccess($user, $mappedRoute);
+    }
+
+    private function buildProbeRequest(Request $request, string $targetUrl): ?Request
+    {
+        if ($targetUrl === '' || str_starts_with($targetUrl, '//')) {
+            return null;
+        }
+
+        $baseUrl = PortalPath::baseUrl($request);
+        $server = [];
+
+        if ($baseUrl !== '') {
+            foreach (['SCRIPT_NAME', 'SCRIPT_FILENAME', 'PHP_SELF', 'HTTP_HOST', 'SERVER_NAME', 'SERVER_PORT', 'REQUEST_SCHEME', 'HTTPS'] as $key) {
+                if ($request->server->has($key)) {
+                    $server[$key] = $request->server->get($key);
+                }
+            }
+            if (! isset($server['SCRIPT_NAME'])) {
+                $server['SCRIPT_NAME'] = $baseUrl.'/index.php';
+                $server['PHP_SELF'] = $baseUrl.'/index.php';
+            }
+        }
+
+        $absoluteTarget = PortalPath::httpUrl($targetUrl, $request);
+
+        return Request::create($absoluteTarget, 'GET', [], [], [], $server);
     }
 }

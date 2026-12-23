@@ -117,7 +117,7 @@
                                         :href="route('local-invoice-documents.show', $doc)"
                                         size="sm"
                                         variant="outline"
-                                        target="_blank"
+                                        data-pdf-preview
                                         class="tw:py-1 tw:px-2.5 tw:text-ui-xs"
                                     >
                                         <x-ui.icon name="external-link" size="sm" />

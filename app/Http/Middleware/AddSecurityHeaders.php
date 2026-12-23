@@ -26,9 +26,14 @@ class AddSecurityHeaders
             $response->headers->set('Referrer-Policy', 'no-referrer');
         }
 
-        // Explicitly prevent CDN, proxy, and browser storage of dynamic responses unless marked public
+        // Explicitly prevent CDN, proxy, and browser storage of dynamic responses unless marked public.
+        // Avatar streams use private, no-cache + ETag so every request still revalidates auth & anti-IDOR policy
+        // while avoiding repeated full-image downloads across chat timelines.
         $isPublicResponse = $response->headers->hasCacheControlDirective('public');
-        if (! $isPublicResponse) {
+        $isRevalidatedPrivateAvatar = $request->routeIs('profile.avatar.show', 'users.avatar.show')
+            && $response->headers->hasCacheControlDirective('private')
+            && $response->headers->hasCacheControlDirective('no-cache');
+        if (! $isPublicResponse && ! $isRevalidatedPrivateAvatar) {
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('Pragma', 'no-cache');
         }

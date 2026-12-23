@@ -16,6 +16,10 @@ Native format rules are stricter than MIME-only validation. They include extensi
 
 The 60-second inspection deadline, metadata/name caps and image pixel limits are application safety defaults, not measured hosting guarantees. Representative documents must be checked before production rollout. The request upload count defaults to the effective PHP `max_file_uploads`; deployments may configure an explicit finite count after verification. Business import row counts, headings, first-sheet behavior, formulas, quantities and financial rules remain authoritative in their existing modules.
 
+## Deferred inspection of large PO/GR workbooks
+
+Since 17 December 2026 the content inspection of a large PO/GR XLSX runs in the `imports` worker instead of the upload request. The request still checks extension, type, size and ZIP metadata, stores the SHA-256, and writes the inspection as `PENDING`. `FileAccessGuard` refuses `PENDING` and `REJECTED` files, and the import reads no row before `FileInspectionService::completeInspection()` sets `VALIDATED`. Dangerous content ends as `REJECTED`; a timeout or a disk error leaves `PENDING`, so the check can be repeated. The inspection verifies the stored bytes against the recorded hash first. No other profile defers its inspection. The `spreadsheet_import` profile accepts CSV files up to 25 MiB (`max_bytes_by_extension`); XLSX and XLS stay at 10 MiB.
+
 ## Historical documents
 
 `file_security_cutovers` captures the existing maximum ID in each supported document table during migration. Existing identities remain `HISTORICAL_UNVERIFIED`; newly missing inspection metadata has no historical bypass. Retained invoice files carry a historical-origin inspection only after checking the original identity. New copies such as MTC clones must pass current inspection. Authorization is always required separately.

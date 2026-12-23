@@ -19,6 +19,7 @@ function fixture({ session = { crossTab: true, cleanup: false, userId: 41 }, log
         querySelector: (selector) => (dom ? dom.querySelector(selector) : login),
         querySelectorAll: (selector) => (dom ? dom.querySelectorAll(selector) : (selector === 'iframe' ? iframes : [])),
     });
+    Object.defineProperty(doc, 'cookie', { get: () => dom?.cookie ?? '' });
     const redirects = [];
     const sent = [];
     const prompts = [];
@@ -497,7 +498,7 @@ test('a session that cannot be restored navigates to the current page for login 
         [{ status: 401, body: { authenticated: false, two_factor_url: `${ORIGIN}/two-factor-challenge` } }, `${ORIGIN}/two-factor-challenge`],
         [{ status: 401, body: { authenticated: false, two_factor_url: 'https://evil.example.test/two-factor-challenge' } }, PAGE_URL],
         [{ status: 403, body: { message: 'change password', redirect: `${ORIGIN}/profile/security` } }, PAGE_URL],
-        [{ status: 200, body: { authenticated: true, user_id: 99, csrf_token: 'other-account' } }, PAGE_URL],
+        [{ status: 200, body: { authenticated: true, user_id: 99, csrf_token: 'other-account' } }, `${ORIGIN}/login`],
     ];
     for (const [reply, destination] of cases) {
         const dom = tokenDom();
@@ -1030,6 +1031,108 @@ test('clicking secondary Sign In Again button in native modal posts CSRF reauth 
     assert.deepEqual(JSON.parse(reauthCalls[0].init.body), { intended: PAGE_URL });
     assert.deepEqual(f.redirects, [`${ORIGIN}/login`]);
     assert.equal(f.disconnects(), 1);
+});
+
+test('clicking Sign In Again navigates directly to login URL when reauth receives 419 or 401', async () => {
+    const REAUTH_URL = `${ORIGIN}/session/reauth`;
+    for (const status of [419, 401]) {
+        const dom = tokenDom('stale-csrf-token');
+        const session = { ...RESUMABLE, reauthUrl: REAUTH_URL };
+        const f = fixture({
+            session,
+            dom,
+            fetchImpl: async () => ({
+                status,
+                ok: false,
+                redirected: false,
+                json: async () => ({ message: 'Session expired' }),
+            }),
+        });
+        f.win.AdasiSessionModal = {
+            open: async () => ({
+                isConfirmed: true,
+                isDismissed: false,
+                value: { forceLogin: true },
+            }),
+        };
+
+        f.api.handlePollResponse({ status: 401 });
+        await flush();
+
+        assert.deepEqual(f.redirects, [`${ORIGIN}/login`], `status ${status} must redirect to login URL, not stale PAGE_URL`);
+        assert.equal(f.disconnects(), 1);
+    }
+});
+
+test('performReauth refreshes XSRF-TOKEN via passive status check and retries once after 419 without reopening modal', async () => {
+    const REAUTH_URL = `${ORIGIN}/session/reauth`;
+    const dom = tokenDom('stale-csrf-token');
+    dom.cookie = '';
+    const fetchCalls = [];
+    let reauthAttempt = 0;
+    let modalOpenCalls = 0;
+
+    const f = fixture({
+        session: { ...RESUMABLE, reauthUrl: REAUTH_URL },
+        dom,
+        fetchImpl: async (input, init = {}) => {
+            const url = String(input);
+            fetchCalls.push({ url, init });
+            if (url === REAUTH_URL) {
+                reauthAttempt += 1;
+                if (reauthAttempt === 1) {
+                    return {
+                        status: 419,
+                        ok: false,
+                        url,
+                        redirected: false,
+                        json: async () => ({ message: 'CSRF token mismatch.' }),
+                    };
+                }
+                return {
+                    status: 200,
+                    ok: true,
+                    url,
+                    redirected: false,
+                    json: async () => ({ ok: true, redirect: `${ORIGIN}/login` }),
+                };
+            }
+            if (url.startsWith(`${RESUMABLE.statusUrl}?`)) {
+                dom.cookie = 'other=1; XSRF-TOKEN=fresh%3Dxsrf-token';
+                return {
+                    status: 401,
+                    ok: false,
+                    url,
+                    redirected: false,
+                    json: async () => ({ authenticated: false, reason: 'idle_timeout', reconnectable: true }),
+                };
+            }
+            return { status: 200, ok: true, url, redirected: false, json: async () => ({}) };
+        },
+    });
+    f.win.AdasiSessionModal = {
+        open: async () => {
+            modalOpenCalls += 1;
+            return {
+                isConfirmed: true,
+                isDismissed: false,
+                value: { forceLogin: true },
+            };
+        },
+    };
+
+    f.api.handlePollResponse({ status: 401 });
+    await flush();
+
+    assert.equal(modalOpenCalls, 1, '419 from reauthUrl must not reopen modal via observeFetch');
+    assert.equal(fetchCalls.length, 3);
+    assert.equal(fetchCalls[0].url, REAUTH_URL);
+    assert.equal(fetchCalls[0].init.headers['X-CSRF-TOKEN'], 'stale-csrf-token');
+    assert.equal(fetchCalls[1].url, `${RESUMABLE.statusUrl}?passive=1`);
+    assert.equal(fetchCalls[2].url, REAUTH_URL);
+    assert.equal(fetchCalls[2].init.headers['X-XSRF-TOKEN'], 'fresh=xsrf-token');
+    assert.equal(fetchCalls[2].init.headers['X-CSRF-TOKEN'], undefined);
+    assert.deepEqual(f.redirects, [`${ORIGIN}/login`]);
 });
 
 test('in-flight 401 fetch responses started before reconnect finishes are ignored and do not reopen the modal', async () => {

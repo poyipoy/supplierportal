@@ -88,6 +88,12 @@ export function bootRecordWorkspace(rootEl, { doc = document, win = window } = {
     const liveEl = rootEl.querySelector('[data-record-live]');
     const resizedTemplate = rootEl.dataset.resizedTemplate || '';
     let frame = null;
+    let splitter = null;
+    const parseBound = (raw, fallback) => {
+        if (raw === undefined || raw === null || raw === '') return fallback;
+        const num = Number(raw);
+        return Number.isFinite(num) && num >= 0 ? num : fallback;
+    };
 
     const announce = (ratio) => {
         if (!liveEl || !resizedTemplate) return;
@@ -139,6 +145,7 @@ export function bootRecordWorkspace(rootEl, { doc = document, win = window } = {
                 rootEl.style.setProperty('--ui-record-ws-height', `${height}px`);
             }
         }
+        splitter?.sync?.();
         fitGrids();
     };
 
@@ -147,16 +154,16 @@ export function bootRecordWorkspace(rootEl, { doc = document, win = window } = {
         frame = typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(fit) : (fit(), null);
     };
 
-    const splitter = isFlush && isSplit && splitterEl && topEl && bottomEl
+    splitter = isFlush && isSplit && splitterEl && topEl && bottomEl
         ? bindPaneSplitter({
             rootEl,
             splitterEl,
             firstEl: topEl,
             secondEl: bottomEl,
             storageKey: `record.${recordKey}`,
-            defaultRatio: Number(rootEl.dataset.defaultRatio) || 40,
-            minRatio: Number(rootEl.dataset.minRatio) || 20,
-            maxRatio: Number(rootEl.dataset.maxRatio) || 70,
+            defaultRatio: parseBound(rootEl.dataset.defaultRatio, 40),
+            minRatio: parseBound(rootEl.dataset.minRatio, 0),
+            maxRatio: parseBound(rootEl.dataset.maxRatio, 100),
             cssVar: '--ui-record-top-ratio',
             isEnabled: () => rootEl.dataset.recordFill === 'true',
             announce,

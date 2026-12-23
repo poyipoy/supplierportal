@@ -32,6 +32,8 @@ class DecodeHashids
      * so it's decoded directly by Laravel and no longer needs this middleware.
      */
     protected const HASHED_PARAM_KEYS = [
+        'negotiation',
+        'participant',
         'procurementImport',
         'poDocumentBatch',
         'benchmarkLine',

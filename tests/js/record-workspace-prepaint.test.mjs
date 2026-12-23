@@ -57,6 +57,14 @@ test('falls back to the default ratio and clamps stored values into min/max', ()
     assert.equal(runPrepaint({ stored: 'abc' }).style.get('--ui-record-top-ratio'), '40');
 });
 
+test('supports 0..100 bounds without falsy 0 coercion and ignores stored 0/100 extremes', () => {
+    const bounds = { minRatio: '0', maxRatio: '100' };
+    assert.equal(runPrepaint({ data: bounds, stored: '1' }).style.get('--ui-record-top-ratio'), '1');
+    assert.equal(runPrepaint({ data: bounds, stored: '99' }).style.get('--ui-record-top-ratio'), '99');
+    assert.equal(runPrepaint({ data: bounds, stored: '0' }).style.get('--ui-record-top-ratio'), '40');
+    assert.equal(runPrepaint({ data: bounds, stored: '100' }).style.get('--ui-record-top-ratio'), '40');
+});
+
 test('keeps the stacked flow on small windows and on the card surface', () => {
     assert.equal(runPrepaint({ width: 700 }).root.dataset.recordFill, undefined);
     assert.equal(runPrepaint({ height: 400 }).root.dataset.recordFill, undefined);

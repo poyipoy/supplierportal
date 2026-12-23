@@ -42,6 +42,11 @@ export function errorKeyToFieldNames(key) {
     return [...new Set([bracket(true), bracket(false), base, `${base}[]`])];
 }
 
+/** The other way round: `attachments[1][]` -> `attachments.1`, `invoice[]` -> `invoice`. */
+export function fieldNameToErrorKey(name) {
+    return String(name || '').replace(/\[\]$/, '').replace(/\[([^\]]+)\]/g, '.$1');
+}
+
 export function isSameOriginUrl(url, origin) {
     return isSameOriginHttpUrl(url, origin);
 }
@@ -577,14 +582,14 @@ function onSummaryClick(event) {
     focusField(field);
 }
 
-function clearSummaryKeys(form, baseName) {
-    if (!form || !baseName) return;
+function clearSummaryKeys(form, errorKey) {
+    if (!form || !errorKey) return;
     const summary = form.querySelector('[data-async-error-summary]');
     if (!summary || summary.hidden) return;
 
     summary.querySelectorAll('[data-error-field]').forEach((btn) => {
         const key = btn.getAttribute('data-error-field') || '';
-        if (key === baseName || key.startsWith(`${baseName}.`)) {
+        if (key === errorKey || key.startsWith(`${errorKey}.`)) {
             btn.closest('li')?.remove();
         }
     });
@@ -603,10 +608,7 @@ function onFilesChanged(event) {
 
     const inputId = event.detail?.id;
     const input = inputId ? form.querySelector(`#${CSS.escape(inputId)}`) : null;
-    const baseName = String(input?.name || '').replace(/\[\]$/, '');
-    if (!baseName) return;
-
-    clearSummaryKeys(form, baseName);
+    clearSummaryKeys(form, fieldNameToErrorKey(input?.name));
 }
 
 function onLookupPicked(event) {
@@ -616,7 +618,7 @@ function onLookupPicked(event) {
 
     const valInput = fieldEl.querySelector('[data-ui-browse-value]');
     const displayTarget = resolveBrowseFieldTarget(valInput || fieldEl);
-    const baseName = String(valInput?.name || '').replace(/\[\]$/, '');
+    const errorKey = fieldNameToErrorKey(valInput?.name);
     const pickedValue = String(event.detail?.value ?? valInput?.value ?? '').trim();
     const hasValues = pickedValue !== '' || (Array.isArray(event.detail?.values) && event.detail.values.length > 0);
     if (!hasValues) return;
@@ -634,7 +636,7 @@ function onLookupPicked(event) {
         displayTarget.removeAttribute('data-async-invalid');
     }
 
-    if (baseName) clearSummaryKeys(form, baseName);
+    clearSummaryKeys(form, errorKey);
 }
 
 function onDialogClose(event) {

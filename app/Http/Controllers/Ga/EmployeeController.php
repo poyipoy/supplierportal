@@ -14,12 +14,19 @@ use App\Services\Ga\EmployeeBankAccountService;
 use App\Services\LocalInvoice\LocalFinanceAuditService;
 use App\Support\Grid\EmployeeGridBuilder;
 use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridInlineBatch;
+use App\Support\Grid\GridInlineConflictException;
+use App\Support\Grid\GridInlineVersion;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\HashidCodec;
 use App\Support\PurchasingNavigation;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -107,6 +114,210 @@ class EmployeeController extends Controller
         $selectedDepartment = $this->resolveDepartmentFilter($request);
 
         return $grid->gridResponse($request, $this->routePrefix($request), $selectedDepartment);
+    }
+
+    public function inlineUpdate(
+        Request $request,
+        EmployeeAccountService $accounts,
+        DepartmentService $departmentService,
+        EmployeeGridBuilder $grid,
+        LocalFinanceAuditService $audit,
+    ): JsonResponse {
+        $actor = $request->user();
+        abort_unless($actor?->is_active && ($actor->isGa() || $actor->isFinance() || $actor->isAdmin()), 403);
+
+        $entries = GridInlineBatch::parse($request, ['name', 'department', 'status'], GridInlineBatch::ID_HASHID);
+        $canEditDepartment = $actor->isFinance() || $actor->isAdmin();
+        $routePrefix = $this->routePrefix($request);
+
+        return GridInlineBatch::execute($entries, function (array $entry) use (
+            $request,
+            $actor,
+            $accounts,
+            $departmentService,
+            $grid,
+            $audit,
+            $canEditDepartment,
+            $routePrefix,
+        ): array {
+            $changes = $entry['changes'];
+            if (! $canEditDepartment && array_key_exists('department', $changes)) {
+                throw new AuthorizationException(__('departments.validation.ga_cannot_change_department'));
+            }
+
+            $deptChanged = array_key_exists('department', $changes);
+            $resolvedTargetDepartmentId = null;
+            if ($deptChanged) {
+                $rawDept = $changes['department'];
+                $trimmedDept = is_string($rawDept) ? trim($rawDept) : '';
+                $decodedDept = $trimmedDept !== '' ? HashidCodec::decode($trimmedDept) : null;
+                if ($decodedDept === null || ! Department::query()->whereKey($decodedDept)->exists()) {
+                    throw ValidationException::withMessages([
+                        'department' => [__('departments.validation.department_invalid')],
+                    ]);
+                }
+                $resolvedTargetDepartmentId = $decodedDept;
+            }
+
+            $updatedEmployee = null;
+            for ($attempt = 0; $attempt < 2 && $updatedEmployee === null; $attempt++) {
+                $expectedCurrentDeptId = Employee::query()->whereKey($entry['modelId'])->value('department_id');
+                if ($expectedCurrentDeptId === null && ! Employee::query()->whereKey($entry['modelId'])->exists()) {
+                    throw new ModelNotFoundException;
+                }
+
+                $deptIdsToLock = array_values(array_unique(array_filter([
+                    $expectedCurrentDeptId !== null ? (int) $expectedCurrentDeptId : null,
+                    $canEditDepartment && $deptChanged && $resolvedTargetDepartmentId !== null ? (int) $resolvedTargetDepartmentId : null,
+                ])));
+                sort($deptIdsToLock, SORT_NUMERIC);
+
+                // Lock order: departments (ascending id) -> employees.
+                $lockedDepartments = $deptIdsToLock === []
+                    ? collect()
+                    : Department::query()
+                        ->whereIn('id', $deptIdsToLock)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get()
+                        ->keyBy('id');
+
+                /** @var Employee $locked */
+                $locked = Employee::query()
+                    ->with(['user:id,name,email,role,is_active', 'bankAccounts', 'departmentRef:id,name,is_active'])
+                    ->withCount('activeBankAccounts')
+                    ->whereKey($entry['modelId'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $actualCurrentDeptId = $locked->department_id !== null ? (int) $locked->department_id : null;
+                if ($actualCurrentDeptId !== ($expectedCurrentDeptId !== null ? (int) $expectedCurrentDeptId : null)
+                    && $actualCurrentDeptId !== null
+                    && ! $lockedDepartments->has($actualCurrentDeptId)) {
+                    continue;
+                }
+
+                $snapshot = EmployeeGridBuilder::inlineSnapshot($locked);
+                if (! GridInlineVersion::matches($entry['version'], $locked, $snapshot)) {
+                    throw new GridInlineConflictException(
+                        __('table.inline.conflict_message'),
+                        $grid->mapEmployeeRow($locked, $request, $routePrefix, $canEditDepartment),
+                    );
+                }
+
+                $nextNameCandidate = array_key_exists('name', $changes)
+                    ? trim((string) ($changes['name'] ?? ''))
+                    : (string) $locked->name;
+                $statusCandidate = array_key_exists('status', $changes)
+                    ? trim((string) ($changes['status'] ?? ''))
+                    : ($locked->is_active ? 'active' : 'inactive');
+
+                $validated = Validator::make([
+                    'name' => $nextNameCandidate,
+                    'status' => $statusCandidate,
+                ], [
+                    'name' => ['required', 'string', 'max:150'],
+                    'status' => ['required', Rule::in(['active', 'inactive'])],
+                ])->validate();
+
+                $wasActive = (bool) $locked->is_active;
+                $nextActive = $validated['status'] === 'active';
+                $targetDeptId = ($canEditDepartment && $deptChanged)
+                    ? $resolvedTargetDepartmentId
+                    : $actualCurrentDeptId;
+                $effectiveDept = $targetDeptId !== null ? $lockedDepartments->get($targetDeptId) : null;
+                $isMovingDepartment = $canEditDepartment && $deptChanged && $targetDeptId !== $actualCurrentDeptId;
+
+                if ($isMovingDepartment && (! $effectiveDept instanceof Department || ! $effectiveDept->is_active)) {
+                    throw ValidationException::withMessages([
+                        'department' => [__('departments.validation.department_invalid')],
+                    ]);
+                }
+
+                if ($wasActive && ! $nextActive) {
+                    try {
+                        $departmentService->assertNotHead($locked);
+                    } catch (BusinessRuleException $e) {
+                        throw ValidationException::withMessages(['status' => [$e->getMessage()]]);
+                    }
+                }
+
+                if (! $wasActive && $nextActive) {
+                    if (! $effectiveDept instanceof Department) {
+                        throw ValidationException::withMessages([
+                            'status' => [__('departments.errors.cannot_activate_employee_without_department')],
+                        ]);
+                    }
+                    if (! $effectiveDept->is_active) {
+                        throw ValidationException::withMessages([
+                            'status' => [__('departments.errors.cannot_activate_employee_inactive_department', ['department' => $effectiveDept->name])],
+                        ]);
+                    }
+                }
+
+                $beforeAttrs = [
+                    'name' => $locked->name,
+                    'is_active' => $wasActive,
+                    'department_id' => $locked->department_id,
+                    'department' => $locked->department,
+                ];
+
+                $updatePayload = [
+                    'name' => $validated['name'],
+                    'is_active' => $nextActive,
+                ];
+                if ($isMovingDepartment && $effectiveDept instanceof Department) {
+                    $updatePayload['department_id'] = $effectiveDept->id;
+                    $updatePayload['department'] = $effectiveDept->name;
+                }
+
+                $locked->update($updatePayload);
+
+                if ($isMovingDepartment) {
+                    $audit->record(
+                        $locked,
+                        'employee_department_changed',
+                        $actor,
+                        ['department_id' => $beforeAttrs['department_id'], 'department' => $beforeAttrs['department']],
+                        ['department_id' => $locked->department_id, 'department' => $locked->department],
+                    );
+                }
+
+                if ($wasActive !== $nextActive) {
+                    $audit->record(
+                        $locked,
+                        $nextActive ? 'employee_activated' : 'employee_deactivated',
+                        $actor,
+                        ['is_active' => $wasActive],
+                        ['is_active' => $nextActive],
+                    );
+                    $accounts->syncEmployeeActiveState($locked->fresh(), $actor);
+                } elseif ($beforeAttrs['name'] !== $locked->name) {
+                    $audit->record(
+                        $locked,
+                        'employee_updated',
+                        $actor,
+                        ['name' => $beforeAttrs['name']],
+                        ['name' => $locked->name],
+                    );
+                }
+
+                $updatedEmployee = $locked->fresh([
+                    'user:id,name,email,role,is_active',
+                    'bankAccounts',
+                    'departmentRef:id,name,is_active',
+                ]);
+                $updatedEmployee?->loadCount('activeBankAccounts');
+            }
+
+            if (! $updatedEmployee instanceof Employee) {
+                throw ValidationException::withMessages([
+                    'department' => [__('departments.errors.target_inactive')],
+                ]);
+            }
+
+            return $grid->mapEmployeeRow($updatedEmployee, $request, $routePrefix, $canEditDepartment);
+        });
     }
 
     public function show(Request $request, Employee $employee, EmployeeBankAccountService $bankAccountService)

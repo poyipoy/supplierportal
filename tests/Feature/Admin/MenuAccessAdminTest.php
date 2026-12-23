@@ -66,7 +66,7 @@ class MenuAccessAdminTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
         $qc = User::factory()->create(['role' => 'qc', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
-        $qcClaims = Menu::query()->where('slug', 'qc.claims')->firstOrFail();
+        $qcInspections = Menu::query()->where('slug', 'qc.inspections')->firstOrFail();
 
         $version = MenuAccessService::roleStateVersion('qc');
 
@@ -74,7 +74,7 @@ class MenuAccessAdminTest extends TestCase
             ->putJson(route('admin.menu-access.roles.update', ['profileKey' => 'qc']), [
                 'expected_version' => $version,
                 'permissions' => [
-                    ['menu_id' => $qcClaims->id, 'can_access' => false],
+                    ['menu_id' => $qcInspections->id, 'can_access' => false],
                 ],
             ])
             ->assertOk()
@@ -84,7 +84,7 @@ class MenuAccessAdminTest extends TestCase
             ]);
 
         // Immediately enforced for QC user (cache invalidated)
-        $this->actingAs($qc)->get(route('qc.claims.index'))->assertForbidden();
+        $this->actingAs($qc)->get(route('qc.inspections.index'))->assertForbidden();
 
         // Audit log recorded and queryable via endpoint
         $this->assertDatabaseHas('menu_access_audit_logs', [

@@ -74,7 +74,13 @@ class AuthenticatedSessionController extends Controller
         $completeLogin->complete($request, $user, $request->boolean('remember'));
 
         $intended = $request->session()->pull('url.intended');
-        $redirectUrl = $completeLogin->resolvePostLoginDestination($request, $user, is_string($intended) ? $intended : null);
+        $intendedUserId = $request->session()->pull(CompleteLoginService::INTENDED_USER_ID_KEY);
+        $redirectUrl = $completeLogin->resolvePostLoginDestination(
+            $request,
+            $user,
+            is_string($intended) ? $intended : null,
+            is_numeric($intendedUserId) ? (int) $intendedUserId : null,
+        );
 
         if ($request->hasHeader('X-Auth-Splash-Client')) {
             $clientRedirectUrl = PortalPath::httpPath($redirectUrl, $request);

@@ -26,7 +26,7 @@ return [
     'transfer_locked' => 'This batch has a transfer export and its membership or fees cannot be changed.',
     'voucher_status' => 'Vouchers may only be assigned to an unpaid group in a finalized batch.',
     'override_label' => 'Administrator override reason',
-    'override_help' => 'Only needed when this action overrides reviewer separation; the reason is recorded in the audit.',
+    'override_help' => 'Only needed when this action overrides reviewer separation. The reason is recorded in the audit.',
     'password_required' => 'Your administrator has set your password. Change it before continuing.',
     'password_notice_title' => 'Password set by an administrator',
     'password_notice_body' => 'An administrator set your account password. Sign in and change it before using the portal. Contact your administrator if you did not expect this.',

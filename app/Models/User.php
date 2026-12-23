@@ -7,6 +7,7 @@ use App\Traits\HasHashids;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -76,6 +77,8 @@ class User extends Authenticatable implements OAuthenticatable
         'two_factor_last_used_step',
         'auth_session_version',
         'must_change_password',
+        'avatar_path',
+        'avatar_file_inspection_id',
     ];
 
     /**
@@ -95,6 +98,7 @@ class User extends Authenticatable implements OAuthenticatable
             'two_factor_confirmed_at' => 'datetime',
             'two_factor_last_used_step' => 'integer',
             'auth_session_version' => 'integer',
+            'avatar_updated_at' => 'datetime',
         ];
     }
 
@@ -128,6 +132,11 @@ class User extends Authenticatable implements OAuthenticatable
     public function preference(): HasOne
     {
         return $this->hasOne(UserPreference::class);
+    }
+
+    public function avatarInspection(): BelongsTo
+    {
+        return $this->belongsTo(FileInspection::class, 'avatar_file_inspection_id');
     }
 
     public function supplierScopes(): HasMany
@@ -395,5 +404,39 @@ class User extends Authenticatable implements OAuthenticatable
     public function hasTwoFactorAuthentication(): bool
     {
         return filled($this->two_factor_secret) && $this->two_factor_confirmed_at !== null;
+    }
+
+    public function hasAvatar(): bool
+    {
+        return is_string($this->avatar_path)
+            && $this->avatar_path !== ''
+            && $this->avatar_file_inspection_id !== null;
+    }
+
+    public function avatarUrlForSelf(): ?string
+    {
+        if (! $this->hasAvatar()) {
+            return null;
+        }
+
+        return route('profile.avatar.show', [
+            'v' => $this->avatar_updated_at?->getTimestamp() ?? 1,
+        ], absolute: false);
+    }
+
+    public function avatarUrlForPeer(?self $viewer = null): ?string
+    {
+        if (! $this->hasAvatar()) {
+            return null;
+        }
+
+        if ($viewer !== null && (int) $viewer->id === (int) $this->id) {
+            return $this->avatarUrlForSelf();
+        }
+
+        return route('users.avatar.show', [
+            'user' => $this,
+            'v' => $this->avatar_updated_at?->getTimestamp() ?? 1,
+        ], absolute: false);
     }
 }

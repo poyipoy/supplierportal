@@ -30,8 +30,15 @@ function createSplitterHarness(storedRatio = null, dataset = {}) {
         setPointerCapture: () => {},
     };
     const topEl = {
-        getBoundingClientRect: () => ({ height: 280 }),
-        scrollHeight: 420,
+        dataset: {},
+        attrs: new Map(),
+        setAttribute: (name, value) => topEl.attrs.set(name, String(value)),
+        getAttribute: (name) => topEl.attrs.get(name) ?? null,
+        removeAttribute: (name) => topEl.attrs.delete(name),
+        getBoundingClientRect: () => ({ height: topEl.mockHeight ?? 280 }),
+        get scrollHeight() {
+            return topEl.dataset.paneCollapsed === 'true' ? 396 : 420;
+        },
     };
     const liveEl = { textContent: '' };
     const workbenchEl = {
@@ -78,7 +85,7 @@ function createSplitterHarness(storedRatio = null, dataset = {}) {
         globalThis.document = prevDocument;
     };
 
-    return { workbenchEl, splitterEl, splitterListeners, store, styleProps, cleanup };
+    return { workbenchEl, splitterEl, topEl, splitterListeners, windowListeners, store, styleProps, cleanup };
 }
 
 test('the top pane ratio is a viewport-height share, written in vh', async () => {
@@ -124,6 +131,58 @@ test('pre-stored splitter ratio restores data-workbench-user-sized on boot', () 
         bindHorizontalSplitter(h.workbenchEl);
         assert.equal(h.workbenchEl.dataset.workbenchUserSized, 'true');
         assert.equal(h.splitterEl.getAttribute('aria-valuenow'), '45');
+    } finally {
+        h.cleanup();
+    }
+});
+
+test('full 0..100 drag collapses top pane to 0px, refreshes scrollHeight on uncollapse, and ignores/clears extremes', () => {
+    const h = createSplitterHarness('0', { minRatio: '0', maxRatio: '100', defaultRatio: '38' });
+    h.splitterEl.dataset = {};
+    try {
+        bindHorizontalSplitter(h.workbenchEl);
+        assert.equal(h.splitterEl.getAttribute('aria-valuemin'), '0');
+        assert.equal(h.splitterEl.getAttribute('aria-valuemax'), '100');
+        assert.equal(h.splitterEl.getAttribute('aria-valuenow'), '38', 'stored 0 extreme is ignored on boot');
+        assert.equal(h.workbenchEl.dataset.workbenchUserSized, undefined);
+
+        // Drag from 280px up past 0 -> collapses cleanly to 0px + inert + removes storage.
+        h.splitterListeners.pointerdown.forEach((fn) => fn({ button: 0, pointerId: 1, clientY: 400, preventDefault() {} }));
+        h.windowListeners.pointermove ??= [];
+        h.splitterListeners.pointermove.forEach((fn) => fn({ clientY: 50 }));
+        h.windowListeners.pointerup.forEach((fn) => fn({ pointerId: 1 }));
+        assert.equal(h.splitterEl.getAttribute('aria-valuenow'), '0');
+        assert.equal(h.styleProps.get('--ui-workbench-top-max'), '0px');
+        assert.equal(h.topEl.dataset.paneCollapsed, 'true');
+        assert.equal(h.topEl.getAttribute('inert'), '');
+        assert.equal(h.splitterEl.dataset.paneEdge, 'start');
+        assert.equal(h.store.has('adasi.workbench360.test-wb.ratio'), false);
+
+        // Drag open from collapsed 0px up to uncollapsed scrollHeight (420px after padding restores).
+        h.topEl.mockHeight = 0;
+        h.splitterListeners.pointerdown.forEach((fn) => fn({ button: 0, pointerId: 2, clientY: 100, preventDefault() {} }));
+        h.splitterListeners.pointermove.forEach((fn) => fn({ clientY: 600 }));
+        h.windowListeners.pointerup.forEach((fn) => fn({ pointerId: 2 }));
+        assert.equal(h.topEl.dataset.paneCollapsed, undefined);
+        assert.equal(h.topEl.getAttribute('inert'), null);
+        assert.equal(h.splitterEl.dataset.paneEdge, undefined);
+        assert.equal(h.styleProps.get('--ui-workbench-top-max'), '420px');
+        assert.equal(h.store.get('adasi.workbench360.test-wb.ratio'), '58');
+
+        // Pressing End sets 100 without collapsing top pane and clears storage.
+        h.splitterListeners.keydown.forEach((fn) => fn({ key: 'End', shiftKey: false, preventDefault() {} }));
+        assert.equal(h.splitterEl.getAttribute('aria-valuenow'), '100');
+        assert.equal(h.topEl.dataset.paneCollapsed, undefined);
+        assert.equal(h.store.has('adasi.workbench360.test-wb.ratio'), false);
+
+        // Mobile breakpoint clears collapsed/inert/edge attributes.
+        h.splitterListeners.keydown.forEach((fn) => fn({ key: 'Home', shiftKey: false, preventDefault() {} }));
+        assert.equal(h.topEl.dataset.paneCollapsed, 'true');
+        globalThis.window.innerWidth = 640;
+        h.windowListeners.resize.forEach((fn) => fn());
+        assert.equal(h.topEl.dataset.paneCollapsed, undefined);
+        assert.equal(h.topEl.getAttribute('inert'), null);
+        assert.equal(h.splitterEl.dataset.paneEdge, undefined);
     } finally {
         h.cleanup();
     }

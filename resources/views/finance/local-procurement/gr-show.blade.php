@@ -47,7 +47,7 @@
                     </x-ui.button>
                 @endif
                 @if($documentUrl)
-                    <x-ui.button :href="$documentUrl" target="_blank" variant="outline" size="sm">
+                    <x-ui.button :href="$documentUrl" data-pdf-preview variant="outline" size="sm">
                         <x-ui.icon name="file-text" size="sm" />
                         <span>{{ __('local_procurement.gr_documents.view', ['number' => $goodsReceipt->gr_number]) }}</span>
                     </x-ui.button>
@@ -114,7 +114,7 @@
             <x-ui.record-fields :title="__('local_procurement.record.document_file')">
                 <x-ui.record-field :label="__('local_procurement.record.document_file')">
                     @if($document && $documentUrl)
-                        <a href="{{ $documentUrl }}" target="_blank" class="tw:text-primary tw:no-underline hover:tw:underline">{{ $document->file_name }}</a>
+                        <a href="{{ $documentUrl }}" data-pdf-preview class="tw:text-primary tw:no-underline hover:tw:underline">{{ $document->file_name }}</a>
                     @else
                         <span>{{ __('local_procurement.gr_documents.empty') }}</span>
                     @endif

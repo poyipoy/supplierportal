@@ -204,11 +204,13 @@ One worker per queue, each with its own lock file and log. A long export (up to 
 
 ```cron
 * * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/async-export-worker.lock <PHP_BINARY> artisan queue:work database --queue=exports --sleep=1 --max-time=50 --tries=3 --timeout=600 --backoff=30,120 >> <APPLICATION_PATH>/storage/logs/queue-worker.log 2>&1
-* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <PHP_BINARY> artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --backoff=30,120 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
+* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <NICE_BINARY> -n 10 <PHP_BINARY> -d memory_limit=512M artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --backoff=30,120 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
 * * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/default-worker.lock <PHP_BINARY> artisan queue:work database --queue=default --sleep=1 --max-time=50 --tries=2 --backoff=5 --timeout=60 >> <APPLICATION_PATH>/storage/logs/default-worker.log 2>&1
 ```
 
 Plus the scheduler entry from §4. That is four Cron entries.
+
+The import worker runs with `nice -n 10` (find the path with `command -v nice`, usually `/usr/bin/nice`), so web requests get the CPU first while a large file is read. It also sets its own `memory_limit`: 512M is above the measured peak of a 70,000-row file and stops a runaway file from using the account's memory. If the host does not provide `nice`, leave `<NICE_BINARY> -n 10` out and keep the rest.
 
 Keep the existing lock name `async-export-worker.lock` for the export worker. A worker started by the old `exports,default` line then still holds the same lock, so the new export worker cannot start beside it during the switch. The new `default` worker may briefly run beside an old `exports,default` worker; both reserve rows from the database queue, so a job is still processed once.
 
@@ -216,7 +218,7 @@ Keep the existing lock name `async-export-worker.lock` for the export worker. A 
 
 ```cron
 * * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/async-export-worker.lock <PHP_BINARY> artisan queue:work database --queue=default,exports --sleep=1 --max-time=50 --tries=3 --timeout=600 --backoff=30,120 >> <APPLICATION_PATH>/storage/logs/queue-worker.log 2>&1
-* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <PHP_BINARY> artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --backoff=30,120 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
+* * * * * cd <APPLICATION_PATH> && <FLOCK_BINARY> -n <APPLICATION_PATH>/storage/framework/import-worker.lock <NICE_BINARY> -n 10 <PHP_BINARY> -d memory_limit=512M artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --backoff=30,120 --memory=384 >> <APPLICATION_PATH>/storage/logs/import-worker.log 2>&1
 ```
 
 `default,exports` takes pushes before *queued* exports, but a push still waits while that process is *running* an export (up to 600 s). Choose this only when the three-worker layout exceeds the account's process or memory limit.
@@ -311,7 +313,7 @@ max_file_uploads
 
 Use provider-supported PHP Selector/MultiPHP INI controls. Do not copy arbitrary VPS OPcache values into `.user.ini`. If `opcache.validate_timestamps=0`, identify the cPanel action that restarts/resets the domain PHP process after each deployment; otherwise old bytecode can remain active. If the provider does not expose OPcache configuration, open a hosting ticket and record the answer.
 
-Upload limits must be at least as large as the application's validated request size plus multipart overhead. Increasing PHP limits does not fix unbounded import/export memory behavior.
+Upload limits must be at least as large as the application's validated request size plus multipart overhead. PO/GR CSV imports may be 25 MiB, so the web PHP needs `upload_max_filesize` of at least 26M and `post_max_size` of at least 30M. With lower limits PHP drops the file before the application can explain why. Increasing PHP limits does not fix unbounded import/export memory behavior.
 
 ## 7. Browser caching and compression
 

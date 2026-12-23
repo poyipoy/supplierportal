@@ -11,13 +11,20 @@ use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
 use App\Support\Grid\GridEloquentFilters;
 use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridInlineBatch;
+use App\Support\Grid\GridInlineConflictException;
+use App\Support\Grid\GridInlineVersion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PeriodController extends Controller
 {
@@ -58,49 +65,75 @@ class PeriodController extends Controller
 
         return GridResponse::fromPage(
             page: $page,
-            rowMapper: function (Period $period) use ($request): array {
-                $updateUrl = PortalPath::routePath('purchasing.periods.update', $period->id, $request);
-                $monthLabel = $period->is_annual
-                    ? __('purchasing.copy.annual')
-                    : date('F', mktime(0, 0, 0, (int) $period->month, 1)).' ('.$period->month.')';
+            rowMapper: fn (Period $period): array => $this->mapGridRow($period, $request),
+        );
+    }
 
-                return GridResponse::row(
-                    id: (string) $period->id,
-                    cells: [
-                        'name' => GridCells::text($period->name, $period->name),
-                        'month' => GridCells::text($period->month !== null ? (string) $period->month : null, $monthLabel),
-                        'year' => GridCells::number((int) $period->year, (string) $period->year, 0),
-                        'status' => GridCells::status(
-                            (string) $period->status,
-                            $period->status === 'open' ? __('purchasing.copy.open') : __('purchasing.copy.closed'),
-                            $period->status === 'open' ? 'success' : 'neutral',
-                            $period->status === 'open' ? 'circle-check' : 'minus',
-                        ),
-                        'creator_name' => GridCells::text($period->creator?->name, $period->creator?->name ?? '—'),
-                    ],
-                    actions: [
-                        GridAction::make(
-                            key: 'edit_period',
-                            label: __('purchasing.copy.edit'),
-                            url: $updateUrl,
-                            method: 'PUT',
-                            primary: true,
-                            tone: 'primary',
-                            icon: 'pencil',
-                        ),
-                    ],
-                    extraMeta: [
-                        'period' => [
-                            'id' => $period->id,
-                            'name' => $period->name,
-                            'month' => $period->month !== null ? (string) $period->month : '',
-                            'year' => (string) $period->year,
-                            'status' => (string) $period->status,
-                            'update_url' => $updateUrl,
-                        ],
-                    ],
-                );
-            },
+    /**
+     * @return array<string, mixed>
+     */
+    private function inlineSnapshot(Period $period): array
+    {
+        return [
+            'name' => (string) $period->name,
+            'month' => $period->month !== null ? (string) $period->month : 'annual',
+            'year' => (string) $period->year,
+            'status' => (string) $period->status,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function mapGridRow(Period $period, Request $request): array
+    {
+        $updateUrl = PortalPath::routePath('purchasing.periods.update', $period->id, $request);
+        $monthLabel = $period->is_annual
+            ? __('purchasing.copy.annual')
+            : date('F', mktime(0, 0, 0, (int) $period->month, 1)).' ('.$period->month.')';
+        $snapshot = $this->inlineSnapshot($period);
+
+        return GridResponse::row(
+            id: (string) $period->id,
+            cells: [
+                'name' => GridCells::text($period->name, $period->name),
+                'month' => GridCells::text($period->month !== null ? (string) $period->month : null, $monthLabel),
+                'year' => GridCells::number((int) $period->year, (string) $period->year, 0),
+                'status' => GridCells::status(
+                    (string) $period->status,
+                    $period->status === 'open' ? __('purchasing.copy.open') : __('purchasing.copy.closed'),
+                    $period->status === 'open' ? 'success' : 'neutral',
+                    $period->status === 'open' ? 'circle-check' : 'minus',
+                ),
+                'creator_name' => GridCells::text($period->creator?->name, $period->creator?->name ?? '—'),
+            ],
+            actions: [
+                GridAction::make(
+                    key: 'edit_period',
+                    label: __('purchasing.copy.edit'),
+                    url: $updateUrl,
+                    method: 'PUT',
+                    primary: true,
+                    tone: 'primary',
+                    icon: 'pencil',
+                ),
+            ],
+            extraMeta: [
+                'period' => [
+                    'id' => $period->id,
+                    'name' => $period->name,
+                    'month' => $period->month !== null ? (string) $period->month : '',
+                    'year' => (string) $period->year,
+                    'status' => (string) $period->status,
+                    'update_url' => $updateUrl,
+                ],
+                'inline' => [
+                    'editable' => true,
+                    'version' => GridInlineVersion::token($period, $snapshot),
+                    'values' => $snapshot,
+                    'disabled_fields' => [],
+                ],
+            ],
         );
     }
 
@@ -109,6 +142,21 @@ class PeriodController extends Controller
      */
     private function gridColumnDefinitions(): array
     {
+        $monthOptions = array_merge(
+            [['value' => 'annual', 'label' => __('purchasing.copy.annual')]],
+            array_map(
+                static fn (int $m): array => [
+                    'value' => (string) $m,
+                    'label' => date('F', mktime(0, 0, 0, $m, 1)).' ('.$m.')',
+                ],
+                range(1, 12),
+            ),
+        );
+        $statusOptions = [
+            ['value' => 'open', 'label' => __('purchasing.copy.open'), 'tone' => 'success'],
+            ['value' => 'closed', 'label' => __('purchasing.copy.closed'), 'tone' => 'neutral'],
+        ];
+
         return [
             [
                 'field' => 'name',
@@ -121,25 +169,28 @@ class PeriodController extends Controller
                 'lockVisible' => true,
                 'width' => 220,
                 'minWidth' => 165,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'nullable' => true,
+                    'maxLength' => 255,
+                ],
             ],
             [
                 'field' => 'month',
                 'headerName' => __('purchasing.copy.scope'),
                 'type' => 'text',
                 'filter' => 'select',
-                'filterOptions' => array_merge(
-                    [['value' => 'annual', 'label' => __('purchasing.copy.annual')]],
-                    array_map(
-                        static fn (int $m): array => [
-                            'value' => (string) $m,
-                            'label' => date('F', mktime(0, 0, 0, $m, 1)).' ('.$m.')',
-                        ],
-                        range(1, 12),
-                    ),
-                ),
+                'filterOptions' => $monthOptions,
                 'sortable' => true,
                 'width' => 165,
                 'minWidth' => 125,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'required' => true,
+                    'options' => $monthOptions,
+                ],
             ],
             [
                 'field' => 'year',
@@ -149,19 +200,33 @@ class PeriodController extends Controller
                 'sortable' => true,
                 'width' => 115,
                 'minWidth' => 96,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'number',
+                    'required' => true,
+                    'min' => 2000,
+                    'max' => 2100,
+                    'step' => '1',
+                ],
             ],
             [
                 'field' => 'status',
                 'headerName' => __('purchasing.copy.status'),
                 'type' => 'status',
                 'filter' => 'select',
-                'filterOptions' => [
-                    ['value' => 'open', 'label' => __('purchasing.copy.open')],
-                    ['value' => 'closed', 'label' => __('purchasing.copy.closed')],
-                ],
+                'filterOptions' => array_map(
+                    static fn (array $opt): array => ['value' => $opt['value'], 'label' => $opt['label']],
+                    $statusOptions,
+                ),
                 'sortable' => true,
                 'width' => 135,
                 'minWidth' => 110,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'required' => true,
+                    'options' => $statusOptions,
+                ],
             ],
             [
                 'field' => 'creator_name',
@@ -293,5 +358,92 @@ class PeriodController extends Controller
         ]);
 
         return back()->with('success', __('purchasing.copy.period_successfully_updated'));
+    }
+
+    public function inlineUpdate(Request $request): JsonResponse
+    {
+        abort_unless($request->user()?->is_active && $request->user()->role === 'purchasing', 403);
+
+        $entries = GridInlineBatch::parse($request, ['name', 'month', 'year', 'status'], GridInlineBatch::ID_INT);
+
+        return GridInlineBatch::execute($entries, function (array $entry) use ($request): array {
+            /** @var Period $period */
+            $period = Period::query()
+                ->with('creator:id,name')
+                ->whereKey($entry['modelId'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $changes = $entry['changes'];
+            $snapshot = $this->inlineSnapshot($period);
+            if (! GridInlineVersion::matches($entry['version'], $period, $snapshot)) {
+                throw new GridInlineConflictException(
+                    __('table.inline.conflict_message'),
+                    $this->mapGridRow($period, $request),
+                );
+            }
+
+            $monthCandidate = array_key_exists('month', $changes)
+                ? (($m = trim((string) ($changes['month'] ?? ''))) === '' ? 'annual' : $m)
+                : ($period->month !== null ? (string) $period->month : 'annual');
+            $yearCandidate = array_key_exists('year', $changes)
+                ? (is_string($changes['year']) ? trim($changes['year']) : $changes['year'])
+                : $period->year;
+            $nameCandidate = array_key_exists('name', $changes)
+                ? (($n = trim((string) ($changes['name'] ?? ''))) === '' ? null : $n)
+                : $period->name;
+            $statusCandidate = array_key_exists('status', $changes)
+                ? trim((string) ($changes['status'] ?? ''))
+                : (string) $period->status;
+
+            $allowedMonths = array_merge(['annual'], array_map('strval', range(1, 12)));
+            $validated = Validator::make([
+                'name' => $nameCandidate,
+                'month' => $monthCandidate,
+                'year' => $yearCandidate,
+                'status' => $statusCandidate,
+            ], [
+                'name' => ['nullable', 'string', 'max:255'],
+                'month' => ['required', Rule::in($allowedMonths)],
+                'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+                'status' => ['required', Rule::in(['open', 'closed'])],
+            ])->validate();
+
+            $nextMonth = $validated['month'] === 'annual' ? null : (int) $validated['month'];
+            $nextYear = (int) $validated['year'];
+
+            if ($nextMonth !== $period->month || $nextYear !== (int) $period->year) {
+                $exists = Period::query()
+                    ->where('year', $nextYear)
+                    ->when($nextMonth !== null, fn ($q) => $q->where('month', $nextMonth), fn ($q) => $q->whereNull('month'))
+                    ->where('id', '!=', $period->id)
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($exists) {
+                    $duplicateField = array_key_exists('month', $changes) ? 'month' : 'year';
+                    throw ValidationException::withMessages([
+                        $duplicateField => [
+                            $nextMonth !== null
+                                ? __('purchasing.copy.a_period_for_the_selected_month_and_year_already_exists')
+                                : __('purchasing.copy.an_annual_period_for_the_selected_year_already_exists'),
+                        ],
+                    ]);
+                }
+            }
+
+            $resolvedName = filled($validated['name'] ?? null)
+                ? trim((string) $validated['name'])
+                : 'Period '.$nextYear;
+
+            $period->update([
+                'name' => $resolvedName,
+                'month' => $nextMonth,
+                'year' => $nextYear,
+                'status' => $validated['status'],
+            ]);
+
+            return $this->mapGridRow($period->fresh(['creator:id,name']), $request);
+        });
     }
 }

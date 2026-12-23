@@ -248,6 +248,41 @@ class AdvancedExportUiTest extends TestCase
         $this->assertSame(0, $foreignSupplierTerm->progressTotalRows());
     }
 
+    public function test_dialog_uses_the_infor_shell_with_commands_tabs_and_messages_outside_the_panels(): void
+    {
+        $actor = User::factory()->create(['role' => 'purchasing']);
+        $html = $this->actingAs($actor)->get(route('purchasing.purchase-orders.index'))->assertOk()->getContent();
+        $uid = 'advanced-export-purchasing-po';
+
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        $xpath = new \DOMXPath($document);
+        $count = fn (string $query): int => $xpath->query("//dialog[@id='{$uid}']".$query)->length;
+
+        $this->assertSame(1, $xpath->query("//dialog[@id='{$uid}' and contains(@class, 'ui-infor-dialog')]")->length);
+        // Every command and message stays reachable from both tabs.
+        $commands = "//form[@data-advanced-export-form]//*[contains(@class, 'ui-infor-dialog__commands')]";
+        $this->assertSame(1, $count($commands.'//button[@data-export-submit and @type="submit"]'));
+        $this->assertSame(1, $count($commands.'//select[@data-export-preset]'));
+        $this->assertSame(1, $count($commands.'//button[@data-export-retry]'));
+        $this->assertSame(0, $count("//*[contains(@class, 'modal-footer')]"));
+        foreach (['data-export-submit', 'data-export-preset', 'data-export-error', 'data-export-grid-warning', 'data-export-status', 'data-export-preview'] as $hook) {
+            $this->assertSame(1, $count("//*[@{$hook}]"), $hook);
+            $this->assertSame(0, $count("//*[@role='tabpanel']//*[@{$hook}]"), $hook.' must not be hidden by a tab');
+        }
+
+        foreach (['options', 'presets'] as $tab) {
+            $this->assertSame(1, $count("//button[@role='tab' and @id='{$uid}-{$tab}-tab' and @aria-controls='{$uid}-{$tab}']"));
+            $this->assertSame(1, $count("//*[@role='tabpanel' and @id='{$uid}-{$tab}' and @aria-labelledby='{$uid}-{$tab}-tab']"));
+        }
+        $this->assertSame(1, $count("//*[@id='{$uid}-presets' and @hidden]//button[@data-export-delete]"));
+
+        // Referenced ids exist, including the help text that starts collapsed.
+        foreach (["{$uid}-help", "{$uid}-help-panel", "{$uid}-keyboard", "{$uid}-format-hint", "{$uid}-columns-title"] as $id) {
+            $this->assertSame(1, $count("//*[@id='{$id}']"), $id);
+        }
+    }
+
     public function test_advanced_export_forms_declare_managed_submit_to_prevent_double_spinners(): void
     {
         $purchasing = User::factory()->create(['role' => 'purchasing']);
@@ -272,7 +307,7 @@ class AdvancedExportUiTest extends TestCase
         );
     }
 
-    public function test_modals_render_searchable_comboboxes_for_search_supplier_and_period_filters(): void
+    public function test_modals_use_the_zoom_for_search_and_period_and_a_combobox_for_supplier(): void
     {
         $purchasing = User::factory()->create(['role' => 'purchasing']);
         $supplier = User::factory()->create(['role' => 'supplier']);
@@ -283,44 +318,104 @@ class AdvancedExportUiTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="advanced-export-purchasing-po-search-trigger"', $poHtml);
+        $this->assertSearchZoom($poHtml, 'purchasing.po', 'search', ['supplier_id' => '#advanced-export-purchasing-po-supplier_id']);
         $this->assertStringContainsString('id="advanced-export-purchasing-po-supplier_id-trigger"', $poHtml);
-        $this->assertStringContainsString('preloadOnOpen: true', $poHtml);
-        $this->assertStringContainsString('exportFilterContext: true', $poHtml);
-        $this->assertStringContainsString('search-suggestions?export_key=purchasing.po', $poHtml);
 
         $supplierPoHtml = $this->actingAs($supplier)
             ->get(route('supplier.purchase-orders.index'))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="advanced-export-supplier-po-search-trigger"', $supplierPoHtml);
+        $this->assertSearchZoom($supplierPoHtml, 'supplier.po', 'search');
         $this->assertStringNotContainsString('advanced-export-supplier-po-supplier_id-trigger', $supplierPoHtml);
-        $this->assertStringContainsString('search-suggestions?export_key=supplier.po', $supplierPoHtml);
 
         $quotationsHtml = $this->actingAs($purchasing)
             ->get(route('purchasing.quotations.index'))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="advanced-export-purchasing-quotations-search-trigger"', $quotationsHtml);
+        $this->assertSearchZoom($quotationsHtml, 'purchasing.quotations', 'search', ['period_id' => '#advanced-export-purchasing-quotations-period_id_value']);
         $this->assertStringContainsString('id="advanced-export-purchasing-quotations-supplier_id-trigger"', $quotationsHtml);
-        $this->assertStringContainsString('id="advanced-export-purchasing-quotations-period_id-trigger"', $quotationsHtml);
+        $this->assertPeriodZoom($quotationsHtml, 'purchasing.quotations');
 
         $prHtml = $this->actingAs($purchasing)
             ->get(route('purchasing.requisitions.index'))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="advanced-export-purchasing-pr-search-trigger"', $prHtml);
-        $this->assertStringContainsString('id="advanced-export-purchasing-pr-period_id-trigger"', $prHtml);
+        $this->assertSearchZoom($prHtml, 'purchasing.pr', 'search', ['period_id' => '#advanced-export-purchasing-pr-period_id_value']);
+        $this->assertPeriodZoom($prHtml, 'purchasing.pr');
+
+        // The periods zoom is for internal roles, so suppliers keep the searchable dropdown.
+        $supplierQuotationsHtml = $this->actingAs($supplier)
+            ->get(route('supplier.quotations.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSearchZoom($supplierQuotationsHtml, 'supplier.quotations', 'search', ['period_id' => '#advanced-export-supplier-quotations-period_id']);
+        $this->assertStringContainsString('id="advanced-export-supplier-quotations-period_id-trigger"', $supplierQuotationsHtml);
 
         $financeHtml = $this->actingAs($finance)
             ->get(route('finance.master-invoices'))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="advanced-export-finance-local-invoices-q-trigger"', $financeHtml);
+        $this->assertSearchZoom($financeHtml, 'finance.local-invoices', 'q');
         $this->assertStringContainsString('id="advanced-export-finance-local-invoices-supplier-trigger"', $financeHtml);
+    }
+
+    public function test_the_zoom_is_on_the_page_even_when_the_voucher_dialog_arrives_with_a_tab_switch(): void
+    {
+        $html = $this->actingAs(User::factory()->create(['role' => 'finance']))
+            ->get(route('finance.payment-vouchers.index', ['tab' => 'claims']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('data-export-key="finance.payment-vouchers"', $html);
+        $this->assertSame(1, preg_match_all('/<dialog[^>]*data-ui-lookup-modal/', $html));
+    }
+
+    /** @param  array<string, string>  $siblings */
+    private function assertSearchZoom(string $html, string $key, string $name, array $siblings = []): void
+    {
+        $id = 'advanced-export-'.str_replace('.', '-', $key).'-'.$name;
+        $input = $this->xpath($html)->query('//input[@id="'.$id.'"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $input);
+        $this->assertSame($name, $input->getAttribute('data-filter-name'));
+        $this->assertTrue($input->hasAttribute('data-ui-browse-value'));
+        $this->assertFalse($input->hasAttribute('readonly'));
+
+        $field = $input->parentNode;
+        $this->assertInstanceOf(\DOMElement::class, $field);
+        $this->assertSame('text', $field->getAttribute('data-lookup-mode'));
+        $this->assertStringEndsWith('/exports/document-lookup?export_key='.$key, $field->getAttribute('data-lookup-url'));
+        $params = json_decode($field->getAttribute('data-lookup-params-from'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertArrayNotHasKey($name, $params);
+        foreach ($siblings as $param => $selector) {
+            $this->assertSame($selector, $params[$param] ?? null);
+        }
+        foreach ($params as $selector) {
+            $this->assertGreaterThan(0, $this->xpath($html)->query('//*[@id="'.ltrim($selector, '#').'"]')->length, $selector);
+        }
+    }
+
+    private function assertPeriodZoom(string $html, string $key): void
+    {
+        $id = 'advanced-export-'.str_replace('.', '-', $key).'-period_id';
+        $xpath = $this->xpath($html);
+        $value = $xpath->query('//input[@id="'.$id.'_value"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $value);
+        $this->assertSame('period_id', $value->getAttribute('data-filter-name'));
+        $this->assertSame('periods', $value->parentNode->getAttribute('data-lookup-entity'));
+        $this->assertIsArray(json_decode($value->parentNode->getAttribute('data-lookup-labels'), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(1, $xpath->query('//label[@for="'.$id.'"]')->length);
+    }
+
+    private function xpath(string $html): \DOMXPath
+    {
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
+
+        return new \DOMXPath($dom);
     }
 }

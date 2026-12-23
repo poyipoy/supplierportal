@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreConversationMessageRequest;
+use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\NotificationMute;
@@ -11,18 +12,20 @@ use App\Models\PurchaseRequisition;
 use App\Models\User;
 use App\Services\ConversationMessageService;
 use App\Services\NotificationPreferenceService;
-use App\Services\NotificationService;
+use App\Services\RegionalDisplayFormatter;
 use App\Support\BusinessTime;
 use App\Support\ConversationPresenter;
+use App\Support\Grid\GridQueryApplier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 class ConversationMessageController extends Controller
 {
     public function __construct(
-        private readonly NotificationService $notifications,
         private readonly NotificationPreferenceService $preferenceService,
     ) {}
 
@@ -31,17 +34,22 @@ class ConversationMessageController extends Controller
      */
     public function drawerIndex()
     {
+        $mutedConversations = array_fill_keys(
+            $this->preferenceService->mutedSubjectIds(auth()->user(), NotificationMute::TYPE_CONVERSATION),
+            true,
+        );
+
         $conversations = Conversation::with([
             'conversable',
             'purchasingUser.supplier',
             'supplierUser.supplier',
             'latestMessage.sender',
+            'negotiationThread',
         ])
-            ->withMax('messages', 'created_at')
+            ->withMax(['messages' => fn ($q) => $q->visibleTo(auth()->user())], 'created_at')
             ->withCount([
                 'messages as unread_messages_count' => fn ($query) => $query
-                    ->where('sender_id', '!=', auth()->id())
-                    ->whereNull('read_at'),
+                    ->unreadFor(auth()->user()),
             ])
             ->forUser(auth()->id())
             ->when(request()->filled('q'), function ($query) {
@@ -56,11 +64,11 @@ class ConversationMessageController extends Controller
                         ->orWhereHasMorph('conversable', [PurchaseOrder::class], fn ($po) => $po->where('po_number', 'like', "%{$keyword}%"));
                 });
             })
-            ->orderByDesc(DB::raw('COALESCE(messages_max_created_at, conversations.updated_at, conversations.created_at)'))
+            ->orderByDesc(DB::raw('COALESCE(messages_max_created_at, conversations.created_at)'))
             ->limit(50)
             ->get()
             ->values()
-            ->map(fn (Conversation $conversation) => $this->formatConversation($conversation));
+            ->map(fn (Conversation $conversation) => $this->formatConversation($conversation, isset($mutedConversations[$conversation->id])));
 
         return response()->json([
             'conversations' => $conversations,
@@ -77,21 +85,22 @@ class ConversationMessageController extends Controller
             'purchasingUser.supplier',
             'supplierUser.supplier',
             'latestMessage.sender',
+            'negotiationThread',
         ])
             ->findOrFail($id);
 
         $this->authorize('view', $conversation);
 
-        $conversation->messages()
-            ->where('sender_id', '!=', auth()->id())
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        $conversation->markVisibleRead(auth()->user());
 
         $hasMore = $conversation->loadRecentMessages();
         $relatedQuotation = ConversationPresenter::relatedQuotation($conversation);
 
         return response()->json([
             'conversation' => $this->formatConversation($conversation),
+            'can_message' => auth()->user()->can('message', $conversation),
+            ...(auth()->user()->isPurchasing() ? ['can_note_internal' => auth()->user()->can('noteInternal', $conversation)] : []),
+            'workspace_url' => route(auth()->user()->role.'.conversations.show', $conversation, absolute: false),
             'context' => ConversationPresenter::context($conversation, auth()->user(), $relatedQuotation),
             'quick_actions' => ConversationPresenter::quickActions($conversation, auth()->user(), $relatedQuotation),
             'templates' => ConversationPresenter::templates($conversation, auth()->user()),
@@ -105,10 +114,12 @@ class ConversationMessageController extends Controller
      */
     public function store(Request $request, $id, ConversationMessageService $messageService)
     {
-        $body = StoreConversationMessageRequest::validateMessage($request);
-
         $conversation = Conversation::findOrFail($id);
         $this->authorize('message', $conversation);
+        if ($request->input('visibility') === 'internal') {
+            $this->authorize('noteInternal', $conversation);
+        }
+        $body = StoreConversationMessageRequest::validateMessage($request);
 
         $message = $messageService->sendMessage($conversation, $request, $body);
 
@@ -126,15 +137,17 @@ class ConversationMessageController extends Controller
     /**
      * Mark all messages in the conversation as read.
      */
-    public function markRead($id)
+    public function markRead(Request $request, $id)
     {
         $conversation = Conversation::findOrFail($id);
         $this->authorize('view', $conversation);
 
-        $conversation->messages()
-            ->where('sender_id', '!=', auth()->id())
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        $validated = $request->validate([
+            'through' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $through = isset($validated['through']) ? (int) $validated['through'] : null;
+
+        $conversation->markVisibleRead(auth()->user(), $through);
 
         return response()->json(['success' => true]);
     }
@@ -186,14 +199,14 @@ class ConversationMessageController extends Controller
     public function quickAction(Request $request, $id, ConversationMessageService $messageService): JsonResponse
     {
         $conversation = Conversation::with(['supplierUser.supplier', 'purchasingUser'])->findOrFail($id);
-        $this->authorize('message', $conversation);
+        $this->authorize('decide', $conversation);
 
         if (auth()->user()->role !== 'purchasing') {
             abort(403, __('notifications.conversation.purchasing_only'));
         }
 
         $validated = StoreConversationMessageRequest::validateQuickAction($request);
-        $message = $messageService->executeQuickAction($conversation, $validated);
+        $message = $messageService->executeQuickAction($conversation, $validated, $request);
 
         $freshConversation = $conversation->fresh(['conversable', 'supplierUser.supplier', 'purchasingUser', 'latestMessage.sender']);
         $relatedQuotation = ConversationPresenter::relatedQuotation($freshConversation);
@@ -215,34 +228,83 @@ class ConversationMessageController extends Controller
         $conversation = Conversation::findOrFail($id);
         $this->authorize('view', $conversation);
 
-        $afterId = max(0, (int) $request->query('after', 0));
+        // Existing clients send "after"; keep it as an alias for "after_id".
+        $afterId = max(0, $request->integer('after_id', $request->integer('after')));
+        $limit = max(1, min(100, $request->integer('limit', Conversation::MESSAGE_PAGE_SIZE)));
+        $userId = auth()->id();
+        $regionalFormatter = app(RegionalDisplayFormatter::class);
 
-        $messages = $conversation->messages()
-            ->with(['sender', 'attachments'])
+        $messages = $conversation->messages()->visibleTo($request->user())
+            ->reorder('id')
             ->where('id', '>', $afterId)
+            ->with(['sender', 'attachments'])
+            ->limit($limit + 1)
             ->get();
+        $hasMore = $messages->count() > $limit;
+        $messages = $messages->take($limit);
 
-        // Mark new messages from the other party as read.
-        if ($messages->where('sender_id', '!=', auth()->id())->count() > 0) {
-            $conversation->messages()
-                ->where('sender_id', '!=', auth()->id())
-                ->where('id', '>', $afterId)
-                ->update(['read_at' => now()]);
+        $markRead = $request->has('mark_read') ? $request->boolean('mark_read') : true;
+        if ($markRead && $messages->isNotEmpty()) {
+            $conversation->markVisibleRead($request->user(), (int) $messages->last()->id);
+        }
+
+        $includeReadReceipts = $request->has('include_read_receipts')
+            ? $request->boolean('include_read_receipts')
+            : true;
+
+        $readReceipts = collect();
+        $readReceiptsCursor = null;
+
+        if ($includeReadReceipts) {
+            $readAfter = null;
+            $rawReadAfter = $request->query('read_after');
+            if (is_string($rawReadAfter) && trim($rawReadAfter) !== '') {
+                try {
+                    $readAfter = Carbon::parse($rawReadAfter)->utc();
+                } catch (Throwable) {
+                    $readAfter = null;
+                }
+            }
+            $readAfterId = max(0, $request->integer('read_after_id', 0));
+
+            $receiptQuery = $conversation->messages()->visibleTo($request->user())
+                ->where('sender_id', $userId)
+                ->whereNotNull('read_at')
+                ->reorder('read_at', 'desc')
+                ->orderByDesc('id');
+
+            if ($readAfter !== null) {
+                $boundary = $readAfter->format('Y-m-d H:i:s');
+                $receiptQuery->where(function ($query) use ($boundary, $readAfterId): void {
+                    $query->where('read_at', '>', $boundary)
+                        ->orWhere(function ($tieQuery) use ($boundary, $readAfterId): void {
+                            $tieQuery->where('read_at', '=', $boundary)
+                                ->where('id', '>', $readAfterId);
+                        });
+                });
+            }
+
+            $receiptRows = $receiptQuery->limit(100)->get(['id', 'read_at']);
+            $latestReceipt = $receiptRows->first();
+            if ($latestReceipt?->read_at !== null) {
+                $readReceiptsCursor = [
+                    'read_at' => $latestReceipt->read_at->toIso8601String(),
+                    'id' => (int) $latestReceipt->id,
+                ];
+            }
+
+            $readReceipts = $receiptRows->map(fn (Message $message) => [
+                'id' => $message->id,
+                'read_at' => $message->read_at?->toIso8601String(),
+                'read_at_display' => $regionalFormatter->time($message->read_at),
+            ]);
         }
 
         return response()->json([
             'messages' => $messages->map(fn (Message $message) => $this->formatMessage($message)),
-            'read_receipts' => $conversation->messages()
-                ->where('sender_id', auth()->id())
-                ->whereNotNull('read_at')
-                ->latest('read_at')
-                ->limit(100)
-                ->get(['id', 'read_at'])
-                ->map(fn (Message $message) => [
-                    'id' => $message->id,
-                    'read_at' => $message->read_at?->toIso8601String(),
-                    'read_at_display' => $message->read_at?->format('H:i'),
-                ]),
+            'has_more' => $hasMore,
+            'read_receipts' => $readReceipts,
+            'read_receipts_cursor' => $readReceiptsCursor,
         ]);
     }
 
@@ -253,6 +315,7 @@ class ConversationMessageController extends Controller
     {
         $conversation = Conversation::findOrFail($id);
         $this->authorize('view', $conversation);
+        $request->merge(['before' => $request->input('before_id', $request->input('before'))]);
         $before = (int) $request->validate(['before' => ['required', 'integer', 'min:1']])['before'];
 
         [$messages, $hasMore] = $conversation->messagesBefore($before);
@@ -268,17 +331,76 @@ class ConversationMessageController extends Controller
      */
     public function unreadCount()
     {
-        $userId = auth()->id();
-        $count = Message::query()
-            ->where('sender_id', '!=', $userId)
-            ->whereNull('read_at')
-            ->whereHas('conversation', fn ($query) => $query->forUser($userId))
-            ->count();
+        $count = Message::query()->unreadFor(auth()->user())->count();
 
         return response()->json(['count' => $count]);
     }
 
-    private function formatConversation(Conversation $conversation): array
+    public function search(Request $request, $id): JsonResponse
+    {
+        $conversation = Conversation::findOrFail($id);
+        $this->authorize('view', $conversation);
+        $data = $request->validate(['q' => 'required|string|min:2|max:200', 'cursor' => 'nullable|integer|min:1', 'limit' => 'nullable|integer|min:1|max:100']);
+        $limit = $data['limit'] ?? 50;
+        $query = $conversation->messages()->visibleTo($request->user())->reorder()
+            ->whereRaw("messages.body LIKE ? ESCAPE '!'", ['%'.GridQueryApplier::escapeLike($data['q'], '!').'%']);
+        $total = (clone $query)->count();
+        $page = $query->when(isset($data['cursor']), fn ($q) => $q->where('messages.id', '<', $data['cursor']))
+            ->orderByDesc('messages.id')->limit($limit + 1)->with(['sender', 'attachments'])->get();
+        $hasMore = $page->count() > $limit;
+        $page = $page->take($limit)->values();
+
+        return response()->json([
+            'messages' => $page->map(fn ($message) => $this->formatMessage($message)),
+            'total' => $total,
+            'has_more' => $hasMore,
+            'next_cursor' => $hasMore ? $page->last()->id : null,
+        ]);
+    }
+
+    public function attachmentIndex(Request $request, $id): JsonResponse
+    {
+        $conversation = Conversation::findOrFail($id);
+        $this->authorize('view', $conversation);
+        $data = $request->validate(['type' => 'nullable|string|max:100', 'sender' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from', 'cursor' => 'nullable|string|max:40', 'limit' => 'nullable|integer|min:1|max:100']);
+        $messages = $conversation->messages()->visibleTo($request->user())->reorder()->select('messages.id');
+        if (isset($data['sender'])) {
+            $sender = (new User)->resolveRouteBinding($data['sender']);
+            abort_unless($sender, 404);
+            $messages->where('sender_id', $sender->id);
+        }
+        $query = Attachment::query()->where('attachable_type', Message::class)->whereIn('attachable_id', $messages)
+            ->when(isset($data['type']), fn ($q) => $q->where('file_type', $data['type']))
+            ->when(isset($data['from']), fn ($q) => $q->where('created_at', '>=', BusinessTime::toStorage(BusinessTime::parseDate($data['from']))))
+            ->when(isset($data['to']), fn ($q) => $q->where('created_at', '<', BusinessTime::toStorage(BusinessTime::parseDate($data['to'])->addDay())));
+        if (isset($data['cursor'])) {
+            $cursor = (new Attachment)->resolveRouteBinding($data['cursor']);
+            abort_unless($cursor && (clone $query)->whereKey($cursor->id)->exists(), 404);
+            $query->where('id', '<', $cursor->id);
+        }
+        $limit = $data['limit'] ?? 50;
+        $page = $query->with(['uploader', 'fileInspection'])->orderByDesc('id')->limit($limit + 1)->get();
+        $hasMore = $page->count() > $limit;
+        $page = $page->take($limit)->values();
+
+        return response()->json([
+            'attachments' => $page->map(fn (Attachment $attachment) => [
+                'id' => $attachment->getRouteKey(),
+                'name' => $attachment->file_name,
+                'type' => $attachment->file_type,
+                'size' => $attachment->fileInspection?->file_size,
+                'sender' => $attachment->uploader?->name,
+                'created_at' => $attachment->created_at?->toIso8601String(),
+                'message_id' => $attachment->attachable_id,
+                'url' => route('attachments.show', $attachment, absolute: false),
+                'format_checked' => $attachment->fileInspection?->status === 'VALIDATED',
+            ]),
+            'has_more' => $hasMore,
+            'next_cursor' => $hasMore ? $page->last()->getRouteKey() : null,
+        ]);
+    }
+
+    private function formatConversation(Conversation $conversation, ?bool $muted = null): array
     {
         $partner = $conversation->getPartner(auth()->id());
         $latestMessage = $conversation->latestMessage;
@@ -289,6 +411,7 @@ class ConversationMessageController extends Controller
             'context_type' => $conversation->conversable_type === PurchaseRequisition::class ? 'PR' : 'PO',
             'partner_name' => $this->displayName($partner),
             'partner_role' => $partner?->role,
+            'partner_avatar_url' => $partner?->avatarUrlForPeer(auth()->user()),
             'latest_preview' => $latestMessage ? Str::limit($latestMessage->body, 70) : __('notifications.conversation.no_messages'),
             'latest_time' => $latestMessage?->created_at?->copy()->locale(app()->getLocale())->diffForHumans(),
             'latest_at' => $latestMessage?->created_at?->toIso8601String(),
@@ -299,32 +422,44 @@ class ConversationMessageController extends Controller
             'status_label' => $conversation->statusLabelFor(auth()->user()),
             'status_badge_class' => $conversation->statusBadgeClassFor(auth()->user()),
             'sla' => ConversationPresenter::slaMeta($conversation, auth()->user()),
-            'muted' => auth()->check()
-                ? $this->preferenceService->isMuted(auth()->user(), NotificationMute::TYPE_CONVERSATION, $conversation->id)
-                : false,
+            'muted' => $muted ?? (auth()->check()
+                && $this->preferenceService->isMuted(auth()->user(), NotificationMute::TYPE_CONVERSATION, $conversation->id)),
         ];
     }
 
     private function formatMessage(Message $message): array
     {
+        $name = $message->type === 'system' ? __('negotiation.system') : ($message->sender?->name ?? __('notifications.conversation.user'));
+        $avatarUrl = ($message->type === 'system' || ! $message->sender)
+            ? null
+            : $message->sender->avatarUrlForPeer(auth()->user());
+
         return [
             'id' => $message->id,
-            'sender_name' => $message->sender?->name ?? __('notifications.conversation.user'),
+            'sender_name' => $name,
+            'sender_avatar_url' => $avatarUrl,
             'sender' => [
-                'name' => $message->sender?->name ?? __('notifications.conversation.user'),
+                'name' => $name,
+                'avatar_url' => $avatarUrl,
             ],
             'body' => $message->body,
+            'visibility' => $message->visibility,
+            'type' => $message->type,
+            'client_message_id' => $message->client_message_id,
+            'negotiation_offer_version_id' => $message->negotiation_offer_version_id,
             'created_at' => $message->created_at?->toIso8601String(),
+            'business_date' => $message->created_at ? BusinessTime::toBusiness($message->created_at)->toDateString() : null,
+            'business_date_label' => $message->created_at ? BusinessTime::toBusiness($message->created_at)->locale(app()->getLocale())->translatedFormat('d M Y') : null,
             'time' => $message->created_at ? BusinessTime::format($message->created_at, 'H:i', false) : null,
-            'is_me' => $message->sender_id === auth()->id(),
-            'is_read' => $message->sender_id === auth()->id() && $message->read_at !== null,
+            'is_me' => $message->type !== 'system' && $message->sender_id === auth()->id(),
+            'is_read' => $message->type !== 'system' && $message->sender_id === auth()->id() && $message->read_at !== null,
             'read_at' => $message->read_at?->toIso8601String(),
-            'read_at_display' => $message->read_at ? BusinessTime::format($message->read_at, 'H:i', false) : null,
+            'read_at_display' => $message->read_at ? app(RegionalDisplayFormatter::class)->time($message->read_at) : null,
             'attachments' => $message->attachments->map(fn ($attachment) => [
                 'id' => $attachment->getRouteKey(),
                 'name' => $attachment->file_name,
                 'type' => $attachment->file_type,
-                'url' => route('attachments.show', $attachment),
+                'url' => route('attachments.show', $attachment, absolute: false),
             ])->values(),
         ];
     }

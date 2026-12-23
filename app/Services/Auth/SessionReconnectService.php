@@ -224,6 +224,39 @@ class SessionReconnectService
         ));
     }
 
+    public function revokeGrantFromCookie(Request $request, string $reason = 'reauth_requested'): ?int
+    {
+        $this->forgetGrantCookie();
+
+        $decoded = $this->decodeGrantCookie($request);
+        if ($decoded === null) {
+            return null;
+        }
+
+        $grant = AuthReconnectGrant::query()
+            ->where('user_id', $decoded['uid'])
+            ->where('token_hash', hash('sha256', $decoded['tok']))
+            ->first();
+
+        if (! $grant instanceof AuthReconnectGrant) {
+            return null;
+        }
+
+        if ($grant->revoked_at === null) {
+            $grant->forceFill([
+                'revoked_at' => now(),
+                'revoked_reason' => $reason,
+            ])->save();
+        }
+
+        $sessionId = $decoded['sid'] !== '' ? $decoded['sid'] : (string) $grant->session_id;
+        if ($sessionId !== '') {
+            $this->markSessionRevoked($sessionId, $reason);
+        }
+
+        return (int) $grant->user_id;
+    }
+
     public function markSessionRevoked(?string $sessionId, string $reason = 'session_revoked'): void
     {
         if (! is_string($sessionId) || $sessionId === '') {

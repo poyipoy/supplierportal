@@ -13,6 +13,10 @@ interface IdentifiesQueueEntity
 
     public const LOCAL_PROCUREMENT_IMPORT = 'local_procurement_import';
 
+    public const CONVERSATION = 'conversation';
+
+    public const NEGOTIATION_THREAD = 'negotiation_thread';
+
     /**
      * key: optional delivery identity (an import's runKey), used to check that the
      * record still belongs to this delivery before a raw replay.

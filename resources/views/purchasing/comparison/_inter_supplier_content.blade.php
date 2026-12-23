@@ -3,8 +3,8 @@
     $pca = 'purchasing.comparison_analytics';
     // Flush (Infor 360 workbench) and card branches share every control below; only the frames differ.
     $interScaleButtonClass = $isFlushInter
-        ? 'ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:not-aria-pressed:hover:bg-surface-container tw:aria-pressed:bg-primary tw:aria-pressed:text-primary-foreground'
-        : 'ui-focus-ring tw:min-h-8 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:bg-primary tw:aria-pressed:text-primary-foreground';
+        ? 'ui-focus-ring tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:items-center tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant tw:cursor-pointer tw:not-aria-pressed:hover:bg-surface-container tw:aria-pressed:bg-button-primary tw:aria-pressed:text-button-primary-foreground'
+        : 'ui-focus-ring tw:min-h-8 tw:rounded-ui-sm tw:border-0 tw:bg-transparent tw:px-3 tw:text-ui-sm tw:font-semibold tw:text-on-surface-variant tw:hover:bg-surface-container tw:aria-pressed:bg-button-primary tw:aria-pressed:text-button-primary-foreground';
     $interMaterialLabelClass = $isFlushInter ? 'tw:sr-only' : 'ui-label tw:text-ui-xs tw:font-bold tw:mb-0';
     $interMaterialClass = $isFlushInter ? 'ui-workbench360__control--md' : 'tw:gap-1';
     $interPlotClass = $isFlushInter ? 'tw:h-48' : 'tw:h-80';
@@ -567,8 +567,6 @@
     id="interSupplierWorkbench360"
     :company-bar="false"
     :default-ratio="52"
-    :min-ratio="20"
-    :max-ratio="58"
     :splitter-label="__($pca.'.resize_panes')"
     class="ui-comparison-workbench"
 >

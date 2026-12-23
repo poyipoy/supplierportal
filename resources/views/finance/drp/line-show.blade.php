@@ -88,7 +88,7 @@
                     </x-ui.button>
                 @endif
                 @if($pdfUrl)
-                    <x-ui.button :href="$pdfUrl" target="_blank" variant="outline" size="sm">
+                    <x-ui.button :href="$pdfUrl" data-pdf-preview variant="outline" size="sm">
                         <x-ui.icon name="printer" size="sm" />
                         <span>{{ __('finance.voucher.print_pdf') }}</span>
                     </x-ui.button>

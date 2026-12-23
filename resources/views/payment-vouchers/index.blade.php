@@ -6,12 +6,6 @@
 <div class="tw:grid tw:gap-3 tw:pb-12">
     <x-ui.grid-page-title :title="__('payment_voucher.list.heading')" />
 
-    @if(isset($errors) && $errors->any())
-        <x-ui.alert tone="error">
-            {{ $errors->first() }}
-        </x-ui.alert>
-    @endif
-
     @if(isset($drafts) && $drafts->isNotEmpty())
         <x-ui.card :title="__('ga.drafts.title')" padding="sm">
             <ul class="tw:m-0 tw:p-0 tw:list-none tw:grid tw:gap-2 tw:text-ui-xs">
@@ -40,6 +34,11 @@
     </div>
 </div>
 @endsection
+
+{{-- The Vouchers tab can arrive as a fragment, which cannot push the zoom its export dialog needs. --}}
+@pushOnce('scripts', 'adasi-lookup-modal')
+    <x-ui.lookup-modal />
+@endPushOnce
 
 @push('scripts')
 <script>

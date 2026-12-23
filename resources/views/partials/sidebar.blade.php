@@ -24,7 +24,7 @@
     @auth
         <div class="sidebar-mobile-header tw:lg:hidden tw:flex tw:items-center tw:justify-between tw:px-3 tw:py-2.5 tw:border-b tw:border-outline-variant tw:bg-surface-low">
             <div class="tw:flex tw:items-center tw:gap-2 tw:min-w-0">
-                <x-ui.avatar :name="auth()->user()->name" size="xs" class="sidebar-mobile-avatar" />
+                <x-ui.avatar :name="auth()->user()->name" :src="auth()->user()->avatarUrlForSelf()" size="xs" class="sidebar-mobile-avatar" data-ui-self-avatar />
                 <div class="tw:min-w-0">
                     <span class="sidebar-mobile-user-name tw:block tw:truncate tw:text-ui-xs tw:font-bold tw:text-on-surface">{{ auth()->user()->name }}</span>
                     <span class="role-badge role-badge-{{ auth()->user()->role }} tw:text-ui-xs tw:mt-0.5">

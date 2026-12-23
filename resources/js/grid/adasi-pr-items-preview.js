@@ -9,7 +9,7 @@
  * - Strict client-side URL validation via `isSafeGridUrl()` on both fetch and detail URLs.
  */
 
-import { formatTemplate, isSafeGridUrl, parseJsonScript, setElHidden } from './adasi-ag-dom.js';
+import { formatTemplate, isSameOriginGridUrl, isSafeGridUrl, parseJsonScript, setElHidden } from './adasi-ag-dom.js';
 
 const VALID_TONES = new Set(['neutral', 'info', 'success', 'warning', 'error']);
 
@@ -258,7 +258,7 @@ export function createPrItemsPreviewDrawer(dialogEl, {
     };
 
     const loadPreview = async (url, rowData = null) => {
-        if (!isSafeGridUrl(url)) return;
+        if (!isSameOriginGridUrl(url, win)) return;
         abortPending();
         lastUrl = url;
         lastRowData = rowData;
@@ -336,7 +336,7 @@ export function createPrItemsPreviewDrawer(dialogEl, {
     };
 
     const openDrawer = ({ url, rowData = null, triggerEl = null }) => {
-        if (!isSafeGridUrl(url)) return;
+        if (!isSameOriginGridUrl(url, win)) return;
         lastTriggerEl = triggerEl || null;
         if (!dialogEl.open) {
             if (typeof dialogEl.showModal === 'function') {

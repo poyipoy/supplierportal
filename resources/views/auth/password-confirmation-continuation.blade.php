@@ -13,7 +13,7 @@
         @csrf
         @if ($action['method'] !== 'POST')<input type="hidden" name="_method" value="{{ $action['method'] }}">@endif
         @foreach ($action['inputs'] as $input)<input type="hidden" name="{{ $input['name'] }}" value="{{ $input['value'] }}">@endforeach
-        <noscript><button type="submit" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:hover:brightness-95">{{ __('common.actions.continue') }}</button></noscript>
+        <noscript><button type="submit" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover">{{ __('common.actions.continue') }}</button></noscript>
     </form>
 </div>
 

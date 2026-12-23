@@ -6,6 +6,7 @@ use App\Http\Requests\UpdateDashboardLayoutRequest;
 use App\Http\Requests\UpdateUserPreferenceRequest;
 use App\Http\Requests\UpdateWorkspaceShortcutsRequest;
 use App\Models\User;
+use App\Models\UserTableView;
 use App\Services\Dashboard\DashboardWidgetService;
 use App\Services\QuickAccessService;
 use App\Services\UserPreferenceService;
@@ -15,6 +16,8 @@ use DateTimeZone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class UserPreferenceController extends Controller
@@ -27,6 +30,39 @@ class UserPreferenceController extends Controller
         $context = $quickAccess->contextFor($user);
         $dashboardDefaultRows = $dashboardWidgets->layoutFor($user, []);
         $oldDensity = $request->old('density');
+
+        $savedTableViews = UserTableView::query()
+            ->where('user_id', $user->id)
+            ->orderBy('table_key')
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get(['id', 'table_key', 'scope', 'name', 'is_default', 'updated_at'])
+            ->map(fn (UserTableView $view): array => [
+                'id' => $view->getRouteKey(),
+                'table_key' => $view->table_key,
+                'table_label' => $this->humanizeGridKey($view->table_key),
+                'name' => $view->name,
+                'scope' => $view->scope,
+                'is_default' => (bool) $view->is_default,
+                'delete_url' => route('table-views.destroy', $view),
+            ])
+            ->values()
+            ->all();
+
+        $savedPrintDefaults = collect($preferences->allPrintDefaults($user))
+            ->map(fn (array $cfg, string $printKey): array => [
+                'key' => $printKey,
+                'label' => $this->humanizeGridKey($printKey),
+                'summary' => sprintf(
+                    '%s · %s · %s',
+                    strtoupper((string) ($cfg['paper'] ?? 'a4')),
+                    ucfirst((string) ($cfg['orientation'] ?? 'portrait')),
+                    ucfirst((string) ($cfg['device'] ?? 'preview')),
+                ),
+                'delete_url' => route('profile.print-defaults.destroy', ['printKey' => $printKey]),
+            ])
+            ->values()
+            ->all();
 
         return view('profile.customization', [
             'preferences' => $effective,
@@ -45,6 +81,8 @@ class UserPreferenceController extends Controller
             'supplierContext' => $context,
             'importTimezone' => $context === PortalContext::SCOPE_IMPORT ? $this->importTimezoneChoices() : null,
             'quickAccessLimit' => (int) config('user_preferences.quick_access_limit'),
+            'savedTableViews' => $savedTableViews,
+            'savedPrintDefaults' => $savedPrintDefaults,
             'regionalFormatRegistry' => [
                 'date_formats' => array_keys(config('regional_display.date_formats')),
                 'number_profiles' => config('regional_display.number_profiles'),
@@ -55,6 +93,19 @@ class UserPreferenceController extends Controller
                 'number' => '1,250,000.50',
             ],
         ]);
+    }
+
+    private function humanizeGridKey(string $key): string
+    {
+        $segments = array_values(array_filter(explode('.', $key), static fn (string $segment): bool => $segment !== ''));
+        if ($segments === []) {
+            return $key;
+        }
+
+        return implode(' · ', array_map(
+            static fn (string $segment): string => Str::headline(str_replace(['_', '-'], ' ', $segment)),
+            $segments,
+        ));
     }
 
     /** Country and IANA zone options for the Supplier Import timezone preference. */
@@ -89,6 +140,30 @@ class UserPreferenceController extends Controller
         ]));
 
         return redirect()->route('profile.customization')->with('success', __('customization.saved', [], $saved['locale']));
+    }
+
+    public function updateTheme(
+        Request $request,
+        UserPreferenceService $preferences,
+    ): JsonResponse|RedirectResponse {
+        $validated = $request->validate([
+            'theme' => ['required', 'string', Rule::in(config('user_preferences.themes', ['light', 'dark', 'system']))],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $saved = $preferences->saveTheme($user, $validated['theme']);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'theme' => $saved['theme'],
+                'revision' => $saved['revision'],
+            ]);
+        }
+
+        return redirect()->back(fallback: route('profile.customization'))
+            ->with('success', __('customization.saved', [], $saved['locale']));
     }
 
     public function updateDashboardLayout(

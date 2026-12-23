@@ -160,6 +160,7 @@ final class MaintenanceModuleRegistry
         'supplier.goods-locations.*' => 'import.shipments',
         'supplier.conversations.*' => 'import.chat',
         'conversations.*' => 'import.chat',
+        'negotiations.*' => 'import.chat',
         'supplier.claims.*' => 'import.material_claims',
         'supplier.price-history.*' => 'import.price_history',
         'exports.*' => ['import.export_history', 'staff.export_history'],
@@ -220,7 +221,6 @@ final class MaintenanceModuleRegistry
         'finance.ga-claims.*' => 'staff.ga_claims',
         'ga.claims.*' => 'staff.ga_claims',
         'employee.claims.*' => 'staff.ga_claims',
-        'qc.claims.*' => 'staff.ga_claims',
         'dept-head.approvals.*' => 'staff.ga_claims',
         'ga.approvals.*' => 'staff.ga_claims',
         'ga-claim-documents.*' => 'staff.ga_claims',
@@ -277,7 +277,7 @@ final class MaintenanceModuleRegistry
     /** Portal navigation: blocked by Global Maintenance only. */
     private const PORTAL_ROUTES = [
         'dashboard', 'supplier.dashboard', 'local-supplier.dashboard',
-        'supplier-context.*', 'portal.page', 'notifications.*', 'profile.*',
+        'supplier-context.*', 'portal.page', 'notifications.*', 'profile.*', 'users.avatar.show',
         'context-panel.*', 'table-views.*', 'print-preview.*',
         // Browse/Zoom lookups serve many modules' forms and filters (LookupRegistry enforces role per entity).
         'ui.lookups.*',

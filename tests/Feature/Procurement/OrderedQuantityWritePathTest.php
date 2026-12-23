@@ -117,6 +117,7 @@ class OrderedQuantityWritePathTest extends TestCase
         $response = match ($path) {
             'comparison' => $this->actingAs($this->purchasing)->post(route('purchasing.comparison.save-awards'), $this->comparisonPayload($pr, $quotation, 'generate_pos', $qty)),
             'direct' => $this->actingAs($this->purchasing)->post(route('purchasing.quotations.generate-po', $quotation), array_filter([
+                'expected_offer_version' => 1,
                 'estimated_arrival' => now()->addDays(14)->toDateString(),
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
@@ -150,6 +151,7 @@ class OrderedQuantityWritePathTest extends TestCase
             $response = match ($path) {
                 'comparison' => $this->actingAs($this->purchasing)->post(route('purchasing.comparison.save-awards'), $this->comparisonPayload($pr, $quotation, 'generate_pos', 15)),
                 'direct' => $this->actingAs($this->purchasing)->post(route('purchasing.quotations.generate-po', $quotation), [
+                    'expected_offer_version' => 1,
                     'estimated_arrival' => now()->addDays(14)->toDateString(),
                     'port_of_discharge' => 'TANJUNG_PRIOK',
                     'confirm_port_of_discharge' => '1',
@@ -249,6 +251,7 @@ class OrderedQuantityWritePathTest extends TestCase
         foreach ([
             fn () => $this->actingAs($this->purchasing)->post(route('purchasing.comparison.save-awards'), $this->comparisonPayload($pr, $quotation, 'generate_pos', null)),
             fn () => $this->actingAs($this->purchasing)->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'estimated_arrival' => now()->addDays(14)->toDateString(),
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',

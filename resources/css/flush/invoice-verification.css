@@ -1,0 +1,61 @@
+/*
+ * Flush surface: Finance invoice verification workspace.
+ * Aligns the two-column verification sheet, checklist matrix, and inline document inspector
+ * with the Infor LN flush record layout inside html[data-surface="flush"].
+ */
+@media screen {
+    html[data-surface="flush"] .ui-invoice-verify {
+        gap: var(--ui-space-2);
+    }
+
+    html[data-surface="flush"] .ui-invoice-verify__stepper,
+    html[data-surface="flush"] .ui-invoice-verify__panel,
+    html[data-surface="flush"] .ui-invoice-verify__decision-bar,
+    html[data-surface="flush"] .ui-invoice-verify__ledger {
+        border-radius: var(--md-shape-xs);
+    }
+
+    html[data-surface="flush"] .ui-invoice-verify__step {
+        padding-block: 0.375rem;
+        padding-inline: var(--ui-space-3);
+    }
+
+    html[data-surface="flush"] .ui-invoice-verify__grid {
+        gap: var(--ui-space-3);
+    }
+
+    html[data-surface="flush"] .ui-invoice-verify__aside {
+        top: 0;
+    }
+
+    html[data-surface="flush"] .ui-invoice-verify__tax-label {
+        justify-content: flex-end;
+        text-align: end;
+    }
+
+    html[data-surface="flush"] .ui-invoice-verify__tax-row[data-pph-toggle="true"] .ui-invoice-verify__tax-label {
+        justify-content: flex-start;
+        text-align: start;
+    }
+
+    html[data-surface="flush"] .ui-invoice-verify__doc-stage {
+        height: clamp(18rem, 42vh, 34rem);
+    }
+
+    html[data-surface="flush"] .ui-invoice-cashier__label {
+        text-align: end;
+    }
+
+    @container invoice-verify (max-width: 920px) {
+        html[data-surface="flush"] .ui-invoice-verify__tax-label {
+            justify-content: flex-start;
+            text-align: start;
+        }
+    }
+
+    @media (max-width: 60rem) {
+        html[data-surface="flush"] .ui-invoice-cashier__label {
+            text-align: start;
+        }
+    }
+}

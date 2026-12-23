@@ -593,8 +593,19 @@ class LocalSupplierOverpaymentTransparencyTest extends TestCase
         $response->assertSee('mailto:finance-local@adasi.co.id');
         $response->assertSee('data-copy-target="#email-draft-text-'.$invoice->id.'"', false);
 
-        // WhatsApp structured message
+        // mailto must target _blank with noopener noreferrer so WorkspaceShell iframes never unload on Default Email App click
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression(
+            '/<a\b[^>]*href="mailto:finance-local@adasi\.co\.id[^"]*"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/i',
+            $html,
+        );
+
+        // WhatsApp structured message & pill styling (no underline by default)
         $response->assertSee('wa.me/6281298765432');
         $response->assertSee(rawurlencode('Overpayment: Rp 75'));
+        $this->assertMatchesRegularExpression(
+            '/<a\b[^>]*href="https:\/\/wa\.me\/6281298765432[^"]*"[^>]*tw:no-underline/i',
+            $html,
+        );
     }
 }

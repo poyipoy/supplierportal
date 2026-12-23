@@ -105,6 +105,8 @@ class LocalProcurementCommitBudgetTest extends TestCase
 
     public function test_other_commit_failures_keep_the_retry_path(): void
     {
+        // The injected failure matches the insert statement of the row path.
+        config(['local_procurement_imports.set_based_commit' => false]);
         Queue::fake();
         $service = app(LocalProcurementImportService::class);
         [$import, $token] = $service->start($this->actor, $this->workbook('GR', 3), 'GR');

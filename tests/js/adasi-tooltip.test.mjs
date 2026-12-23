@@ -48,7 +48,8 @@ function makeNode(tagName, { id = null, attrs = {}, parentElement = null } = {})
         closest(selector) {
             let cur = this;
             while (cur) {
-                if (selector === '[data-ui-tooltip]' && cur.hasAttribute?.('data-ui-tooltip')) return cur;
+                const attrNames = [...selector.matchAll(/\[([\w-]+)\]/g)].map((match) => match[1]);
+                if (attrNames.some((name) => cur.hasAttribute?.(name))) return cur;
                 if (selector === '#adasiTooltipPopover' && cur.id === 'adasiTooltipPopover') return cur;
                 cur = cur.parentElement;
             }
@@ -114,6 +115,7 @@ test('AdasiTooltip shows lazily per document, preserves existing aria-describedb
         parentElement: body,
     });
     fieldBtn.ownerDocument = doc;
+    fieldBtn.textContent = 'Rate';
     fieldBtn.focus();
 
     doc.dispatchEvent({ type: 'focusin', target: fieldBtn });
@@ -126,7 +128,7 @@ test('AdasiTooltip shows lazily per document, preserves existing aria-describedb
     assert.equal(tip.getAttribute('popover'), 'manual');
     // Token preserved without losing rate-error-msg, and native title suppressed
     assert.equal(fieldBtn.getAttribute('aria-describedby'), 'rate-error-msg adasiTooltipPopover');
-    assert.equal(fieldBtn.getAttribute('title'), null);
+    assert.equal(fieldBtn.getAttribute('title'), '', 'an empty title also blocks an ancestor title');
 
     // live locale sync via refresh()
     fieldBtn.setAttribute('data-ui-tooltip', 'Penjelasan bermanfaat');
@@ -177,7 +179,7 @@ test('AdasiTooltip gates sidebar tooltips strictly on data-sidebar-collapsed="tr
 });
 
 test('AdasiTooltip aligns CSS anchor attribute, skips touch hover, deduplicates identical aria-label, and supports 4 placements', () => {
-    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../../resources/css/tooltip.css', import.meta.url), 'utf8');
     assert.match(css, /\[data-ui-tooltip-open="true"\]\s*\{\s*anchor-name:\s*--adasi-active-tooltip-anchor;/s);
     assert.doesNotMatch(css, /\[data-ui-tooltip-active="true"\]/);
     assert.match(css, /\[data-ui-placement="bottom"\]:popover-open/);
@@ -351,7 +353,7 @@ test('AdasiTooltip skips virtualized AG Grid cells during refresh sweeps to avoi
 });
 
 test('AdasiTooltip dismisses on pointerdown/dropdown open, suppresses click-focus reopen, and avoids CSS anchor collision', () => {
-    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../../resources/css/tooltip.css', import.meta.url), 'utf8');
     assert.match(
         css,
         /\[data-ui-dropdown-open="true"\]\[data-ui-dropdown-trigger\]\[data-ui-tooltip-open="true"\]\s*\{\s*anchor-name:\s*--adasi-active-dropdown-anchor,\s*--adasi-active-tooltip-anchor;/s,
@@ -395,4 +397,87 @@ test('AdasiTooltip dismisses on pointerdown/dropdown open, suppresses click-focu
     gearBtn.removeAttribute('data-ui-dropdown-open');
     doc.dispatchEvent({ type: 'focusin', target: gearBtn });
     assert.equal(tip.hidden, false);
+});
+
+const hover = (doc, target, relatedTarget = null) => {
+    doc.dispatchEvent({ type: 'pointerover', pointerType: 'mouse', target, relatedTarget });
+};
+const leave = (doc, target, relatedTarget = null) => {
+    doc.dispatchEvent({ type: 'pointerout', pointerType: 'mouse', target, relatedTarget });
+};
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('AdasiTooltip takes over a native title on hover and gives it back on leave', async () => {
+    const { doc, body } = makeDoc();
+    bootAdasiTooltips(doc);
+    const badge = makeNode('SPAN', { attrs: { title: 'Rate unavailable' }, parentElement: body });
+    badge.ownerDocument = doc;
+    badge.textContent = '-';
+
+    hover(doc, badge);
+    assert.equal(badge.getAttribute('title'), '', 'blanked immediately, before the browser delay elapses');
+    await wait(380);
+    const tip = AdasiTooltip.getElement(doc);
+    assert.equal(tip.hidden, false);
+    assert.equal(tip.textContent, 'Rate unavailable');
+
+    doc.dispatchEvent({ type: 'keydown', key: 'Escape', target: badge });
+    assert.equal(tip.hidden, true);
+    assert.equal(badge.getAttribute('title'), '', 'still hovered, so the browser tooltip must stay suppressed');
+
+    leave(doc, badge);
+    assert.equal(badge.getAttribute('title'), 'Rate unavailable');
+    assert.equal(badge.hasAttribute('data-ui-stashed-title'), false);
+});
+
+test('AdasiTooltip shows a title that repeats the visible text only when that text is cut off', async () => {
+    const { doc, body } = makeDoc();
+    bootAdasiTooltips(doc);
+    const cell = makeNode('TD', { attrs: { title: 'PT Alpha  Beta' }, parentElement: body });
+    cell.ownerDocument = doc;
+    cell.textContent = 'PT Alpha Beta';
+    cell.clientWidth = 200;
+    cell.scrollWidth = 200;
+
+    hover(doc, cell);
+    await wait(380);
+    assert.equal(AdasiTooltip.getElement(doc), null, 'fully readable text needs no tooltip');
+    assert.equal(cell.getAttribute('title'), '', 'the browser tooltip is suppressed as well');
+    leave(doc, cell);
+
+    cell.scrollWidth = 320;
+    hover(doc, cell);
+    await wait(380);
+    assert.equal(AdasiTooltip.getElement(doc).textContent, 'PT Alpha  Beta');
+    AdasiTooltip.hide(doc);
+    leave(doc, cell);
+});
+
+test('AdasiTooltip keeps the accessible name of a control named only by its title', () => {
+    const { doc, body } = makeDoc();
+    bootAdasiTooltips(doc);
+    const link = makeNode('A', { attrs: { title: 'Open evidence' }, parentElement: body });
+    link.ownerDocument = doc;
+
+    hover(doc, link);
+    assert.equal(link.getAttribute('aria-label'), 'Open evidence');
+    leave(doc, link);
+    assert.equal(link.getAttribute('aria-label'), null);
+    assert.equal(link.getAttribute('title'), 'Open evidence');
+    AdasiTooltip.hide(doc);
+});
+
+test('AdasiTooltip leaves iframe titles alone', () => {
+    const { doc, body } = makeDoc();
+    bootAdasiTooltips(doc);
+    const frame = makeNode('IFRAME', { attrs: { title: 'PDF preview' }, parentElement: body });
+    frame.ownerDocument = doc;
+    hover(doc, frame);
+    assert.equal(frame.getAttribute('title'), 'PDF preview');
+});
+
+test('the auth bundle ships the same tooltip as the portal', () => {
+    const read = (path) => readFileSync(new URL(`../../resources/${path}`, import.meta.url), 'utf8');
+    for (const entry of ['css/app.css', 'css/auth.css']) assert.match(read(entry), /@import "\.\/tooltip\.css";/);
+    assert.match(read('js/auth.js'), /import\('\.\/adasi-tooltip'\)/);
 });

@@ -216,7 +216,7 @@ class HistoricalBenchmarkImportService
             if ($rowErrors !== []) {
                 $conflicts[] = __('materials.reference_prices.historical_import.row_error_prefix', [
                     'row' => $rowNum,
-                    'errors' => implode('; ', $rowErrors),
+                    'errors' => implode(', ', $rowErrors),
                 ]);
 
                 continue;

@@ -190,6 +190,20 @@ export function suppressGridTabTrap(params) {
         if (event.key !== 'Tab' && target.closest('[data-order-qty-control]')) {
             return true;
         }
+        if (
+            event.key !== 'Enter'
+            && event.key !== 'F2'
+            && event.key !== 'Tab'
+            && event.key !== ' '
+            && !event.ctrlKey
+            && !event.metaKey
+            && !event.altKey
+            && !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Escape'].includes(event.key)
+            && params?.colDef?.inline?.editable === true
+        ) {
+            // Prevent printable command-mode shortcuts (j/k/s/e/z/f/etc.) or Backspace/Del from auto-starting AG Grid edit mode.
+            return true;
+        }
     }
 
     if (event.key !== 'Tab') return false;
@@ -423,6 +437,7 @@ export function buildColumnDefs(columns = [], {
     hideActionsColumn = false,
     demotePrimaryLink = false,
     drillKey = null,
+    inlineController = null,
 } = {}) {
     const resolvedVariant = normalizeGridVariant(variant);
     const rawList = Array.isArray(columns) ? columns : [];
@@ -466,6 +481,13 @@ export function buildColumnDefs(columns = [], {
         const headerClasses = [];
         if (isNumeric) {
             headerClasses.push('ui-ag-header--numeric');
+        }
+        const inlineCfg = col?.inline && typeof col.inline === 'object' && col.inline.editable === true ? col.inline : null;
+        if (inlineCfg) {
+            headerClasses.push('ui-ag-header--inline-editable');
+            if (inlineCfg.required) {
+                headerClasses.push('ui-ag-header--inline-required');
+            }
         }
         if (typeof col.headerClass === 'string' && col.headerClass.trim()) {
             headerClasses.push(col.headerClass.trim());
@@ -511,9 +533,42 @@ export function buildColumnDefs(columns = [], {
             valueGetter: isActions
                 ? () => ''
                 : (params) => {
-                    const cell = resolveCellPayload(params, field);
+                    const rowId = params?.data?.id !== undefined && params?.data?.id !== null ? String(params.data.id) : '';
+                    const baseCell = resolveCellPayload(params, field);
+                    const cell = inlineController ? inlineController.buildDraftCellOverlay(rowId, colId, baseCell).cell : baseCell;
                     return cell?.formatted ?? cell?.label ?? cell?.raw ?? '';
                 },
+            ...(inlineCfg && inlineController ? {
+                inline: inlineCfg,
+                editable: (params) => Boolean(!params?.node?.rowPinned && inlineController.isCellEditable(params?.data?.id, colId)),
+                cellEditor: ({ number: 'adasiInlineNumber', decimal: 'adasiInlineNumber', select: 'adasiInlineSelect', date: 'adasiInlineDate' }[inlineCfg.editor] || 'adasiInlineText'),
+                cellEditorParams: () => ({
+                    inlineConfig: inlineCfg,
+                    getInitialEditValue: (rId, cKey) => inlineController.getValue(rId, cKey),
+                    getCellError: (rId, cKey) => inlineController.getCellError(rId, cKey),
+                    getBaselineMeta: (rId) => inlineController.getBaselineMeta(rId),
+                }),
+                valueSetter: (params) => {
+                    inlineController.onCellValueCommitted({
+                        rowId: params?.data?.id !== undefined && params?.data?.id !== null ? String(params.data.id) : '',
+                        colKey: colId,
+                        newValue: params?.newValue,
+                    });
+                    return false;
+                },
+                cellClassRules: {
+                    'ui-ag-cell--editable': (params) => Boolean(!params?.node?.rowPinned && inlineController.isCellEditable(params?.data?.id, colId)),
+                    'ui-ag-cell--editable-select': (params) => Boolean(!params?.node?.rowPinned && inlineCfg.editor === 'select' && inlineController.isCellEditable(params?.data?.id, colId)),
+                    'ui-ag-cell--dirty': (params) => Boolean(!params?.node?.rowPinned && inlineController.isCellDirty(params?.data?.id, colId)),
+                    'ui-ag-cell--inline-error': (params) => Boolean(!params?.node?.rowPinned && inlineController.getCellError(params?.data?.id, colId)),
+                    'ui-ag-cell--inline-conflict': (params) => Boolean(!params?.node?.rowPinned && inlineController.getRowErrors(params?.data?.id)?.type === 'conflict'),
+                    'ui-ag-cell--inline-readonly': (params) => Boolean(!params?.node?.rowPinned && !inlineController.isCellEditable(params?.data?.id, colId)),
+                },
+            } : (inlineController ? {
+                cellClassRules: {
+                    'ui-ag-cell--inline-readonly': (params) => Boolean(!params?.node?.rowPinned),
+                },
+            } : {})),
             cellRenderer: createAgCellRendererClass({
                 type: isActions ? 'actions' : type,
                 field,
@@ -528,6 +583,7 @@ export function buildColumnDefs(columns = [], {
                 skipActionKeys: isActions ? skipActionKeys : [],
                 demotePrimaryLink,
                 drillKey,
+                inlineController,
             }),
             ...filterConfig,
             ...(!isFilterable ? { floatingFilter: false } : {}),

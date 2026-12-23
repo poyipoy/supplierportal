@@ -2,6 +2,8 @@
     id="menuAccessLeftPane"
     class="ui-menu-access-pane ui-menu-access-pane--left"
     aria-label="{{ __('menu_access.aria.left_pane') }}"
+    x-bind:inert="isLeftCollapsed"
+    x-bind:data-pane-collapsed="isLeftCollapsed ? 'true' : null"
 >
     {{-- Mode Switcher (Infor LN Underline Tabs) --}}
     <div class="ui-menu-access-tabs" role="tablist" aria-label="{{ __('menu_access.aria.left_pane') }}">

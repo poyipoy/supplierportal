@@ -314,7 +314,6 @@ final class PaymentVoucherGridBuilder
                         key: 'print',
                         label: __('payment_voucher.actions.print_pdf'),
                         url: $printUrl,
-                        target: '_blank',
                         icon: 'printer',
                     ),
                 ],
@@ -562,7 +561,6 @@ final class PaymentVoucherGridBuilder
                     key: 'print_voucher',
                     label: __('payment_voucher.actions.print_pdf'),
                     url: $voucherPrintUrl,
-                    target: '_blank',
                     icon: 'printer',
                 );
             }

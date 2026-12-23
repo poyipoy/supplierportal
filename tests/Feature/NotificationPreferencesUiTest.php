@@ -179,12 +179,15 @@ class NotificationPreferencesUiTest extends TestCase
         }
         $this->assertCount(0, $xpath->query('.//button[normalize-space(.)="Enabled" or normalize-space(.)="Muted" or normalize-space(.)="Silent"]', $filterGroup));
 
-        // Quick setup disclosure with the three presets
-        $quickSetup = $xpath->query('//details[summary[contains(normalize-space(.), "Quick setup")]]')->item(0);
+        // Quick setup Top-Layer Popover dropdown with the three presets
+        $quickSetup = $xpath->query('//div[@data-quick-setup-dropdown]')->item(0);
         $this->assertNotNull($quickSetup);
-        $this->assertCount(3, $xpath->query('.//button[@type="button"]', $quickSetup));
+        $this->assertCount(1, $xpath->query('.//button[@data-ui-dropdown-trigger and @popovertarget="notificationQuickSetupPopover" and contains(normalize-space(.), "Quick setup")]', $quickSetup));
+        $quickSetupMenu = $xpath->query('.//div[@id="notificationQuickSetupPopover" and @popover="auto" and @data-ui-dropdown-menu]', $quickSetup)->item(0);
+        $this->assertNotNull($quickSetupMenu);
+        $this->assertCount(3, $xpath->query('.//button[@type="button" and @data-ui-dropdown-item]', $quickSetupMenu));
         foreach (['Everything', 'Action needed only', 'Quiet mode'] as $preset) {
-            $this->assertCount(1, $xpath->query('.//button[.//span[normalize-space(.)="'.$preset.'"]]', $quickSetup), 'Missing preset '.$preset);
+            $this->assertCount(1, $xpath->query('.//button[.//span[normalize-space(.)="'.$preset.'"]]', $quickSetupMenu), 'Missing preset '.$preset);
         }
 
         // Server-rendered summary: X of Y on · N inbox only · M off
@@ -207,6 +210,9 @@ class NotificationPreferencesUiTest extends TestCase
 
     public function test_toolbar_and_bulk_controls_omitted_for_low_event_counts(): void
     {
+        config()->set('notification_preferences', [
+            'new_device_login' => config('notification_preferences.new_device_login'),
+        ]);
         $ga = User::factory()->create(['role' => 'ga']);
         $response = $this->actingAs($ga)->get(route('profile.notifications'))->assertOk();
 
@@ -216,7 +222,7 @@ class NotificationPreferencesUiTest extends TestCase
         $xpath = $this->xpathFromHtml($response->getContent());
         $this->assertCount(0, $xpath->query('//input[@id="notification-search"]'));
         $this->assertCount(0, $xpath->query('//div[@role="group" and @aria-label="Filter notifications"]'));
-        $this->assertCount(0, $xpath->query('//details[summary[contains(normalize-space(.), "Quick setup")]]'));
+        $this->assertCount(0, $xpath->query('//div[@data-quick-setup-dropdown]'));
         $this->assertCount(0, $xpath->query('//button[normalize-space(.)="Quiet mode" or contains(normalize-space(.), "Action needed only")]'));
         $this->assertCount(0, $xpath->query('//button[contains(normalize-space(.), "Turn all") or contains(normalize-space(.), "Expand all")]'));
         $this->assertCount(0, $xpath->query('//input[@data-ignore-dirty]'));
@@ -233,7 +239,17 @@ class NotificationPreferencesUiTest extends TestCase
         $this->assertCount(0, $xpath->query('.//*[@aria-label and contains(@aria-label, "for every")]', $section));
 
         // Reset to defaults is available to every user, in the action bar
-        $this->assertCount(1, $xpath->query('//button[normalize-space(.)="Reset to defaults" and @*[name()="x-on:click"]]'));
+        $this->assertCount(1, $xpath->query('//button[contains(normalize-space(.), "Reset to defaults") and @*[name()="x-on:click"]]'));
+    }
+
+    public function test_quick_setup_and_toolbar_render_for_roles_with_multiple_events_such_as_ga(): void
+    {
+        $ga = User::factory()->create(['role' => 'ga']);
+        $response = $this->actingAs($ga)->get(route('profile.notifications'))->assertOk();
+
+        $xpath = $this->xpathFromHtml($response->getContent());
+        $this->assertCount(1, $xpath->query('//div[@data-quick-setup-dropdown]'));
+        $this->assertCount(1, $xpath->query('//input[@id="notification-search"]'));
     }
 
     public function test_scope_tabs_rendered_for_dual_scope_supplier_and_omitted_for_single_scope(): void

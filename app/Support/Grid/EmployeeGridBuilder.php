@@ -33,24 +33,92 @@ final class EmployeeGridBuilder
     ) {}
 
     /**
+     * @param  list<array<string, mixed>>  $departmentOptions
      * @return list<array<string, mixed>>
      */
-    public function columnDefinitions(): array
+    public function columnDefinitions(bool $canEditDepartment = false, array $departmentOptions = []): array
     {
         $statusOptions = [
             ['value' => 'active', 'label' => __('ga.employee_status.active')],
             ['value' => 'inactive', 'label' => __('ga.employee_status.inactive')],
         ];
+        $inlineStatusOptions = [
+            ['value' => 'active', 'label' => __('ga.employee_status.active'), 'tone' => 'success'],
+            ['value' => 'inactive', 'label' => __('ga.employee_status.inactive'), 'tone' => 'neutral'],
+        ];
+
+        $departmentColumn = [
+            'field' => 'department',
+            'headerName' => __('local_invoice.labels.department'),
+            'type' => 'text',
+            'filter' => 'text',
+            'sortable' => true,
+            'width' => 170,
+            'minWidth' => 135,
+        ];
+        if ($canEditDepartment) {
+            $departmentColumn['inline'] = [
+                'editable' => true,
+                'editor' => 'select',
+                'searchable' => true,
+                'required' => true,
+                'options' => $departmentOptions,
+            ];
+        }
 
         return [
-            ['field' => 'name', 'headerName' => __('ga.labels.employee_name'), 'type' => 'link', 'filter' => 'text', 'sortable' => true, 'pinned' => 'left', 'lockPinned' => true, 'lockVisible' => true, 'width' => 220, 'minWidth' => 170],
-            ['field' => 'department', 'headerName' => __('local_invoice.labels.department'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'width' => 170, 'minWidth' => 135],
+            [
+                'field' => 'name',
+                'headerName' => __('ga.labels.employee_name'),
+                'type' => 'link',
+                'filter' => 'text',
+                'sortable' => true,
+                'pinned' => 'left',
+                'lockPinned' => true,
+                'lockVisible' => true,
+                'width' => 220,
+                'minWidth' => 170,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'required' => true,
+                    'maxLength' => 150,
+                ],
+            ],
+            $departmentColumn,
             ['field' => 'portal_account', 'headerName' => __('ga.account.column_header'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'width' => 235, 'minWidth' => 185],
             ['field' => 'bank_name', 'headerName' => __('common.labels_review.bank'), 'type' => 'status', 'filter' => 'text', 'sortable' => true, 'width' => 155, 'minWidth' => 125],
             ['field' => 'account_number', 'headerName' => __('ga.detail.bank_number'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'width' => 165, 'minWidth' => 135],
             ['field' => 'account_holder_name', 'headerName' => __('local_invoice.labels.account_name'), 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'width' => 195, 'minWidth' => 155],
-            ['field' => 'status', 'headerName' => __('local_invoice.labels.status'), 'type' => 'status', 'filter' => 'select', 'filterOptions' => $statusOptions, 'sortable' => true, 'width' => 135, 'minWidth' => 110],
+            [
+                'field' => 'status',
+                'headerName' => __('local_invoice.labels.status'),
+                'type' => 'status',
+                'filter' => 'select',
+                'filterOptions' => $statusOptions,
+                'sortable' => true,
+                'width' => 135,
+                'minWidth' => 110,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'required' => true,
+                    'options' => $inlineStatusOptions,
+                ],
+            ],
             ['field' => 'actions', 'headerName' => __('local_invoice.labels.actions'), 'type' => 'actions', 'sortable' => false, 'filter' => false, 'pinned' => 'right', 'lockPinned' => true, 'lockVisible' => true, 'width' => 160, 'minWidth' => 130, 'align' => 'right'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function inlineSnapshot(Employee $emp): array
+    {
+        return [
+            'name' => (string) $emp->name,
+            'department' => (string) ($emp->departmentRef?->hash ?? ''),
+            'status' => $emp->is_active ? 'active' : 'inactive',
         ];
     }
 
@@ -79,14 +147,157 @@ final class EmployeeGridBuilder
             options: ['path' => $request->url(), 'query' => $request->query()],
         );
 
+        $canEditDepartment = (bool) ($request->user()?->isFinance() || $request->user()?->isAdmin());
+        $departmentOptions = $canEditDepartment
+            ? Department::query()
+                ->active()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(static fn (Department $dept): array => [
+                    'value' => $dept->hash,
+                    'label' => $dept->name,
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return [
             'employees' => $paginator,
-            'gridColumns' => $this->columnDefinitions(),
+            'gridColumns' => $this->columnDefinitions($canEditDepartment, $departmentOptions),
             'gridInitialRows' => $resolved['rows'],
             'gridInitialPagination' => $page->pagination(),
             'gridPageSize' => $pageSize,
             'tableViewPayload' => TableViewRegistry::ssrPayload($request->user(), self::TABLE_KEY, $request),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function mapEmployeeRow(Employee $emp, Request $request, string $routePrefix, bool $canEditDepartment): array
+    {
+        $showUrl = PortalPath::routePath($routePrefix.'.show', $emp, $request);
+        $updateUrl = PortalPath::routePath($routePrefix.'.update', $emp, $request);
+        $toggleUrl = PortalPath::routePath($routePrefix.'.toggle-status', $emp, $request);
+        $activeBanksCount = (int) ($emp->active_bank_accounts_count ?? $emp->bankAccounts->where('is_active', true)->count());
+        $deptName = (string) ($emp->departmentRef?->name ?? $emp->department ?? '—');
+
+        $bankBadges = [];
+        if ($activeBanksCount > 1) {
+            $bankBadges[] = [
+                'label' => '+'.($activeBanksCount - 1),
+                'tone' => 'info',
+            ];
+        }
+
+        $portalCell = $emp->user
+            ? GridCells::text(
+                raw: (string) $emp->user->email,
+                formatted: (string) $emp->user->email,
+                subtitle: strtoupper((string) $emp->user->role),
+            )
+            : GridCells::text(null, __('ga.account.not_linked'));
+
+        $snapshot = self::inlineSnapshot($emp);
+        $extraOptions = [];
+        if ($canEditDepartment && $emp->departmentRef !== null && ! $emp->departmentRef->is_active) {
+            $extraOptions['department'] = [[
+                'value' => $emp->departmentRef->hash,
+                'label' => $emp->departmentRef->name.' ('.__('departments.status.inactive').')',
+            ]];
+        }
+
+        return GridResponse::row(
+            id: (string) $emp->getRouteKey(),
+            cells: [
+                'name' => GridCells::link(
+                    raw: (string) $emp->name,
+                    href: $showUrl,
+                    formatted: (string) $emp->name,
+                    subtitle: filled($emp->npk) ? __('ga.employees.npk').': '.$emp->npk : null,
+                ),
+                'department' => GridCells::text($deptName, $deptName),
+                'portal_account' => $portalCell,
+                'bank_name' => GridCells::status(
+                    raw: (string) $emp->bank_name,
+                    label: (string) $emp->bank_name,
+                    tone: $emp->isBca() ? 'primary' : 'neutral',
+                    badges: $bankBadges,
+                ),
+                'account_number' => GridCells::text((string) $emp->account_number, (string) $emp->account_number),
+                'account_holder_name' => GridCells::text((string) $emp->account_holder_name, (string) $emp->account_holder_name),
+                'status' => GridCells::status(
+                    raw: $emp->is_active ? 'active' : 'inactive',
+                    label: __($emp->is_active ? 'ga.employee_status.active' : 'ga.employee_status.inactive'),
+                    tone: $emp->is_active ? 'success' : 'neutral',
+                ),
+            ],
+            actions: [
+                GridAction::make(
+                    key: 'edit',
+                    label: __('common.final_copy.edit'),
+                    url: $updateUrl,
+                    method: 'PATCH',
+                    primary: true,
+                    tone: 'primary',
+                    icon: 'pencil',
+                ),
+                GridAction::make(
+                    key: 'manage_banks',
+                    label: __('ga.bank_accounts.manage_short'),
+                    url: $showUrl,
+                    icon: 'credit-card',
+                ),
+                GridAction::make(
+                    key: 'detail',
+                    label: __('common.actions.details'),
+                    url: $showUrl,
+                    method: 'GET',
+                    icon: 'eye',
+                ),
+                GridAction::make(
+                    key: 'toggle_status',
+                    label: __($emp->is_active ? 'ga.employee_action.deactivate' : 'ga.employee_action.activate'),
+                    url: $toggleUrl,
+                    method: 'POST',
+                    tone: $emp->is_active ? 'danger' : 'success',
+                    icon: $emp->is_active ? 'user-x' : 'user-check',
+                ),
+            ],
+            extraMeta: [
+                'edit_payload' => [
+                    'name' => (string) $emp->name,
+                    'npk' => (string) ($emp->npk ?? ''),
+                    'department_hash' => (string) ($emp->departmentRef?->hash ?? ''),
+                    'department_name' => $deptName,
+                    'department_inactive' => $emp->departmentRef !== null && ! $emp->departmentRef->is_active,
+                    'is_active' => (bool) $emp->is_active,
+                    'bank_name' => (string) $emp->bank_name,
+                    'account_number' => (string) $emp->account_number,
+                    'active_bank_count' => $activeBanksCount,
+                    'linked_email' => $emp->user ? (string) $emp->user->email : null,
+                    'linked_role' => $emp->user ? strtoupper((string) $emp->user->role) : null,
+                    'show_url' => $showUrl,
+                    'update_url' => $updateUrl,
+                ],
+                'toggle_payload' => [
+                    'target_active' => $emp->is_active ? '0' : '1',
+                    'confirm_danger' => $emp->is_active ? '1' : '0',
+                    'confirm_title' => __($emp->is_active ? 'ga.closure.deactivate_title' : 'ga.closure.activate_title'),
+                    'confirm_text' => __($emp->is_active ? 'ga.closure.deactivate_help' : 'ga.closure.activate_help', ['name' => $emp->name]),
+                    'confirm_label' => __($emp->is_active ? 'ga.closure.deactivate_confirm' : 'ga.closure.activate_confirm'),
+                    'confirm_cancel' => __('common.actions.cancel'),
+                    'toggle_url' => $toggleUrl,
+                ],
+                'inline' => [
+                    'editable' => true,
+                    'version' => GridInlineVersion::token($emp, $snapshot),
+                    'values' => $snapshot,
+                    'disabled_fields' => $canEditDepartment ? [] : ['department'],
+                    ...($extraOptions !== [] ? ['extra_options' => $extraOptions] : []),
+                ],
+            ],
+        );
     }
 
     /**
@@ -182,115 +393,11 @@ final class EmployeeGridBuilder
             tieBreaker: static fn (Builder $q) => $q->orderBy('employees.id'),
         );
 
+        $canEditDepartment = (bool) ($request->user()?->isFinance() || $request->user()?->isAdmin());
         $rows = [];
         /** @var Employee $emp */
         foreach ($page->rows as $emp) {
-            $showUrl = PortalPath::routePath($routePrefix.'.show', $emp, $request);
-            $updateUrl = PortalPath::routePath($routePrefix.'.update', $emp, $request);
-            $toggleUrl = PortalPath::routePath($routePrefix.'.toggle-status', $emp, $request);
-            $activeBanksCount = (int) ($emp->active_bank_accounts_count ?? $emp->bankAccounts->where('is_active', true)->count());
-            $deptName = (string) ($emp->departmentRef?->name ?? $emp->department ?? '—');
-
-            $bankBadges = [];
-            if ($activeBanksCount > 1) {
-                $bankBadges[] = [
-                    'label' => '+'.($activeBanksCount - 1),
-                    'tone' => 'info',
-                ];
-            }
-
-            $portalCell = $emp->user
-                ? GridCells::text(
-                    raw: (string) $emp->user->email,
-                    formatted: (string) $emp->user->email,
-                    subtitle: strtoupper((string) $emp->user->role),
-                )
-                : GridCells::text(null, __('ga.account.not_linked'));
-
-            $rows[] = GridResponse::row(
-                id: (string) $emp->getRouteKey(),
-                cells: [
-                    'name' => GridCells::link(
-                        raw: (string) $emp->name,
-                        href: $showUrl,
-                        formatted: (string) $emp->name,
-                        subtitle: filled($emp->npk) ? __('ga.employees.npk').': '.$emp->npk : null,
-                    ),
-                    'department' => GridCells::text($deptName, $deptName),
-                    'portal_account' => $portalCell,
-                    'bank_name' => GridCells::status(
-                        raw: (string) $emp->bank_name,
-                        label: (string) $emp->bank_name,
-                        tone: $emp->isBca() ? 'primary' : 'neutral',
-                        badges: $bankBadges,
-                    ),
-                    'account_number' => GridCells::text((string) $emp->account_number, (string) $emp->account_number),
-                    'account_holder_name' => GridCells::text((string) $emp->account_holder_name, (string) $emp->account_holder_name),
-                    'status' => GridCells::status(
-                        raw: $emp->is_active ? 'active' : 'inactive',
-                        label: __($emp->is_active ? 'ga.employee_status.active' : 'ga.employee_status.inactive'),
-                        tone: $emp->is_active ? 'success' : 'neutral',
-                    ),
-                ],
-                actions: [
-                    GridAction::make(
-                        key: 'edit',
-                        label: __('common.final_copy.edit'),
-                        url: $updateUrl,
-                        method: 'PATCH',
-                        primary: true,
-                        tone: 'primary',
-                        icon: 'pencil',
-                    ),
-                    GridAction::make(
-                        key: 'manage_banks',
-                        label: __('ga.bank_accounts.manage_short'),
-                        url: $showUrl,
-                        icon: 'credit-card',
-                    ),
-                    GridAction::make(
-                        key: 'detail',
-                        label: __('common.actions.details'),
-                        url: $showUrl,
-                        method: 'GET',
-                        icon: 'eye',
-                    ),
-                    GridAction::make(
-                        key: 'toggle_status',
-                        label: __($emp->is_active ? 'ga.employee_action.deactivate' : 'ga.employee_action.activate'),
-                        url: $toggleUrl,
-                        method: 'POST',
-                        tone: $emp->is_active ? 'danger' : 'success',
-                        icon: $emp->is_active ? 'user-x' : 'user-check',
-                    ),
-                ],
-                extraMeta: [
-                    'edit_payload' => [
-                        'name' => (string) $emp->name,
-                        'npk' => (string) ($emp->npk ?? ''),
-                        'department_hash' => (string) ($emp->departmentRef?->hash ?? ''),
-                        'department_name' => $deptName,
-                        'department_inactive' => $emp->departmentRef !== null && ! $emp->departmentRef->is_active,
-                        'is_active' => (bool) $emp->is_active,
-                        'bank_name' => (string) $emp->bank_name,
-                        'account_number' => (string) $emp->account_number,
-                        'active_bank_count' => $activeBanksCount,
-                        'linked_email' => $emp->user ? (string) $emp->user->email : null,
-                        'linked_role' => $emp->user ? strtoupper((string) $emp->user->role) : null,
-                        'show_url' => $showUrl,
-                        'update_url' => $updateUrl,
-                    ],
-                    'toggle_payload' => [
-                        'target_active' => $emp->is_active ? '0' : '1',
-                        'confirm_danger' => $emp->is_active ? '1' : '0',
-                        'confirm_title' => __($emp->is_active ? 'ga.closure.deactivate_title' : 'ga.closure.activate_title'),
-                        'confirm_text' => __($emp->is_active ? 'ga.closure.deactivate_help' : 'ga.closure.activate_help', ['name' => $emp->name]),
-                        'confirm_label' => __($emp->is_active ? 'ga.closure.deactivate_confirm' : 'ga.closure.activate_confirm'),
-                        'confirm_cancel' => __('common.actions.cancel'),
-                        'toggle_url' => $toggleUrl,
-                    ],
-                ],
-            );
+            $rows[] = $this->mapEmployeeRow($emp, $request, $routePrefix, $canEditDepartment);
         }
 
         PurchasingNavigation::rememberRowWindow($routePrefix.'.index', $rows);

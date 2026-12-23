@@ -117,6 +117,21 @@ export default {
                 'on-surface-variant': 'var(--md-on-surface-variant)',
                 'primary-text': 'var(--ui-primary-text)',
                 dialog: 'var(--ui-dialog-bg)',
+                'dialog-divider': 'var(--ui-dialog-divider)',
+                'button-primary': {
+                    DEFAULT: 'var(--ui-button-primary-bg)',
+                    hover: 'var(--ui-button-primary-hover)',
+                    foreground: 'var(--ui-button-primary-fg)',
+                },
+                'button-danger': {
+                    DEFAULT: 'var(--ui-button-danger-bg)',
+                    hover: 'var(--ui-button-danger-hover)',
+                    foreground: 'var(--ui-button-danger-fg)',
+                },
+                'badge-danger': {
+                    DEFAULT: 'var(--ui-badge-danger-bg)',
+                    foreground: 'var(--ui-badge-danger-fg)',
+                },
             },
             fontFamily: {
                 // Defined once as --ui-font-sans in resources/css/app.css.

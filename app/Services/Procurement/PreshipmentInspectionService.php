@@ -649,7 +649,7 @@ class PreshipmentInspectionService
         $clean = [];
         foreach (SupplierGoodsLocation::FIELDS as $field) {
             $value = $this->nullableTrim($data[$field] ?? null);
-            if ($field === 'country' && $value !== null) {
+            if ($field === 'country' && $value !== null && CountryCatalog::isValidCode($value)) {
                 $value = strtoupper($value);
             }
             $clean[$field] = $value;

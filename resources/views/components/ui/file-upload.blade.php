@@ -10,6 +10,8 @@
     'maxFiles' => 5,
     'showCount' => false,
     'maxSizeMb' => 5,
+    // Types whose limit differs from maxSizeMb, e.g. ['csv' => 25].
+    'maxSizeMbByExtension' => [],
     'disabled' => false,
     'accept' => null,
     'allowedExtensions' => [],
@@ -48,7 +50,8 @@
         ];
     }
     $hasExisting = !empty($normalizedExistingFiles);
-    $formatText = __('common.upload.format', ['formats' => $accept ? strtoupper(str_replace(['.', ','], ['', ', '], $accept)) : '', 'size' => $maxSizeMb]);
+    $sizeText = $maxSizeMb.($maxSizeMbByExtension === [] ? '' : ' ('.collect($maxSizeMbByExtension)->map(fn ($size, $extension) => strtoupper($extension).' '.$size)->implode(', ').')');
+    $formatText = __('common.upload.format', ['formats' => $accept ? strtoupper(str_replace(['.', ','], ['', ', '], $accept)) : '', 'size' => $sizeText]);
     $inputName = $multiple && !str_ends_with($name, '[]') ? $name . '[]' : $name;
     $isHorizontal = ($layout === 'horizontal');
     $isInfor = ($variant === 'infor');
@@ -90,6 +93,7 @@
         multiple: @js($multiple),
         maxFiles: @js($maxFiles),
         maxSizeMb: @js($maxSizeMb),
+        maxSizeMbByExtension: @js((object) $maxSizeMbByExtension),
         existingFiles: @js($normalizedExistingFiles),
         allowedExtensions: @js($allowedExtensions),
         serverError: @js($message),
@@ -128,7 +132,7 @@
                     @disabled($disabled)
                     @click="$refs.fileInput.click()"
                     class="ui-file-infor__browse ui-motion ui-focus-ring"
-                    aria-label="{{ __('common.upload.label', ['label' => $label ?: __('common.upload.file')]) }}"
+                    aria-label="{{ __('common.upload.action_for', ['action' => __('common.upload.choose'), 'label' => $label ?: __('common.upload.file')]) }}"
                     :aria-describedby="(clientError || serverError) ? @js($descriptionIdsWithError) : @js($baseDescriptionIds)"
                 >
                     <x-ui.icon name="folder-open" size="xs" aria-hidden="true" />
@@ -188,10 +192,10 @@
                         @disabled($disabled)
                         @click="$refs.fileInput.click()"
                         class="ui-file-infor__replace ui-motion ui-focus-ring"
-                        title="{{ __('common.upload.replace_title') }}"
+                        @if($multiple) aria-label="{{ __('common.upload.action_for', ['action' => __('common.upload.add'), 'label' => $label ?: __('common.upload.file')]) }}" @else title="{{ __('common.upload.replace_title') }}" @endif
                     >
-                        <x-ui.icon name="refresh-cw" size="xs" aria-hidden="true" />
-                        <span>{{ __('common.upload.replace') }}</span>
+                        <x-ui.icon :name="$multiple ? 'plus' : 'refresh-cw'" size="xs" aria-hidden="true" />
+                        <span>{{ $multiple ? __('common.upload.add') : __('common.upload.replace') }}</span>
                     </button>
                 </div>
             </template>
@@ -291,8 +295,9 @@
                             <template x-if="file.url && !file.excluded">
                                 <a
                                     :href="file.url"
-                                    target="_blank"
-                                    rel="noopener"
+                                    data-pdf-preview
+                                    :data-pdf-title="file.name"
+                                    :data-pdf-filename="file.name"
                                     class="ui-file-row__link ui-focus-ring"
                                     :aria-label="message('viewNamed', { name: file.name })"
                                 >{{ __('common.actions.view') }}</a>
@@ -488,7 +493,7 @@
                                                 <span>{{ __('common.upload.saved') }}</span>
                                             </span>
                                             <template x-if="file.url">
-                                                <a :href="file.url" target="_blank" class="tw:text-primary tw:underline tw:font-semibold tw:ms-1" @click.stop>
+                                                <a :href="file.url" data-pdf-preview :data-pdf-title="file.name" :data-pdf-filename="file.name" class="tw:text-primary tw:underline tw:font-semibold tw:ms-1">
                                                     {{ __('common.actions.view') }}
                                                 </a>
                                             </template>

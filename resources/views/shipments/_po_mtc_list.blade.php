@@ -59,8 +59,7 @@
                         </td>
                         <td class="ui-col-data-name">
                             <a href="{{ route('attachments.show', $file) }}"
-                               target="_blank"
-                               rel="noopener noreferrer"
+                               data-pdf-preview
                                class="tw:text-primary tw:no-underline tw:hover:underline tw:inline-flex tw:items-center tw:gap-1.5 tw:font-semibold tw:min-w-0"
                                data-ui-tooltip="{{ $file->file_name }}"
                                data-ui-tooltip-when="overflow">

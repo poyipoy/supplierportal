@@ -54,7 +54,6 @@ class GaClaimService
                 && ! $actor->isFinance()
                 && ! $actor->isPurchasing()
                 && ! $actor->isGa()
-                && ! $actor->isQc()
                 && ! $actor->isEmployee()
             )
         ) {
@@ -65,7 +64,7 @@ class GaClaimService
             throw new BusinessRuleArgumentException(__('ga.validation.submit_role'));
         }
 
-        if ($actor->isEmployee() || $actor->isQc()) {
+        if ($actor->isEmployee()) {
             $employee = Employee::where('user_id', $actor->id)->where('is_active', true)->first();
         } else {
             $employee = Employee::where('id', $data['employee_id'] ?? null)->where('is_active', true)->first();
@@ -126,7 +125,7 @@ class GaClaimService
             isset($data['company_branch']) && is_scalar($data['company_branch']) ? (string) $data['company_branch'] : null
         );
 
-        $selfService = $actor->isEmployee() || $actor->isQc();
+        $selfService = $actor->isEmployee();
         $requiresDeptHead = false;
         $requiresGa = GaClaim::requiresGaApproval($claimType);
         $issuesVoucherNow = $directToDrp || GaClaim::issuesVoucherOnSubmit($claimType);
@@ -336,7 +335,6 @@ class GaClaimService
         if (
             ! $actor->isAdmin()
             && ! $actor->isEmployee()
-            && ! $actor->isQc()
             && ! $actor->isPurchasing()
             && ! $actor->isFinance()
             && ! $actor->isGa()
@@ -994,7 +992,6 @@ class GaClaimService
     {
         $routeName = match ($user->role) {
             'employee' => 'employee.claims.show',
-            'qc' => 'qc.claims.show',
             'purchasing' => 'purchasing.payment-vouchers.claims.show',
             'ga' => 'ga.payment-vouchers.claims.show',
             'finance', 'admin' => 'finance.ga-claims.show',

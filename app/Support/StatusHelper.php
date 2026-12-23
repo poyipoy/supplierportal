@@ -9,6 +9,7 @@ use App\Enums\LocalInvoicePaymentStatus;
 use App\Enums\LocalInvoiceStatus;
 use App\Enums\LocalPurchaseOrderStatus;
 use App\Enums\MaterialClaimStatus;
+use App\Enums\NegotiationStatus;
 use App\Enums\PaymentBatchStatus;
 use App\Enums\PaymentGroupStatus;
 use App\Enums\PoAcknowledgementStatus;
@@ -344,6 +345,24 @@ class StatusHelper
         }
 
         return self::label('quotation', $status);
+    }
+
+    public static function negotiationLabel(string|NegotiationStatus $status): string
+    {
+        return self::label('negotiation', $status instanceof NegotiationStatus ? $status->value : $status);
+    }
+
+    public static function negotiationTone(string|NegotiationStatus $status): string
+    {
+        $status = is_string($status) ? NegotiationStatus::tryFrom($status) : $status;
+
+        return match ($status) {
+            NegotiationStatus::SUBMITTED => 'info',
+            NegotiationStatus::COUNTERED, NegotiationStatus::PENDING_APPROVAL, NegotiationStatus::EXPIRED => 'warning',
+            NegotiationStatus::AGREED => 'success',
+            NegotiationStatus::REJECTED => 'error',
+            default => 'neutral',
+        };
     }
 
     /** Historical quotation comparison status (QuotationHistoryService::STATUS_*). */

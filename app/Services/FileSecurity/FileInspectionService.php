@@ -36,11 +36,27 @@ class FileInspectionService
         return $this->inspectPath($file->getPathname(), $file->getClientOriginalName(), $profile, $field);
     }
 
-    public function inspectPath(string $path, string $originalName, string $profile, string $field = 'file'): FileInspectionResult
+    /**
+     * Files one upload form can carry, for the form to show and count. PHP drops every file past
+     * max_file_uploads without an error, so a larger budget (a seeder sets one) does not raise this number.
+     */
+    public static function maxFilesPerRequest(): int
+    {
+        $phpLimit = (int) ini_get('max_file_uploads');
+        $budget = config('native_file_security.requests.max_files');
+
+        return $budget === null ? $phpLimit : min($phpLimit, (int) $budget);
+    }
+
+    /**
+     * With $deferOffice an XLSX/DOCX only has its container metadata checked here. The result is
+     * PENDING, which no download or reuse accepts, until completeInspection() reads the content.
+     */
+    public function inspectPath(string $path, string $originalName, string $profile, string $field = 'file', bool $deferOffice = false): FileInspectionResult
     {
         $this->scopeBudget($field);
         try {
-            $result = $this->inspectPathUnchecked($path, $originalName, $profile, $field);
+            $result = $this->inspectPathUnchecked($path, $originalName, $profile, $field, $deferOffice);
             $this->scopeBudget($field);
 
             return $result;
@@ -64,7 +80,29 @@ class FileInspectionService
         $this->archives->withDeadline($this->scopeStarted + $seconds);
     }
 
-    private function inspectPathUnchecked(string $path, string $originalName, string $profile, string $field): FileInspectionResult
+    /**
+     * Runs the content inspection that an upload deferred, on the stored file. A refused file stays
+     * unreadable. A server problem says nothing about the file, so it may be inspected again.
+     */
+    public function completeInspection(FileInspection $inspection, string $field = 'file'): void
+    {
+        try {
+            $result = $this->inspectPath(Storage::disk('private')->path($inspection->file_path), $inspection->file_path, $inspection->profile, $field);
+            if ($result->fileSize !== $inspection->file_size || ! hash_equals($inspection->sha256, $result->sha256)) {
+                $this->reject($field, 'corrupt');
+            }
+        } catch (ValidationException $exception) {
+            $serverErrors = array_map(fn (string $reason) => __('file_security.errors.'.$reason), ['timeout', 'disk', 'write', 'read']);
+            if (! in_array($exception->errors()[$field][0] ?? null, $serverErrors, true)) {
+                $inspection->update(['status' => 'REJECTED', 'error_code' => 'content_rejected']);
+            }
+            throw $exception;
+        }
+        $inspection->update(['status' => $result->status, 'policy_version' => $result->policyVersion,
+            'file_type' => $result->mimeType, 'inspected_at' => now()]);
+    }
+
+    private function inspectPathUnchecked(string $path, string $originalName, string $profile, string $field, bool $deferOffice): FileInspectionResult
     {
         $policy = config('native_file_security.profiles.'.$profile);
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
@@ -81,7 +119,7 @@ class FileInspectionService
         if (! is_int($bytes) || $bytes <= 0) {
             $this->reject($field, 'empty');
         }
-        if ($bytes > $policy['max_bytes']) {
+        if ($bytes > ($policy['max_bytes_by_extension'][$extension] ?? $policy['max_bytes'])) {
             $this->reject($field, 'budget');
         }
         // Bound container metadata before native MIME/container readers see it.
@@ -121,7 +159,9 @@ class FileInspectionService
                     $this->reject($field, 'image');
                 }
             } elseif (in_array($extension, ['xlsx', 'docx'], true)) {
-                $this->archives->inspectOffice($path, $extension, $archivePolicy);
+                if (! $deferOffice) {
+                    $this->archives->inspectOffice($path, $extension, $archivePolicy);
+                }
                 $mime = $types[$extension][0];
             } elseif ($extension === 'zip') {
                 $this->archives->inspect($path);
@@ -162,7 +202,9 @@ class FileInspectionService
             $this->reject($field, 'read');
         }
 
-        return new FileInspectionResult($profile, $mime, $bytes, $hash, config('native_file_security.policy_version'), $profile === 'po_zip' ? 'PENDING' : 'VALIDATED');
+        $pending = $profile === 'po_zip' || ($deferOffice && in_array($extension, ['xlsx', 'docx'], true));
+
+        return new FileInspectionResult($profile, $mime, $bytes, $hash, config('native_file_security.policy_version'), $pending ? 'PENDING' : 'VALIDATED');
     }
 
     public static function assertPdfEnvelope(string $path): void
@@ -226,6 +268,16 @@ class FileInspectionService
         }
     }
 
+    /** Stores an upload the caller has just inspected. The stored bytes must match that inspection. */
+    public function storeInspectedUpload(UploadedFile $file, FileInspectionResult $result, string $desiredPrivatePath, string $field = 'file'): array
+    {
+        if (! $file->isValid()) {
+            $this->reject($field, 'read');
+        }
+
+        return $this->storeInspected($file->getPathname(), $file->getClientOriginalName(), $result, $desiredPrivatePath, $field);
+    }
+
     private function removeCompressedTempFile(?string $path): void
     {
         if ($path === null || ! is_file($path)) {
@@ -266,7 +318,7 @@ class FileInspectionService
             if (! is_file($stored) || filesize($stored) !== $result->fileSize || ! hash_equals($result->sha256, (string) hash_file('sha256', $stored))) {
                 $this->reject($field, 'corrupt');
             }
-            $inspection->update(['status' => $result->profile === 'po_zip' ? 'PENDING' : 'VALIDATED', 'inspected_at' => now()]);
+            $inspection->update(['status' => $result->status, 'inspected_at' => now()]);
 
             return ['file_path' => $path, 'file_name' => basename(str_replace('\\', '/', $name)), 'file_type' => $result->mimeType,
                 'file_size' => $result->fileSize, 'file_inspection_id' => $inspection->id];

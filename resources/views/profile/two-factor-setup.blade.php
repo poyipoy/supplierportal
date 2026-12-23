@@ -22,11 +22,11 @@
     @csrf
     <x-ui.input name="code" id="code" type="text" :label="__('security.authentication_code')" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6" class="tw:[&_input]:text-center tw:[&_input]:tabular-nums tw:[&_input]:tracking-[0.25em]" required autofocus />
 
-    <button type="submit" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:hover:brightness-95 tw:active:brightness-90">
+    <x-ui.button type="submit" class="tw:h-11 tw:w-full">
         {{ __('security.enable') }}
-    </button>
-    <a href="{{ route('profile.security') }}" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:no-underline tw:hover:bg-surface-container">
+    </x-ui.button>
+    <x-ui.button :href="route('profile.security')" variant="outline" class="tw:h-11 tw:w-full">
         {{ __('common.actions.cancel') }}
-    </a>
+    </x-ui.button>
 </form>
 @endsection

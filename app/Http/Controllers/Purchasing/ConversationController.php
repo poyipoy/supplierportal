@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Purchasing;
 
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Models\NegotiationThread;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
+use App\Services\Negotiation\ConversationAccessService;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\ConversationPresenter;
@@ -14,6 +16,8 @@ use App\Support\Grid\ConversationGridBuilder;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
+use App\Support\Negotiation\NegotiationFeatures;
+use App\Support\Negotiation\NegotiationPresenter;
 use App\Support\PurchasingNavigation;
 use Illuminate\Http\Request;
 
@@ -61,16 +65,20 @@ class ConversationController extends Controller
         $this->authorize('view', $conversation);
 
         // Mark all unread messages as read
-        $conversation->messages()
-            ->where('sender_id', '!=', auth()->id())
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        $conversation->markVisibleRead(auth()->user());
 
         $hasMoreMessages = $conversation->loadRecentMessages();
 
         $chatContext = ConversationPresenter::context($conversation, auth()->user());
         $quickActions = ConversationPresenter::quickActions($conversation, auth()->user());
         $messageTemplates = ConversationPresenter::templates($conversation, auth()->user());
+
+        if (NegotiationFeatures::workspaceEnabled()) {
+            $negotiationThread = NegotiationThread::where('conversation_id', $conversation->id)->first();
+            $negotiationState = $negotiationThread ? NegotiationPresenter::state($negotiationThread, auth()->user()) : null;
+
+            return view('conversations.workspace', compact('conversation', 'chatContext', 'quickActions', 'messageTemplates', 'hasMoreMessages', 'negotiationThread', 'negotiationState'));
+        }
 
         return view('conversations.show', compact('conversation', 'chatContext', 'quickActions', 'messageTemplates', 'hasMoreMessages'));
     }
@@ -83,31 +91,14 @@ class ConversationController extends Controller
     {
         $pr = PurchaseRequisition::findOrFail($pr_id);
 
-        // The supplier must have a quotation for this PR.
-        $hasQuotation = Quotation::where('pr_id', $pr_id)
-            ->where('supplier_id', $supplier_id)
-            ->whereIn('status', ['submitted', 'revision_requested', 'accepted'])
-            ->exists();
+        $quotation = Quotation::where('pr_id', $pr_id)->where('supplier_id', $supplier_id)
+            ->whereIn('status', Quotation::CHAT_STATUSES)->latest('updated_at')->first();
 
-        if (! $hasQuotation) {
+        if (! $quotation) {
             return back()->with('error', __('purchasing.copy.this_supplier_does_not_have_a_quotation_for_this_requisition_yet'));
         }
 
-        // Find an existing conversation.
-        $conversation = Conversation::where('conversable_type', PurchaseRequisition::class)
-            ->where('conversable_id', $pr_id)
-            ->where('purchasing_user_id', auth()->id())
-            ->where('supplier_user_id', $supplier_id)
-            ->first();
-
-        if (! $conversation) {
-            $conversation = Conversation::create([
-                'conversable_type' => PurchaseRequisition::class,
-                'conversable_id' => $pr_id,
-                'purchasing_user_id' => auth()->id(),
-                'supplier_user_id' => $supplier_id,
-            ]);
-        }
+        $conversation = app(ConversationAccessService::class)->start($quotation, request());
 
         if (request()->expectsJson()) {
             return response()->json([

@@ -97,7 +97,7 @@ return [
         'ensure_your_response_and_proposed_resolution_are_accurate_responses_cannot_be_modified_once_sent' => 'Ensure your response and proposed resolution are accurate. Responses cannot be modified once sent.',
         'material_claims_adasi_portal' => 'Material Claims - ADASI Portal',
         'no_written_response_text_provided' => 'No written response text provided.',
-        'official_correspondence_replacement_tracking_or_test_analysis_max_10mb_per_file' => 'Official correspondence, replacement tracking, or test analysis; max 10MB per file.',
+        'official_correspondence_replacement_tracking_or_test_analysis_max_10mb_per_file' => 'Official correspondence, replacement tracking, or test analysis (max 10MB per file).',
         'send_official_response' => 'Send Official Response?',
         'yes_submit_response' => 'Yes, Submit Response!',
         'claims_marked_as' => 'Claims marked as',

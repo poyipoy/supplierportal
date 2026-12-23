@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { applyProxySelection, isLookupProxy, seedProxySelection } from '../../resources/js/lookup-proxy.js';
+import { applyProxySelection, isLookupProxy, resolveLookupUrl, seedProxySelection, syncBrowseFieldDisplay } from '../../resources/js/lookup-proxy.js';
 
 class FakeEl extends EventTarget {
     constructor(tagName, props = {}) {
@@ -161,4 +161,51 @@ test('the native select of x-ui.multi-select is set through set-multi-value, not
     assert.deepEqual(seen, [{ id: 'historicalMaterialSelect', values: ['SKD11|Flat', 'S45C|Round'] }]);
     assert.deepEqual(select.events, []);
     assert.equal(select.options.some((o) => o.selected), false);
+});
+
+function browseField({ value = '', labels, textMode = false } = {}) {
+    const clear = { hidden: false };
+    const input = { value };
+    const display = textMode ? input : { value: 'stale' };
+    const field = {
+        dataset: labels === undefined ? {} : { lookupLabels: labels },
+        querySelector: (selector) => (selector.includes('clear') ? clear : display),
+    };
+    input.closest = () => field;
+    return { input, display, clear };
+}
+
+test('a value written by script shows its label and toggles the clear button', () => {
+    const picked = browseField({ value: '7', labels: '{"7":"November 2026"}' });
+    syncBrowseFieldDisplay(picked.input);
+    assert.equal(picked.display.value, 'November 2026');
+    assert.equal(picked.clear.hidden, false);
+
+    const reset = browseField({ value: '', labels: '{"7":"November 2026"}' });
+    syncBrowseFieldDisplay(reset.input);
+    assert.equal(reset.display.value, '');
+    assert.equal(reset.clear.hidden, true);
+
+    const unknown = browseField({ value: '9', labels: 'not json' });
+    syncBrowseFieldDisplay(unknown.input);
+    assert.equal(unknown.display.value, '9');
+
+    const typed = browseField({ value: 'REQ/11', textMode: true });
+    syncBrowseFieldDisplay(typed.input);
+    assert.equal(typed.input.value, 'REQ/11');
+
+    assert.doesNotThrow(() => syncBrowseFieldDisplay({ value: 'x' }));
+});
+
+test('lookup params skip empty and disabled controls', () => {
+    const field = { dataset: {
+        lookupUrl: '/exports/document-lookup?export_key=purchasing.pr',
+        lookupParamsFrom: '{"period_id":"#period","start_date":"#start","status":"#status","BAD KEY":"#period"}',
+    } };
+    const url = withDocument({
+        '#period': { value: ' 7 ' },
+        '#start': { value: '2026-11-01', disabled: true },
+        '#status': { value: '' },
+    }, () => resolveLookupUrl(field));
+    assert.equal(url, '/exports/document-lookup?export_key=purchasing.pr&period_id=7');
 });

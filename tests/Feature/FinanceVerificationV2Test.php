@@ -501,5 +501,65 @@ class FinanceVerificationV2Test extends TestCase
         $responseLocked->assertDontSee('Simpan Section B');
         $responseLocked->assertDontSee('Kunci & Setujui Ready to Pay');
         $responseLocked->assertDontSee('btn-approve-ready-to-pay');
+        $responseLocked->assertDontSee('btn-verify-approve-ready-to-pay');
+    }
+
+    public function test_redesigned_verification_workspace_renders_stepper_net_ledger_variance_guard_and_inline_manifest(): void
+    {
+        [$invoice, $finance] = $this->createReadyForVerificationInvoice();
+
+        $response = $this->actingAs($finance)->get(route('finance.invoices.show', $invoice));
+        $response->assertOk();
+        $response->assertSee('data-finance-invoice-verification', false);
+        $response->assertSee('data-fv-step="cashier"', false);
+        $response->assertSee('data-fv-step="section_a"', false);
+        $response->assertSee('data-fv-step="section_b"', false);
+        $response->assertSee('data-fv-step="ready"', false);
+        $response->assertSee('data-fv-net-ledger', false);
+        $response->assertSee('data-fv-docs-manifest', false);
+        $response->assertSee('data-fv-mark-all-ok', false);
+        $response->assertSee('btn-verify-approve-ready-to-pay', false);
+        $response->assertDontSee('target="_blank"', false);
+        $response->assertDontSee('<fieldset disabled', false);
+        $expectedTotalLabel = rtrim((string) __('local_invoice.form.total_summary'), ': ');
+        $response->assertSee('<span class="ui-invoice-verify__kv-label">'.$expectedTotalLabel.'</span>', false);
+        $response->assertDontSee('<span class="ui-invoice-verify__kv-label">'.__('local_invoice.form.total_summary').'</span>', false);
+
+        $invoice->update([
+            'three_way_match_status' => LocalInvoice::MATCH_VARIANCE_DETECTED,
+            'expected_gr_dpp_amount' => '9500000.00',
+            'gr_dpp_variance_amount' => '500000.00',
+        ]);
+
+        $varianceResponse = $this->actingAs($finance)->get(route('finance.invoices.show', $invoice->fresh()));
+        $varianceResponse->assertOk();
+        $varianceResponse->assertSee('data-row-variance="true"', false);
+        $varianceResponse->assertSee('aria-required="true"', false);
+        $varianceResponse->assertSee(__('finance.three_way_match.status.variance_detected'));
+        $varianceResponse->assertDontSee('<fieldset disabled', false);
+    }
+
+    public function test_waiting_physical_document_renders_infor_cashier_workspace(): void
+    {
+        [$invoice, $finance] = $this->createReadyForVerificationInvoice();
+        $invoice->update(['status' => LocalInvoice::STATUS_WAITING_PHYSICAL_DOCUMENT]);
+
+        $response = $this->actingAs($finance)->get(route('finance.invoices.show', $invoice->fresh()));
+        $response->assertOk();
+        $response->assertSee('ui-invoice-cashier', false);
+        $response->assertSee('id="receipt_qr"', false);
+        $response->assertSee('id="cashier-notes"', false);
+        $response->assertSee(route('finance.invoices.receive-physical', $invoice), false);
+    }
+
+    public function test_verify_ui_translation_keys_match_between_en_and_id(): void
+    {
+        $enKeys = array_keys(__('finance.verify_ui', [], 'en'));
+        $idKeys = array_keys(__('finance.verify_ui', [], 'id'));
+        sort($enKeys);
+        sort($idKeys);
+
+        $this->assertNotEmpty($enKeys);
+        $this->assertSame($enKeys, $idKeys);
     }
 }

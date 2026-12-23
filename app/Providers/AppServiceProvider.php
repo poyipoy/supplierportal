@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Events\AuthSecurityEvent;
 use App\Http\Middleware\ValidateCsrfToken;
 use App\Listeners\ApplyNotificationPreferences;
+use App\Listeners\LogNegotiationRelayDuration;
 use App\Listeners\LogQueueJobLifecycle;
 use App\Models\HistoricalBenchmarkLine;
 use App\Models\MaintenanceRecord;
@@ -38,6 +39,7 @@ use App\Services\RegionalDisplayFormatter;
 use App\Services\SupplierAudit\SupplierAuditInvoiceGate;
 use App\Services\UserPreferenceService;
 use App\Support\FinanceConfigurationGuard;
+use App\Support\Negotiation\NegotiationFeatures;
 use App\Support\PortalPath;
 use App\Support\Pricing\EvaluationContext;
 use App\Support\Procurement\ProcurementFeatures;
@@ -54,6 +56,7 @@ use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\JobRetryRequested;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
@@ -182,6 +185,9 @@ class AppServiceProvider extends ServiceProvider
             }
             if (strlen($salt) < 32) {
                 Log::warning('HASHIDS_SALT is shorter than 32 characters. Preserve the existing salt; changing it invalidates published URLs.');
+            }
+            if (! NegotiationFeatures::hasValidAuditConfiguration()) {
+                Log::warning('NEGOTIATION_AUDIT_KEY and NEGOTIATION_AUDIT_KEY_ID must be configured in production; binding negotiation actions will fail closed until set.');
             }
         }
 
@@ -347,11 +353,12 @@ class AppServiceProvider extends ServiceProvider
             'purchasing.comparison.vs-best',
             'purchasing.po.consolidate-awards',
             'supplier.requests.show',
+            'conversations.workspace',
         ], function ($view): void {
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
         });
 
-        View::composer(['purchasing.claims.show', 'supplier.claims.show'], function ($view): void {
+        View::composer(['purchasing.claims.show', 'supplier.claims.show', 'admin.import-health.index'], function ($view): void {
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
         });
 
@@ -374,7 +381,7 @@ class AppServiceProvider extends ServiceProvider
             $view->with('poGenerationEnabled', ProcurementFeatures::poGenerationEnabled());
         });
 
-        View::composer(['exports.index', 'profile.edit'], function ($view): void {
+        View::composer(['exports.index', 'profile.edit', 'profile.security'], function ($view): void {
             $view->with('regionalFormatter', app(RegionalDisplayFormatter::class));
         });
 
@@ -448,9 +455,15 @@ class AppServiceProvider extends ServiceProvider
             'local-supplier.purchase-orders.index', 'local-supplier.purchase-orders.show',
         ], function ($view): void {
             $user = auth()->user();
-            $view->with('supplierAuditInvoiceBlock', $user instanceof User
+            $block = $user instanceof User
                 ? app(SupplierAuditInvoiceGate::class)->blockingAudit($user)
-                : null);
+                : null;
+            $view->with('supplierAuditInvoiceBlock', $block);
+            // Full reason shown on the disabled create buttons.
+            $view->with('supplierAuditInvoiceBlockReason', $block === null ? null : __('supplier_audit.invoice_block.message', [
+                'period' => $block->period_label,
+                'date' => app(RegionalDisplayFormatter::class)->date($block->due_date),
+            ]));
         });
 
         // U8: badge menu Supplier Audit selama ada audit yang perlu diisi supplier.
@@ -524,5 +537,10 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobExceptionOccurred::class, [LogQueueJobLifecycle::class, 'handleException']);
         Event::listen(JobFailed::class, [LogQueueJobLifecycle::class, 'handleFailed']);
         Event::listen(JobRetryRequested::class, [LogQueueJobLifecycle::class, 'handleRetryRequested']);
+
+        // NEG-31: duration / queue wait of every negotiation relay run (no message content).
+        Event::listen(JobProcessing::class, [LogNegotiationRelayDuration::class, 'processing']);
+        Event::listen(JobProcessed::class, [LogNegotiationRelayDuration::class, 'processed']);
+        Event::listen(JobExceptionOccurred::class, [LogNegotiationRelayDuration::class, 'exception']);
     }
 }

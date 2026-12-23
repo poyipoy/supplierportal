@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Events\AuthSecurityEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ShareAuthSplashState;
+use App\Services\Auth\CompleteLoginService;
 use Illuminate\Http\Request;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Contracts\AuthorizationViewResponse;
@@ -50,6 +51,7 @@ class SsoAuthorizeController extends Controller
 
         if (! $request->user()) {
             $request->session()->put('url.intended', $request->fullUrl());
+            $request->session()->forget(CompleteLoginService::INTENDED_USER_ID_KEY);
             $request->attributes->set('sso.authorization_valid', true);
             app(ShareAuthSplashState::class)->shareLoginPage($request);
 

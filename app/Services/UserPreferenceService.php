@@ -30,6 +30,11 @@ class UserPreferenceService
         return "user_preferences:{$userId}";
     }
 
+    public static function printDefaultsCacheKey(int $userId): string
+    {
+        return "user_preferences_print_defaults:{$userId}";
+    }
+
     public static function forgetForUser(int $userId): void
     {
         if ($userId <= 0) {
@@ -38,11 +43,17 @@ class UserPreferenceService
 
         if (app()->bound('request')) {
             request()->attributes->remove(self::class.'.'.$userId);
+            request()->attributes->remove(self::class.'.print_defaults.'.$userId);
         }
 
         $cacheKey = self::cacheKey($userId);
+        $printDefaultsKey = self::printDefaultsCacheKey($userId);
         Cache::forget($cacheKey);
-        DB::afterCommit(static fn () => Cache::forget($cacheKey));
+        Cache::forget($printDefaultsKey);
+        DB::afterCommit(static function () use ($cacheKey, $printDefaultsKey): void {
+            Cache::forget($cacheKey);
+            Cache::forget($printDefaultsKey);
+        });
     }
 
     public static function normalizeLocale(mixed $locale): string
@@ -132,8 +143,33 @@ class UserPreferenceService
     private function loadPreferences(User $user): array
     {
         $stored = UserPreference::query()->where('user_id', $user->getKey())->first();
+        $rawDashboard = is_array($stored?->dashboard_preferences) ? $stored->dashboard_preferences : [];
+        $printDefaults = PrintDefaults::sanitizeAll($rawDashboard[PrintDefaults::STORAGE_KEY] ?? []);
+        $this->rememberPrintDefaults($user, $printDefaults);
 
         return $this->buildPreferences($user, $stored);
+    }
+
+    /** @param  array<string, array<string, string|bool>>  $printDefaults */
+    private function rememberPrintDefaults(User $user, array $printDefaults): void
+    {
+        $userId = $user->getKey();
+        if (app()->bound('request')) {
+            request()->attributes->set(self::class.'.print_defaults.'.($userId ?? 'guest'), $printDefaults);
+        }
+
+        if (! is_numeric($userId) || (int) $userId <= 0) {
+            return;
+        }
+
+        $cacheKey = self::printDefaultsCacheKey((int) $userId);
+        if (DB::transactionLevel() === 0) {
+            Cache::put($cacheKey, $printDefaults, self::CACHE_TTL_SECONDS);
+
+            return;
+        }
+
+        DB::afterCommit(static fn () => Cache::put($cacheKey, $printDefaults, self::CACHE_TTL_SECONDS));
     }
 
     /** @return array<string, mixed> */
@@ -319,6 +355,51 @@ class UserPreferenceService
     }
 
     /**
+     * Persists only the user's chosen theme ('light' | 'dark' | 'system') without touching any other preference.
+     * Mirrors saveLocale(): row lock, defaults for a first row, revision bump, cache invalidation.
+     *
+     * @return array<string, mixed>
+     */
+    public function saveTheme(User $user, mixed $theme): array
+    {
+        $allowedThemes = config('user_preferences.themes', ['light', 'dark', 'system']);
+        $normalized = is_string($theme) && in_array($theme, $allowedThemes, true)
+            ? $theme
+            : (string) config('user_preferences.defaults.theme', 'system');
+
+        $current = $this->for($user);
+        if ($current['theme'] === $normalized && (int) ($current['revision'] ?? 0) > 0) {
+            return $current;
+        }
+
+        $saved = DB::transaction(function () use ($user, $normalized): UserPreference {
+            $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $stored = $lockedUser->preference()->first();
+            $preference = $stored ?? new UserPreference;
+
+            if ($stored === null) {
+                $preference->fill(config('user_preferences.defaults'));
+                $preference->sidebar_revision = 1;
+            } elseif ($stored->theme === $normalized) {
+                return $stored;
+            }
+
+            $preference->theme = $normalized;
+            $preference->revision = ($stored?->revision ?? 0) + 1;
+            $lockedUser->preference()->save($preference);
+            self::forgetForUser((int) $lockedUser->getKey());
+            app(NotificationPreferenceService::class)->forget($lockedUser);
+
+            return $preference;
+        }, 3);
+
+        $preferences = $this->buildPreferences($user, $saved);
+        $this->rememberPreferences($user, $preferences);
+
+        return $preferences;
+    }
+
+    /**
      * Persists only the user's own audience layout; every other preference is left untouched.
      * Mirrors saveLocale(): row lock, defaults for a first row, revision bump, cache invalidation.
      */
@@ -429,6 +510,7 @@ class UserPreferenceService
             'sidebarState' => $preferences['sidebar_state'],
             'quickFlow' => (bool) ($preferences['quick_flow'] ?? false),
             'pageSize' => $preferences['page_size'],
+            'revision' => (int) ($preferences['revision'] ?? 0),
             'sidebarRevision' => $this->sidebarCacheVersion($user, $preferences),
             'accountId' => (string) $user->getKey(),
             'regional' => [
@@ -627,6 +709,51 @@ class UserPreferenceService
         }
 
         return $normalizedDashboardLayouts;
+    }
+
+    /**
+     * All sanitized per-grid print defaults for the current user, reusing the single
+     * per-request preference read so Customization never issues a second user_preferences query.
+     *
+     * @return array<string, array<string, string|bool>>
+     */
+    public function allPrintDefaults(User $user): array
+    {
+        $userId = $user->getKey();
+        $attrKey = self::class.'.print_defaults.'.($userId ?? 'guest');
+
+        if (app()->bound('request') && request()->attributes->has($attrKey)) {
+            $cached = request()->attributes->get($attrKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+
+        if (is_numeric($userId) && (int) $userId > 0) {
+            $cached = Cache::get(self::printDefaultsCacheKey((int) $userId));
+            if (is_array($cached)) {
+                if (app()->bound('request')) {
+                    request()->attributes->set($attrKey, $cached);
+                }
+
+                return $cached;
+            }
+        }
+
+        // Prime from the canonical single preference read when cold.
+        $this->for($user);
+        if (app()->bound('request') && request()->attributes->has($attrKey)) {
+            $primed = request()->attributes->get($attrKey);
+            if (is_array($primed)) {
+                return $primed;
+            }
+        }
+
+        $stored = $user->preference()->first()?->dashboard_preferences;
+        $all = PrintDefaults::sanitizeAll(is_array($stored) ? ($stored[PrintDefaults::STORAGE_KEY] ?? []) : []);
+        $this->rememberPrintDefaults($user, $all);
+
+        return $all;
     }
 
     /**

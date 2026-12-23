@@ -326,6 +326,16 @@
         if (!('inert' in overlay) || !isCssReady(overlay)) {
             return release('unsupported', true);
         }
+        // In Dark Mode, swap away from the white-backed animation to the transparent wordmark PNG before first paint.
+        if (doc.documentElement?.dataset?.theme === 'dark') {
+            const darkSrc = media.getAttribute('data-fallback-src') || '';
+            if (darkSrc !== '') {
+                media.parentElement?.querySelectorAll?.('source[type="image/webp"]')?.forEach(source => source.remove());
+                if ((media.getAttribute('src') || '') !== darkSrc) {
+                    media.src = darkSrc;
+                }
+            }
+        }
         motion = win.matchMedia('(prefers-reduced-motion: reduce)');
         returnFocus = doc.activeElement;
         state = 'WAITING';

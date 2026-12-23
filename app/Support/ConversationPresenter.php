@@ -3,11 +3,15 @@
 namespace App\Support;
 
 use App\Models\Conversation;
+use App\Models\NegotiationThread;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Services\RegionalDisplayFormatter;
+use App\Support\Negotiation\OfferVersionSnapshot;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
 class ConversationPresenter
@@ -18,14 +22,18 @@ class ConversationPresenter
             return null;
         }
 
+        $thread = NegotiationThread::where('conversation_id', $conversation->id)->first();
+
         return Quotation::with([
             'exchange_rate',
             'items.prItem',
             'purchaseRequisition.period',
             'purchaseOrders',
-        ])
+        ])->withDisplayedOfferVersion()
             ->where('pr_id', $conversation->conversable_id)
             ->where('supplier_id', $conversation->supplier_user_id)
+            ->when($thread !== null, fn ($query) => $query->whereKey($thread->quotation_id))
+            ->where('status', '!=', Quotation::STATUS_DRAFT)
             ->latest('updated_at')
             ->first();
     }
@@ -123,7 +131,11 @@ class ConversationPresenter
             ]];
         }
 
-        if ($viewer->role !== 'purchasing') {
+        if ($viewer->role !== 'purchasing' || ! Gate::forUser($viewer)->allows('decide', $conversation)) {
+            return [];
+        }
+        $primary = $quotation->negotiationThread?->conversation_id;
+        if ($primary !== null && (int) $primary !== (int) $conversation->id) {
             return [];
         }
 
@@ -183,7 +195,9 @@ class ConversationPresenter
             ];
         }
 
-        return $actions;
+        $offerVersion = $quotation->displayedOfferVersion();
+
+        return array_map(fn (array $action): array => [...$action, 'offer_version' => $offerVersion], $actions);
     }
 
     public static function templates(Conversation $conversation, User $viewer): array
@@ -207,6 +221,30 @@ class ConversationPresenter
     public static function slaMeta(Conversation $conversation, User $viewer): array
     {
         $latest = $conversation->latestMessage;
+        $thread = $conversation->negotiationThread;
+        if ($thread) {
+            $status = $thread->effectiveStatus();
+            $needsReply = ($thread->turn->value === 'SUPPLIER' && $viewer->isSupplier())
+                || ($thread->turn->value === 'BUYER' && $viewer->isPurchasing())
+                || ($thread->turn->value === 'APPROVER' && $viewer->isPurchasing()
+                    && (array_key_exists('grid_can_approve', $conversation->getAttributes())
+                        ? (bool) $conversation->grid_can_approve
+                        : Gate::forUser($viewer)->allows('approve', $thread)));
+            $hours = $thread->turn_started_at?->diffInHours(now()) ?? 0;
+            $overdue = $needsReply && config('sla_monitors.rules.negotiation_turn_overdue.enabled', true)
+                && ! in_array($status->value, ['AGREED', 'REJECTED', 'EXPIRED'], true)
+                && $hours >= config('sla_monitors.rules.negotiation_turn_overdue.reminder_hours', 24)
+                && (array_key_exists('grid_negotiation_locked', $conversation->getAttributes())
+                    ? ! $conversation->grid_negotiation_locked
+                    : $thread->lockReason() === null);
+
+            return [
+                'label' => $overdue ? __('purchasing.conversation.overdue') : $conversation->statusLabelFor($viewer),
+                'class' => $overdue ? 'bg-danger' : $conversation->statusBadgeClassFor($viewer),
+                'description' => __('purchasing.conversation.waiting_since', ['time' => $thread->turn_started_at?->copy()->locale(app()->getLocale())->diffForHumans() ?? '-']),
+                'is_overdue' => $overdue,
+            ];
+        }
 
         if ($conversation->status === Conversation::STATUS_RESOLVED) {
             return [
@@ -233,7 +271,7 @@ class ConversationPresenter
             ? $latest->created_at->diffInHours(now())
             : 0;
 
-        if ($needsViewerResponse && $hours >= 24) {
+        if ($needsViewerResponse && $hours >= config('sla_monitors.rules.negotiation_turn_overdue.reminder_hours', 24)) {
             return [
                 'label' => __('purchasing.conversation.overdue'),
                 'class' => 'bg-danger',
@@ -298,9 +336,9 @@ class ConversationPresenter
 
     private static function quotationTotal(Quotation $quotation): string
     {
-        $amount = $quotation->items->sum(fn ($item) => $item->resolved_amount);
+        $amount = OfferVersionSnapshot::fromQuotation($quotation)->attributes['total_amount'];
 
-        return number_format($amount, 2, ',', '.').' '.$quotation->currency;
+        return app(RegionalDisplayFormatter::class)->number($amount).' '.$quotation->currency;
     }
 
     private static function formatDate($date): ?string

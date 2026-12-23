@@ -54,12 +54,13 @@ class ProfileTwoFactorController extends Controller
     public function recoveryCodes(Request $request, TwoFactorService $twoFactor): View
     {
         abort_unless($request->user()->hasTwoFactorAuthentication(), 404);
-        $validated = $request->validate(['code' => ['required', 'digits:6']]);
+        $validated = $request->validateWithBag('regenerateRecoveryCodes', ['code' => ['required', 'digits:6']]);
 
         if (! $twoFactor->verifyTotpCode($request->user(), $validated['code'])) {
             event(new AuthSecurityEvent('mfa_challenge_failed', $request->user()));
 
-            throw ValidationException::withMessages(['code' => __('auth.feedback.invalid_code')]);
+            throw ValidationException::withMessages(['code' => __('auth.feedback.invalid_code')])
+                ->errorBag('regenerateRecoveryCodes');
         }
 
         $codes = $twoFactor->regenerateRecoveryCodes($request, $request->user());
@@ -70,10 +71,11 @@ class ProfileTwoFactorController extends Controller
 
     public function destroy(Request $request, TwoFactorService $twoFactor): RedirectResponse
     {
-        $validated = $request->validate(['code' => ['required', 'string', 'max:32']]);
+        $validated = $request->validateWithBag('disableTwoFactor', ['code' => ['required', 'string', 'max:32']]);
 
         if ($twoFactor->verifyUserCode($request->user(), $validated['code']) === null) {
-            throw ValidationException::withMessages(['code' => __('auth.feedback.used_code')]);
+            throw ValidationException::withMessages(['code' => __('auth.feedback.used_code')])
+                ->errorBag('disableTwoFactor');
         }
 
         $twoFactor->disable($request, $request->user());

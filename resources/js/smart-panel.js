@@ -1,5 +1,10 @@
 import { isSameOriginUrl } from './workspace-shell-core.js';
+import { isSameOriginHttpUrl } from './origin-validator.js';
 import { projectPortalLink } from './portal-context-url.js';
+
+function resolveCurrentOrigin() {
+    return (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'http://localhost';
+}
 
 function getActiveContextLinks() {
     if (typeof window === 'undefined') return null;
@@ -46,7 +51,9 @@ export function setElementHidden(el, hidden) {
 export function buildPreviewFrameSrc(doc) {
     if (!doc || !doc.url) return '';
 
-    const rawUrl = String(doc.url);
+    const rawUrl = String(doc.url).trim();
+    if (!isSameOriginHttpUrl(rawUrl, resolveCurrentOrigin())) return '';
+
     const filename = String(doc.filename || '').toLowerCase();
     const looksPdf = filename.endsWith('.pdf') || rawUrl.includes('/pdf/');
 
@@ -76,6 +83,7 @@ function initSmartPanel() {
     const docListEl = document.getElementById('smart-panel-doc-list');
     const expandToggleEl = document.getElementById('smart-panel-expand-toggle');
     const openExternalEl = document.getElementById('smart-panel-open-external');
+    const printPreviewBtn = document.getElementById('smart-panel-print');
     const frameWrapEl = document.getElementById('smart-panel-preview-frame-wrap');
     const previewLoadingEl = document.getElementById('smart-panel-preview-loading');
     const iframeEl = document.getElementById('smart-panel-iframe');
@@ -200,14 +208,18 @@ function initSmartPanel() {
         }
 
         if (openExternalEl) {
-            if (doc) {
-                const rawExternalUrl = doc.download_url || doc.url;
-                openExternalEl.href = projectDisplayHref(rawExternalUrl);
+            const rawExternalUrl = doc ? (doc.download_url || doc.url) : '';
+            if (rawExternalUrl && isSameOriginHttpUrl(rawExternalUrl, resolveCurrentOrigin())) {
+                const safeHref = projectDisplayHref(rawExternalUrl);
+                openExternalEl.setAttribute('href', safeHref);
                 setElementHidden(openExternalEl, false);
             } else {
                 setElementHidden(openExternalEl, true);
                 openExternalEl.removeAttribute('href');
             }
+        }
+        if (printPreviewBtn) {
+            setElementHidden(printPreviewBtn, !doc);
         }
 
         if (iframeEl && doc && activeTab === 'preview') {
@@ -525,6 +537,7 @@ function initSmartPanel() {
     }
 
     async function openPanel(url, triggerEl) {
+        if (!isSameOriginHttpUrl(url, resolveCurrentOrigin())) return;
         if (activeController) {
             activeController.abort();
             activeController = null;
@@ -542,6 +555,7 @@ function initSmartPanel() {
         clearPreviewLoading();
         if (iframeEl) iframeEl.removeAttribute('src');
         setElementHidden(openExternalEl, true);
+        setElementHidden(printPreviewBtn, true);
         if (titleEl) titleEl.textContent = labels.defaultTitle;
         if (subtitleEl) subtitleEl.textContent = labels.defaultSubtitle;
         setElementHidden(statusEl, true);
@@ -681,6 +695,50 @@ function initSmartPanel() {
         expandToggleEl.addEventListener('click', () => {
             isExpanded = !isExpanded;
             syncDialogWidth();
+        });
+    }
+
+    if (printPreviewBtn) {
+        printPreviewBtn.addEventListener('click', async () => {
+            const doc = currentDocs[activeDocIndex] || null;
+            if (!doc) return;
+            const rawUrl = doc.url || doc.download_url;
+            if (!isSameOriginHttpUrl(rawUrl, resolveCurrentOrigin())) return;
+
+            if (iframeEl && !iframeEl.hidden && iframeEl.getAttribute('src')) {
+                let frameHref = '';
+                try {
+                    frameHref = String(iframeEl.contentWindow?.location?.href || '');
+                } catch {
+                    frameHref = '';
+                }
+                const blankFrame = !iframeEl.contentWindow
+                    || frameHref === 'about:blank'
+                    || (frameHref === '' && iframeEl.contentDocument?.URL === 'about:blank');
+                if (!blankFrame && typeof iframeEl.contentWindow?.print === 'function') {
+                    try {
+                        iframeEl.contentWindow.focus?.();
+                        iframeEl.contentWindow.print();
+                        return;
+                    } catch {
+                        // Fall back to unified viewer when direct iframe print is unavailable.
+                    }
+                }
+            }
+            if (typeof window !== 'undefined' && typeof window.AdasiPdfViewer?.openDocumentPreview === 'function') {
+                const savedTrigger = lastTrigger;
+                if (typeof closePanel === 'function') {
+                    closePanel({ restoreFocus: false });
+                }
+                const opened = await window.AdasiPdfViewer.openDocumentPreview({
+                    url: rawUrl,
+                    title: doc.label && doc.filename ? `${doc.label}: ${doc.filename}` : (doc.filename || doc.label || ''),
+                    filename: doc.filename || '',
+                });
+                if (!opened && savedTrigger && !savedTrigger.hidden && savedTrigger.isConnected !== false && typeof savedTrigger.focus === 'function') {
+                    savedTrigger.focus();
+                }
+            }
         });
     }
 

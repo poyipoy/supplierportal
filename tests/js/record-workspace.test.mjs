@@ -29,6 +29,7 @@ function mockElement(rect = { top: 0, height: 300 }) {
         style: { setProperty: (k, v) => styles.set(k, v), removeProperty: (k) => styles.delete(k) },
         setAttribute: (k, v) => attrs.set(k, String(v)),
         getAttribute: (k) => attrs.get(k) ?? null,
+        removeAttribute: (k) => attrs.delete(k),
         getBoundingClientRect: () => ({ top: rect.top, height: rect.height, bottom: rect.top + rect.height }),
         addEventListener: (type, fn) => listeners.set(type, fn),
         removeEventListener: (type) => listeners.delete(type),
@@ -41,7 +42,11 @@ function mockElement(rect = { top: 0, height: 300 }) {
 
 function mockWindow(store = new Map()) {
     return {
-        localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
+        localStorage: {
+            getItem: (k) => (store.has(k) ? store.get(k) : null),
+            setItem: (k, v) => store.set(k, String(v)),
+            removeItem: (k) => store.delete(k),
+        },
         requestAnimationFrame: (fn) => { fn(); return 1; },
         cancelAnimationFrame() {},
     };
@@ -69,37 +74,96 @@ test('paneRatioForKey maps arrows, Home, End and Enter', () => {
     assert.equal(paneRatioForKey('a', ctx), null);
 });
 
-test('bindPaneSplitter restores, resizes by keyboard, persists, and syncs ARIA', () => {
+test('bindPaneSplitter restores, resizes full 0..100 by keyboard, ignores/clears stored extremes, and syncs ARIA & inert', () => {
     const store = new Map([['adasi.pane.record.po.ratio', '55']]);
     const rootEl = mockElement();
     const splitterEl = mockElement();
+    const firstEl = mockElement({ top: 100, height: 200 });
+    const secondEl = mockElement({ top: 300, height: 200 });
     const announced = [];
+    let enabled = true;
     const binding = bindPaneSplitter({
         rootEl,
         splitterEl,
-        firstEl: mockElement({ top: 100, height: 200 }),
-        secondEl: mockElement({ top: 300, height: 200 }),
+        firstEl,
+        secondEl,
         storageKey: 'record.po',
         cssVar: '--ui-record-top-ratio',
+        isEnabled: () => enabled,
         announce: (r) => announced.push(r),
         windowRef: mockWindow(store),
     });
 
     assert.equal(binding.getRatio(), 55);
     assert.equal(rootEl.styles.get('--ui-record-top-ratio'), '55');
+    assert.equal(splitterEl.getAttribute('aria-valuemin'), '0');
+    assert.equal(splitterEl.getAttribute('aria-valuemax'), '100');
     assert.equal(splitterEl.getAttribute('aria-valuenow'), '55');
     assert.equal(splitterEl.getAttribute('aria-valuetext'), '55%');
 
     splitterEl.fire('keydown', { key: 'End' });
-    assert.equal(binding.getRatio(), 70);
-    assert.equal(store.get('adasi.pane.record.po.ratio'), '70');
-    assert.deepEqual(announced, [70]);
+    assert.equal(binding.getRatio(), 100);
+    assert.equal(store.has('adasi.pane.record.po.ratio'), false, '100% extreme must not stay persisted');
+    assert.equal(secondEl.dataset.paneCollapsed, 'true');
+    assert.equal(secondEl.getAttribute('inert'), '');
+    assert.equal(firstEl.dataset.paneCollapsed, undefined);
+    assert.equal(splitterEl.dataset.paneEdge, 'end');
+    assert.deepEqual(announced, [100]);
 
+    splitterEl.fire('keydown', { key: 'Home' });
+    assert.equal(binding.getRatio(), 0);
+    assert.equal(store.has('adasi.pane.record.po.ratio'), false, '0% extreme must not stay persisted');
+    assert.equal(firstEl.dataset.paneCollapsed, 'true');
+    assert.equal(firstEl.getAttribute('inert'), '');
+    assert.equal(secondEl.dataset.paneCollapsed, undefined);
+    assert.equal(secondEl.getAttribute('inert'), null);
+    assert.equal(splitterEl.dataset.paneEdge, 'start');
+
+    // Dropping below desktop breakpoint clears collapsed/inert/edge attributes without altering ratio.
+    enabled = false;
+    binding.sync();
+    assert.equal(firstEl.dataset.paneCollapsed, undefined);
+    assert.equal(firstEl.getAttribute('inert'), null);
+    assert.equal(splitterEl.dataset.paneEdge, undefined);
+
+    enabled = true;
     splitterEl.fire('dblclick');
     assert.equal(binding.getRatio(), 40);
+    assert.equal(store.get('adasi.pane.record.po.ratio'), '40');
 
     binding.destroy();
     assert.equal(splitterEl.hasListener('keydown'), false);
+
+    // Pre-stored 0 / 100 extremes are ignored on restore so users never start trapped.
+    const trappedZeroStore = new Map([['adasi.pane.record.trapped.ratio', '0']]);
+    const trappedBinding = bindPaneSplitter({
+        rootEl: mockElement(),
+        splitterEl: mockElement(),
+        firstEl: mockElement({ top: 100, height: 200 }),
+        secondEl: mockElement({ top: 300, height: 200 }),
+        storageKey: 'record.trapped',
+        windowRef: mockWindow(trappedZeroStore),
+    });
+    assert.equal(trappedBinding.getRatio(), 40);
+    trappedBinding.destroy();
+
+    // Explicit minRatio/maxRatio bounds remain respected when supplied.
+    const boundedStore = new Map();
+    const boundedSplitter = mockElement();
+    const bounded = bindPaneSplitter({
+        rootEl: mockElement(),
+        splitterEl: boundedSplitter,
+        firstEl: mockElement({ top: 100, height: 200 }),
+        secondEl: mockElement({ top: 300, height: 200 }),
+        minRatio: 20,
+        maxRatio: 70,
+        storageKey: 'record.bounded',
+        windowRef: mockWindow(boundedStore),
+    });
+    boundedSplitter.fire('keydown', { key: 'End' });
+    assert.equal(bounded.getRatio(), 70);
+    assert.equal(boundedStore.get('adasi.pane.record.bounded.ratio'), '70');
+    bounded.destroy();
 });
 
 test('bindPaneSplitter drags relative to the panes and ignores input while disabled', () => {

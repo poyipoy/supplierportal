@@ -93,7 +93,7 @@
                         </x-ui.grid-command-item>
                     @endif
                     @if($claim->receipt)
-                        <x-ui.grid-command-item :href="route('ga.claims.receipt', $claim)" icon="printer" target="_blank" rel="noopener">
+                        <x-ui.grid-command-item :href="route('ga.claims.receipt', $claim)" icon="printer">
                             {{ __('common.final_copy.print_ga_receipt') }}
                         </x-ui.grid-command-item>
                     @endif

@@ -18,6 +18,9 @@ use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
 use App\Support\Grid\GridEloquentFilters;
 use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridInlineBatch;
+use App\Support\Grid\GridInlineConflictException;
+use App\Support\Grid\GridInlineVersion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
@@ -28,7 +31,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class HsCodeRuleController extends Controller
@@ -76,104 +81,147 @@ class HsCodeRuleController extends Controller
 
         return GridResponse::fromPage(
             page: $page,
-            rowMapper: function (HsCodeRule $rule) use ($request, $prefix): array {
-                $updateUrl = PortalPath::routePath($prefix.'.hs-code-rules.update', $rule, $request);
-                $statusUrl = PortalPath::routePath($prefix.'.hs-code-rules.status', $rule, $request);
-                $destroyUrl = PortalPath::routePath($prefix.'.hs-code-rules.destroy', $rule, $request);
+            rowMapper: fn (HsCodeRule $rule): array => $this->mapGridRow($rule, $request, $prefix),
+        );
+    }
 
-                $statusTone = match ($rule->status) {
-                    HsCodeRule::STATUS_ACTIVE => 'success',
-                    HsCodeRule::STATUS_CONFLICT => 'error',
-                    default => 'neutral',
-                };
-                $statusLabel = match ($rule->status) {
-                    HsCodeRule::STATUS_ACTIVE => __('admin.copy.active'),
-                    HsCodeRule::STATUS_CONFLICT => __('admin.copy.conflict'),
-                    default => __('admin.copy.inactive'),
-                };
-                $statusIcon = match ($rule->status) {
-                    HsCodeRule::STATUS_ACTIVE => 'circle-check',
-                    HsCodeRule::STATUS_CONFLICT => 'triangle-alert',
-                    default => 'minus',
-                };
-                $sourceDisplay = collect($rule->source_refs)
-                    ->map(static function (mixed $ref): string {
-                        if (is_array($ref)) {
-                            $entries = is_array($ref['entries'] ?? null) ? $ref['entries'] : [];
+    /**
+     * @return array<string, mixed>
+     */
+    private function inlineSnapshot(HsCodeRule $rule): array
+    {
+        return [
+            'hs_code' => (string) $rule->hs_code,
+            'material_category' => (string) $rule->material_category,
+            'shape' => (string) $rule->shape,
+            'priority' => (string) $rule->priority,
+            'status' => (string) $rule->status,
+        ];
+    }
 
-                            return basename((string) ($ref['file'] ?? __('admin.copy.admin'))).' #'.implode(',', $entries);
-                        }
+    /**
+     * @return array<string, mixed>
+     */
+    private function mapGridRow(HsCodeRule $rule, Request $request, string $prefix): array
+    {
+        $updateUrl = PortalPath::routePath($prefix.'.hs-code-rules.update', $rule, $request);
+        $statusUrl = PortalPath::routePath($prefix.'.hs-code-rules.status', $rule, $request);
+        $destroyUrl = PortalPath::routePath($prefix.'.hs-code-rules.destroy', $rule, $request);
 
-                        return is_scalar($ref) ? (string) $ref : '';
-                    })
-                    ->filter(static fn (string $entry): bool => $entry !== '')
-                    ->join('; ') ?: __('admin.copy.admin');
-                $conditionsText = $this->conditionSummary($rule->conditions);
+        $statusTone = match ($rule->status) {
+            HsCodeRule::STATUS_ACTIVE => 'success',
+            HsCodeRule::STATUS_CONFLICT => 'error',
+            default => 'neutral',
+        };
+        $statusLabel = match ($rule->status) {
+            HsCodeRule::STATUS_ACTIVE => __('admin.copy.active'),
+            HsCodeRule::STATUS_CONFLICT => __('admin.copy.conflict'),
+            default => __('admin.copy.inactive'),
+        };
+        $statusIcon = match ($rule->status) {
+            HsCodeRule::STATUS_ACTIVE => 'circle-check',
+            HsCodeRule::STATUS_CONFLICT => 'triangle-alert',
+            default => 'minus',
+        };
+        $sourceDisplay = collect($rule->source_refs)
+            ->map(static function (mixed $ref): string {
+                if (is_array($ref)) {
+                    $entries = is_array($ref['entries'] ?? null) ? $ref['entries'] : [];
 
-                $actions = [
-                    GridAction::make(
-                        key: 'edit_rule',
-                        label: __('admin.copy.edit'),
-                        url: $updateUrl,
-                        method: 'PUT',
-                        primary: true,
-                        tone: 'primary',
-                        icon: 'pencil',
-                    ),
-                    GridAction::make(
-                        key: 'toggle_rule',
-                        label: $rule->status === HsCodeRule::STATUS_ACTIVE ? __('admin.copy.deactivate_rule') : __('admin.copy.activate_rule'),
-                        url: $statusUrl,
-                        method: 'PATCH',
-                        icon: 'power',
-                    ),
-                    GridAction::make(
-                        key: 'delete_rule',
-                        label: __('materials.master_data.delete'),
-                        url: $destroyUrl,
-                        method: 'DELETE',
-                        tone: 'danger',
-                        icon: 'trash-2',
-                    ),
-                ];
+                    return basename((string) ($ref['file'] ?? __('admin.copy.admin'))).' #'.implode(',', $entries);
+                }
 
-                return GridResponse::row(
-                    id: (string) $rule->id,
-                    cells: [
-                        'hs_code' => GridCells::text($rule->hs_code, $rule->hs_code),
-                        'material_category' => GridCells::text(
-                            $rule->material_category,
-                            MaterialMaster::hsCategoryLabel($rule->material_category)
-                        ),
-                        'shape' => GridCells::status($rule->shape, PrItem::shapeLabel($rule->shape), 'neutral'),
-                        'conditions' => GridCells::text($conditionsText, $conditionsText, $conditionsText !== '-' ? $conditionsText : null),
-                        'priority' => GridCells::number((int) $rule->priority, (string) $rule->priority, 0),
-                        'status' => GridCells::status($rule->status, $statusLabel, $statusTone, $statusIcon),
-                        'source_display' => GridCells::text($sourceDisplay, $sourceDisplay),
-                        'updated_at' => GridCells::date(
-                            $rule->updated_at ? BusinessTime::toBusiness($rule->updated_at)->toDateString() : null,
-                            $rule->updated_at ? BusinessTime::format($rule->updated_at, 'd M Y', false) : '—'
-                        ),
-                    ],
-                    actions: $actions,
-                    extraMeta: [
-                        'rule' => [
-                            'id' => $rule->id,
-                            'hs_code' => $rule->hs_code,
-                            'material_category' => $rule->material_category,
-                            'shape' => $rule->shape,
-                            'conditions' => $rule->conditions,
-                            'priority' => $rule->priority,
-                            'status' => $rule->status,
-                            'next_status' => $rule->status === HsCodeRule::STATUS_ACTIVE ? HsCodeRule::STATUS_INACTIVE : HsCodeRule::STATUS_ACTIVE,
-                            'notes' => $rule->notes,
-                            'update_url' => $updateUrl,
-                            'status_url' => $statusUrl,
-                            'destroy_url' => $destroyUrl,
-                        ],
-                    ],
-                );
-            },
+                return is_scalar($ref) ? (string) $ref : '';
+            })
+            ->filter(static fn (string $entry): bool => $entry !== '')
+            ->join(', ') ?: __('admin.copy.admin');
+        $conditionsText = $this->conditionSummary($rule->conditions);
+
+        $actions = [
+            GridAction::make(
+                key: 'edit_rule',
+                label: __('admin.copy.edit'),
+                url: $updateUrl,
+                method: 'PUT',
+                primary: true,
+                tone: 'primary',
+                icon: 'pencil',
+            ),
+            GridAction::make(
+                key: 'toggle_rule',
+                label: $rule->status === HsCodeRule::STATUS_ACTIVE ? __('admin.copy.deactivate_rule') : __('admin.copy.activate_rule'),
+                url: $statusUrl,
+                method: 'PATCH',
+                icon: 'power',
+            ),
+            GridAction::make(
+                key: 'delete_rule',
+                label: __('materials.master_data.delete'),
+                url: $destroyUrl,
+                method: 'DELETE',
+                tone: 'danger',
+                icon: 'trash-2',
+            ),
+        ];
+
+        $snapshot = $this->inlineSnapshot($rule);
+        $extraOptions = [];
+        if (is_string($rule->material_category) && in_array($rule->material_category, MaterialMaster::LEGACY_HS_CATEGORIES, true)) {
+            $extraOptions['material_category'] = [[
+                'value' => $rule->material_category,
+                'label' => MaterialMaster::hsCategoryLabel($rule->material_category),
+            ]];
+        }
+        if ($rule->status === HsCodeRule::STATUS_CONFLICT) {
+            $extraOptions['status'] = [[
+                'value' => HsCodeRule::STATUS_CONFLICT,
+                'label' => $statusLabel,
+                'tone' => 'error',
+            ]];
+        }
+
+        return GridResponse::row(
+            id: (string) $rule->id,
+            cells: [
+                'hs_code' => GridCells::text($rule->hs_code, $rule->hs_code),
+                'material_category' => GridCells::text(
+                    $rule->material_category,
+                    MaterialMaster::hsCategoryLabel($rule->material_category)
+                ),
+                'shape' => GridCells::status($rule->shape, PrItem::shapeLabel($rule->shape), 'neutral'),
+                'conditions' => GridCells::text($conditionsText, $conditionsText, $conditionsText !== '-' ? $conditionsText : null),
+                'priority' => GridCells::number((int) $rule->priority, (string) $rule->priority, 0),
+                'status' => GridCells::status($rule->status, $statusLabel, $statusTone, $statusIcon),
+                'source_display' => GridCells::text($sourceDisplay, $sourceDisplay),
+                'updated_at' => GridCells::date(
+                    $rule->updated_at ? BusinessTime::toBusiness($rule->updated_at)->toDateString() : null,
+                    $rule->updated_at ? BusinessTime::format($rule->updated_at, 'd M Y', false) : '—'
+                ),
+            ],
+            actions: $actions,
+            extraMeta: [
+                'rule' => [
+                    'id' => $rule->id,
+                    'hs_code' => $rule->hs_code,
+                    'material_category' => $rule->material_category,
+                    'shape' => $rule->shape,
+                    'conditions' => $rule->conditions,
+                    'priority' => $rule->priority,
+                    'status' => $rule->status,
+                    'next_status' => $rule->status === HsCodeRule::STATUS_ACTIVE ? HsCodeRule::STATUS_INACTIVE : HsCodeRule::STATUS_ACTIVE,
+                    'notes' => $rule->notes,
+                    'update_url' => $updateUrl,
+                    'status_url' => $statusUrl,
+                    'destroy_url' => $destroyUrl,
+                ],
+                'inline' => [
+                    'editable' => Gate::allows('update', $rule),
+                    'version' => GridInlineVersion::token($rule, $snapshot),
+                    'values' => $snapshot,
+                    'disabled_fields' => [],
+                    ...($extraOptions !== [] ? ['extra_options' => $extraOptions] : []),
+                ],
+            ],
         );
     }
 
@@ -187,9 +235,13 @@ class HsCodeRuleController extends Controller
             MaterialMaster::HS_CATEGORIES,
         );
         $shapeOptions = array_map(
-            static fn (string $shape): array => ['value' => $shape, 'label' => PrItem::shapeLabel($shape)],
+            static fn (string $shape): array => ['value' => $shape, 'label' => PrItem::shapeLabel($shape), 'tone' => 'neutral'],
             PrItem::SHAPES,
         );
+        $inlineStatusOptions = [
+            ['value' => HsCodeRule::STATUS_ACTIVE, 'label' => __('admin.copy.active'), 'tone' => 'success'],
+            ['value' => HsCodeRule::STATUS_INACTIVE, 'label' => __('admin.copy.inactive'), 'tone' => 'neutral'],
+        ];
 
         return [
             [
@@ -203,6 +255,12 @@ class HsCodeRuleController extends Controller
                 'lockVisible' => true,
                 'width' => 150,
                 'minWidth' => 125,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'required' => true,
+                    'maxLength' => 16,
+                ],
             ],
             [
                 'field' => 'material_category',
@@ -213,16 +271,32 @@ class HsCodeRuleController extends Controller
                 'sortable' => true,
                 'width' => 225,
                 'minWidth' => 165,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'searchable' => true,
+                    'required' => true,
+                    'options' => $categoryOptions,
+                ],
             ],
             [
                 'field' => 'shape',
                 'headerName' => __('admin.copy.shape'),
                 'type' => 'status',
                 'filter' => 'select',
-                'filterOptions' => $shapeOptions,
+                'filterOptions' => array_map(
+                    static fn (array $opt): array => ['value' => $opt['value'], 'label' => $opt['label']],
+                    $shapeOptions,
+                ),
                 'sortable' => true,
                 'width' => 125,
                 'minWidth' => 105,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'required' => true,
+                    'options' => $shapeOptions,
+                ],
             ],
             [
                 'field' => 'conditions',
@@ -242,6 +316,14 @@ class HsCodeRuleController extends Controller
                 'align' => 'center',
                 'width' => 110,
                 'minWidth' => 96,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'number',
+                    'required' => true,
+                    'min' => 1,
+                    'max' => 65535,
+                    'step' => '1',
+                ],
             ],
             [
                 'field' => 'status',
@@ -256,6 +338,12 @@ class HsCodeRuleController extends Controller
                 'sortable' => true,
                 'width' => 125,
                 'minWidth' => 105,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'required' => true,
+                    'options' => $inlineStatusOptions,
+                ],
             ],
             [
                 'field' => 'source_display',
@@ -372,6 +460,112 @@ class HsCodeRuleController extends Controller
         return response()->json(['success' => true]);
     }
 
+    public function inlineUpdate(Request $request, HsCodeRuleConflictDetector $conflicts): JsonResponse
+    {
+        Gate::authorize('viewAny', HsCodeRule::class);
+
+        $entries = GridInlineBatch::parse(
+            $request,
+            ['hs_code', 'material_category', 'shape', 'priority', 'status'],
+            GridInlineBatch::ID_INT,
+        );
+        $prefix = $this->masterRoutePrefix();
+
+        return GridInlineBatch::execute($entries, function (array $entry) use ($request, $prefix, $conflicts): array {
+            /** @var HsCodeRule $rule */
+            $rule = HsCodeRule::query()
+                ->whereKey($entry['modelId'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            Gate::authorize('update', $rule);
+            $changes = $entry['changes'];
+            if (array_key_exists('status', $changes)) {
+                Gate::authorize('toggleStatus', $rule);
+            }
+
+            $snapshot = $this->inlineSnapshot($rule);
+            if (! GridInlineVersion::matches($entry['version'], $rule, $snapshot)) {
+                throw new GridInlineConflictException(
+                    __('table.inline.conflict_message'),
+                    $this->mapGridRow($rule, $request, $prefix),
+                );
+            }
+
+            $rawHsCode = array_key_exists('hs_code', $changes)
+                ? trim((string) ($changes['hs_code'] ?? ''))
+                : (string) $rule->hs_code;
+            $digits = preg_match('/^\d{8}$/', $rawHsCode)
+                ? $rawHsCode
+                : (preg_match('/^\d{4}\.\d{2}\.\d{2}$/', $rawHsCode)
+                    ? str_replace('.', '', $rawHsCode)
+                    : null);
+            $canonicalHsCode = $digits !== null
+                ? substr($digits, 0, 4).'.'.substr($digits, 4, 2).'.'.substr($digits, 6, 2)
+                : $rawHsCode;
+
+            $statusChanged = array_key_exists('status', $changes);
+            $candidate = [
+                'hs_code' => $canonicalHsCode,
+                'material_category' => array_key_exists('material_category', $changes)
+                    ? trim((string) ($changes['material_category'] ?? ''))
+                    : (string) $rule->material_category,
+                'shape' => array_key_exists('shape', $changes)
+                    ? trim((string) ($changes['shape'] ?? ''))
+                    : (string) $rule->shape,
+                'priority' => array_key_exists('priority', $changes)
+                    ? (is_string($changes['priority']) ? trim($changes['priority']) : $changes['priority'])
+                    : $rule->priority,
+                'status' => $statusChanged
+                    ? trim((string) ($changes['status'] ?? ''))
+                    : (string) $rule->status,
+            ];
+
+            $validated = Validator::make($candidate, [
+                'hs_code' => ['required', 'regex:/^\d{4}\.\d{2}\.\d{2}$/'],
+                'material_category' => ['required', Rule::in(MaterialMaster::VALID_HS_CATEGORIES)],
+                'shape' => ['required', Rule::in(PrItem::SHAPES)],
+                'priority' => ['required', 'integer', 'min:1', 'max:65535'],
+                'status' => [
+                    'required',
+                    Rule::in($statusChanged ? [HsCodeRule::STATUS_ACTIVE, HsCodeRule::STATUS_INACTIVE] : HsCodeRule::STATUSES),
+                ],
+            ])->validate();
+
+            $before = $rule->getAttributes();
+            $rule->hs_code = $validated['hs_code'];
+            $rule->material_category = $validated['material_category'];
+            $rule->shape = $validated['shape'];
+            $rule->priority = (int) $validated['priority'];
+            $rule->status = $validated['status'];
+            $rule->updated_by = auth()->id();
+
+            try {
+                $this->guardActivation($rule, $conflicts);
+            } catch (ValidationException $e) {
+                if (array_key_exists('conditions', $e->errors())) {
+                    $targetCol = 'status';
+                    foreach (['status', 'priority', 'hs_code', 'material_category', 'shape'] as $col) {
+                        if (array_key_exists($col, $changes)) {
+                            $targetCol = $col;
+                            break;
+                        }
+                    }
+                    GridInlineBatch::rethrowMappedValidation($e->errors(), ['conditions' => $targetCol]);
+                }
+                throw $e;
+            }
+
+            $rule->save();
+            $auditAction = array_keys($changes) === ['status']
+                ? MasterDataAuditLog::STATUS_CHANGED
+                : MasterDataAuditLog::UPDATED;
+            MasterDataAuditLog::record($rule, $auditAction, $before, $rule->getAttributes(), auth()->user());
+
+            return $this->mapGridRow($rule->fresh(), $request, $prefix);
+        });
+    }
+
     /**
      * Q3 guarded hard delete: refused (422, audited) while referenced.
      */
@@ -445,7 +639,7 @@ class HsCodeRuleController extends Controller
             }
 
             return PrItem::dimensionLabel($dimension).' '.implode(' '.__('admin.copy.condition_and').' ', $parts);
-        })->filter()->join('; ');
+        })->filter()->join(', ');
 
         return $summary !== '' ? $summary : '-';
     }

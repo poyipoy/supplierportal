@@ -267,11 +267,11 @@ class NotificationDeliveryTest extends TestCase
             return $quotation;
         });
 
-        $this->actingAs($purchasing)->post(route('purchasing.quotations.accept', $quotations[0]))
+        $this->actingAs($purchasing)->post(route('purchasing.quotations.accept', $quotations[0]), ['expected_offer_version' => 1])
             ->assertRedirect();
-        $this->actingAs($purchasing)->post(route('purchasing.quotations.reject', $quotations[1]), ['reviewer_notes' => 'Not selected'])
+        $this->actingAs($purchasing)->post(route('purchasing.quotations.reject', $quotations[1]), ['expected_offer_version' => 1, 'reviewer_notes' => 'Not selected'])
             ->assertRedirect();
-        $this->actingAs($purchasing)->post(route('purchasing.quotations.request-revision', $quotations[2]), ['revision_note' => 'Please revise'])
+        $this->actingAs($purchasing)->post(route('purchasing.quotations.request-revision', $quotations[2]), ['expected_offer_version' => 1, 'revision_note' => 'Please revise'])
             ->assertRedirect();
 
         $notifications = $supplier->notifications()->get();

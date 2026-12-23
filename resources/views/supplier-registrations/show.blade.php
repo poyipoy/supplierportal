@@ -258,7 +258,8 @@
                             @if ($declarationDoc)
                                 <a
                                     href="{{ route('supplier-registrations.document', ['attempt' => $attempt->hash, 'document' => $declarationDoc->hash]) }}"
-                                    download
+                                    data-download-pdf
+                                    data-no-loader
                                     class="ui-focus-ring tw:mb-3 tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:underline tw:no-underline"
                                 >
                                     <x-ui.icon name="download" size="xs" />

@@ -754,6 +754,10 @@ class UserController extends Controller
                 app(DepartmentService::class)->assertNotHead($linkedEmployee);
             }
 
+            if ($this->hasNegotiationHistory($lockedUser->id)) {
+                throw new BusinessRuleException(__('admin.copy.user_has_negotiation_history'));
+            }
+
             $deletedId = $lockedUser->id;
             $deletedEmail = $lockedUser->email;
 
@@ -781,6 +785,23 @@ class UserController extends Controller
 
             return back()->with('error', __('admin.copy.failed_to_delete_user_make_sure_there_is_no_tightly_related_data'));
         }
+    }
+
+    /**
+     * Chat and negotiation rows are evidence and their foreign keys restrict
+     * deletion, so name the way out instead of failing with the generic message.
+     */
+    private function hasNegotiationHistory(int $userId): bool
+    {
+        return DB::table('conversations')->where('purchasing_user_id', $userId)->orWhere('supplier_user_id', $userId)->exists()
+            || DB::table('conversation_participants')->where('user_id', $userId)->exists()
+            || DB::table('messages')->where('sender_id', $userId)->exists()
+            || DB::table('negotiation_offer_versions')->where('created_by', $userId)->exists()
+            || DB::table('negotiation_threads')
+                ->where('supplier_id', $userId)
+                ->orWhere('approval_requested_by', $userId)
+                ->orWhere('agreed_by', $userId)
+                ->exists();
     }
 
     private function notifyPasswordSet(User $user): void

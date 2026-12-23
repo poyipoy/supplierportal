@@ -938,10 +938,25 @@ export const PANE_KEYBOARD_STEP = 5;
 export const PANE_KEYBOARD_LARGE_STEP = 10;
 export const PANE_STORAGE_PREFIX = 'adasi.pane.';
 
-export const clampPaneRatio = (raw, min = 20, max = 70, fallback = 40) => {
-    const num = Number(raw);
+export const clampPaneRatio = (raw, min = 0, max = 100, fallback = 40) => {
+    const hasValue = raw !== null && raw !== undefined && String(raw).trim() !== '';
+    const num = hasValue ? Number(raw) : NaN;
     const base = Number.isFinite(num) ? Math.round(num) : fallback;
     return Math.min(max, Math.max(min, base));
+};
+
+/** Mark a pane as collapsed (0px) and inert so hidden controls cannot trap keyboard focus. */
+export const setPaneCollapsedState = (el, collapsed) => {
+    if (!el) return;
+    if (collapsed) {
+        if (el.dataset) el.dataset.paneCollapsed = 'true';
+        if ('inert' in el) el.inert = true;
+        else el.setAttribute?.('inert', '');
+    } else {
+        if (el.dataset) delete el.dataset.paneCollapsed;
+        if ('inert' in el) el.inert = false;
+        el.removeAttribute?.('inert');
+    }
 };
 
 /** Ratio for a pointer at clientY, measured from the first pane's top edge over both panes' heights. */
@@ -968,8 +983,8 @@ export const bindPaneSplitter = ({
     secondEl,
     storageKey = null,
     defaultRatio = 40,
-    minRatio = 20,
-    maxRatio = 70,
+    minRatio = 0,
+    maxRatio = 100,
     cssVar = '--ui-pane-ratio',
     isEnabled = () => true,
     onChange = null,
@@ -979,8 +994,8 @@ export const bindPaneSplitter = ({
     const noop = { getRatio: () => defaultRatio, setRatio: () => defaultRatio, reset: () => defaultRatio, sync: () => {}, destroy: () => {} };
     if (!rootEl || !splitterEl || !firstEl || !secondEl || !windowRef) return noop;
 
-    const min = clampPaneRatio(minRatio, 5, 95, 20);
-    const max = clampPaneRatio(maxRatio, min, 95, 70);
+    const min = clampPaneRatio(minRatio, 0, 100, 0);
+    const max = clampPaneRatio(maxRatio, min, 100, 100);
     const fallback = clampPaneRatio(defaultRatio, min, max, 40);
     const storageId = storageKey ? `${PANE_STORAGE_PREFIX}${storageKey}.ratio` : null;
 
@@ -988,7 +1003,10 @@ export const bindPaneSplitter = ({
         if (!storageId) return fallback;
         try {
             const raw = windowRef.localStorage?.getItem(storageId);
-            return raw === null || raw === undefined || raw === '' ? fallback : clampPaneRatio(raw, min, max, fallback);
+            if (raw === null || raw === undefined || raw === '') return fallback;
+            const parsed = clampPaneRatio(raw, min, max, fallback);
+            // Collapsed extremes (0% / 100%) are session-only so reloading never leaves a hidden pane.
+            return parsed <= 0 || parsed >= 100 ? fallback : parsed;
         } catch {
             return fallback;
         }
@@ -996,7 +1014,11 @@ export const bindPaneSplitter = ({
     const writeStored = (value) => {
         if (!storageId) return;
         try {
-            windowRef.localStorage?.setItem(storageId, String(value));
+            if (value <= 0 || value >= 100) {
+                windowRef.localStorage?.removeItem?.(storageId);
+            } else {
+                windowRef.localStorage?.setItem(storageId, String(value));
+            }
         } catch {
             // Private mode or quota: the ratio still applies for this page view.
         }
@@ -1007,11 +1029,26 @@ export const bindPaneSplitter = ({
     let rafId = null;
 
     const syncDom = () => {
+        const active = Boolean(isEnabled());
         rootEl.style.setProperty(cssVar, String(ratio));
         splitterEl.setAttribute('aria-valuemin', String(min));
         splitterEl.setAttribute('aria-valuemax', String(max));
         splitterEl.setAttribute('aria-valuenow', String(ratio));
         splitterEl.setAttribute('aria-valuetext', `${ratio}%`);
+
+        if (active && ratio <= 0) {
+            setPaneCollapsedState(firstEl, true);
+            setPaneCollapsedState(secondEl, false);
+            if (splitterEl.dataset) splitterEl.dataset.paneEdge = 'start';
+        } else if (active && ratio >= 100) {
+            setPaneCollapsedState(firstEl, false);
+            setPaneCollapsedState(secondEl, true);
+            if (splitterEl.dataset) splitterEl.dataset.paneEdge = 'end';
+        } else {
+            setPaneCollapsedState(firstEl, false);
+            setPaneCollapsedState(secondEl, false);
+            if (splitterEl.dataset) delete splitterEl.dataset.paneEdge;
+        }
     };
 
     const commit = (next, { persist = true, speak = false } = {}) => {

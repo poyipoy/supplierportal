@@ -10,10 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         $version = (string) (DB::selectOne('SELECT VERSION() AS version')->version ?? '');
-        if (DB::getDriverName() !== 'mysql' || str_contains(strtolower($version), 'mariadb')
-            || ! preg_match('/^(\d+\.\d+\.\d+)/', $version, $matches)
-            || version_compare($matches[1], '8.0.16', '<')) {
-            throw new RuntimeException('Active supplier audit uniqueness requires MySQL 8.0.16 or later. Verify the target server before deploying this migration.');
+        if (! $this->supportsEngine(DB::getDriverName(), $version)) {
+            throw new RuntimeException('Active supplier audit uniqueness requires MySQL 8.0.16 or later, or MariaDB 11.4 or later. Verify the target server before deploying this migration.');
         }
 
         $duplicates = DB::table('supplier_audits')
@@ -24,7 +22,7 @@ return new class extends Migration
             throw new RuntimeException('Resolve multiple active supplier audits before retrying this migration. Supplier user IDs (first 20): '.$duplicates->implode(', ').'. Preserve the audit history and close duplicates through the review workflow.');
         }
 
-        // One ALTER keeps the generated column and its index atomic on MySQL 8.
+        // One ALTER keeps the generated column and its index together on both engines.
         DB::statement("ALTER TABLE supplier_audits
             ADD COLUMN active_supplier_id BIGINT UNSIGNED GENERATED ALWAYS AS
                 (CASE WHEN status IN ('ASSIGNED', 'DRAFT', 'SUBMITTED', 'REVISION_REQUESTED') THEN supplier_id ELSE NULL END) VIRTUAL,
@@ -37,5 +35,17 @@ return new class extends Migration
             $table->dropUnique('supplier_audits_active_supplier_unique');
             $table->dropColumn('active_supplier_id');
         });
+    }
+
+    /** MariaDB answers to both the mysql and the mariadb driver, so the version string names the engine. */
+    private function supportsEngine(string $driver, string $version): bool
+    {
+        if (! in_array($driver, ['mysql', 'mariadb'], true) || ! preg_match('/^(\d+\.\d+\.\d+)/', $version, $matches)) {
+            return false;
+        }
+
+        $minimum = str_contains(strtolower($version), 'mariadb') ? '11.4.0' : '8.0.16';
+
+        return version_compare($matches[1], $minimum, '>=');
     }
 };

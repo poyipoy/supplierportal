@@ -4,6 +4,7 @@ const repositionCleanups = new WeakMap();
 const MENU_SELECTOR = '[data-ui-dropdown-menu], .dropdown-menu';
 const TRIGGER_SELECTOR = '[data-ui-dropdown-trigger]';
 const ITEM_SELECTOR = 'a.dropdown-item[href], button.dropdown-item:not([disabled]):not([aria-disabled="true"]), [data-ui-dropdown-item]:not([disabled]):not([aria-disabled="true"])';
+const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]):not([aria-disabled="true"]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const VIEWPORT_PADDING = 8;
 const ANCHOR_GAP = 4;
 
@@ -181,9 +182,28 @@ function clearActiveAnchors(doc, exceptMenu = null) {
 }
 
 function ensureTriggerHasPopup(trigger) {
-    if (trigger && !trigger.hasAttribute?.('aria-haspopup')) {
+    if (!trigger || trigger.hasAttribute?.('data-ui-popover-disclosure')) return;
+    if (!trigger.hasAttribute?.('aria-haspopup')) {
         trigger.setAttribute?.('aria-haspopup', 'menu');
     }
+}
+
+function isElementVisibleInMenu(el, menu, win) {
+    if (!el || el.hidden || el.getAttribute?.('aria-hidden') === 'true') return false;
+    if (typeof win?.getComputedStyle !== 'function') return true;
+    let node = el;
+    while (node && node !== menu) {
+        const style = win.getComputedStyle(node);
+        if (style?.display === 'none' || style?.visibility === 'hidden') return false;
+        node = node.parentElement;
+    }
+    return true;
+}
+
+function getVisibleFocusables(menu, win) {
+    if (!menu?.querySelectorAll) return [];
+    const nodes = [...(menu.querySelectorAll(FOCUSABLE_SELECTOR) || [])];
+    return nodes.filter((el) => isElementVisibleInMenu(el, menu, win));
 }
 
 function markOpenVisualState(trigger, menu, doc, win) {
@@ -406,9 +426,27 @@ export function bootAdasiDropdowns(root = typeof document !== 'undefined' ? docu
             return;
         }
 
+        if (event.key === 'Tab') {
+            if (target.closest?.('.notification-dropdown, [role="tablist"]')) return;
+            const focusables = getVisibleFocusables(menu, win);
+            const fallbackItems = [...(menu.querySelectorAll?.(ITEM_SELECTOR) || [])].filter((el) => isElementVisibleInMenu(el, menu, win));
+            const ordered = focusables.length ? focusables : fallbackItems;
+            if (!ordered.length) return;
+            let focusIdx = ordered.indexOf(target);
+            if (focusIdx === -1) {
+                focusIdx = ordered.findIndex((el) => el.contains?.(target));
+            }
+            if (event.shiftKey && focusIdx === 0) {
+                hideMenu(menu, menuTrigger, doc);
+            } else if (!event.shiftKey && focusIdx === ordered.length - 1) {
+                hideMenu(menu, menuTrigger, doc);
+            }
+            return;
+        }
+
         if (target.closest?.('.notification-dropdown, [role="tablist"], input, textarea, select')) return;
 
-        const items = [...(menu.querySelectorAll?.(ITEM_SELECTOR) || [])].filter((el) => !el.hidden && el.getAttribute?.('aria-hidden') !== 'true');
+        const items = [...(menu.querySelectorAll?.(ITEM_SELECTOR) || [])].filter((el) => isElementVisibleInMenu(el, menu, win));
         if (!items.length) return;
 
         const currentIdx = items.indexOf(target.closest(ITEM_SELECTOR));
@@ -424,12 +462,6 @@ export function bootAdasiDropdowns(root = typeof document !== 'undefined' ? docu
         } else if (event.key === 'End') {
             event.preventDefault?.();
             safeFocus(items[items.length - 1]);
-        } else if (event.key === 'Tab') {
-            if (event.shiftKey && currentIdx <= 0) {
-                hideMenu(menu, menuTrigger, doc);
-            } else if (!event.shiftKey && currentIdx === items.length - 1) {
-                hideMenu(menu, menuTrigger, doc);
-            }
         }
     });
 }

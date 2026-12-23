@@ -1,6 +1,8 @@
 <section
     class="ui-menu-access-pane ui-menu-access-pane--right"
     aria-label="{{ __('menu_access.aria.right_pane') }}"
+    x-bind:inert="isRightCollapsed"
+    x-bind:data-pane-collapsed="isRightCollapsed ? 'true' : null"
 >
     {{-- Loading State --}}
     <div x-show="matrixLoading" x-cloak class="tw:p-6 tw:space-y-3" aria-busy="true">

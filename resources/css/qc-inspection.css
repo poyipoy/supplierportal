@@ -1,0 +1,405 @@
+/*
+ * QC inspection entry (qc/inspections/create): one table row per material, so a long purchase order
+ * stays on one screen instead of one tall card per material. Works on both surfaces; the full-height
+ * session layout lives in flush/qc.css. Behaviour: resources/js/qc-inspection-form.js.
+ */
+.ui-qc-entry {
+    --ui-qc-measure-width: 6.5rem;
+    --ui-qc-measure-min: 5.5rem;
+    min-width: 0;
+}
+/* The lines react to their own width, not to the window: the sidebar can take a third of it. */
+.ui-qc-entry__lines {
+    container: qc-lines / inline-size;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.ui-qc-entry__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .375rem 1rem;
+    padding-block: .375rem;
+}
+.ui-qc-entry__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+}
+.ui-qc-entry__filter {
+    display: inline-flex;
+    align-items: center;
+    gap: .375rem;
+    min-height: var(--ui-control-height-sm);
+    padding: .125rem .625rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    cursor: pointer;
+}
+.ui-qc-entry__filter:hover {
+    background-color: var(--md-surface-container);
+}
+.ui-qc-entry__filter[aria-pressed="true"] {
+    border-color: var(--md-primary);
+    background-color: var(--md-primary-container);
+    color: var(--md-on-primary-container);
+}
+.ui-qc-entry__filter-count {
+    font-weight: 700;
+}
+.ui-qc-entry__find {
+    display: flex;
+    flex: 0 1 22rem;
+    align-items: center;
+    gap: .5rem;
+    font-size: var(--ui-font-size-sm);
+}
+.ui-qc-entry__find label {
+    flex: none;
+}
+/* A long list of server messages must not push the lines out of view. */
+.ui-qc-entry__errors:has(> [data-async-error-summary]:not([hidden])) {
+    flex: none;
+    max-block-size: 11rem;
+    overflow: auto;
+    padding-block-end: .5rem;
+}
+/* Positioned, so the screen-reader-only texts in the cells are clipped here instead of stretching the page. */
+.ui-qc-entry__scroll {
+    position: relative;
+    border-block: 1px solid var(--md-outline-variant);
+}
+.ui-qc-lines {
+    margin: 0;
+}
+.ui-qc-lines > :is(thead, tbody) > tr > :is(th, td) {
+    padding: .25rem .375rem;
+    text-align: start;
+    vertical-align: top;
+}
+.ui-qc-lines > thead > tr > th {
+    vertical-align: bottom;
+    letter-spacing: normal;
+    line-height: 1.25;
+    text-transform: none;
+    white-space: normal;
+}
+.ui-qc-lines > :is(thead, tbody) > tr > .ui-qc-lines__no {
+    inline-size: 2.5rem;
+    min-inline-size: 2.5rem;
+    text-align: end;
+}
+.ui-qc-lines__material {
+    inline-size: 12rem;
+    min-inline-size: 9.5rem;
+}
+.ui-qc-lines__copy {
+    inline-size: 2.5rem;
+    min-inline-size: 2.5rem;
+}
+.ui-qc-lines__measure {
+    inline-size: var(--ui-qc-measure-width);
+    min-inline-size: var(--ui-qc-measure-min);
+}
+.ui-qc-lines__result {
+    inline-size: 6.25rem;
+    min-inline-size: 6.25rem;
+}
+.ui-qc-lines__notes {
+    min-inline-size: 8rem;
+}
+.ui-qc-lines__required {
+    margin-inline-end: .125rem;
+    color: var(--md-error);
+}
+.ui-qc-lines__name {
+    display: block;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+:is(.ui-qc-lines__meta, .ui-qc-lines__ordered) {
+    display: block;
+    color: var(--md-on-surface-variant);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 400;
+    line-height: 1.35;
+}
+.ui-qc-lines__ordered {
+    margin-block-start: .125rem;
+}
+/* Same cue as the saved inspection: the percentage is written out, weight and colour only point at it. */
+.ui-qc-lines__ordered[data-over] {
+    color: var(--md-warning);
+    font-weight: 600;
+}
+.ui-qc-lines .ui-input {
+    min-height: 1.75rem;
+    padding-block: .125rem;
+}
+.ui-qc-lines .ui-textarea {
+    min-block-size: 2.75rem;
+    max-inline-size: 28rem;
+    padding: .125rem .5rem;
+    font-size: var(--ui-font-size-xs);
+    resize: vertical;
+}
+.ui-qc-lines__measure--none {
+    color: var(--md-on-surface-variant);
+}
+.ui-qc-lines__copy-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .375rem;
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+    border: 1px solid var(--ui-input-border);
+    border-radius: var(--ui-radius-control);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    font-size: var(--ui-font-size-xs);
+    cursor: pointer;
+}
+.ui-qc-lines__copy-button:hover {
+    background-color: var(--md-surface-container);
+}
+.ui-qc-lines__copy-text {
+    display: none;
+}
+.ui-qc-lines .ui-segmented {
+    flex-wrap: nowrap;
+}
+.ui-qc-lines .ui-segmented__option {
+    min-height: 1.5rem;
+    padding-inline: .625rem;
+    font-size: var(--ui-font-size-xs);
+}
+.ui-qc-lines .ui-segmented__option[data-result="ng"]:has(input:checked) {
+    background-color: var(--md-error-container);
+    color: var(--md-on-error-container);
+    box-shadow: inset 0 0 0 1px var(--md-error);
+}
+/* The photo row belongs to the line above it and stays in view while the columns scroll sideways. */
+.ui-qc-lines__line:has(> .ui-qc-lines__evidence:not([hidden])) > tr:first-child > :is(th, td) {
+    border-block-end-color: transparent;
+}
+.ui-qc-lines > tbody > .ui-qc-lines__evidence > td {
+    padding: 0;
+}
+.ui-qc-lines__evidence-body {
+    position: sticky;
+    inset-inline-start: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    inline-size: calc(100cqi - 1.5rem);
+    padding-block-end: .5rem;
+    padding-inline-start: 3.125rem;
+}
+.ui-qc-lines__evidence-label {
+    flex: none;
+    margin: 0;
+    padding-block-start: .5rem;
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+}
+.ui-qc-lines__evidence-files {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.ui-qc-entry__empty:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .75rem;
+    padding: 2rem 1rem;
+}
+.ui-qc-entry__empty > p {
+    margin: 0;
+}
+/* Tall enough for the OK/NG chip, so the lines above do not move when the first result appears. */
+.ui-qc-entry__status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem 1.25rem;
+    min-block-size: 2.5rem;
+    padding-block: .25rem;
+    font-size: var(--ui-font-size-xs);
+}
+.ui-qc-entry__overall {
+    display: inline-flex;
+    align-items: center;
+    gap: .375rem;
+}
+
+/*
+ * Below the width of the table a line becomes a labelled card: the page scrolls, never sideways. A material
+ * uses four measurements at most, so on a tablet they fit beside its name; a phone shows two per row.
+ */
+@container qc-lines (max-width: 61.99rem) {
+    .ui-qc-entry__scroll {
+        max-block-size: none;
+        min-block-size: 0;
+        overflow: visible;
+    }
+    .ui-qc-lines,
+    .ui-qc-lines > tbody:not([hidden]),
+    .ui-qc-lines > tbody > tr > :is(th, td) {
+        display: block;
+        inline-size: auto;
+        min-inline-size: 0;
+    }
+    .ui-qc-lines > thead,
+    .ui-qc-lines > tbody > tr > :is(.ui-qc-lines__no, .ui-qc-lines__measure--none) {
+        display: none;
+    }
+    .ui-qc-lines > tbody > tr:not([hidden]) {
+        display: grid;
+        gap: .5rem .75rem;
+        padding-block: .5rem .75rem;
+        border-block-end: 1px solid var(--md-outline);
+    }
+    .ui-qc-lines > tbody > tr > :is(th, td) {
+        block-size: auto;
+        padding: 0;
+        border: 0;
+    }
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__material {
+        box-shadow: none;
+    }
+    .ui-qc-lines__name::before {
+        content: attr(data-line) ". ";
+    }
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__copy:empty {
+        display: none;
+    }
+    .ui-qc-lines__copy-button {
+        padding-inline: .625rem;
+    }
+    .ui-qc-lines__copy-text {
+        display: inline;
+    }
+    .ui-qc-lines td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        margin-block-end: .125rem;
+        color: var(--md-on-surface);
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+    }
+    .ui-qc-lines td:is(.ui-qc-lines__result, :has(> input:required))::before {
+        content: "* " attr(data-label);
+    }
+    .ui-qc-lines .ui-textarea {
+        max-inline-size: none;
+    }
+    .ui-qc-lines :is(.ui-input, .ui-textarea, button) {
+        scroll-margin-block: calc(var(--ui-qc-bar, 0px) + 4rem) 3.5rem;
+    }
+    .ui-qc-lines__line:has(> .ui-qc-lines__evidence:not([hidden])) > tr:first-child {
+        padding-block-end: 0;
+        border-block-end-color: transparent;
+    }
+    .ui-qc-lines > tbody > .ui-qc-lines__evidence > td {
+        grid-column: 1 / -1;
+    }
+    .ui-qc-lines__evidence-body {
+        position: static;
+        inline-size: auto;
+        padding: 0;
+    }
+}
+@container qc-lines (min-width: 43rem) and (max-width: 61.99rem) {
+    .ui-qc-lines > tbody > tr:not([hidden]) {
+        grid-template-columns: minmax(9rem, 1.5fr) repeat(4, minmax(5.5rem, 1fr)) max-content;
+    }
+    .ui-qc-lines > tbody > tr > :is(.ui-qc-lines__material, .ui-qc-lines__measure, .ui-qc-lines__result) {
+        grid-row: 1;
+    }
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__material {
+        grid-column: 1;
+    }
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__result {
+        grid-column: -2 / -1;
+    }
+    .ui-qc-lines > tbody > tr > :is(.ui-qc-lines__copy, .ui-qc-lines__notes) {
+        grid-row: 2;
+    }
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__notes {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        grid-column: 2 / -1;
+    }
+}
+@container qc-lines (max-width: 42.99rem) {
+    .ui-qc-entry__find {
+        flex-basis: 100%;
+    }
+    .ui-qc-entry__status {
+        column-gap: .75rem;
+    }
+    .ui-qc-lines > tbody > tr:not([hidden]) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding-block-start: 0;
+    }
+    /* The card is taller than the screen can show at once, so its name stays on top while it scrolls. */
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__material {
+        position: sticky;
+        inset-block-start: var(--ui-qc-bar, 0px);
+        z-index: 2;
+        grid-area: 1 / 1 / auto / -1;
+        padding-block: .5rem .25rem;
+        padding-inline-end: 9rem;
+    }
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__copy {
+        z-index: 3;
+        grid-area: 1 / -2 / auto / -1;
+        justify-self: end;
+        padding-block-start: .375rem;
+    }
+    .ui-qc-lines > tbody > tr > .ui-qc-lines__notes {
+        grid-column: 1 / -1;
+    }
+    .ui-qc-lines > tbody > .ui-qc-lines__evidence:not([hidden]) {
+        padding-block-start: .5rem;
+    }
+    .ui-qc-lines__evidence-body {
+        flex-direction: column;
+        align-items: stretch;
+        gap: .25rem;
+    }
+    .ui-qc-lines__evidence-label {
+        padding: 0;
+    }
+}
+@media (pointer: coarse) {
+    .ui-qc-entry {
+        --ui-qc-measure-width: 7.25rem;
+        --ui-qc-measure-min: 6rem;
+    }
+    .ui-qc-entry__filter,
+    .ui-qc-lines .ui-input,
+    .ui-qc-lines__copy-button,
+    .ui-qc-lines .ui-segmented__option {
+        min-height: 2.75rem;
+    }
+    .ui-qc-lines__copy-button,
+    .ui-qc-lines .ui-segmented__option {
+        min-width: 2.75rem;
+    }
+}
+@media (forced-colors: active) {
+    .ui-qc-entry__filter[aria-pressed="true"],
+    .ui-qc-lines .ui-segmented__option:has(input:checked) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}

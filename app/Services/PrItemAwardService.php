@@ -9,6 +9,7 @@ use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
+use App\Services\Negotiation\NegotiationAwardGuard;
 use App\Support\Procurement\ProcurementFeatures;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +94,9 @@ class PrItemAwardService
             if (! in_array($quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)) {
                 throw new InvalidArgumentException(__('purchasing.guard_copy.award_status', ['status' => $quotation->status]));
             }
+
+            // NEG-18: thread lock follows the quotation lock (§5.7); decided on fresh rows.
+            app(NegotiationAwardGuard::class)->assertAwardable($quotation);
 
             // Check existing award for this PR item
             $existingAward = PrItemAward::where('pr_item_id', $lockedPrItem->id)->lockForUpdate()->first();
@@ -207,6 +211,7 @@ class PrItemAwardService
                 ->keyBy('pr_item_id');
 
             $results = collect();
+            $guardedQuotations = [];
 
             foreach ($selections as $prItemId => $quotationItemId) {
                 $prItem = $lockedPrItems->get($prItemId);
@@ -239,6 +244,11 @@ class PrItemAwardService
 
                 if (! in_array($quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)) {
                     throw new InvalidArgumentException(__('purchasing.guard_copy.quotation_award', ['quotation' => $quotation->id, 'status' => $quotation->status]));
+                }
+
+                // NEG-18: one guard per quotation; every quotation lock is already held.
+                if (! array_key_exists($quotation->id, $guardedQuotations)) {
+                    $guardedQuotations[$quotation->id] = app(NegotiationAwardGuard::class)->assertAwardable($quotation);
                 }
 
                 $existingAward = $existingAwards->get($prItemId);
@@ -360,7 +370,7 @@ class PrItemAwardService
             'quotation_item_id' => $award->quotation_item_id,
             'purchase_order_id' => $award->purchase_order_id,
             'event' => $event,
-            'payload' => $payload,
+            'payload' => [...$payload, 'offer_version' => app(NegotiationAwardGuard::class)->offerVersionNumberFor((int) $award->quotation_id)],
             'actor_id' => $user->id,
         ]);
     }
@@ -417,7 +427,9 @@ class PrItemAwardService
             return;
         }
 
+        $newQuotationId = (int) QuotationItem::whereKey($newQuotationItemId)->value('quotation_id');
         $previous = [
+            'offer_version' => app(NegotiationAwardGuard::class)->offerVersionNumberFor($newQuotationId),
             'previous_quotation_item_id' => (int) $award->quotation_item_id,
             'new_quotation_item_id' => $newQuotationItemId,
             'previous_ordered_qty' => $award->ordered_qty,

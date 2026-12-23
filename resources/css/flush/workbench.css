@@ -30,7 +30,15 @@
 
     @media (min-width: 768px) {
         html[data-surface="flush"] .ui-workbench360__top {
-            max-height: var(--ui-workbench-top-max, clamp(8.75rem, var(--ui-workbench-top-ratio, 38vh), 58vh));
+            max-height: var(--ui-workbench-top-max, clamp(0px, var(--ui-workbench-top-ratio, 38vh), 100vh));
+        }
+
+        html[data-surface="flush"] .ui-workbench360__top[data-pane-collapsed="true"] {
+            max-height: 0;
+            padding-block: 0;
+            border-block-width: 0;
+            overflow: hidden;
+            visibility: hidden;
         }
 
         html[data-surface="flush"] .ui-workbench360[data-workbench-resizing="true"] .ui-workbench360__top {
@@ -341,6 +349,14 @@
         padding: 0.5rem;
     }
 
+    /* The centre label is HTML, the tooltip is painted inside the canvas. The canvas is
+       transparent, so it stacks above the label: the figure still shows through the hole
+       and an open tooltip covers it instead of colliding with its text. */
+    html[data-surface="flush"] .ui-workbench360__donut-card canvas {
+        position: relative;
+        z-index: 1;
+    }
+
     html[data-surface="flush"] .ui-workbench360__donut-center-value {
         font-size: var(--ui-font-size-xs);
         font-weight: 700;
@@ -406,7 +422,7 @@
         width: 100%;
         height: 0.75rem;
         cursor: ns-resize;
-        touch-action: none;
+        touch-action: pan-x;
         border-radius: 0;
         background-color: var(--md-surface);
     }
@@ -446,11 +462,15 @@
             width 150ms cubic-bezier(.2, 0, 0, 1);
     }
 
+    html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter[data-pane-edge] .ui-splitter__grip {
+        opacity: 0.85;
+    }
+
     html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:hover .ui-splitter__line,
     html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:focus-visible .ui-splitter__line,
     html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter.is-dragging .ui-splitter__line {
         height: 2px;
-        background-color: var(--md-primary);
+        background-color: var(--ui-primary-text);
     }
 
     html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:hover .ui-splitter__grip,
@@ -459,16 +479,12 @@
         opacity: 1;
         width: 3.5rem;
         height: 0.25rem;
-        background-color: var(--md-primary);
+        background-color: var(--ui-primary-text);
     }
 
     html[data-surface="flush"] .ui-workbench360__splitter.ui-splitter:focus-visible {
-        outline: 2px solid var(--md-primary);
+        outline: 2px solid var(--ui-primary-text);
         outline-offset: -2px;
-    }
-
-    html[data-surface="flush"][data-theme="dark"] .ui-workbench360__splitter.ui-splitter:is(:hover, :focus-visible, .is-dragging) :is(.ui-splitter__line, .ui-splitter__grip) {
-        background-color: var(--ui-primary-text);
     }
 
     @media (pointer: coarse) {
@@ -631,15 +647,15 @@
     }
 
     html[data-surface="flush"] .ui-infor-form__cmd-btn--primary {
-        background-color: var(--md-primary);
-        color: var(--md-on-primary);
-        border-color: var(--md-primary);
+        background-color: var(--ui-button-primary-bg);
+        color: var(--ui-button-primary-fg);
+        border-color: var(--ui-button-primary-bg);
         padding-inline: 0.75rem;
     }
 
     html[data-surface="flush"] .ui-infor-form__cmd-btn--primary:hover {
-        background-color: var(--md-primary);
-        opacity: 0.92;
+        background-color: var(--ui-button-primary-hover);
+        border-color: var(--ui-button-primary-hover);
     }
 
     html[data-surface="flush"] .ui-infor-form__cmd-btn--danger:hover {
@@ -708,8 +724,8 @@
         height: 1.3125rem;
         padding: 0 0.25rem;
         border-radius: 9999px;
-        background-color: var(--md-error);
-        color: var(--md-on-error);
+        background-color: var(--ui-badge-danger-bg);
+        color: var(--ui-badge-danger-fg);
         font-size: 0.8125rem;
         font-weight: 700;
     }
@@ -722,7 +738,15 @@
 
     @media (min-width: 768px) {
         html[data-surface="flush"] .ui-infor-form__header-pane {
-            max-height: clamp(11rem, var(--ui-pr-header-ratio, 36vh), 58vh);
+            max-height: var(--ui-pr-header-max, clamp(0px, var(--ui-pr-header-ratio, 36vh), 100vh));
+        }
+
+        html[data-surface="flush"] .ui-infor-form__header-pane[data-pane-collapsed="true"] {
+            max-height: 0;
+            padding-block: 0;
+            border-block-width: 0;
+            overflow: hidden;
+            visibility: hidden;
         }
     }
 

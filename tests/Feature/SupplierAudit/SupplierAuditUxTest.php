@@ -104,7 +104,7 @@ class SupplierAuditUxTest extends SupplierAuditTestCase
 
         $this->actingAs($this->purchasing)->get(route('purchasing.supplier-audits.index'))
             ->assertOk()
-            ->assertSee(__('supplier_audit.queues.empty_review'))
+            ->assertSee(__('supplier_audit.queues.empty_review_hint'))
             ->assertSee(route('purchasing.supplier-audits.index', ['queue' => 'waiting']), false);
     }
 

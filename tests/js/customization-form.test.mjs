@@ -332,8 +332,8 @@ test('shell_style supports live preview, dirty tracking, appearance reset, and d
     } finally { fixture.cleanup(); }
 });
 
-test('quick_flow boolean switch tracks dirty state, discard, and appearance reset', () => {
-    const fixture = settingsFixture({ theme: 'system', quick_flow: false });
+test('quick_flow and workspace fields track dirty state, discard, and isolated workspace reset', () => {
+    const fixture = settingsFixture({ theme: 'dark', quick_flow: false, sidebar_state: 'collapsed', page_size: '50' });
     const { form, fields, emit } = fixture;
     try {
         form.init();
@@ -347,12 +347,19 @@ test('quick_flow boolean switch tracks dirty state, discard, and appearance rese
         assert.equal(fields.quick_flow.checked, false);
         assert.equal(form.dirtyCount, 0);
 
+        // Resetting appearance must NOT overwrite workspace behavior fields
         fields.quick_flow.checked = true;
         emit(fields.quick_flow, 'change');
-        assert.equal(form.dirtyCount, 1);
-
         form.resetSection('appearance');
+        assert.equal(fields.quick_flow.checked, true);
+        assert.equal(fields.sidebar_state.value, 'collapsed');
+        assert.equal(fields.page_size.value, '50');
+        assert.equal(fields.theme.value, 'system');
+
+        // Resetting workspace restores sidebar_state, page_size, and quick_flow to defaults
+        form.resetSection('workspace');
         assert.equal(fields.quick_flow.checked, false);
-        assert.equal(form.dirtyCount, 0);
+        assert.equal(fields.sidebar_state.value, 'expanded');
+        assert.equal(fields.page_size.value, '25');
     } finally { fixture.cleanup(); }
 });

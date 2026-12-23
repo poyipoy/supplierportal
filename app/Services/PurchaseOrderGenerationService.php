@@ -17,6 +17,7 @@ use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
+use App\Services\Negotiation\NegotiationAwardGuard;
 use App\Services\Pricing\ReferencePriceSnapshotService;
 use App\Services\Procurement\PurchaseRequisitionStateEngine;
 use App\Services\Procurement\QuotationStateEngine;
@@ -138,6 +139,14 @@ class PurchaseOrderGenerationService
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()->keyBy('id');
+
+            // NEG-18 last guard: threads lock after their quotations, in quotation id order (§5.7).
+            $offerVersionIds = [];
+            $guard = app(NegotiationAwardGuard::class);
+            foreach ($lockedQuotations as $lockedQuotation) {
+                $basis = $guard->assertAwardable($lockedQuotation);
+                $offerVersionIds[$lockedQuotation->id] = $basis?->id;
+            }
 
             $quotationItemIds = $awardReferences->pluck('quotation_item_id')->unique()->sort()->values()->all();
             $lockedQuotationItems = QuotationItem::query()
@@ -291,7 +300,9 @@ class PurchaseOrderGenerationService
                 ]);
 
                 // 2. Attach quotations to PO via pivot po_quotations
-                $po->quotations()->attach($quotationIds);
+                $po->quotations()->attach(collect($quotationIds)->mapWithKeys(
+                    fn ($quotationId) => [$quotationId => ['negotiation_offer_version_id' => $offerVersionIds[$quotationId] ?? null]]
+                )->all());
 
                 // 3. Create default legacy po_documents
                 foreach (['invoice', 'bl', 'packing_list', 'form_e'] as $docType) {
@@ -530,6 +541,7 @@ class PurchaseOrderGenerationService
                 'ordered_amount' => $amount,
                 'requested_qty' => $award->prItem?->quantity_value,
                 'offered_qty' => $quotationItem->fulfillment_quantity,
+                'offer_version' => app(NegotiationAwardGuard::class)->offerVersionNumberFor((int) $award->quotation_id),
             ],
             'actor_id' => $creator->id,
         ]);

@@ -51,12 +51,12 @@ Setiap `SystemNotification` mengantrikan `BroadcastNotificationCreated` ke `defa
 ### C. Worker import PO/GR — wajib untuk background import
 
 ```sh
-cd /home/adaw2196/supplierportal && /usr/bin/flock -n /home/adaw2196/supplierportal/storage/framework/import-worker.lock /usr/local/bin/ea-php83 artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --memory=384 >> /home/adaw2196/supplierportal/storage/logs/import-worker.log 2>&1
+cd /home/adaw2196/supplierportal && /usr/bin/flock -n /home/adaw2196/supplierportal/storage/framework/import-worker.lock /usr/bin/nice -n 10 /usr/local/bin/ea-php83 -d memory_limit=512M artisan queue:work database --queue=imports --sleep=1 --max-time=50 --tries=3 --timeout=300 --memory=384 >> /home/adaw2196/supplierportal/storage/logs/import-worker.log 2>&1
 ```
 
 Queue `imports` ditetapkan di `config/local_procurement_imports.php`, dengan timeout job 300 detik. Blueprint existing ada di [LOCAL-PROCUREMENT-IMPORTS.md](LOCAL-PROCUREMENT-IMPORTS.md). Memisahkan worker mencegah export panjang menahan import di belakangnya. Lock dan log imports harus berbeda dari exports.
 
-`--memory=384` adalah ambang memori worker yang diperiksa di antara job; bukan pengganti `memory_limit` PHP atau batas RAM akun hosting. Verifikasi memori CLI dan anggaran dua worker secara bersamaan. Jangan menetapkan memori unlimited untuk mengatasi kegagalan import/export.
+`nice -n 10` (ditambahkan 17 Desember 2026) membuat halaman web mendapat CPU lebih dulu selama file besar dibaca. Periksa dulu path-nya dengan `command -v nice`; bila tidak tersedia, hapus bagian `/usr/bin/nice -n 10`. `-d memory_limit=512M` membatasi memori proses ini. `--memory=384` adalah ambang memori worker yang diperiksa di antara job; bukan pengganti `memory_limit` PHP atau batas RAM akun hosting. Verifikasi memori CLI dan anggaran dua worker secara bersamaan. Jangan menetapkan memori unlimited untuk mengatasi kegagalan import/export.
 
 ### D. Worker PO documents — kondisional
 
@@ -95,6 +95,7 @@ cd /home/adaw2196/supplierportal
 /usr/local/bin/ea-php83 --ini
 /usr/local/bin/ea-php83 -r 'echo "SAPI=",PHP_SAPI,PHP_EOL,"memory_limit=",ini_get("memory_limit"),PHP_EOL; foreach (["pcntl","pdo_mysql","bcmath","mbstring","fileinfo","zip","xmlreader","dom"] as $ext) { echo $ext,": ",extension_loaded($ext) ? "OK" : "MISSING",PHP_EOL; } foreach (["pcntl_alarm","pcntl_signal","pcntl_async_signals"] as $fn) { echo $fn,": ",function_exists($fn) ? "OK" : "UNAVAILABLE",PHP_EOL; }'
 /usr/bin/flock --version
+command -v nice
 test -w storage/framework && test -w storage/logs && echo "Storage writable"
 /usr/local/bin/ea-php83 artisan about --only=environment
 /usr/local/bin/ea-php83 artisan schedule:list

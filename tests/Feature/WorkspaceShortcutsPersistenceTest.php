@@ -290,7 +290,7 @@ class WorkspaceShortcutsPersistenceTest extends TestCase
             ->getContent();
 
         $this->assertIsString($html);
-        foreach (['openItem', 'openItemNewWindow', 'locateInMenu', 'deleteItem', 'deleteAllItems', 'emptyFavorites', 'emptyBookmarks', 'emptyFrequent'] as $key) {
+        foreach (['openItem', 'openItemNewWindow', 'locateInMenu', 'deleteItem', 'deleteAllItems', 'emptyFavorites', 'emptyBookmarks'] as $key) {
             $this->assertStringContainsString('"'.$key.'":', $html);
         }
         foreach (['arrow-up-right', 'external-link', 'panel-left', 'ellipsis-vertical'] as $icon) {

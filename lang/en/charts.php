@@ -14,7 +14,7 @@ return [
     'series.lowest' => 'Lowest',
     'series.lowest_price' => 'Lowest price',
     'series.highest_price' => 'Highest price',
-    'qc.ok_rate' => 'Pass rate',
+    'qc.ok_rate' => 'Pass Rate',
     'qc.ok_rate_detail' => ':ok of :total inspections passed QC.',
     'qc.proportion' => 'OK :ok_percent, NG :ng_percent',
     'dialog' => [

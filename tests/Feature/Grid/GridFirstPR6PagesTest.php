@@ -195,18 +195,15 @@ class GridFirstPR6PagesTest extends TestCase
         $this->assertSame(0, $xpath->query($grid.'//*[@id="drpPaidDynamicModals"]')->length, 'Dialogs stay outside the grid section.');
         $this->assertSame(1, $xpath->query('//*[@id="drpPaidDynamicModals"]')->length);
 
-        // No open refund: no alert at all.
-        $this->assertSame(0, $xpath->query('//*[@data-overpayment-alert]')->length);
+        // The tab content must close its stack, or the flush strip-to-grid gap returns.
+        $this->assertSame(1, $xpath->query('//*[@id="drpPaidContainer"]/nav[@data-server-tabs-nav]/following-sibling::*[1][@data-server-tabs-content][not(following-sibling::*)]')->length);
 
+        // Open refunds never add a card above the grid; the command bar badge carries them.
         $this->insertOpenOverpaymentRefund();
-        $alertXpath = $this->xpath($this->actingAs($this->finance)->get(route('finance.drp.paid.index'))->assertOk()->getContent());
-        $alert = $alertXpath->query('//*[@data-overpayment-alert]');
-        $this->assertSame(1, $alert->length);
-        $this->assertSame('status', $alert->item(0)->attributes->getNamedItem('role')?->nodeValue);
-        $this->assertSame(0, $alertXpath->query('//section[@data-adasi-ag-grid]//*[@data-overpayment-alert]')->length);
-        $this->assertSame(1, $alertXpath->query('//*[@data-overpayment-alert]//a[contains(@href, "overpayment_status=open")]')->length);
+        $openXpath = $this->xpath($this->actingAs($this->finance)->get(route('finance.drp.paid.index'))->assertOk()->getContent());
+        $this->assertSame(0, $openXpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " ui-alert ")]')->length);
         // The References badge is visual; its sr-only sentence carries the count once.
-        $this->assertSame(1, $alertXpath->query('//*[@data-overpayment-count][@aria-hidden="true"]')->length);
+        $this->assertSame(1, $openXpath->query('//*[@data-overpayment-count][@aria-hidden="true"]')->length);
     }
 
     public function test_drp_paid_pinned_totals_follow_qbe_batch_type_and_created_filters(): void
@@ -323,12 +320,7 @@ class GridFirstPR6PagesTest extends TestCase
                 $this->assertSame(1, $xpath->query($grid.'//*[@data-adasi-grid-commands]//a[contains(@href, "'.$path.'")]')->length, "Missing reference [$referenceRoute].");
             }
             $this->assertSame(0, $xpath->query('//form[translate(@method, "post", "POST")="POST"][contains(@action, "/drp")]')->length);
-            if ($routeName === 'purchasing.drp.ga') {
-                // The read-only info alert stays, above the grid.
-                $readOnly = __('finance.copy_review.ga_read_only');
-                $this->assertSame(1, $xpath->query('//*[contains(normalize-space(.), "'.$readOnly.'")][not(*[contains(normalize-space(.), "'.$readOnly.'")])]')->length);
-                $this->assertSame(0, $xpath->query($grid.'//*[contains(normalize-space(.), "'.$readOnly.'")]')->length);
-            }
+            $this->assertSame(0, $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " ui-alert ")]')->length);
         }
     }
 

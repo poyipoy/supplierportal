@@ -19,15 +19,7 @@
 @endphp
 
 <div class="tw:grid tw:gap-3">
-    <x-ui.grid-page-title :title="__('shipments.preshipment.locations_title')">
-        @if($atLimit)
-            <x-slot:status>
-                <x-ui.alert tone="warning" band>
-                    {{ __('shipments.preshipment.location_limit_reached', ['max' => $maxLocations]) }}
-                </x-ui.alert>
-            </x-slot:status>
-        @endif
-    </x-ui.grid-page-title>
+    <x-ui.grid-page-title :title="__('shipments.preshipment.locations_title')" />
 
     <x-ui.ag-grid
         id="goodsLocationsGrid"
@@ -35,6 +27,7 @@
         table-key="supplier.goods_locations"
         :title="__('shipments.preshipment.locations_title')"
         :data-url="route('supplier.goods-locations.grid-data')"
+        :inline-edit-url="\App\Support\PortalPath::routePath('supplier.goods-locations.inline-update', [], request())"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"

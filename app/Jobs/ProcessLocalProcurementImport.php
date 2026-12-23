@@ -9,6 +9,7 @@ use App\Exceptions\Queue\PermanentJobFailure;
 use App\Jobs\Concerns\RetriesWithBackoff;
 use App\Jobs\Middleware\ClassifyJobFailure;
 use App\Models\LocalProcurementImport;
+use App\Services\LocalInvoice\LocalProcurementImportNotifier;
 use App\Services\LocalInvoice\LocalProcurementImportProgress;
 use App\Services\LocalInvoice\LocalProcurementImportService;
 use Illuminate\Bus\Queueable;
@@ -84,6 +85,9 @@ class ProcessLocalProcurementImport implements IdentifiesQueueEntity, ShouldQueu
             ->update(['status' => 'FAILED', 'failure' => __('local_procurement.large_import.failed'), 'finished_at' => now(), 'lease_expires_at' => null]);
         if ($changed && ($import = LocalProcurementImport::find($this->importId))) {
             app(LocalProcurementImportProgress::class)->forget($import);
+            if ($this->stage === 'confirm') {
+                app(LocalProcurementImportNotifier::class)->finished($import->id, 'confirm');
+            }
         }
     }
 }

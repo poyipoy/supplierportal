@@ -33,12 +33,17 @@
     'multiValues' => [],
     'multiLabels' => [],
     'multiple' => false,
+    // Zoom endpoint when the list is not a LookupRegistry entity; must return the same payload.
+    'lookupUrl' => null,
+    // Extra attributes for the submitted input in select and text modes (e.g. data-filter-name).
+    'valueAttributes' => [],
 ])
 
 @php
     $resolvedId = $id ?: 'ui-browse-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6));
     $resolvedMode = in_array($mode, ['select', 'text', 'multi'], true) ? $mode : 'select';
-    $lookupUrl = \App\Support\PortalPath::routePath('ui.lookups.index', ['entity' => $entity]);
+    $lookupUrl = $lookupUrl ?: \App\Support\PortalPath::routePath('ui.lookups.index', ['entity' => $entity]);
+    $valueBag = new \Illuminate\View\ComponentAttributeBag((array) $valueAttributes);
     $normalizedMultiValues = array_values(array_filter(array_map('strval', (array) $multiValues), static fn (string $v): bool => trim($v) !== ''));
     $normalizedMultiLabels = collect((array) $multiLabels)
         ->mapWithKeys(static fn ($lbl, $k): array => [(string) $k => (string) $lbl])
@@ -97,6 +102,7 @@
             id="{{ $resolvedId }}_value"
             value="{{ $value }}"
             data-ui-browse-value
+            {{ $valueBag }}
             @if($disabled) disabled @endif
         >
         <input
@@ -128,6 +134,7 @@
             @if($ariaDescribedby) aria-describedby="{{ $ariaDescribedby }}" @endif
             autocomplete="off"
             data-ui-browse-value
+            {{ $valueBag }}
             data-ui-browse-display
             class="ui-input ui-input--sm ui-browse-field__input {{ $inputClass }}"
         >

@@ -62,8 +62,6 @@
     id="vsBestWorkbench360"
     :company-bar="false"
     :default-ratio="22"
-    :min-ratio="15"
-    :max-ratio="58"
     grid-id="vsBestTable"
     :splitter-label="__('purchasing.comparison_analytics.resize_panes')"
     class="ui-comparison-workbench"

@@ -1,5 +1,6 @@
 /**
- * Movable modals (Infor LN): drag a centered `dialog.ui-native-dialog` by its `.modal-header`.
+ * Movable modals (Infor LN): drag a centered dialog by its title bar. Covers native `<dialog>`
+ * modals (document, lookup/zoom, grid personalize and guard) and the Alpine `x-ui.dialog` panel.
  *
  * - Pointer Events + pointer capture; the offset is a CSS `translate` (custom properties), so the
  *   dialog's own centering and max-height rules stay untouched. Only applied while
@@ -7,11 +8,18 @@
  * - The header always stays on screen; double-clicking it re-centers the dialog. Moving is optional
  *   (the content is fully usable centered), so it is the only non-drag path needed (WCAG 2.5.7).
  * - Off on viewports narrower than 48rem, on drawers, and on header controls (close, menus, inputs).
- * - Every close resets the position, so each open starts centered.
+ * - Each open starts centered: native dialogs reset on `close`, `x-ui.dialog` on `open-ui-dialog`.
  */
 
 export const DRAG_MIN_VIEWPORT_QUERY = '(min-width: 48rem)';
-const HEADER_SELECTOR = 'dialog.ui-native-dialog[open] .modal-dialog .modal-header';
+const HEADER_SELECTOR = [
+    'dialog.ui-native-dialog[open] .modal-dialog .modal-header',
+    'dialog[open] .ui-lookup-modal__header',
+    'dialog[open] .ui-ag-personalize-dialog__header',
+    'dialog[open] .ui-ag-inline-guard-dialog__header',
+    '[data-ui-dialog] [role="dialog"] > header',
+].join(', ');
+const SURFACE_SELECTOR = 'dialog, [data-ui-dialog] [role="dialog"]';
 const INTERACTIVE_SELECTOR = 'a, button, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [contenteditable], [data-ui-dropdown-trigger], [data-ui-modal-close]';
 const VISIBLE_HEADER_PX = 96;
 
@@ -33,7 +41,7 @@ export function resetDialogPosition(dialog) {
 
 function dragTarget(event) {
     const header = event.target?.closest?.(HEADER_SELECTOR);
-    const dialog = header?.closest?.('dialog.ui-native-dialog');
+    const dialog = header?.closest?.(SURFACE_SELECTOR);
     if (!header || !dialog || dialog.hasAttribute('data-ui-drawer')) return null;
     const control = event.target.closest(INTERACTIVE_SELECTOR);
     if (control && header.contains(control)) return null;
@@ -97,10 +105,17 @@ export function bootDialogDrag(doc = typeof document !== 'undefined' ? document 
 
     // Each open starts centered; a narrow viewport never keeps an offset.
     doc.addEventListener('close', (event) => {
-        if (event.target?.matches?.('dialog.ui-native-dialog')) resetDialogPosition(event.target);
+        if (event.target?.matches?.('dialog')) resetDialogPosition(event.target);
     }, true);
+    // `x-ui.dialog` has no native close event, and resetting mid-leave would make the panel jump.
+    win.addEventListener('open-ui-dialog', (event) => {
+        const name = event.detail?.name ?? event.detail;
+        doc.querySelectorAll('[data-ui-dialog] [role="dialog"][data-dialog-moved]').forEach((panel) => {
+            if (panel.closest('[data-ui-dialog]')?.getAttribute('data-ui-dialog') === name) resetDialogPosition(panel);
+        });
+    });
     win.addEventListener('resize', () => {
         if (wideEnough()) return;
-        doc.querySelectorAll('dialog.ui-native-dialog[data-dialog-moved]').forEach(resetDialogPosition);
+        doc.querySelectorAll('[data-dialog-moved]').forEach(resetDialogPosition);
     });
 }

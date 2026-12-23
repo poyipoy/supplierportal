@@ -18,7 +18,7 @@
         </div>
     @endunless
 
-    <a href="{{ $approved ? route('login') : route('supplier.register') }}" class="ui-focus-ring tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:bg-primary tw:px-4 tw:py-2.5 tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:no-underline">
+    <a href="{{ $approved ? route('login') : route('supplier.register') }}" class="ui-focus-ring tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:bg-button-primary tw:px-4 tw:py-2.5 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:no-underline tw:hover:bg-button-primary-hover">
         <x-ui.icon :name="$approved ? 'log-in' : 'refresh-cw'" size="sm" />
         {{ $approved ? __('registration.proceed_login') : __('registration.register_again') }}
     </a>

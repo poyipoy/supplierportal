@@ -83,8 +83,14 @@ class DepartmentService
         }
     }
 
-    public function update(Department $department, string $name, ?int $headEmployeeId, User $actor, ?string $deptHeadApprovalMode = null): Department
-    {
+    public function update(
+        Department $department,
+        string $name,
+        ?int $headEmployeeId,
+        User $actor,
+        ?string $deptHeadApprovalMode = null,
+        bool $skipUnchangedHeadValidation = false,
+    ): Department {
         $normalized = Department::normalizeName($name);
         if ($normalized === '') {
             throw ValidationException::withMessages([
@@ -93,7 +99,7 @@ class DepartmentService
         }
 
         try {
-            return DB::transaction(function () use ($department, $normalized, $headEmployeeId, $actor, $deptHeadApprovalMode): Department {
+            return DB::transaction(function () use ($department, $normalized, $headEmployeeId, $actor, $deptHeadApprovalMode, $skipUnchangedHeadValidation): Department {
                 // Lock order: departments first, then employees.
                 $locked = Department::query()
                     ->whereKey($department->id)
@@ -112,7 +118,8 @@ class DepartmentService
                     ]);
                 }
 
-                if ($headEmployeeId !== null) {
+                $currentHeadId = $locked->head_employee_id !== null ? (int) $locked->head_employee_id : null;
+                if ($headEmployeeId !== null && ! ($skipUnchangedHeadValidation && $headEmployeeId === $currentHeadId)) {
                     $head = Employee::query()
                         ->with('user')
                         ->whereKey($headEmployeeId)

@@ -111,7 +111,7 @@ class HistoricalBenchmarkTemplateExport implements WithMultipleSheets
                         ['supplier_name', 'Yes', 'Text (max 255 chars)', 'Supplier company name. Auto-links to registered Import Supplier if exact company name matches.'],
                         ['material_code', 'Yes', 'Active Material Master code/alias', 'Must match an active Material Master code or registered alias exactly.'],
                         ['shape', 'Yes', 'Flat | Round | Hollow', 'Material shape. Determines key_dimension meaning (Flat = thickness, Round/Hollow = outer diameter).'],
-                        ['key_dimension', 'Yes', 'Positive decimal in mm (> 0)', 'Thickness (mm) for Flat; Outer Diameter (mm) for Round or Hollow. Rounded up via CEIL() for rule matching.'],
+                        ['key_dimension', 'Yes', 'Positive decimal in mm (> 0)', 'Thickness (mm) for Flat, or Outer Diameter (mm) for Round or Hollow. Rounded up via CEIL() for rule matching.'],
                         ['ordered_weight_kg', 'Yes', 'Positive decimal in kg (> 0)', 'Ordered weight in kilograms used as weight in KG-weighted average benchmark calculation.'],
                         ['currency', 'Yes', 'IDR | USD | JPY | CNY', 'Original transaction currency. Converted dynamically via Annual Exchange Rates by PO year.'],
                         ['price_per_kg', 'Yes', 'Positive decimal (> 0)', 'Unit price per kilogram in the original transaction currency.'],

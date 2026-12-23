@@ -14,7 +14,7 @@ return [
     'series.lowest' => 'Terendah',
     'series.lowest_price' => 'Harga terendah',
     'series.highest_price' => 'Harga tertinggi',
-    'qc.ok_rate' => 'Tingkat lolos',
+    'qc.ok_rate' => 'Tingkat Lolos',
     'qc.ok_rate_detail' => ':ok dari :total inspeksi lolos QC.',
     'qc.proportion' => 'OK :ok_percent, NG :ng_percent',
     'dialog' => [

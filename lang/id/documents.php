@@ -182,7 +182,7 @@ return [
         'invalid_row_payload' => 'Data baris dokumen pengiriman tidak valid.',
         'duplicate_shipment_row' => 'Setiap pengiriman hanya boleh dipilih satu kali dalam satu permintaan.',
         'legacy_endpoint_blocked' => 'Purchase order ini menggunakan dokumen kepabeanan berbasis pengiriman. Pilih dokumen pengiriman secara spesifik untuk memperbarui status.',
-        'batch_refused_stale' => 'Satu atau lebih dokumen pengiriman berubah saat Anda meninjaunya. Tidak ada perubahan yang disimpan; periksa daftar terbaru lalu coba lagi.',
+        'batch_refused_stale' => 'Satu atau lebih dokumen pengiriman berubah saat Anda meninjaunya. Tidak ada perubahan yang disimpan. Periksa daftar terbaru lalu coba lagi.',
         'batch_refused_invalid' => 'Satu atau lebih dokumen pengiriman yang dipilih tidak dapat diubah ke status tujuan. Tidak ada perubahan yang disimpan.',
         'updated_success' => 'Status dokumen pengiriman diperbarui (:updated diperbarui, :skipped tetap).',
         'waiting_for_shipment' => 'Menunggu pengiriman dari supplier',

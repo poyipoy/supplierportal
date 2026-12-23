@@ -7,10 +7,12 @@ use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\AuthAuditLogController;
 use App\Http\Controllers\Admin\ExchangeRateController;
 use App\Http\Controllers\Admin\HsCodeRuleController;
+use App\Http\Controllers\Admin\LocalImportHealthController;
 use App\Http\Controllers\Admin\MaintenanceController;
 use App\Http\Controllers\Admin\MaterialHsCodeController;
 use App\Http\Controllers\Admin\MaterialMasterController;
 use App\Http\Controllers\Admin\MenuAccessController;
+use App\Http\Controllers\Admin\NegotiationSettingController;
 use App\Http\Controllers\Admin\PurchaseRequisitionController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserTwoFactorController;
@@ -34,8 +36,10 @@ use App\Http\Controllers\Auth\SupplierRegistrationController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\ContextSmartPanelController;
 use App\Http\Controllers\ConversationMessageController;
+use App\Http\Controllers\ConversationParticipantController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\ExportDefinitionController;
+use App\Http\Controllers\ExportDocumentLookupController;
 use App\Http\Controllers\ExportDownloadController;
 use App\Http\Controllers\ExportPresetController;
 use App\Http\Controllers\ExportPreviewController;
@@ -73,10 +77,16 @@ use App\Http\Controllers\LocalSupplier\InvoiceController as LocalSupplierInvoice
 use App\Http\Controllers\LocalSupplier\PurchaseOrderController as LocalSupplierPurchaseOrderController;
 use App\Http\Controllers\LocalSupplier\SupplierAuditController as LocalSupplierAuditController;
 use App\Http\Controllers\LocalSupplier\VendorProfileController;
+use App\Http\Controllers\NegotiationApprovalController;
+use App\Http\Controllers\NegotiationController;
+use App\Http\Controllers\NegotiationDecisionController;
+use App\Http\Controllers\NegotiationEvidenceController;
+use App\Http\Controllers\NegotiationOfferController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PortalLegacyPathController;
 use App\Http\Controllers\PortalPageController;
 use App\Http\Controllers\PrintPreviewController;
+use App\Http\Controllers\ProfileAvatarController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Purchasing\AwardConsolidationController;
 use App\Http\Controllers\Purchasing\ConversationController;
@@ -130,6 +140,7 @@ use App\Http\Controllers\UserNotificationPreferenceController;
 use App\Http\Controllers\UserPreferenceController;
 use App\Http\Controllers\UserTableViewController;
 use App\Http\Controllers\VendorLineDetailController;
+use App\Http\Middleware\RequireIdempotencyKey;
 use App\Models\PurchaseRequisition;
 use App\Models\ShipmentDocument;
 use App\Services\MenuAccess\MenuAccessService;
@@ -333,6 +344,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // Employee Master & Account Provisioning (shared with GA)
         Route::get('/employees/grid-data', [EmployeeController::class, 'gridData'])->middleware('no-store')->name('employees.grid-data');
+        Route::patch('/employees/inline', [EmployeeController::class, 'inlineUpdate'])->middleware(['throttle:30,1', 'no-store'])->name('employees.inline-update');
         Route::resource('employees', EmployeeController::class)->only(['index', 'show', 'store', 'update']);
         Route::post('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
         Route::post('/employees/{employee}/bank-accounts', [EmployeeBankAccountController::class, 'store'])
@@ -355,6 +367,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
+            Route::patch('/inline', 'inlineUpdate')->middleware(['throttle:30,1', 'no-store'])->name('inline-update');
             Route::get('/{department}', 'show')->name('show');
             Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
             Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
@@ -416,6 +429,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::get('/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
                 ->middleware('no-store')
                 ->name('goods-receipts.grid-data');
+            Route::patch('/{purchaseOrder}/goods-receipts/inline', [LocalGoodsReceiptTableController::class, 'inlineUpdate'])
+                ->middleware(['throttle:30,1', 'no-store'])
+                ->name('goods-receipts.inline-update');
             Route::get('/{purchaseOrder}/goods-receipts/{goodsReceipt}', [LocalGoodsReceiptTableController::class, 'show'])
                 ->name('gr.show');
             Route::get('/{purchaseOrder}/satellite', [LocalProcurementController::class, 'satellite'])->name('satellite');
@@ -511,6 +527,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
 
         // Employee Master
         Route::get('/employees/grid-data', [EmployeeController::class, 'gridData'])->middleware('no-store')->name('employees.grid-data');
+        Route::patch('/employees/inline', [EmployeeController::class, 'inlineUpdate'])->middleware(['throttle:30,1', 'no-store'])->name('employees.inline-update');
         Route::resource('employees', EmployeeController::class)->only(['index', 'show', 'store', 'update']);
         Route::post('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
         Route::post('/employees/{employee}/bank-accounts', [EmployeeBankAccountController::class, 'store'])
@@ -644,11 +661,26 @@ Route::prefix(PortalPath::prefix())->group(function () {
         })->name('dashboard');
 
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+        Route::get('/profile/avatar', [ProfileAvatarController::class, 'showSelf'])
+            ->middleware('throttle:180,1')
+            ->name('profile.avatar.show');
+        Route::post('/profile/avatar', [ProfileAvatarController::class, 'store'])
+            ->middleware('throttle:20,1')
+            ->name('profile.avatar.store');
+        Route::delete('/profile/avatar', [ProfileAvatarController::class, 'destroy'])
+            ->middleware('throttle:20,1')
+            ->name('profile.avatar.destroy');
+        Route::get('/users/{user}/avatar', [ProfileAvatarController::class, 'showPeer'])
+            ->middleware('throttle:180,1')
+            ->name('users.avatar.show');
         Route::get('/profile/security', [ProfileController::class, 'security'])
             ->middleware('no-store')->name('profile.security');
         Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::get('/profile/customization', [UserPreferenceController::class, 'edit'])->name('profile.customization');
         Route::patch('/profile/customization', [UserPreferenceController::class, 'update'])->name('profile.customization.update');
+        Route::patch('/profile/theme', [UserPreferenceController::class, 'updateTheme'])
+            ->middleware(['no-store', 'throttle:60,1'])
+            ->name('profile.theme.update');
         Route::delete('/profile/customization', [UserPreferenceController::class, 'reset'])->name('profile.customization.reset');
         Route::patch('/profile/dashboard-layout', [UserPreferenceController::class, 'updateDashboardLayout'])->name('profile.dashboard-layout.update');
         Route::patch('/profile/workspace-shortcuts', [UserPreferenceController::class, 'updateWorkspaceShortcuts'])
@@ -705,6 +737,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::get('/exports/search-suggestions', [ExportSearchSuggestionController::class, 'index'])
                 ->middleware(['throttle:60,1,exports.search-suggestions', 'no-store'])
                 ->name('exports.search-suggestions');
+            Route::get('/exports/document-lookup', [ExportDocumentLookupController::class, 'index'])
+                ->middleware(['throttle:120,1,exports.document-lookup', 'no-store'])
+                ->name('exports.document-lookup');
             Route::get('/exports/definitions/{exportKey}', [ExportDefinitionController::class, 'show'])->middleware('no-store')->name('exports.definitions.show');
             Route::middleware('no-store')->group(function () {
                 Route::get('/export-presets', [ExportPresetController::class, 'index'])->name('export-presets.index');
@@ -730,27 +765,51 @@ Route::prefix(PortalPath::prefix())->group(function () {
         });
 
         // Conversations (Shared)
-        Route::get('/conversations/drawer', [ConversationMessageController::class, 'drawerIndex'])->name('conversations.drawer.index');
-        Route::get('/conversations/{id}/drawer', [ConversationMessageController::class, 'drawerShow'])->name('conversations.drawer.show');
-        Route::post('/conversations/{id}/messages', [ConversationMessageController::class, 'store'])
-            ->middleware('throttle:60,1')
-            ->name('conversations.messages.store');
-        Route::post('/conversations/{id}/quick-action', [ConversationMessageController::class, 'quickAction'])
-            ->middleware('throttle:60,1')
-            ->name('conversations.quick-action');
-        Route::post('/conversations/{id}/read', [ConversationMessageController::class, 'markRead'])->name('conversations.read');
-        Route::post('/conversations/{id}/mute', [ConversationMessageController::class, 'mute'])
-            ->middleware('throttle:60,1')
-            ->name('conversations.mute');
-        Route::delete('/conversations/{id}/mute', [ConversationMessageController::class, 'unmute'])
-            ->middleware('throttle:60,1')
-            ->name('conversations.unmute');
-        Route::post('/conversations/{id}/unmute', [ConversationMessageController::class, 'unmute'])
-            ->middleware('throttle:60,1')
-            ->name('conversations.unmute.post');
-        Route::get('/conversations/{id}/messages/latest', [ConversationMessageController::class, 'latest'])->name('conversations.messages.latest');
-        Route::get('/conversations/{id}/messages/older', [ConversationMessageController::class, 'older'])->name('conversations.messages.older');
-        Route::get('/conversations/unread-count', [ConversationMessageController::class, 'unreadCount'])->name('conversations.unread-count');
+        Route::middleware(['role:purchasing', 'throttle:20,1', RequireIdempotencyKey::class])
+            ->prefix('negotiations')->name('negotiations.')->group(function () {
+                Route::post('/{negotiation}/decisions', [NegotiationDecisionController::class, 'store'])->name('decisions.store');
+                Route::post('/{negotiation}/revision-requests', [NegotiationDecisionController::class, 'requestRevision'])->name('revision-requests.store');
+                Route::post('/{negotiation}/counter-offers', [NegotiationOfferController::class, 'counter'])->name('counter-offers.store');
+                Route::post('/{negotiation}/approvals', [NegotiationApprovalController::class, 'store'])->name('approvals.store');
+            });
+        Route::post('/negotiations/{negotiation}/counter-responses', [NegotiationOfferController::class, 'respond'])
+            ->middleware(['role:supplier', 'supplier.scope:import', 'throttle:20,1', RequireIdempotencyKey::class])->name('negotiations.counter-responses.store');
+        Route::post('/negotiations/{negotiation}/evidence', [NegotiationEvidenceController::class, 'store'])
+            ->middleware(['role:admin,purchasing,supplier', 'no-store'])->name('negotiations.evidence.store');
+        Route::middleware('role:purchasing,supplier')->group(function () {
+            Route::get('/conversations/drawer', [ConversationMessageController::class, 'drawerIndex'])->name('conversations.drawer.index');
+            Route::get('/conversations/{id}/drawer', [ConversationMessageController::class, 'drawerShow'])->name('conversations.drawer.show');
+            Route::post('/conversations/{id}/messages', [ConversationMessageController::class, 'store'])
+                ->middleware('throttle:60,1')
+                ->name('conversations.messages.store');
+            Route::post('/conversations/{id}/quick-action', [ConversationMessageController::class, 'quickAction'])
+                ->middleware('throttle:60,1')
+                ->name('conversations.quick-action');
+            Route::post('/conversations/{id}/read', [ConversationMessageController::class, 'markRead'])->name('conversations.read');
+            Route::post('/conversations/{id}/mute', [ConversationMessageController::class, 'mute'])
+                ->middleware('throttle:60,1')
+                ->name('conversations.mute');
+            Route::delete('/conversations/{id}/mute', [ConversationMessageController::class, 'unmute'])
+                ->middleware('throttle:60,1')
+                ->name('conversations.unmute');
+            Route::post('/conversations/{id}/unmute', [ConversationMessageController::class, 'unmute'])
+                ->middleware('throttle:60,1')
+                ->name('conversations.unmute.post');
+            Route::get('/conversations/{id}/messages/latest', [ConversationMessageController::class, 'latest'])
+                ->middleware('throttle:conversations.poll')
+                ->name('conversations.messages.latest');
+            Route::get('/conversations/{id}/messages/older', [ConversationMessageController::class, 'older'])->name('conversations.messages.older');
+            Route::get('/conversations/{id}/messages/search', [ConversationMessageController::class, 'search'])->middleware('no-store')->name('conversations.messages.search');
+            Route::get('/conversations/{id}/attachments', [ConversationMessageController::class, 'attachmentIndex'])->middleware('no-store')->name('conversations.attachments.index');
+            Route::middleware(['role:purchasing,supplier', 'no-store', 'throttle:120,1'])->prefix('negotiations')->name('negotiations.')->group(function () {
+                Route::get('/{negotiation}/state', [NegotiationController::class, 'state'])->name('state');
+                Route::get('/{negotiation}/versions', [NegotiationController::class, 'versions'])->name('versions.index');
+                Route::get('/{negotiation}/versions/compare', [NegotiationController::class, 'compare'])->name('versions.compare');
+            });
+            Route::post('/conversations/{id}/participants', [ConversationParticipantController::class, 'store'])->middleware(['role:purchasing', 'no-store', 'throttle:20,1'])->name('conversations.participants.store');
+            Route::delete('/conversations/{id}/participants/{participant}', [ConversationParticipantController::class, 'destroy'])->middleware(['role:purchasing', 'no-store', 'throttle:20,1'])->name('conversations.participants.destroy');
+            Route::get('/conversations/unread-count', [ConversationMessageController::class, 'unreadCount'])->name('conversations.unread-count');
+        });
     });
 
     /*
@@ -759,18 +818,28 @@ Route::prefix(PortalPath::prefix())->group(function () {
     |--------------------------------------------------------------------------
     */
     Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
+        Route::get('/negotiations', [App\Http\Controllers\Admin\NegotiationEvidenceController::class, 'index'])->name('negotiations.index');
+        Route::get('/negotiations/grid-data', [App\Http\Controllers\Admin\NegotiationEvidenceController::class, 'gridData'])->middleware('no-store')->name('negotiations.grid-data');
+        Route::get('/negotiation-settings', [NegotiationSettingController::class, 'edit'])->middleware('password.confirm')->name('negotiation-settings.edit');
+        Route::put('/negotiation-settings', [NegotiationSettingController::class, 'update'])->middleware(['password.confirm', 'throttle:30,1'])->name('negotiation-settings.update');
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
         Route::get('/material-hs-code', [MaterialHsCodeController::class, 'index'])->name('material-hs-code.index');
         Route::get('/master-data-quality', [MaterialHsCodeController::class, 'quality'])->name('master-data-quality.index');
         Route::get('/material-masters/grid-data', [MaterialMasterController::class, 'gridData'])
             ->middleware('no-store')
             ->name('material-masters.grid-data');
+        Route::patch('/material-masters/inline', [MaterialMasterController::class, 'inlineUpdate'])
+            ->middleware(['throttle:30,1', 'no-store'])
+            ->name('material-masters.inline-update');
         Route::post('/material-masters', [MaterialMasterController::class, 'store'])->name('material-masters.store');
         Route::put('/material-masters/{materialMaster}', [MaterialMasterController::class, 'update'])->name('material-masters.update');
         Route::patch('/material-masters/{materialMaster}/status', [MaterialMasterController::class, 'status'])->name('material-masters.status');
         Route::get('/hs-code-rules/grid-data', [HsCodeRuleController::class, 'gridData'])
             ->middleware('no-store')
             ->name('hs-code-rules.grid-data');
+        Route::patch('/hs-code-rules/inline', [HsCodeRuleController::class, 'inlineUpdate'])
+            ->middleware(['throttle:30,1', 'no-store'])
+            ->name('hs-code-rules.inline-update');
         Route::post('/hs-code-rules', [HsCodeRuleController::class, 'store'])->name('hs-code-rules.store');
         Route::put('/hs-code-rules/{hsCodeRule}', [HsCodeRuleController::class, 'update'])->name('hs-code-rules.update');
         Route::patch('/hs-code-rules/{hsCodeRule}/status', [HsCodeRuleController::class, 'status'])->name('hs-code-rules.status');
@@ -820,6 +889,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
+            Route::patch('/inline', 'inlineUpdate')->middleware(['throttle:30,1', 'no-store'])->name('inline-update');
             Route::get('/{department}', 'show')->name('show');
             Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
             Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
@@ -835,6 +905,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->name('announcements.grid-data');
         Route::resource('announcements', AnnouncementController::class);
         Route::post('/announcements/{announcement}/toggle-publish', [AnnouncementController::class, 'togglePublish'])->name('announcements.toggle-publish');
+
+        // PO/GR import queue and recent worker measurements (read-only).
+        Route::get('/import-health', [LocalImportHealthController::class, 'index'])->middleware('no-store')->name('import-health.index');
 
         // Supplier Portal maintenance (Global / Module). The detail page also opens soft-deleted records.
         Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');
@@ -891,6 +964,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/material-masters/grid-data', [MaterialMasterController::class, 'gridData'])
             ->middleware('no-store')
             ->name('material-masters.grid-data');
+        Route::patch('/material-masters/inline', [MaterialMasterController::class, 'inlineUpdate'])
+            ->middleware(['throttle:30,1', 'no-store'])
+            ->name('material-masters.inline-update');
         Route::post('/material-masters', [MaterialMasterController::class, 'store'])->name('material-masters.store');
         Route::put('/material-masters/{materialMaster}', [MaterialMasterController::class, 'update'])->name('material-masters.update');
         Route::patch('/material-masters/{materialMaster}/status', [MaterialMasterController::class, 'status'])->name('material-masters.status');
@@ -898,6 +974,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/hs-code-rules/grid-data', [HsCodeRuleController::class, 'gridData'])
             ->middleware('no-store')
             ->name('hs-code-rules.grid-data');
+        Route::patch('/hs-code-rules/inline', [HsCodeRuleController::class, 'inlineUpdate'])
+            ->middleware(['throttle:30,1', 'no-store'])
+            ->name('hs-code-rules.inline-update');
         Route::post('/hs-code-rules', [HsCodeRuleController::class, 'store'])->name('hs-code-rules.store');
         Route::put('/hs-code-rules/{hsCodeRule}', [HsCodeRuleController::class, 'update'])->name('hs-code-rules.update');
         Route::patch('/hs-code-rules/{hsCodeRule}/status', [HsCodeRuleController::class, 'status'])->name('hs-code-rules.status');
@@ -929,6 +1008,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::prefix('departments')->name('departments.')->controller(DepartmentController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
+            Route::patch('/inline', 'inlineUpdate')->middleware(['throttle:30,1', 'no-store'])->name('inline-update');
             Route::get('/{department}', 'show')->name('show');
             Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
             Route::put('/{department}', 'update')->middleware('throttle:30,1')->name('update');
@@ -950,6 +1030,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/periods/grid-data', [PeriodController::class, 'gridData'])
             ->middleware('no-store')
             ->name('periods.grid-data');
+        Route::patch('/periods/inline', [PeriodController::class, 'inlineUpdate'])
+            ->middleware(['throttle:30,1', 'no-store'])
+            ->name('periods.inline-update');
         Route::resource('periods', PeriodController::class)->only(['index', 'store', 'update']);
 
         Route::get('/material-masters/search', MaterialMasterSearchController::class)
@@ -1150,6 +1233,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
             Route::get('/{purchaseOrder}/goods-receipts/grid-data', [LocalGoodsReceiptTableController::class, 'gridData'])
                 ->middleware('no-store')
                 ->name('goods-receipts.grid-data');
+            Route::patch('/{purchaseOrder}/goods-receipts/inline', [LocalGoodsReceiptTableController::class, 'inlineUpdate'])
+                ->middleware(['throttle:30,1', 'no-store'])
+                ->name('goods-receipts.inline-update');
             Route::get('/{purchaseOrder}/goods-receipts/{goodsReceipt}', [LocalGoodsReceiptTableController::class, 'show'])
                 ->name('gr.show');
             Route::get('/{purchaseOrder}/satellite', 'satellite')->name('satellite');
@@ -1255,6 +1341,7 @@ Route::prefix(PortalPath::prefix())->group(function () {
             ->name('quotations.availability');
         Route::get('/quotations/{pr_id}/create', [QuotationController::class, 'create'])->name('quotations.create');
         Route::post('/quotations/{pr_id}', [QuotationController::class, 'store'])->name('quotations.store');
+        Route::post('/quotations/{quotation}/conversation', [ConversationParticipantController::class, 'start'])->middleware(['no-store', 'throttle:20,1'])->name('conversations.start');
         Route::resource('quotations', QuotationController::class)->only(['index', 'show']);
         Route::get('/requests', [PurchasingRequestController::class, 'index'])->name('requests.index');
         Route::get('/requests/grid-data', [PurchasingRequestController::class, 'gridData'])
@@ -1293,6 +1380,9 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::get('/goods-locations/grid-data', [GoodsLocationController::class, 'gridData'])
             ->middleware('no-store')
             ->name('goods-locations.grid-data');
+        Route::patch('/goods-locations/inline', [GoodsLocationController::class, 'inlineUpdate'])
+            ->middleware(['throttle:30,1', 'no-store'])
+            ->name('goods-locations.inline-update');
         Route::get('/goods-locations/options', [GoodsLocationController::class, 'options'])
             ->middleware('throttle:60,1')
             ->name('goods-locations.options');
@@ -1352,24 +1442,6 @@ Route::prefix(PortalPath::prefix())->group(function () {
         Route::post('/inspections/{id}/attachments', [QcInspectionController::class, 'storeAttachments'])->name('inspections.attachments.store');
         Route::get('/inspections', [QcInspectionController::class, 'index'])->name('inspections.index');
         Route::match(['get', 'post'], '/export/inspections', [QcExportController::class, 'inspections'])->name('export.inspections');
-
-        // Self-service Claim Voucher for QC staff
-        Route::prefix('claims')->name('claims.')->controller(SelfServiceClaimController::class)->group(function () {
-            Route::get('/', 'index')->name('index');
-            Route::get('/grid-data', 'gridData')->middleware('no-store')->name('grid-data');
-            Route::get('/create', 'create')->name('create');
-            Route::post('/', 'store')->name('store');
-            Route::get('/relations/search', 'relationSuggestions')->name('relations.search');
-            Route::get('/drafts/{draft}/edit', 'editDraft')->name('drafts.edit');
-            Route::delete('/drafts/{draft}', 'destroyDraft')->name('drafts.destroy');
-            Route::get('/drafts/{draft}/documents/{draftDocument}', 'showDraftDocument')->name('drafts.documents.show');
-            Route::get('/{claim}', 'show')->name('show');
-            Route::post('/{claim}/resubmit', 'resubmit')->name('resubmit');
-            Route::get('/{claim}/voucher/print', 'printVoucher')->name('voucher.print');
-            Route::get('/{claim}/settlement', [AdvanceSettlementController::class, 'create'])->name('settlement.create');
-            Route::post('/{claim}/settlement', [AdvanceSettlementController::class, 'store'])->name('settlement.store');
-            Route::delete('/{claim}/settlement/draft', [AdvanceSettlementController::class, 'destroyDraft'])->name('settlement.draft.destroy');
-        });
     });
 
     /*

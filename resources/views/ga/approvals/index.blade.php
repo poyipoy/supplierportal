@@ -6,14 +6,6 @@
 <div class="tw:grid tw:gap-3 tw:pb-12">
     <x-ui.grid-page-title :title="__('ga.ga_approval.heading')" />
 
-    @if(session('success'))
-        <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
-    @endif
-
-    @if(session('error'))
-        <x-ui.alert tone="error">{{ session('error') }}</x-ui.alert>
-    @endif
-
     {{-- Server-navigated section tabs (links + aria-current, not a WAI-ARIA tablist): only the table region below is swapped. --}}
     <div id="gaApprovalsTabsContainer" class="tw:grid tw:min-w-0 tw:gap-3" data-server-tabs-container>
         <x-ui.server-tab-nav :label="__('ga.ga_approval.tabs.aria_label')">

@@ -309,7 +309,7 @@
                                 @endif
 
                                 @if($latestAtt)
-                                    <a href="{{ route('attachments.show', $latestAtt) }}" target="_blank" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $latestAtt->file_name }}" data-ui-tooltip-when="overflow">
+                                    <a href="{{ route('attachments.show', $latestAtt) }}" data-pdf-preview class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $latestAtt->file_name }}" data-ui-tooltip-when="overflow">
                                         <x-ui.icon name="file-text" size="sm" />
                                         <span class="tw:truncate" style="max-width: 170px;" data-ui-tooltip-measure>
                                             {{ $latestAtt->file_name }}

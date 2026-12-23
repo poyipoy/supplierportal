@@ -16,6 +16,9 @@ class LocalProcurementImport extends Model
 
     public const KINDS = ['PO', 'GR'];
 
+    /** Work the imports worker still has to finish, including the stage it is running now. */
+    public const QUEUE_WORK = ['QUEUED', 'READING', 'VALIDATING', 'IMPORTING'];
+
     protected $fillable = [
         'user_id',
         'kind',
@@ -35,6 +38,8 @@ class LocalProcurementImport extends Model
         'expires_at',
         'finished_at',
         'cleaned_at',
+        'queued_at',
+        'stage_metrics',
         'created_at',
         'updated_at',
     ];
@@ -48,7 +53,8 @@ class LocalProcurementImport extends Model
     protected function casts(): array
     {
         return ['summary' => 'array', 'warnings' => 'array', 'lease_expires_at' => 'datetime',
-            'expires_at' => 'datetime', 'finished_at' => 'datetime', 'cleaned_at' => 'datetime'];
+            'expires_at' => 'datetime', 'finished_at' => 'datetime', 'cleaned_at' => 'datetime',
+            'queued_at' => 'datetime', 'stage_metrics' => 'array'];
     }
 
     public function attachments(): MorphMany

@@ -10,6 +10,7 @@
  */
 
 import { cloneGridIcon, formatTemplate, isSafeGridUrl, isSameOriginGridUrl } from './adasi-ag-dom.js';
+import { classifyPortalDocumentAction } from '../document-url-classifier.js';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const ACTION_TONE_CLASSES = Object.freeze({
@@ -252,10 +253,42 @@ function buildActionControl(action, { rowData, rowContext, isMenuItem, iconOnly 
         }
     } else {
         el.setAttribute('href', action.url);
-        if (action.target === '_blank') {
+        const sameOrigin = isSameOriginGridUrl(action.url, win);
+        const docActionKind = sameOrigin
+            ? classifyPortalDocumentAction(action.url, {
+                key: action.key,
+                icon: action.icon,
+                origin: win?.location?.origin,
+            })
+            : null;
+
+        if (docActionKind === 'download') {
+            el.setAttribute('data-download-file', 'true');
+            el.addEventListener('click', (event) => {
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                }
+                if (typeof win?.AdasiLoader?.download === 'function') {
+                    event.preventDefault();
+                    win.AdasiLoader.download(el);
+                }
+            });
+        } else if (docActionKind === 'preview') {
+            el.setAttribute('data-pdf-preview', 'true');
+            el.addEventListener('click', (event) => {
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                }
+                if (typeof win?.AdasiPdfViewer?.openDocumentPreview === 'function') {
+                    event.preventDefault();
+                    const title = [visibleLabel, rowContext].filter(Boolean).join(' — ') || visibleLabel || rowContext;
+                    void win.AdasiPdfViewer.openDocumentPreview({ url: action.url, title });
+                }
+            });
+        } else if (action.target === '_blank') {
             el.setAttribute('target', '_blank');
             el.setAttribute('rel', 'noopener noreferrer');
-        } else if (typeof win?.AdasiNavigateUrl === 'function' && isSameOriginGridUrl(action.url, win)) {
+        } else if (typeof win?.AdasiNavigateUrl === 'function' && sameOrigin) {
             el.addEventListener('click', (event) => {
                 if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                     return;
@@ -361,10 +394,10 @@ export function createActionsCellElement({
     const skipped = Array.isArray(skipKeys) && skipKeys.length > 0 ? new Set(skipKeys.map(String)) : null;
     const safeActions = rawActions.filter((a) => a && typeof a === 'object' && isSafeGridUrl(a.url)
         && !(skipped && skipped.has(String(a.key || ''))));
-    const smartPanelUrl = typeof rowData?.meta?.smart_panel_url === 'string' && isSafeGridUrl(rowData.meta.smart_panel_url)
+    const smartPanelUrl = typeof rowData?.meta?.smart_panel_url === 'string' && isSameOriginGridUrl(rowData.meta.smart_panel_url, win)
         ? rowData.meta.smart_panel_url
         : null;
-    const previewUrl = typeof rowData?.meta?.items_preview_url === 'string' && isSafeGridUrl(rowData.meta.items_preview_url)
+    const previewUrl = typeof rowData?.meta?.items_preview_url === 'string' && isSameOriginGridUrl(rowData.meta.items_preview_url, win)
         ? rowData.meta.items_preview_url
         : null;
 

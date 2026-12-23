@@ -14,6 +14,7 @@
 import { formatTemplate, isSafeGridUrl } from './adasi-ag-dom.js';
 import { resolveWorkspaceShell } from './adasi-ag-toolbar.js';
 import { putPrintJob } from '../print-job-store.js';
+import { openBlobPreview } from '../pdf-viewer.js';
 
 export const MAX_PRINT_DOCUMENTS = 50;
 export const MAX_PRINT_ROWS = 500;
@@ -317,6 +318,9 @@ export function createGridPrintController({
                 credentials: 'same-origin',
                 headers: { Accept: 'application/pdf', 'X-Requested-With': 'XMLHttpRequest' },
             });
+            if (response.status === 401 || response.status === 419) {
+                win?.AdasiSessionSync?.handleActionResponse?.(response);
+            }
             if (!response.ok || !isPdfResponse(response)) {
                 throw new Error(formatTemplate(t.document_failed, { status: response.status }));
             }
@@ -339,11 +343,14 @@ export function createGridPrintController({
             },
             body: JSON.stringify(buildListReportPayload({ rows, columns, options, title })),
         });
+        if (response.status === 401 || response.status === 419) {
+            win?.AdasiSessionSync?.handleActionResponse?.(response);
+        }
         if (!response.ok || !isPdfResponse(response)) throw new Error(t.failed);
         return new Uint8Array(await response.arrayBuffer());
     };
 
-    const deliver = (bytes, { device, title, popup }) => {
+    const deliver = async (bytes, { device, title }) => {
         const filename = `${slugify(title)}.pdf`;
         if (device === 'download') {
             const url = win.URL.createObjectURL(new win.Blob([bytes], { type: 'application/pdf' }));
@@ -359,17 +366,16 @@ export function createGridPrintController({
             return true;
         }
         const jobId = putPrintJob(win, bytes, { title, filename });
-        if (!jobId) return false;
-        const target = new URL(config.previewUrl.replace(JOB_PLACEHOLDER, jobId), win.location.href);
-        target.searchParams.set('title', title);
-        const label = formatTemplate(t.tab_label, { title });
-        const shell = resolveWorkspaceShell(win);
-        if (shell && typeof shell.openChildFrame === 'function' && shell.openChildFrame(win, target.toString(), label)) return true;
-        if (popup && !popup.closed) {
-            popup.location.href = target.toString();
-            return true;
+        if (jobId) {
+            const target = new URL(config.previewUrl.replace(JOB_PLACEHOLDER, jobId), win.location.href);
+            target.searchParams.set('title', title);
+            const label = formatTemplate(t.tab_label, { title });
+            const shell = resolveWorkspaceShell(win);
+            if (shell && typeof shell.openChildFrame === 'function' && shell.openChildFrame(win, target.toString(), label)) {
+                return true;
+            }
         }
-        return Boolean(win.open(target.toString(), '_blank'));
+        return openBlobPreview({ bytes, title, filename, mimeType: 'application/pdf' }, win);
     };
 
     const run = async (mode) => {
@@ -384,20 +390,17 @@ export function createGridPrintController({
             return false;
         }
         const title = baseTitle || t.title_generic || 'Print';
-        // Without the workspace shell, open the tab inside the click so popup blockers allow it.
-        const popup = device === 'preview' && !resolveWorkspaceShell(win) ? win.open('', '_blank') : null;
         setBusy(true);
         try {
             const bytes = isDocument
                 ? await mergePdfDocuments(await fetchDocuments(documents.urls), { title })
                 : await fetchListReport(options, title);
-            if (!deliver(bytes, { device, title, popup })) throw new Error(t.failed);
+            if (!(await deliver(bytes, { device, title }))) throw new Error(t.failed);
             setStatus('');
             announce(device === 'download' ? t.download_started : formatTemplate(t.tab_label, { title }));
             close();
             return true;
         } catch (error) {
-            popup?.close?.();
             const message = error?.message && !/^HTTP \d+$/.test(error.message) ? error.message : t.failed;
             setStatus(message);
             win.AdasiToast?.error?.(message);

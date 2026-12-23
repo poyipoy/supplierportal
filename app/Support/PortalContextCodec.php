@@ -36,6 +36,9 @@ final class PortalContextCodec
     /** @var list<string> */
     public const PLAIN_INT_KEYS = ['announcement', 'period_id'];
 
+    /** @var list<string> */
+    public const BOOLEAN_FLAG_KEYS = ['download', 'inline'];
+
     /**
      * Opaque client-generated tokens (not record ids). Validated by shape only and
      * never hashid-decoded; the shape mirrors the route `where()` constraint.
@@ -874,6 +877,10 @@ final class PortalContextCodec
             return preg_match(self::TOKEN_PATTERN, $value) === 1;
         }
 
+        if (in_array($key, self::BOOLEAN_FLAG_KEYS, true)) {
+            return in_array($value, ['0', '1', 'true', 'false'], true);
+        }
+
         $hashedKeys = $entry['hashedKeys'] ?? [];
         if (in_array($key, $hashedKeys, true)) {
             if (preg_match('/\A[A-Za-z0-9]{1,64}\z/', $value) !== 1 || ctype_digit($value)) {
@@ -912,6 +919,14 @@ final class PortalContextCodec
             }
 
             return $value;
+        }
+
+        if (in_array($key, self::BOOLEAN_FLAG_KEYS, true)) {
+            if (! in_array($value, ['0', '1', 'true', 'false'], true)) {
+                throw new HttpException(400, 'Invalid flag parameter.');
+            }
+
+            return in_array($value, ['1', 'true'], true) ? '1' : '0';
         }
 
         $hashedKeys = $entry['hashedKeys'] ?? [];

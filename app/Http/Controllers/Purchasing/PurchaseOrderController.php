@@ -34,6 +34,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\HashidCodec;
 use App\Support\Money;
+use App\Support\Negotiation\NegotiationPresenter;
 use App\Support\NotificationCategory;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
@@ -253,7 +254,6 @@ class PurchaseOrderController extends Controller
                 label: __('purchasing.copy.print_pdf'),
                 url: PortalPath::routePath('shared.pdf.purchase-order', $po, $request),
                 icon: 'printer',
-                target: '_blank',
             );
 
             return GridResponse::row(
@@ -1030,7 +1030,9 @@ class PurchaseOrderController extends Controller
             $po->getRouteKey(),
         );
 
-        return view('purchasing.po.show', compact('po', 'quotationRates', 'completedDocs', 'totalDocs', 'allDocsComplete', 'docProgress', 'itemProjections', 'poProgressSummary', 'customsSummary', 'customsProgress', 'recordNav'));
+        $offerBases = NegotiationPresenter::purchaseOrderOfferBases($po, auth()->user());
+
+        return view('purchasing.po.show', compact('po', 'quotationRates', 'completedDocs', 'totalDocs', 'allDocsComplete', 'docProgress', 'itemProjections', 'poProgressSummary', 'customsSummary', 'customsProgress', 'recordNav', 'offerBases'));
     }
 
     public function showLine(

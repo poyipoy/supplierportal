@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { readCssWithImports } from './helpers/read-css.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const dir = join(root, 'resources', 'css', 'flush');
@@ -62,9 +63,10 @@ function collectRules(file, css) {
 
 const sources = files.map((file) => ({ file, css: stripComments(readFileSync(join(dir, file), 'utf8')) }));
 const rules = sources.flatMap(({ file, css }) => collectRules(file, css));
+const app = readCssWithImports(join(root, 'resources', 'css', 'app.css'));
+const appRules = collectRules('app.css', stripComments(app));
 
 test('flush CSS is imported once from app.css, before the Tailwind utilities', () => {
-    const app = readFileSync(join(root, 'resources', 'css', 'app.css'), 'utf8');
     const imports = app.match(/@import\s+["']\.\/flush\/flush-surface\.css["'];/g) ?? [];
     assert.equal(imports.length, 1);
     const utilities = app.indexOf('@import "tailwindcss/utilities.css"');
@@ -126,7 +128,6 @@ test('F: active internal Blade views contain no unguarded handwritten card chrom
         /two-factor/,
         /^maintenance\//,
         /^notifications\/index\.blade\.php$/,
-        /receipt\.blade\.php$/,
         /_mobile_item_editor/,
         /_material_shape_script/,
         // Uncommitted user comparison/reference-snapshot work intentionally preserved untouched.
@@ -181,6 +182,27 @@ test('F: active internal Blade views contain no unguarded handwritten card chrom
 
     assert.deepEqual(cardChromeViolations, [], 'unguarded top-level handwritten card chrome found');
     assert.deepEqual(gutterViolations, [], 'unguarded centered max-w page gutter found');
+});
+
+test('receipt QR keeps its white paper token across surfaces and themes', () => {
+    const paperDeclarations = appRules.filter((rule) => /--ui-qr-paper\s*:/.test(rule.body));
+    assert.equal(paperDeclarations.length, 1, 'the paper token must be independent of the theme');
+    assert.equal(paperDeclarations[0].prelude, ':root');
+    assert.match(paperDeclarations[0].body, /--ui-qr-paper:\s*#FFFFFF;/i);
+
+    const frameRules = [...appRules, ...rules].filter((rule) => rule.prelude.includes('.ui-receipt-qr__frame'));
+    const frameBackgrounds = frameRules.filter((rule) => /\bbackground(?:-color)?\s*:/.test(rule.body));
+    assert.equal(frameBackgrounds.length, 1);
+    assert.deepEqual(frameBackgrounds[0].atStack, []);
+    assert.match(frameBackgrounds[0].body, /background-color:\s*var\(--ui-qr-paper\);/);
+});
+
+test('receipt print uses a light canvas even when the shell theme is dark', () => {
+    const printCanvas = appRules.find((rule) =>
+        rule.prelude === 'body:has(.local-invoice-receipt)' && rule.atStack.includes('@media print'),
+    );
+    assert.match(printCanvas?.body ?? '', /--ui-workspace-bg:\s*Canvas;/);
+    assert.match(printCanvas?.body ?? '', /color-scheme:\s*light;/);
 });
 
 test('G: WCAG 2.4.11 sticky action-bar height gate and forced-colors active metric indicator', () => {

@@ -164,7 +164,7 @@ return [
         'void_help' => 'Pembatalan mengubah status voucher menjadi Dibatalkan dengan alasan wajib dan jejak audit permanen.',
         'void_confirm_title' => 'Batalkan (Void) Voucher Bayar?',
         'void_confirm_text' => 'Voucher :number akan berstatus Dibatalkan secara permanen. Gunakan Buat Ulang untuk menerbitkan revisi baru.',
-        'bank_preview_missing' => 'Supplier terpilih belum memiliki rekening terverifikasi; verifikasi rekening di Vendor Master atau gunakan Input Manual.',
+        'bank_preview_missing' => 'Supplier terpilih belum memiliki rekening terverifikasi. Verifikasi rekening di Vendor Master atau gunakan Input Manual.',
     ],
     'feedback' => [
         'export_queued' => 'Export Voucher Bayar masuk antrean. Pantau di Riwayat Export.',

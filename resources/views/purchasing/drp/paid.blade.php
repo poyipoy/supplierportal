@@ -4,16 +4,7 @@
 
 @section('content')
 <div id="purchasingDrpPaidContainer" class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-3 tw:w-full tw:min-w-0 tw:max-w-full" data-server-tabs-container>
-    <x-ui.grid-page-title :title="__('finance.drp.paid_monitoring')">
-        @if(($openOverpaymentsCount ?? 0) > 0)
-            <x-slot:status>
-                <x-ui.alert tone="warning" data-overpayment-alert>
-                    {{ trans_choice('finance.drp_surface.open_overpayments_alert', $openOverpaymentsCount, ['count' => $openOverpaymentsCount]) }}
-                    <a href="{{ route('purchasing.drp.paid.index', ['tab' => 'all', 'overpayment_status' => 'open']) }}" class="ui-focus-ring tw:font-semibold tw:text-current tw:underline tw:underline-offset-2">{{ __('finance.drp_surface.review_open_overpayments') }}</a>
-                </x-ui.alert>
-            </x-slot:status>
-        @endif
-    </x-ui.grid-page-title>
+    <x-ui.grid-page-title :title="__('finance.drp.paid_monitoring')" />
 
     <x-ui.server-tab-nav :label="__('finance.drp_surface.settlement_tabs')">
         @include('finance.drp._paid_status_nav', ['paidRoute' => 'purchasing.drp.paid.index'])

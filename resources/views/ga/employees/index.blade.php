@@ -36,24 +36,6 @@
 <div class="tw:grid tw:gap-4"@if($reopenEmployeeModalId) data-reopen-employee-modal="{{ $reopenEmployeeModalId }}"@endif>
     <x-ui.grid-page-title :title="__('ga.labels.master')" />
 
-    @if(session('success'))
-        <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
-    @endif
-
-    @if(session('error'))
-        <x-ui.alert tone="error">{{ session('error') }}</x-ui.alert>
-    @endif
-
-    @if($errors->any())
-        <x-ui.alert tone="error">
-            <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
-                @foreach($errors->all() as $err)
-                    <li>{{ $err }}</li>
-                @endforeach
-            </ul>
-        </x-ui.alert>
-    @endif
-
     <x-ui.ag-grid
         id="gaEmployeesGrid"
         :title="__('ga.labels.employee_register')"
@@ -61,6 +43,7 @@
         table-key="ga.employees"
         drill-action="detail"
         :data-url="route($resolvedPrefix.'.grid-data')"
+        :inline-edit-url="\App\Support\PortalPath::routePath($resolvedPrefix.'.inline-update', [], request())"
         :columns="$gridColumns"
         :initial-rows="$gridInitialRows"
         :initial-pagination="$gridInitialPagination"

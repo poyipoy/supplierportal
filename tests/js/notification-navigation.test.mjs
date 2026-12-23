@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { navigateInWorkspaceOrTop } from '../../resources/js/workspace-navigation.js';
+import { readCssWithImports } from './helpers/read-css.mjs';
 
-const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const read = (path) => (path.endsWith('.css')
+    ? readCssWithImports(new URL(`../../${path}`, import.meta.url))
+    : readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
 
 function createFakeWindow({ href = 'https://portal.adasi.test/purchasing/dashboard', shell = null } = {}) {
     const parsed = new URL(href);

@@ -28,10 +28,13 @@ import { createLookupOperatorMenu, createLookupSearchController, syncLookupSearc
 import { applyLookupQbeScalar, isZoomCriterionActive } from './zoom-operator-menu.js';
 import {
     LOOKUP_BLOCK_SIZE,
+    LOOKUP_DEFAULT_WINDOW,
     bindLookupRecordInput,
     clampLookupOffset,
     computeLookupWindowSize,
+    createLookupRateLimitRetry,
     createLookupRecordWindow,
+    fetchLookupBlock,
     openLookupUrl,
     lookupOpensWorkspaceTab,
     syncLookupWindowRail,
@@ -151,7 +154,7 @@ function createLookupModalController(modalEl) {
     };
 
     /** Record-window rail: thumb = window share of the full result, position = offset. */
-    const windowSize = () => state.windowSize || LOOKUP_BLOCK_SIZE;
+    const windowSize = () => state.windowSize || LOOKUP_DEFAULT_WINDOW;
     const maxOffset = () => Math.max(0, state.total - windowSize());
     const syncRail = () => syncLookupWindowRail({
         railEl, railButtons, railTrack, railThumb, offset: state.offset, maxOffset: maxOffset(),
@@ -455,26 +458,14 @@ function createLookupModalController(modalEl) {
     };
 
     // Page-based endpoint, offset-based window: fixed blocks are fetched once per query.
-    const fetchBlock = async (page) => {
-        const reqUrl = buildLookupQueryUrl(state.url, {
-            search: state.search, filters: state.filters, exactCols: state.exactCols, sortCol: state.sortCol,
-            sortDir: state.sortDir, page, perPage: LOOKUP_BLOCK_SIZE,
-            context: state.context, valueKey: state.valueKey, exclude: state.exclude,
-        });
-        const res = await fetch(reqUrl, {
-            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
-            signal: state.abortController?.signal,
-        });
-        if (res.status === 401 || res.status === 419) {
-            window.AdasiSessionSync?.handleActionResponse?.(res);
-            throw Object.assign(new Error('session'), { name: 'AbortError' });
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const payload = await res.json();
-        return { rows: Array.isArray(payload.rows) ? payload.rows : [], total: Number(payload.pagination?.total) || 0, payload };
-    };
+    const fetchBlock = (page) => fetchLookupBlock(buildLookupQueryUrl(state.url, {
+        search: state.search, filters: state.filters, exactCols: state.exactCols, sortCol: state.sortCol,
+        sortDir: state.sortDir, page, perPage: LOOKUP_BLOCK_SIZE,
+        context: state.context, valueKey: state.valueKey, exclude: state.exclude,
+    }), state.abortController?.signal);
     const recordWindow = createLookupRecordWindow({ fetchBlock, blockSize: LOOKUP_BLOCK_SIZE });
+    // A 429 waits out Retry-After and re-runs the query (bounded) instead of failing the dialog.
+    const rateRetry = createLookupRateLimitRetry({ retry: () => { if (modalEl.open) void reload(); } });
     let loadSeq = 0;
 
     /** Whole rows that fit the body below the header (no partial row, no vertical scroll). */
@@ -498,6 +489,7 @@ function createLookupModalController(modalEl) {
         try {
             const res = await recordWindow.load(offset, windowSize());
             if (!res || seq !== loadSeq) return;
+            rateRetry.reset();
             const payload = res.payload || {};
             const colsChanged = JSON.stringify(state.columns.map((c) => c.key)) !== JSON.stringify((payload.columns || []).map((c) => c.key));
             state.columns = Array.isArray(payload.columns) ? payload.columns : [];
@@ -542,14 +534,16 @@ function createLookupModalController(modalEl) {
             state.rows = [];
             renderBody();
             syncToolbarAndStatus();
-            if (tbodyEl?.firstElementChild?.firstElementChild) {
-                tbodyEl.firstElementChild.firstElementChild.textContent = i18n.error || 'Failed to load lookup records.';
-            }
+            const wait = rateRetry.schedule(err);
+            const message = wait ? fmt(i18n.rate_limited || 'Too many requests. Retrying in :seconds s.', { seconds: wait }) : (i18n.error || 'Failed to load lookup records.');
+            if (tbodyEl?.firstElementChild?.firstElementChild) tbodyEl.firstElementChild.firstElementChild.textContent = message;
+            announce(message);
         }
     };
 
     /** Query changed (search, filter, sort, refresh): drop cached blocks and show the first window. */
     const reload = () => {
+        rateRetry.cancel();
         state.abortController?.abort?.();
         state.abortController = new AbortController();
         recordWindow.reset();
@@ -560,6 +554,7 @@ function createLookupModalController(modalEl) {
 
     const closeModal = () => {
         closeOpenMenus();
+        rateRetry.cancel();
         state.abortController?.abort?.();
         if (modalEl.open) modalEl.close();
         const focusBack = state.returnFocusEl;

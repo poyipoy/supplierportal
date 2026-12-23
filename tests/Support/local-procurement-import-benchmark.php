@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Options;
 use OpenSpout\Writer\XLSX\Writer;
 use Symfony\Component\Process\Process;
 
@@ -44,7 +45,9 @@ $poHistoryCount = (int) ($argv[7] ?? 0);
 if ($poHistoryCount < 0 || $poHistoryCount > 500000) {
     throw new RuntimeException('Invalid PO history count.');
 }
-if (! in_array($scenario, ['new', 'existing'], true)) {
+// new/existing: one line per document. shared: same rows, every text in the shared
+// string table (as Excel and Infor write it). invalid: every row has an error.
+if (! in_array($scenario, ['new', 'existing', 'shared', 'invalid'], true) || ($scenario === 'shared' && $format !== 'xlsx')) {
     throw new RuntimeException('Invalid benchmark scenario.');
 }
 if ($commitBudget < 1 || $commitBudget > 300) {
@@ -61,7 +64,13 @@ SupplierScope::create(['supplier_id' => $supplier->id, 'scope' => 'local']);
 Supplier::create(['user_id' => $supplier->id, 'company_name' => 'PT Capacity '.$supplier->id, 'category' => 'Parts', 'is_pkp' => false, 'payment_term_days' => 30]);
 $prefix = 'CAP-'.$actor->id.'-';
 $parent = LocalPurchaseOrder::create(['po_number' => $prefix.'PARENT', 'supplier_id' => $supplier->id, 'po_date' => '2026-10-01', 'total_amount' => '100000000.00', 'currency' => 'IDR', 'status' => 'OPEN', 'source' => 'MANUAL']);
-$metrics = ['kind' => $kind, 'format' => $format, 'rows' => $count, 'existing_gr' => $historyCount, 'existing_po' => $poHistoryCount, 'database' => $benchmarkDatabase, 'commit_budget_seconds' => $commitBudget, 'scenario' => $scenario];
+$metrics = ['kind' => $kind, 'format' => $format, 'rows' => $count, 'existing_gr' => $historyCount, 'existing_po' => $poHistoryCount, 'database' => $benchmarkDatabase, 'commit_budget_seconds' => $commitBudget, 'scenario' => $scenario,
+    'projected_reader' => config('local_procurement_imports.projected_reader'), 'set_based_commit' => config('local_procurement_imports.set_based_commit')];
+$cpu = function (): float {
+    $usage = getrusage();
+
+    return $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] + ($usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec']) / 1e6;
+};
 $phase = 'prepare';
 $sql = [];
 $plans = [];
@@ -160,7 +169,9 @@ try {
     }
     DB::commit();
     $fixture = Storage::disk('private')->path('capacity-fixture.'.$format);
-    $writer = $format === 'xlsx' ? new Writer : null;
+    $writerOptions = new Options;
+    $writerOptions->SHOULD_USE_INLINE_STRINGS = $scenario !== 'shared';
+    $writer = $format === 'xlsx' ? new Writer($writerOptions) : null;
     $stream = $format === 'csv' ? fopen($fixture, 'wb') : null;
     $writer?->openToFile($fixture);
     $writeRow = function (array $values) use ($writer, $stream) {
@@ -177,14 +188,14 @@ try {
             $row[8] = 'Material specification with unique text '.$i;
             $row[9] = $prefix.'NEW-GR-'.$i;
             $row[11] = $parent->po_number;
-            $row[15] = 10.125;
+            $row[15] = $scenario === 'invalid' ? -1 : 10.125;
             $row[16] = 'KG';
             $row[19] = '2026-10-01';
         } else {
             $row[4] = $prefix.'NEW-PO-'.$i;
             $row[6] = 'PT Capacity '.$supplier->id;
             $row[9] = '2026-10-01';
-            $row[10] = '999999999999.99';
+            $row[10] = $scenario === 'invalid' ? '-1' : '999999999999.99';
         }
         $writeRow($row);
     }
@@ -206,20 +217,26 @@ try {
     $service = app(LocalProcurementImportService::class);
     $phase = 'dispatch';
     $start = microtime(true);
+    $cpuStart = $cpu();
     [$import, $token] = $service->start($actor, new UploadedFile($fixture, 'capacity.'.$format, null, null, true), $kind);
     $metrics['accept_seconds'] = round(microtime(true) - $start, 3);
+    $metrics['accept_cpu_seconds'] = round($cpu() - $cpuStart, 3);
     $metrics['payload_bytes'] = strlen(DB::table('jobs')->where('queue', 'imports')->latest('id')->value('payload') ?? '');
     $phase = 'preview';
     $start = microtime(true);
+    $cpuStart = $cpu();
     $metrics['preview_deliveries'] = $processStage($import, 'preview');
     $metrics['preview_seconds'] = round(microtime(true) - $start, 3);
+    $metrics['preview_cpu_seconds'] = round($cpu() - $cpuStart, 3);
     echo json_encode(['phase' => $phase, 'seconds' => $metrics['preview_seconds'], 'status' => $import->fresh()->status]).PHP_EOL;
     if ($import->fresh()->status === 'READY') {
         $service->confirm($actor, $token, $kind);
         $phase = 'confirm';
         $start = microtime(true);
+        $cpuStart = $cpu();
         $metrics['confirm_deliveries'] = $processStage($import, 'confirm');
         $metrics['confirm_seconds'] = round(microtime(true) - $start, 3);
+        $metrics['confirm_cpu_seconds'] = round($cpu() - $cpuStart, 3);
     }
     $metrics['final_status'] = $import->fresh()->status;
     $metrics['failure'] = $import->fresh()->failure;
@@ -254,4 +271,5 @@ try {
     Storage::disk('private')->delete('capacity-fixture.'.$format);
     Storage::disk('private')->delete('capacity-fixture.json');
 }
-exit(($metrics['final_status'] ?? '') === 'COMPLETED' || ($count === 70001 && ($metrics['final_status'] ?? '') === 'VALIDATION_FAILED') ? 0 : 1);
+$expected = $count === 70001 || $scenario === 'invalid' ? 'VALIDATION_FAILED' : 'COMPLETED';
+exit(($metrics['final_status'] ?? '') === $expected ? 0 : 1);

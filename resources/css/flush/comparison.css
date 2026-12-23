@@ -136,7 +136,15 @@
 
     @media (min-width: 768px) {
         html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__top {
-            max-height: var(--ui-workbench-top-max, clamp(8.75rem, var(--ui-workbench-top-ratio, 38vh), 72vh));
+            max-height: var(--ui-workbench-top-max, clamp(0px, var(--ui-workbench-top-ratio, 38vh), 100vh));
+        }
+
+        html[data-surface="flush"] .ui-comparison-workbench .ui-workbench360__top[data-pane-collapsed="true"] {
+            max-height: 0;
+            padding-block: 0;
+            border-block-width: 0;
+            overflow: hidden;
+            visibility: hidden;
         }
     }
 

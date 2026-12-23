@@ -22,7 +22,7 @@ class RegionalDashboardRenderingTest extends TestCase
             'Purchasing' => ['purchasing', 'purchasing', 'purchasing.dashboard', 'recent_requisitions', 'exceptions', ['prAktif' => 1250]],
             'Finance' => ['finance', 'finance', 'finance.dashboard', 'batches', 'forecast', ['kpis' => ['waiting_physical' => 1250]]],
             'Accounting' => ['accounting', 'accounting', 'accounting.dashboard', 'lifecycle', 'invoices', ['counts' => ['SUBMITTED' => 1250]]],
-            'QC' => ['qc', 'qc', 'qc.dashboard', 'charts', 'queue', ['totalInspections' => 1250]],
+            'QC' => ['qc', 'qc', 'qc.dashboard', 'charts', 'waiting', ['totalInspections' => 1250]],
             'GA' => ['ga', 'ga', 'ga.dashboard', 'claims', 'statuses', ['kpis' => ['submitted' => 1250]]],
             'Supplier Import' => ['supplier', 'supplier.import', 'supplier.dashboard', 'updates', 'orders', ['periodeAktif' => 1250]],
             'Supplier Local' => ['supplier', 'supplier.local', 'local-supplier.dashboard', 'company', 'invoices', ['counts' => ['SUBMITTED' => 1250]]],

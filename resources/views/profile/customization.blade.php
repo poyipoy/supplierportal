@@ -7,9 +7,11 @@
 @php
     $sectionNav = [
         'appearance' => __('customization.sections.appearance'),
+        'workspace-behavior' => __('customization.sections.workspace_behavior'),
         'language-region' => __('customization.sections.region'),
         'dashboard-layout' => __('customization.dashboard_layout'),
         'quick-access' => __('customization.sections.quick_access'),
+        'saved-views' => __('customization.sections.saved_views'),
     ];
 
     $submittedQuickAccess = old('quick_access');
@@ -54,7 +56,7 @@
         'defaults' => [
             'theme' => $defaults['theme'], 'shell_style' => $defaults['shell_style'], 'accent' => $defaults['accent'], 'density' => $defaults['density'],
             'sidebar_state' => $defaults['sidebar_state'], 'quick_flow' => (bool) ($defaults['quick_flow'] ?? false), 'page_size' => (string) $defaults['page_size'],
-            'timezone' => $defaults['timezone'], 'date_format' => $defaults['date_format'],
+            'locale' => $defaults['locale'], 'timezone' => $defaults['timezone'], 'date_format' => $defaults['date_format'],
             'time_format' => $defaults['time_format'], 'number_format' => $defaults['number_format'],
             'country_code' => '', 'import_timezone' => '',
             'dashboardOrder' => $dashboardDefaultOrder,
@@ -82,32 +84,31 @@
     ];
 @endphp
 
-<div class="tw:grid tw:gap-5">
-    <x-ui.page-header
-        :title="__('navigation.customization')"
-        :description="__('customization.description')"
-    />
-
-    <x-account.shell active="customization">
-        <x-slot:sections>
-            @foreach($sectionNav as $sectionId => $sectionLabel)
-                <li>
-                    <a href="#{{ $sectionId }}" data-section-nav-link class="ui-focus-ring tw:flex tw:min-h-8 tw:items-center tw:rounded-ui-sm tw:ps-7 tw:pe-2.5 tw:py-1.5 tw:text-ui-xs tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface">
-                        {{ $sectionLabel }}
-                    </a>
-                </li>
-            @endforeach
-        </x-slot:sections>
-        <x-slot:mobileSections>
-            @foreach($sectionNav as $sectionId => $sectionLabel)
-                <a href="#{{ $sectionId }}" data-section-nav-link class="ui-focus-ring tw:flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:text-on-surface">
+<x-account.shell active="customization">
+    <x-slot:sections>
+        @foreach($sectionNav as $sectionId => $sectionLabel)
+            <li>
+                <a href="#{{ $sectionId }}" data-section-nav-link class="ui-focus-ring tw:flex tw:min-h-8 tw:items-center tw:rounded-ui-sm tw:ps-7 tw:pe-2.5 tw:py-1.5 tw:text-ui-xs tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface">
                     {{ $sectionLabel }}
                 </a>
-            @endforeach
-        </x-slot:mobileSections>
+            </li>
+        @endforeach
+    </x-slot:sections>
+    <x-slot:mobileSections>
+        @foreach($sectionNav as $sectionId => $sectionLabel)
+            <a href="#{{ $sectionId }}" data-section-nav-link class="ui-focus-ring tw:flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:text-on-surface">
+                {{ $sectionLabel }}
+            </a>
+        @endforeach
+    </x-slot:mobileSections>
 
-        <div class="tw:grid tw:gap-5">
-            @if($errors->any())
+    <div class="tw:grid tw:gap-5">
+        <x-ui.page-header
+            :title="__('navigation.customization')"
+            :description="__('customization.description')"
+        />
+
+        @if($errors->any())
             <x-ui.alert tone="error" :title="__('customization.review')">
                 <ul class="tw:m-0 tw:list-disc tw:pl-5">
                     @foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach
@@ -200,59 +201,7 @@
                         </div>
                     </div>
 
-                    {{-- Sub-group 3: Sidebar & Rows per page (aligned horizontal control baseline) --}}
-                    <div class="tw:grid tw:grid-cols-1 tw:items-start tw:gap-5 tw:border-t tw:border-outline-variant tw:pt-5 tw:md:grid-cols-2">
-                        <fieldset class="tw:m-0 tw:grid tw:min-w-0 tw:content-start tw:gap-1.5 tw:border-0 tw:p-0" aria-describedby="sidebar-state-help @error('sidebar_state') sidebar-state-error @enderror">
-                            <legend class="tw:p-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.sidebar_default') }}</legend>
-                            <div class="ui-segmented" role="radiogroup" aria-label="{{ __('customization.sidebar_default') }}">
-                                @foreach(['expanded' => __('customization.choices.expanded'), 'collapsed' => __('customization.choices.collapsed')] as $value => $label)
-                                    <label class="ui-segmented__option">
-                                        <input type="radio" name="sidebar_state" value="{{ $value }}" @checked(old('sidebar_state', $preferences['sidebar_state']) === $value) aria-invalid="{{ $errors->has('sidebar_state') ? 'true' : 'false' }}">
-                                        <span>{{ $label }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                            <p id="sidebar-state-help" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sidebar_default_help') }}</p>
-                            @error('sidebar_state')<p id="sidebar-state-error" class="tw:m-0 tw:text-ui-xs tw:text-error">{{ $message }}</p>@enderror
-                        </fieldset>
-
-                        <div class="tw:grid tw:min-w-0 tw:content-start tw:gap-1.5">
-                            <label for="page_size" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.rows') }}</label>
-                            <select id="page_size" name="page_size" class="ui-input ui-tabular-nums tw:min-h-10 tw:w-full" aria-invalid="{{ $errors->has('page_size') ? 'true' : 'false' }}" aria-describedby="page-size-help @error('page_size') page-size-error @enderror">
-                                @foreach(config('user_preferences.page_sizes') as $size)
-                                    <option value="{{ $size }}" @selected((int) old('page_size', $preferences['page_size']) === $size)>{{ $size }}</option>
-                                @endforeach
-                            </select>
-                            <p id="page-size-help" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.data_help') }}</p>
-                            @error('page_size')<p id="page-size-error" class="tw:m-0 tw:text-ui-xs tw:text-error">{{ $message }}</p>@enderror
-                        </div>
-                    </div>
-
-                    {{-- Sub-group 3b: Workflow Acceleration (Quick Flow) --}}
-                    <div class="tw:grid tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-4 tw:py-3">
-                        <input type="hidden" name="quick_flow" value="0">
-                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4">
-                            <div class="tw:min-w-0 tw:flex-1">
-                                <label for="quick_flow" class="tw:block tw:cursor-pointer tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                                    {{ __('customization.quick_flow.label') }}
-                                </label>
-                                <p id="quick-flow-help" class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">
-                                    {{ __('customization.quick_flow.help') }}
-                                </p>
-                            </div>
-                            <x-ui.switch
-                                id="quick_flow"
-                                name="quick_flow"
-                                value="1"
-                                :checked="(bool) old('quick_flow', $preferences['quick_flow'])"
-                                aria-describedby="quick-flow-help{{ $errors->has('quick_flow') ? ' quick-flow-error' : '' }}"
-                                aria-invalid="{{ $errors->has('quick_flow') ? 'true' : 'false' }}"
-                            />
-                        </div>
-                        @error('quick_flow')<p id="quick-flow-error" class="tw:m-0 tw:text-ui-xs tw:text-error">{{ $message }}</p>@enderror
-                    </div>
-
-                    {{-- Sub-group 4: Interface Density --}}
+                    {{-- Sub-group 3: Interface Density --}}
                     <div class="tw:border-t tw:border-outline-variant tw:pt-5">
                         <fieldset id="density-fieldset" class="ui-density-fieldset tw:m-0 tw:grid tw:gap-2.5 tw:border-0 tw:p-0" aria-describedby="density-help @error('density') density-error @enderror">
                             <legend id="density-label" class="tw:p-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.density') }}</legend>
@@ -311,6 +260,71 @@
                                 </div>
                             </div>
                         </fieldset>
+                    </div>
+                </div>
+            </x-ui.card>
+
+            {{-- Workspace & behavior -------------------------------------------------------- --}}
+            <x-ui.card id="workspace-behavior" data-settings-section aria-labelledby="workspace-behavior-title">
+                <x-slot:header>
+                    <h2 id="workspace-behavior-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.workspace_behavior') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sections.workspace_behavior_help') }}</p>
+                </x-slot:header>
+                <x-slot:actions>
+                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetSection('workspace')">
+                        <x-ui.icon name="rotate-ccw" size="xs" />
+                        <span>{{ __('customization.reset_section') }}</span>
+                    </x-ui.button>
+                </x-slot:actions>
+                <div class="tw:grid tw:gap-5">
+                    <div class="tw:grid tw:grid-cols-1 tw:items-start tw:gap-5 tw:md:grid-cols-2">
+                        <fieldset class="tw:m-0 tw:grid tw:min-w-0 tw:content-start tw:gap-1.5 tw:border-0 tw:p-0" aria-describedby="sidebar-state-help @error('sidebar_state') sidebar-state-error @enderror">
+                            <legend class="tw:p-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.sidebar_default') }}</legend>
+                            <div class="ui-segmented" role="radiogroup" aria-label="{{ __('customization.sidebar_default') }}">
+                                @foreach(['expanded' => __('customization.choices.expanded'), 'collapsed' => __('customization.choices.collapsed')] as $value => $label)
+                                    <label class="ui-segmented__option">
+                                        <input type="radio" name="sidebar_state" value="{{ $value }}" @checked(old('sidebar_state', $preferences['sidebar_state']) === $value) aria-invalid="{{ $errors->has('sidebar_state') ? 'true' : 'false' }}">
+                                        <span>{{ $label }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <p id="sidebar-state-help" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sidebar_default_help') }}</p>
+                            @error('sidebar_state')<p id="sidebar-state-error" class="tw:m-0 tw:text-ui-xs tw:text-error">{{ $message }}</p>@enderror
+                        </fieldset>
+
+                        <div class="tw:grid tw:min-w-0 tw:content-start tw:gap-1.5">
+                            <label for="page_size" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.rows') }}</label>
+                            <select id="page_size" name="page_size" class="ui-input ui-tabular-nums tw:min-h-10 tw:w-full" aria-invalid="{{ $errors->has('page_size') ? 'true' : 'false' }}" aria-describedby="page-size-help @error('page_size') page-size-error @enderror">
+                                @foreach(config('user_preferences.page_sizes') as $size)
+                                    <option value="{{ $size }}" @selected((int) old('page_size', $preferences['page_size']) === $size)>{{ $size }}</option>
+                                @endforeach
+                            </select>
+                            <p id="page-size-help" class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.data_help') }}</p>
+                            @error('page_size')<p id="page-size-error" class="tw:m-0 tw:text-ui-xs tw:text-error">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+
+                    <div class="tw:grid tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-low tw:px-4 tw:py-3">
+                        <input type="hidden" name="quick_flow" value="0">
+                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4">
+                            <div class="tw:min-w-0 tw:flex-1">
+                                <label for="quick_flow" class="tw:block tw:cursor-pointer tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                    {{ __('customization.quick_flow.label') }}
+                                </label>
+                                <p id="quick-flow-help" class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant">
+                                    {{ __('customization.quick_flow.help') }}
+                                </p>
+                            </div>
+                            <x-ui.switch
+                                id="quick_flow"
+                                name="quick_flow"
+                                value="1"
+                                :checked="(bool) old('quick_flow', $preferences['quick_flow'])"
+                                aria-describedby="quick-flow-help{{ $errors->has('quick_flow') ? ' quick-flow-error' : '' }}"
+                                aria-invalid="{{ $errors->has('quick_flow') ? 'true' : 'false' }}"
+                            />
+                        </div>
+                        @error('quick_flow')<p id="quick-flow-error" class="tw:m-0 tw:text-ui-xs tw:text-error">{{ $message }}</p>@enderror
                     </div>
                 </div>
             </x-ui.card>
@@ -556,7 +570,7 @@
 
             <x-ui.action-bar>
                 <x-slot:left>
-                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="resetAll()">
+                    <x-ui.button type="button" variant="ghost" size="sm" x-on:click="$dispatch('open-ui-dialog', 'reset-customization')">
                         <x-ui.icon name="rotate-ccw" size="xs" />
                         <span>{{ __('customization.reset_all') }}</span>
                     </x-ui.button>
@@ -582,8 +596,184 @@
                     </x-ui.button>
                 </x-slot:right>
             </x-ui.action-bar>
+
+            <x-ui.dialog
+                name="reset-customization"
+                :title="__('customization.reset_all_title')"
+            >
+                <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">
+                    {{ __('customization.reset_all_help') }}
+                </p>
+
+                <x-slot:actions>
+                    <x-ui.button
+                        type="button"
+                        variant="outline"
+                        x-on:click="$dispatch('close-ui-dialog', 'reset-customization')"
+                    >
+                        {{ __('customization.keep') }}
+                    </x-ui.button>
+                    <x-ui.button
+                        type="button"
+                        variant="danger"
+                        x-on:click="resetAll(); $dispatch('close-ui-dialog', 'reset-customization')"
+                    >
+                        {{ __('customization.reset_action') }}
+                    </x-ui.button>
+                </x-slot:actions>
+            </x-ui.dialog>
         </form>
+
+        {{-- Saved Table Views & Print Defaults (outside main preference form) ---------------- --}}
+        <div
+            x-data="{
+                tableViews: @js($savedTableViews ?? []),
+                printDefaults: @js($savedPrintDefaults ?? []),
+                pending: null,
+                busy: false,
+                copy: @js([
+                    'viewHelp' => __('customization.saved_views.confirm_delete_view_help', ['name' => ':name']),
+                    'printHelp' => __('customization.saved_views.confirm_reset_print_help', ['name' => ':name']),
+                    'viewDeleted' => __('customization.saved_views.view_deleted'),
+                    'printReset' => __('customization.saved_views.print_reset'),
+                    'failed' => __('customization.saved_views.delete_failed'),
+                ]),
+                askDelete(kind, id, label, url) {
+                    this.pending = { kind, id, label, url };
+                    this.$dispatch('open-ui-dialog', 'confirm-saved-view-delete');
+                },
+                get confirmMessage() {
+                    if (!this.pending) return '';
+                    const tpl = this.pending.kind === 'view' ? this.copy.viewHelp : this.copy.printHelp;
+                    return tpl.replace(':name', this.pending.label);
+                },
+                async confirmDelete() {
+                    if (!this.pending || this.busy) return;
+                    this.busy = true;
+                    const item = this.pending;
+                    const csrf = document.querySelector('meta[name=csrf-token]')?.content || '';
+                    try {
+                        const res = await fetch(item.url, {
+                            method: 'DELETE',
+                            credentials: 'same-origin',
+                            headers: {
+                                Accept: 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}),
+                            },
+                        });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        if (item.kind === 'view') {
+                            this.tableViews = this.tableViews.filter((row) => row.id !== item.id);
+                            window.AdasiToast?.success?.(this.copy.viewDeleted);
+                        } else {
+                            this.printDefaults = this.printDefaults.filter((row) => row.key !== item.id);
+                            window.AdasiToast?.success?.(this.copy.printReset);
+                        }
+                        this.pending = null;
+                        this.$dispatch('close-ui-dialog', 'confirm-saved-view-delete');
+                    } catch {
+                        window.AdasiToast?.error?.(this.copy.failed);
+                    } finally {
+                        this.busy = false;
+                    }
+                },
+            }"
+        >
+            <x-ui.card id="saved-views" data-settings-section aria-labelledby="saved-views-title">
+                <x-slot:header>
+                    <h2 id="saved-views-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('customization.sections.saved_views') }}</h2>
+                    <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('customization.sections.saved_views_help') }}</p>
+                </x-slot:header>
+                <div class="tw:grid tw:gap-5">
+                    <section aria-labelledby="saved-table-views-heading" class="tw:grid tw:gap-2.5">
+                        <div class="tw:flex tw:items-center tw:gap-2">
+                            <h3 id="saved-table-views-heading" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.saved_views.table_views_heading') }}</h3>
+                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="tableViews.length">{{ count($savedTableViews ?? []) }}</span>
+                        </div>
+                        <p x-show="tableViews.length === 0" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('customization.saved_views.table_views_empty') }}</p>
+                        <div x-show="tableViews.length > 0" class="tw:grid tw:gap-2" data-saved-table-views-list>
+                            <template x-for="view in tableViews" :key="view.id">
+                                <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3.5 tw:py-2.5" :data-saved-table-view-row="view.id">
+                                    <div class="tw:min-w-0 tw:flex-1">
+                                        <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                                            <span class="tw:text-ui-sm tw:font-semibold tw:text-on-surface" x-text="view.name"></span>
+                                            <template x-if="view.is_default">
+                                                <x-ui.status-chip tone="info">{{ __('customization.saved_views.default_badge') }}</x-ui.status-chip>
+                                            </template>
+                                            <template x-if="view.scope === 'team'">
+                                                <x-ui.status-chip tone="neutral">{{ __('customization.saved_views.team_badge') }}</x-ui.status-chip>
+                                            </template>
+                                        </div>
+                                        <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant" x-text="view.table_label"></p>
+                                    </div>
+                                    <x-ui.button
+                                        type="button"
+                                        variant="danger-outline"
+                                        size="sm"
+                                        x-on:click="askDelete('view', view.id, view.name, view.delete_url)"
+                                    >
+                                        <x-slot:leading><x-ui.icon name="trash-2" size="xs" /></x-slot:leading>
+                                        {{ __('customization.saved_views.delete_view') }}
+                                    </x-ui.button>
+                                </div>
+                            </template>
+                        </div>
+                    </section>
+
+                    <section aria-labelledby="saved-print-defaults-heading" class="tw:grid tw:gap-2.5 tw:border-t tw:border-outline-variant tw:pt-5">
+                        <div class="tw:flex tw:items-center tw:gap-2">
+                            <h3 id="saved-print-defaults-heading" class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('customization.saved_views.print_defaults_heading') }}</h3>
+                            <span class="ui-tabular-nums tw:inline-flex tw:items-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-2 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant" x-text="printDefaults.length">{{ count($savedPrintDefaults ?? []) }}</span>
+                        </div>
+                        <p x-show="printDefaults.length === 0" class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('customization.saved_views.print_defaults_empty') }}</p>
+                        <div x-show="printDefaults.length > 0" class="tw:grid tw:gap-2" data-saved-print-defaults-list>
+                            <template x-for="item in printDefaults" :key="item.key">
+                                <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3.5 tw:py-2.5" :data-saved-print-default-row="item.key">
+                                    <div class="tw:min-w-0 tw:flex-1">
+                                        <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface" x-text="item.label"></div>
+                                        <p class="tw:m-0 tw:mt-0.5 tw:text-ui-xs tw:text-on-surface-variant" x-text="item.summary"></p>
+                                    </div>
+                                    <x-ui.button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        x-on:click="askDelete('print', item.key, item.label, item.delete_url)"
+                                    >
+                                        <x-slot:leading><x-ui.icon name="rotate-ccw" size="xs" /></x-slot:leading>
+                                        {{ __('customization.saved_views.reset_print') }}
+                                    </x-ui.button>
+                                </div>
+                            </template>
+                        </div>
+                    </section>
+                </div>
+            </x-ui.card>
+
+            <x-ui.dialog
+                name="confirm-saved-view-delete"
+                :title="__('customization.saved_views.confirm_delete_title')"
+            >
+                <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant" x-text="confirmMessage"></p>
+                <x-slot:actions>
+                    <x-ui.button
+                        type="button"
+                        variant="outline"
+                        x-on:click="pending = null; $dispatch('close-ui-dialog', 'confirm-saved-view-delete')"
+                    >
+                        {{ __('common.actions.cancel') }}
+                    </x-ui.button>
+                    <x-ui.button
+                        type="button"
+                        variant="danger"
+                        x-bind:disabled="busy"
+                        x-on:click="confirmDelete()"
+                    >
+                        {{ __('common.actions.delete') }}
+                    </x-ui.button>
+                </x-slot:actions>
+            </x-ui.dialog>
         </div>
-    </x-account.shell>
-</div>
+    </div>
+</x-account.shell>
 @endsection

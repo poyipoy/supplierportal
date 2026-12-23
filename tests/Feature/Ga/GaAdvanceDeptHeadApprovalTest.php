@@ -425,8 +425,9 @@ class GaAdvanceDeptHeadApprovalTest extends TestCase
         $this->assertTrue($approved->dept_head_escalated);
         $this->assertTrue($approved->paymentVoucher->isFinal());
 
-        // Another escalated claim (e.g. submitted by another Dept Head) is equally approvable by any Finance user.
-        $opsClaim = app(GaClaimService::class)->submitClaim($this->otherHeadUser, [
+        // Another escalated claim (GA files it for a QC Dept Head, who has no claim page) is equally approvable by any Finance user.
+        $opsClaim = app(GaClaimService::class)->submitClaim($this->ga, [
+            'employee_id' => $this->opsHead->id,
             'claim_type' => GaClaim::TYPE_ADVANCE_PAYMENT,
             'advance_category' => GaClaim::ADVANCE_PERSONAL,
             'claim_date' => '2026-12-01',

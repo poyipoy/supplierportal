@@ -384,7 +384,7 @@ class ReferencePriceRuleImportService
             // Validate no overlaps
             $overlapErrors = $this->validateRuleIntervals($candidateRules);
             if (! empty($overlapErrors)) {
-                throw new RuntimeException('Cannot commit rules with overlapping ranges: '.implode('; ', $overlapErrors));
+                throw new RuntimeException('Cannot commit rules with overlapping ranges: '.implode(', ', $overlapErrors));
             }
 
             $candidateKeys = collect($candidateRules)->pluck('category_key')->all();

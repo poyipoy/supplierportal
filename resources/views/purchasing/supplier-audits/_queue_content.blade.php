@@ -15,24 +15,6 @@
     }
 @endphp
 
-@if($queue === 'review' && $audits->isEmpty())
-    <x-ui.alert tone="info" :title="__('supplier_audit.queues.empty_review')" class="tw:mb-3">
-        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
-            <span>{{ __('supplier_audit.queues.empty_review_hint') }}</span>
-            <x-ui.button
-                :href="route('purchasing.supplier-audits.index', [...$baseQuery, 'queue' => 'waiting'])"
-                variant="outline"
-                size="sm"
-                data-server-tab
-                data-tab-name="waiting"
-            >
-                <span>{{ __('supplier_audit.queues.view_waiting') }}</span>
-                <x-ui.icon name="arrow-right" size="sm" />
-            </x-ui.button>
-        </div>
-    </x-ui.alert>
-@endif
-
 <x-ui.ag-grid
     id="purchasingSupplierAuditsGrid"
     :title="__('supplier_audit.title')"

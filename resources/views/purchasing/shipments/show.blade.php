@@ -215,7 +215,7 @@
                                 @endif
 
                                 @if($attachment)
-                                    <a href="{{ route('attachments.show', $attachment) }}" target="_blank" class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $attachment->file_name }}" data-ui-tooltip-when="overflow">
+                                    <a href="{{ route('attachments.show', $attachment) }}" data-pdf-preview class="tw:text-primary tw:no-underline tw:inline-flex tw:items-center tw:gap-1 tw:font-semibold" data-ui-tooltip="{{ $attachment->file_name }}" data-ui-tooltip-when="overflow">
                                         <x-ui.icon name="paperclip" size="sm" />
                                         <span class="tw:truncate" style="max-width: 170px;" data-ui-tooltip-measure>
                                             {{ $attachment->file_name }}

@@ -271,6 +271,22 @@ class PortalLinkProjectionTest extends TestCase
             ->get($projectedVoucherPrint)
             ->assertRedirect($voucherPrintUrl);
 
+        // SEC-08: inline=1 & download=1 are allowlisted on PDF print routes, while non-boolean values return 400
+        $poInlineUrl = route('shared.pdf.purchase-order', ['id' => HashidCodec::encode(1), 'inline' => '1']);
+        $projectedPoInline = PortalContextCodec::projectResource($poInlineUrl, $admin);
+        $this->assertNotNull($projectedPoInline);
+        $this->actingAs($admin)->get($projectedPoInline)->assertRedirect($poInlineUrl);
+
+        $voucherDownloadUrl = route('finance.vouchers.print', ['voucher' => HashidCodec::encode(1), 'download' => '1']);
+        $projectedVoucherDownload = PortalContextCodec::projectResource($voucherDownloadUrl, $finance);
+        $this->assertNotNull($projectedVoucherDownload);
+        $this->actingAs($finance)->get($projectedVoucherDownload)->assertRedirect($voucherDownloadUrl);
+
+        $invalidInlinePayload = PortalContextCodec::encodeScv2Payload('PO PDF', 'respdfpo00r000', 'id='.HashidCodec::encode(1).'&inline=javascript', PortalContextCodec::TYPE_RESOURCE);
+        $this->actingAs($admin)
+            ->get($appUrlBase.'?favoriteContext='.rawurlencode($invalidInlinePayload).'&LogicalId='.rawurlencode('lid://adasi.portal.shared'))
+            ->assertStatus(400);
+
         // password.confirm route: resource resolver redirects 302 to target, and target still enforces password confirmation
         $adminEditRedirect = $this->actingAs($admin)->get($adminUserEditResource);
         $adminEditRedirect->assertRedirect(route('admin.users.edit', $targetUser));

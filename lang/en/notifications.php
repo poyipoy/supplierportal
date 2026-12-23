@@ -10,7 +10,7 @@ return [
         'scopes' => ['import' => 'Material Procurement', 'local' => 'Local Supplier', 'both' => 'Material Procurement, Local Supplier'],
     ],
 
-    'feedback' => ['all_read' => 'All notifications have been marked as read.', 'category_read' => ':category notifications have been marked as read.', 'saved' => 'Notification preferences saved.', 'reset' => 'Notification preferences reset to defaults.', 'silenced' => 'Popups for this notification type are turned off. It will still appear in Notifications; change this in Notification settings.'],
+    'feedback' => ['all_read' => 'All notifications have been marked as read.', 'category_read' => ':category notifications have been marked as read.', 'saved' => 'Notification preferences saved.', 'reset' => 'Notification preferences reset to defaults.', 'silenced' => 'Popups for this notification type are turned off. It will still appear in Notifications, and you can change this in Notification settings.'],
     'conversation' => [
         'muted' => 'Conversation notifications muted.',
         'unmuted' => 'Conversation notifications unmuted.',
@@ -48,13 +48,15 @@ return [
             'message' => 'The export could not be processed. Please try again.',
         ],
     ],
-    'preferences.title' => 'Notifications - ADASI Supplier Portal',
+    'preferences.title' => 'Notification Settings - ADASI Supplier Portal',
     'preferences.description' => 'Choose which in-app notifications you want to receive.',
     'preferences.review' => 'Review your notification preferences',
     'preferences.settings' => 'Notification settings',
     'preferences.no_settings' => 'There are no notification settings available for your account.',
     'preferences.search' => 'Search notifications...',
     'preferences.search_label' => 'Search notification preferences',
+    'preferences.clear_search' => 'Clear search',
+    'preferences.search_matches' => ':shown of :total shown',
     'preferences.filter' => 'Filter notifications',
     'preferences.all' => 'All',
     'preferences.off' => 'Off',
@@ -69,7 +71,7 @@ return [
     'preferences.quiet_help' => 'Turn on every notification, but show a popup only for those that need your action.',
     'preferences.channel_inbox' => 'Inbox',
     'preferences.channel_popup' => 'Popup',
-    'preferences.legend_inbox' => 'Appears in the bell menu and the Notification Center.',
+    'preferences.legend_inbox' => 'Appears in the topbar notification bell menu.',
     'preferences.legend_popup' => 'Also shows a toast while you work. Requires Inbox.',
     'preferences.bulk_inbox' => 'Inbox for every :category notification',
     'preferences.bulk_popup' => 'Popup for every :category notification',
@@ -88,6 +90,11 @@ return [
     'preferences.summary' => ':enabled of :total on · :silent inbox only · :off off',
     'preferences.unsaved' => 'Unsaved changes: :count',
     'preferences.scope' => 'Supplier portal notification scope',
+    'preferences.muted_title' => 'Muted conversations',
+    'preferences.muted_help' => 'Muted conversations stay in your inbox without popup alerts or unread badge counts. Unmute any thread here to restore alerts.',
+    'preferences.muted_empty' => 'You have no muted conversations.',
+    'preferences.unmute' => 'Unmute',
+    'preferences.open_conversation' => 'Open chat',
     'events' => [
         'ga_advance_disbursed' => [
             'label' => 'Advance Payment disbursed',
@@ -140,6 +147,22 @@ return [
         'conversation_message_created' => [
             'label' => 'Conversation message',
             'description' => 'Your conversation partner sends a message or attachment.',
+        ],
+        'negotiation_counter' => [
+            'label' => 'Negotiation counter-offer or revision',
+            'description' => 'Purchasing sends a counter-offer or requests an updated offer.',
+        ],
+        'negotiation_response' => [
+            'label' => 'Negotiation offer response or decision',
+            'description' => 'A negotiation offer is submitted, agreed, rejected, or released.',
+        ],
+        'negotiation_approval' => [
+            'label' => 'Negotiation internal approval',
+            'description' => 'A negotiation offer requires internal buyer approval.',
+        ],
+        'negotiation_expired' => [
+            'label' => 'Negotiation offer expired',
+            'description' => 'A negotiation offer validity or response deadline has expired.',
         ],
         'po_issued' => [
             'label' => 'Purchase order issued',
@@ -446,6 +469,38 @@ return [
         'message' => [
             'title' => 'New Negotiation Message',
             'message' => 'Purchasing sent a negotiation message for PR :pr_number.',
+        ],
+        'counter_sent' => [
+            'title' => 'Counter-Offer Sent',
+            'message' => 'Purchasing sent counter-offer v:version for PR :pr_number.',
+        ],
+        'offer_submitted' => [
+            'title' => 'Offer Submitted',
+            'message' => 'Supplier submitted offer v:version for PR :pr_number.',
+        ],
+        'approval_requested' => [
+            'title' => 'Negotiation Approval Requested',
+            'message' => 'Internal approval is required for offer v:version on PR :pr_number.',
+        ],
+        'deal_agreed' => [
+            'title' => 'Negotiation Deal Agreed',
+            'message' => 'Offer v:version for PR :pr_number has been agreed.',
+        ],
+        'deal_rejected' => [
+            'title' => 'Negotiation Rejected',
+            'message' => 'Negotiation for PR :pr_number was closed as rejected.',
+        ],
+        'offer_expired' => [
+            'title' => 'Negotiation Offer Expired',
+            'message' => 'Offer v:version for PR :pr_number has expired.',
+        ],
+        'award_released' => [
+            'title' => 'Award Released',
+            'message' => 'Award for PR :pr_number has been released to resume negotiation.',
+        ],
+        'internal_note' => [
+            'title' => 'New Internal Note',
+            'message' => 'A team member added an internal note on PR :pr_number.',
         ],
     ],
 ];

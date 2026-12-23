@@ -43,7 +43,7 @@
             </x-slot:status>
             <x-slot:actions>
                 @if($invoice->receipt)
-                    <x-ui.button :href="route('finance.invoices.receipt', $invoice)" variant="outline" size="sm" target="_blank">
+                    <x-ui.button :href="route('finance.invoices.receipt', $invoice)" variant="outline" size="sm">
                         <x-ui.icon name="printer" size="sm" />
                         <span>{{ __('finance.invoice_ui.receipt_view') }}</span>
                     </x-ui.button>

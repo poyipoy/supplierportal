@@ -258,6 +258,8 @@ test('smart panel hides loading cleanly, applies tone chips, toggles full width,
         assert.equal(h.previewLoading.hidden, false);
         assert.equal(h.iframe.getAttribute('src'), '/shared/pdf/purchase-order/hash1?inline=1#navpanes=0&view=FitH');
         assert.equal(h.iframe.getAttribute('title'), 'Purchase Order PDF: PO/11/2026/001.pdf');
+        assert.equal(h.openExternal.getAttribute('target'), null, 'smart panel download control must never open a new browser tab');
+        assert.equal(h.openExternal.getAttribute('href'), '/shared/pdf/purchase-order/hash1');
 
         h.iframe.dispatchEvent(new Event('load'));
         assert.equal(h.previewLoading.hidden, true);

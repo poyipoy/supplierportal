@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\LocalInvoice;
 
+use App\Services\LocalInvoice\LocalProcurementStreamingReader;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 
 class UploadLocalGrImportRequest extends FormRequest
 {
@@ -15,12 +17,15 @@ class UploadLocalGrImportRequest extends FormRequest
 
     public function rules(): array
     {
+        $file = $this->file('import_file');
+        $extension = $file instanceof UploadedFile ? $file->getClientOriginalExtension() : '';
+
         return [
             'import_file' => [
                 'required',
                 'file',
                 'extensions:xlsx,csv,xls',
-                'max:'.config('local_procurement_imports.max_file_kib'),
+                'max:'.LocalProcurementStreamingReader::maxFileKib($extension),
             ],
         ];
     }

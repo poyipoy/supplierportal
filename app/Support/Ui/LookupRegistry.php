@@ -239,7 +239,6 @@ final class LookupRegistry
     public function query(User $user, string $entity, array $params): array
     {
         $search = mb_substr(trim((string) ($params['search'] ?? '')), 0, 120);
-        $rawFilters = is_array($params['filters'] ?? null) ? $params['filters'] : [];
         $sortCol = trim((string) ($params['sort_col'] ?? ''));
         $sortDir = strtolower((string) ($params['sort_dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
         $page = max(1, (int) ($params['page'] ?? 1));
@@ -247,18 +246,7 @@ final class LookupRegistry
         $context = strtolower(trim((string) ($params['context'] ?? 'all')));
         $valueKey = strtolower(trim((string) ($params['value_key'] ?? 'hash')));
         $exclude = trim((string) ($params['exclude'] ?? ''));
-        $exactCols = [];
-        if (filter_var($params['exact'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
-            $exactCols['*'] = true;
-        }
-        if (is_array($params['exact_cols'] ?? null)) {
-            foreach ($params['exact_cols'] as $colKey) {
-                if (is_string($colKey) && $colKey !== '') {
-                    $exactCols[$colKey] = true;
-                }
-            }
-        }
-        $filters = $this->parseFilters($rawFilters, $exactCols);
+        $filters = $this->criteria($params);
 
         $result = match ($entity) {
             'suppliers' => $this->querySuppliers($user, $search, $filters, $sortCol, $sortDir, $page, $perPage, $context, $valueKey),
@@ -322,11 +310,18 @@ final class LookupRegistry
             'periods' => ['name' => $role === 'purchasing' ? 'purchasing.periods.index' : null],
             'materials' => ['material_code' => $materialList],
             'hs_code_rules' => ['hs_code' => $materialList],
-            'local_prs' => ['pr_number' => match ($role) {
-                'purchasing' => 'purchasing.requisitions.index',
-                'finance', 'admin' => 'finance.local-procurement.index',
-                default => null,
-            }],
+            'local_prs' => [
+                'pr_number' => match ($role) {
+                    'purchasing' => 'purchasing.local-procurement.index',
+                    'finance', 'admin' => 'finance.local-procurement.index',
+                    default => null,
+                },
+                'po_number' => match ($role) {
+                    'purchasing' => 'purchasing.local-procurement.index',
+                    'finance', 'admin' => 'finance.local-procurement.index',
+                    default => null,
+                },
+            ],
             'local_pos' => [
                 'po_number' => match ($role) {
                     'purchasing' => 'purchasing.local-procurement.index',
@@ -334,7 +329,7 @@ final class LookupRegistry
                     default => null,
                 },
                 'pr_number' => match ($role) {
-                    'purchasing' => 'purchasing.requisitions.index',
+                    'purchasing' => 'purchasing.local-procurement.index',
                     'finance', 'admin' => 'finance.local-procurement.index',
                     default => null,
                 },
@@ -427,11 +422,7 @@ final class LookupRegistry
             'materials', 'hs_code_rules' => in_array($role, ['purchasing', 'admin'], true)
                 ? $this->safeRoutePath($role === 'admin' ? 'admin.material-hs-code.index' : 'purchasing.master-data.material-hs-code.index')
                 : null,
-            'local_prs' => match ($role) {
-                'purchasing' => $this->safeRoutePath('purchasing.requisitions.create'),
-                'finance' => $this->safeRoutePath('finance.local-procurement.create'),
-                default => null,
-            },
+            'local_prs' => null,
             'local_pos' => match ($role) {
                 'purchasing' => $this->safeRoutePath('purchasing.local-procurement.create'),
                 'finance' => $this->safeRoutePath('finance.local-procurement.create'),
@@ -452,6 +443,29 @@ final class LookupRegistry
         };
 
         return ['create_url' => $createUrl];
+    }
+
+    /**
+     * Column filters of a zoom request (`filters`, `exact`, `exact_cols`) as criteria.
+     *
+     * @param  array<string, mixed>  $params  validated by LookupController::queryRules()
+     * @return array<string, GridFilterCriterion>
+     */
+    public function criteria(array $params): array
+    {
+        $exactCols = [];
+        if (filter_var($params['exact'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $exactCols['*'] = true;
+        }
+        if (is_array($params['exact_cols'] ?? null)) {
+            foreach ($params['exact_cols'] as $colKey) {
+                if (is_string($colKey) && $colKey !== '') {
+                    $exactCols[$colKey] = true;
+                }
+            }
+        }
+
+        return $this->parseFilters(is_array($params['filters'] ?? null) ? $params['filters'] : [], $exactCols);
     }
 
     /**
@@ -545,7 +559,7 @@ final class LookupRegistry
         return isset($exactCols['*']) || isset($exactCols[$column]);
     }
 
-    private function applySqlCriterion(
+    public function applySqlCriterion(
         Builder $query,
         string $dbColumn,
         GridFilterCriterion $criterion,
@@ -668,7 +682,7 @@ final class LookupRegistry
      *
      * @param  callable(Builder, GridFilterCriterion): void  $applyPositive
      */
-    private function applySqlOrNegatable(
+    public function applySqlOrNegatable(
         Builder $query,
         GridFilterCriterion $criterion,
         callable $applyPositive,
@@ -1319,102 +1333,101 @@ final class LookupRegistry
      */
     private function queryLocalPrs(User $actor, string $search, array $filters, string $sortCol, string $sortDir, int $page, int $perPage): array
     {
-        $rowsMap = [];
-        $prLike = $search !== '' ? '%'.GridQueryApplier::escapeLike($search).'%' : null;
-        $prNumCrit = $filters['pr_number'] ?? null;
+        $latestPerPr = LocalPurchaseOrder::query()
+            ->selectRaw('MAX(id) as latest_id')
+            ->whereNotNull('pr_number')
+            ->where('pr_number', '!=', '')
+            ->where('status', '!=', LocalPurchaseOrder::STATUS_CANCELLED)
+            ->groupByRaw('LOWER(TRIM(pr_number))');
 
-        $lpoQ = LocalPurchaseOrder::query()->whereNotNull('pr_number')->where('pr_number', '!=', '')->latest('id');
-        if ($prLike !== null) {
-            $lpoQ->where('pr_number', 'like', $prLike);
+        $q = LocalPurchaseOrder::query()
+            ->joinSub($latestPerPr, 'latest_local_prs', static function ($join): void {
+                $join->on('latest_local_prs.latest_id', '=', 'local_purchase_orders.id');
+            })
+            ->select([
+                'local_purchase_orders.id',
+                'local_purchase_orders.pr_number',
+                'local_purchase_orders.po_number',
+                'local_purchase_orders.status',
+                'local_purchase_orders.po_date',
+            ]);
+
+        if ($search !== '') {
+            $like = '%'.GridQueryApplier::escapeLike($search, '!').'%';
+            $q->where(static function (Builder $sub) use ($like): void {
+                $sub->whereRaw("local_purchase_orders.pr_number LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("local_purchase_orders.po_number LIKE ? ESCAPE '!'", [$like]);
+            });
         }
-        if ($prNumCrit !== null) {
-            $this->applySqlCriterion($lpoQ, 'pr_number', $prNumCrit);
+
+        if (isset($filters['pr_number'])) {
+            $this->applySqlCriterion($q, 'local_purchase_orders.pr_number', $filters['pr_number']);
         }
-        foreach ($lpoQ->limit(80)->get(['id', 'pr_number', 'status', 'created_at']) as $po) {
+        if (isset($filters['po_number'])) {
+            $this->applySqlCriterion($q, 'local_purchase_orders.po_number', $filters['po_number']);
+        }
+        if (isset($filters['status'])) {
+            $this->applySqlCriterion($q, 'local_purchase_orders.status', $filters['status']);
+        }
+
+        $sortMap = [
+            'pr_number' => 'local_purchase_orders.pr_number',
+            'po_number' => 'local_purchase_orders.po_number',
+            'status' => 'local_purchase_orders.status',
+            'po_date' => 'local_purchase_orders.po_date',
+        ];
+        $resolvedSort = array_key_exists($sortCol, $sortMap) ? $sortCol : 'pr_number';
+        $resolvedDir = $sortCol === '' ? 'asc' : $sortDir;
+        $q->orderBy($sortMap[$resolvedSort], $resolvedDir)->orderByDesc('local_purchase_orders.id');
+
+        $paginator = $q->paginate($perPage, ['*'], 'page', $page);
+        $showRoute = $actor->role === 'purchasing'
+            ? 'purchasing.local-procurement.show'
+            : 'finance.local-procurement.show';
+        $canOpenShow = in_array((string) $actor->role, ['admin', 'finance', 'purchasing'], true)
+            && app(MenuAccessService::class)->canAccessRoute($actor, $showRoute);
+
+        $rows = [];
+        foreach ($paginator->items() as $po) {
+            /** @var LocalPurchaseOrder $po */
             $num = trim((string) $po->pr_number);
-            if ($num === '' || isset($rowsMap[$num])) {
+            if ($num === '') {
                 continue;
             }
-            $rowsMap[$num] = [
+            $rows[] = [
                 'value' => $num,
                 'label' => $num,
                 'code' => $num,
                 'cells' => [
                     'pr_number' => $num,
-                    'source' => 'Local PO',
+                    'po_number' => (string) $po->po_number,
                     'status' => StatusHelper::localFinanceLabel($po->status),
-                    'created_at' => $po->created_at ? BusinessTime::format($po->created_at, 'd/m/Y') : '-',
+                    'po_date' => $po->po_date?->format('d/m/Y') ?? '-',
                 ],
                 'meta' => [
-                    'url' => in_array((string) $actor->role, ['finance', 'purchasing'], true)
-                        ? $this->safeRoutePath("{$actor->role}.local-procurement.show", $po)
-                        : null,
+                    'id' => $po->id,
+                    'hash' => $po->hash,
+                    'url' => $canOpenShow ? $this->safeRoutePath($showRoute, $po) : null,
                 ],
             ];
         }
-
-        $prQ = PurchaseRequisition::query()->whereNotNull('pr_number')->where('pr_number', '!=', '')->latest('id');
-        if ($prLike !== null) {
-            $prQ->where('pr_number', 'like', $prLike);
-        }
-        if ($prNumCrit !== null) {
-            $this->applySqlCriterion($prQ, 'pr_number', $prNumCrit);
-        }
-        foreach ($prQ->limit(80)->get(['id', 'pr_number', 'status', 'created_at']) as $pr) {
-            $num = trim((string) $pr->pr_number);
-            if ($num === '' || isset($rowsMap[$num])) {
-                continue;
-            }
-            $rowsMap[$num] = [
-                'value' => $num,
-                'label' => $num,
-                'code' => $num,
-                'cells' => [
-                    'pr_number' => $num,
-                    'source' => 'PR',
-                    'status' => StatusHelper::prLabel($pr->status),
-                    'created_at' => $pr->created_at ? BusinessTime::format($pr->created_at, 'd/m/Y') : '-',
-                ],
-                'meta' => [
-                    'url' => in_array((string) $actor->role, ['purchasing', 'admin'], true)
-                        ? $this->safeRoutePath("{$actor->role}.requisitions.show", $pr)
-                        : null,
-                    'duplicate_url' => $actor->role === 'purchasing'
-                        ? $this->safeRoutePath('purchasing.requisitions.create', ['duplicate' => $pr->hash])
-                        : null,
-                ],
-            ];
-        }
-
-        $list = array_values($rowsMap);
-        $resolvedSort = in_array($sortCol, ['pr_number', 'source', 'status'], true) ? $sortCol : 'pr_number';
-        usort($list, static function (array $a, array $b) use ($resolvedSort, $sortDir): int {
-            $cmp = strcasecmp((string) ($a['cells'][$resolvedSort] ?? ''), (string) ($b['cells'][$resolvedSort] ?? ''));
-
-            return $sortDir === 'desc' ? -$cmp : $cmp;
-        });
-
-        $total = count($list);
-        $lastPage = max(1, (int) ceil($total / $perPage));
-        $clampedPage = min($page, $lastPage);
-        $slice = array_slice($list, ($clampedPage - 1) * $perPage, $perPage);
 
         return $this->payload(
             entity: 'local_prs',
             title: __('table.lookup.titles.local_prs'),
             columns: [
-                ['key' => 'pr_number', 'label' => __('table.lookup.columns.pr_number'), 'sortable' => true, 'filterable' => true, 'width' => '200px', 'grow' => true],
-                ['key' => 'source', 'label' => __('table.lookup.columns.source'), 'sortable' => true, 'filterable' => false, 'width' => '150px'],
-                ['key' => 'status', 'label' => __('table.lookup.columns.status'), 'sortable' => true, 'filterable' => false, 'width' => '150px'],
-                ['key' => 'created_at', 'label' => __('table.lookup.columns.date'), 'sortable' => false, 'filterable' => false, 'width' => '135px'],
+                ['key' => 'pr_number', 'label' => __('table.lookup.columns.pr_number'), 'sortable' => true, 'filterable' => true, 'width' => '210px', 'grow' => true],
+                ['key' => 'po_number', 'label' => __('table.lookup.columns.po_number'), 'sortable' => true, 'filterable' => true, 'width' => '170px'],
+                ['key' => 'status', 'label' => __('table.lookup.columns.status'), 'sortable' => true, 'filterable' => true, 'width' => '145px'],
+                ['key' => 'po_date', 'label' => __('table.lookup.columns.date'), 'sortable' => true, 'filterable' => false, 'width' => '125px'],
             ],
-            rows: $slice,
-            total: $total,
-            page: $clampedPage,
-            perPage: $perPage,
-            lastPage: $lastPage,
+            rows: $rows,
+            total: (int) $paginator->total(),
+            page: (int) $paginator->currentPage(),
+            perPage: (int) $paginator->perPage(),
+            lastPage: (int) $paginator->lastPage(),
             sortCol: $resolvedSort,
-            sortDir: $sortDir,
+            sortDir: $resolvedDir,
             actions: $this->resolveEntityActions($actor, 'local_prs'),
         );
     }
@@ -2628,7 +2641,7 @@ final class LookupRegistry
      * @param  array<string, string>|null  $contextBar
      * @return array<string, mixed>
      */
-    private function payload(
+    public function payload(
         string $entity,
         string $title,
         array $columns,

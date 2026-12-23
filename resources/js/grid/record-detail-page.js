@@ -88,9 +88,15 @@ export function bootGridRecordDetail(root = document, win = window) {
         } catch {
             // Fall back to browser history when cross-origin or detached.
         }
-        if (entry?.sourceUrl && isSameOriginGridUrl(entry.sourceUrl, win) && win?.location?.assign) {
-            win.location.assign(entry.sourceUrl);
-            return;
+        if (entry?.sourceUrl && isSameOriginGridUrl(entry.sourceUrl, win)) {
+            if (typeof win?.AdasiNavigateUrl === 'function') {
+                win.AdasiNavigateUrl(entry.sourceUrl);
+                return;
+            }
+            if (win?.location?.assign) {
+                win.location.assign(entry.sourceUrl);
+                return;
+            }
         }
         win?.history?.back?.();
     };

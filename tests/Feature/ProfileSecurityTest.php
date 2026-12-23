@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuthAuditLog;
 use App\Models\User;
 use DOMDocument;
 use DOMElement;
@@ -127,7 +128,8 @@ class ProfileSecurityTest extends TestCase
         $errors = (new ViewErrorBag)
             ->put('updatePassword', new MessageBag(['current_password' => 'Current password is incorrect.', 'password' => 'Password confirmation does not match.']))
             ->put('logoutOtherDevices', new MessageBag(['password' => 'Password is incorrect.']))
-            ->put('default', new MessageBag(['code' => 'The authentication code is invalid.']));
+            ->put('regenerateRecoveryCodes', new MessageBag(['code' => 'The regeneration code is invalid.']))
+            ->put('disableTwoFactor', new MessageBag(['code' => 'The authentication code is invalid.']));
         $response = $this->actingAs($user)->withSession([
             'errors' => $errors,
             '_old_input' => ['current_password' => 'PRIVATE-OLD-PASSWORD', 'password' => 'PRIVATE-NEW-PASSWORD', 'password_confirmation' => 'PRIVATE-NEW-PASSWORD', 'code' => 'PRIVATE-CODE'],
@@ -140,6 +142,7 @@ class ProfileSecurityTest extends TestCase
             'update_password_current_password' => 'update_password_current_password_error',
             'update_password_password' => 'update_password_password_error',
             'update_password_password_confirmation' => 'update_password_password_error',
+            'regenerate_recovery_codes_code' => 'regenerate_recovery_codes_code_error',
             'disable_two_factor_code' => 'disable_two_factor_code_error',
             'logout_other_devices_password' => 'logout_other_devices_password_error',
         ] as $fieldId => $errorId) {
@@ -155,6 +158,102 @@ class ProfileSecurityTest extends TestCase
             }
             $this->assertCount(1, $xpath->query('//*[@id="'.$errorId.'" and @role="alert"]'));
         }
+    }
+
+    public function test_two_factor_error_bags_are_isolated_and_device_revoked_status_is_mapped(): void
+    {
+        $user = User::factory()->create();
+        $user->forceFill([
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXP',
+            'two_factor_recovery_codes' => ['ABCD-EFGH-IJKL'],
+            'two_factor_confirmed_at' => now(),
+        ])->saveQuietly();
+
+        $onlyDisableError = (new ViewErrorBag)
+            ->put('disableTwoFactor', new MessageBag(['code' => 'Disable code invalid.']));
+
+        $response = $this->actingAs($user)
+            ->withSession(['errors' => $onlyDisableError, 'status' => 'device-revoked'])
+            ->get(route('profile.security'))
+            ->assertOk();
+
+        $xpath = $this->xpath($response->getContent());
+        $this->assertSame('false', $xpath->query('//input[@id="regenerate_recovery_codes_code"]')->item(0)->getAttribute('aria-invalid'));
+        $this->assertSame('true', $xpath->query('//input[@id="disable_two_factor_code"]')->item(0)->getAttribute('aria-invalid'));
+        $response->assertSee(__('security.device_revoked'), false);
+        $response->assertDontSee('data-message="device-revoked"', false);
+    }
+
+    public function test_security_renders_posture_recovery_count_and_strictly_scoped_recent_activity(): void
+    {
+        $user = User::factory()->create(['role' => 'purchasing']);
+        $user->forceFill([
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXP',
+            'two_factor_recovery_codes' => ['CODE-1111', 'CODE-2222', 'CODE-3333'],
+            'two_factor_confirmed_at' => now(),
+        ])->saveQuietly();
+        $otherUser = User::factory()->create(['role' => 'purchasing']);
+
+        AuthAuditLog::create([
+            'user_id' => $user->id,
+            'event' => 'login_success',
+            'ip_address' => '198.51.100.11',
+            'user_agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0',
+            'email_attempted' => 'SECRET-EMAIL-ATTEMPT@example.test',
+            'metadata' => ['internal_flag' => 'DO-NOT-EXPOSE-META'],
+        ]);
+        AuthAuditLog::create([
+            'user_id' => $user->id,
+            'event' => 'password_changed',
+            'ip_address' => '198.51.100.12',
+            'user_agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari/17.0',
+        ]);
+        // Admin-only event must never leak to self-service Security Activity
+        AuthAuditLog::create([
+            'user_id' => $user->id,
+            'event' => 'global_login_anomaly_detected',
+            'ip_address' => '198.51.100.99',
+            'user_agent' => 'AnomalyBot/1.0',
+        ]);
+        // Another user's event must never appear
+        AuthAuditLog::create([
+            'user_id' => $otherUser->id,
+            'event' => 'login_success',
+            'ip_address' => '203.0.113.77',
+            'user_agent' => 'OtherUserBrowser/1.0',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('profile.security'))->assertOk();
+        $response->assertSee('aria-label="'.__('security.posture_label').'"', false)
+            ->assertSeeText(__('security.recovery_codes_remaining', ['count' => 3]))
+            ->assertSeeText(__('security.audit_events.login_success'))
+            ->assertSeeText(__('security.audit_events.password_changed'))
+            ->assertSeeText('198.51.100.11')
+            ->assertSeeText('198.51.100.12')
+            ->assertDontSee('198.51.100.99', false)
+            ->assertDontSee('203.0.113.77', false)
+            ->assertDontSee('global_login_anomaly_detected', false)
+            ->assertDontSee('SECRET-EMAIL-ATTEMPT@example.test', false)
+            ->assertDontSee('DO-NOT-EXPOSE-META', false);
+
+        $xpath = $this->xpath($response->getContent());
+        $this->assertCount(1, $xpath->query('//*[@id="security-activity"]'));
+        $this->assertCount(1, $xpath->query('//*[@data-security-password-form]'));
+        $this->assertCount(1, $xpath->query('//*[@data-password-checklist]'));
+    }
+
+    public function test_recovery_codes_view_includes_copy_and_download_actions(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $html = view('profile.two-factor-recovery-codes', [
+            'codes' => ['AAAA-BBBB-CCCC', 'DDDD-EEEE-FFFF'],
+            'errors' => new ViewErrorBag,
+        ])->render();
+
+        $this->assertStringContainsString('id="copyRecoveryCodes"', $html);
+        $this->assertStringContainsString('id="downloadRecoveryCodes"', $html);
+        $this->assertStringContainsString('adasi-recovery-codes.txt', $html);
     }
 
     private function xpath(string $html): DOMXPath

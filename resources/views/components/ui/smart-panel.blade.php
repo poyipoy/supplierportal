@@ -159,15 +159,25 @@
                                 </span>
                                 <span data-smart-panel-expand-text>{{ __('smart_panel.expand_preview') }}</span>
                             </button>
+                            <button
+                                type="button"
+                                id="smart-panel-print"
+                                data-smart-panel-print
+                                class="ui-focus-ring tw:hidden tw:min-h-[40px] tw:inline-flex tw:items-center tw:gap-1.5 tw:px-3 tw:py-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
+                                hidden
+                            >
+                                <x-ui.icon name="printer" size="xs" />
+                                <span>{{ __('smart_panel.print_preview') }}</span>
+                            </button>
                             <a
                                 id="smart-panel-open-external"
                                 href="#"
-                                target="_blank"
-                                rel="noopener noreferrer"
+                                data-download-pdf
+                                data-no-loader
                                 class="ui-focus-ring tw:hidden tw:min-h-[40px] tw:inline-flex tw:items-center tw:gap-1.5 tw:px-3 tw:py-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-ui-xs tw:font-semibold tw:text-primary-text tw:hover:bg-surface-container"
                                 hidden
                             >
-                                <x-ui.icon name="external-link" size="xs" />
+                                <x-ui.icon name="download" size="xs" />
                                 <span>{{ __('smart_panel.open_in_new_tab') }}</span>
                             </a>
                         </div>

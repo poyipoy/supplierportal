@@ -28,6 +28,7 @@ use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\HashidCodec;
 use App\Support\Money;
+use App\Support\Negotiation\NegotiationPresenter;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
@@ -212,7 +213,6 @@ class SupplierPurchaseOrderController extends Controller
                 label: __('purchasing.copy.print_pdf'),
                 url: PortalPath::routePath('shared.pdf.purchase-order', $po, $request),
                 icon: 'printer',
-                target: '_blank',
             );
 
             return GridResponse::row(
@@ -667,8 +667,11 @@ class SupplierPurchaseOrderController extends Controller
 
         $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.purchase-orders.index', 'supplier.purchase-orders.show', $po->getRouteKey());
 
+        $offerBases = NegotiationPresenter::purchaseOrderOfferBases($po, auth()->user());
+
         return view('supplier.po.show', compact(
             'po',
+            'offerBases',
             'quotationRates',
             'itemProjections',
             'poSummary',

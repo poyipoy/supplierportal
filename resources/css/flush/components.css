@@ -220,9 +220,17 @@
 }
 
 @media screen {
-    /* Underline tab strip (x-ui.tab-list and x-ui.server-tab-nav flush branch). */
-    html[data-surface="flush"] .ui-tab-strip-host {
-        padding-inline: var(--ui-flush-inline, 1rem);
+    /* Underline tab strip (x-ui.tab-list and x-ui.server-tab-nav flush branch).
+       Keep the baseline divider edge-to-edge while aligning the first tab label
+       with the flush content gutter (minus each tab's 0.75rem inline padding). */
+    html[data-surface="flush"] .ui-tab-strip-host:not(.ui-tab-strip) {
+        padding-inline: 0;
+    }
+
+    html[data-surface="flush"] .ui-tab-strip-host.ui-tab-strip,
+    html[data-surface="flush"] .ui-tab-strip-host > .ui-tab-strip {
+        padding-inline: max(0px, calc(var(--ui-flush-inline, 1rem) - 0.75rem));
+        scroll-padding-inline: var(--ui-flush-inline, 1rem);
     }
 
     /* MMT workspace (x-ui.mmt-workspace): master and satellite are flat panes of
@@ -240,16 +248,106 @@
     html[data-surface="flush"] .ui-tab-strip {
         box-shadow: inset 0 -1px 0 var(--md-outline-variant);
         scrollbar-width: thin;
+        scrollbar-color: var(--md-outline-strong) transparent;
+        overscroll-behavior-x: contain;
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(a, button) {
+        position: relative;
+        background-color: transparent;
+        border-radius: 0;
+        cursor: pointer;
+        transition-property: color, background-color, border-color;
+        transition-duration: var(--ui-motion-fast, 150ms);
+        transition-timing-function: var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1));
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(button[aria-selected="true"], a[aria-current="page"]) {
+        color: var(--ui-primary-text, var(--md-primary));
+        border-block-end-color: var(--md-primary);
+        font-weight: 600;
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(button:not([aria-selected="true"]), a:not([aria-current="page"])):not(:disabled):not([aria-disabled="true"]):hover {
+        background-color: var(--md-surface-container-low);
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(button:not([aria-selected="true"]), a:not([aria-current="page"])):not(:disabled):not([aria-disabled="true"]):active {
+        background-color: var(--md-surface-container);
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(a, button):is(:disabled, [aria-disabled="true"]) {
+        opacity: var(--md-state-disabled-opacity, 0.4);
+        cursor: not-allowed;
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(a, button):is(:disabled, [aria-disabled="true"]):hover {
+        background-color: transparent;
+        border-block-end-color: transparent;
+        color: var(--md-on-surface-variant);
+    }
+
+    /* Inset focus ring so horizontal overflow scrolling never clips the outline (WCAG 2.4.7 / 2.4.11). */
+    html[data-surface="flush"] .ui-tab-strip > :is(a, button):focus-visible {
+        outline: var(--ui-focus-ring-width, 2px) solid var(--md-focus-ring);
+        outline-offset: -2px;
+        box-shadow: none;
     }
 
     html[data-surface="flush"] .ui-tab-strip > :is(a, button) .ui-icon {
         display: none;
     }
 
+    /* Quiet Infor LN inline count for neutral tabs; compact sharp semantic badge only for non-zero warning/error counts. */
+    html[data-surface="flush"] .ui-tab-strip__count {
+        box-sizing: border-box;
+        font-size: var(--ui-font-size-xs);
+        font-weight: 600;
+        line-height: 1;
+        transition-property: background-color, color, border-color;
+        transition-duration: var(--ui-motion-fast, 150ms);
+        transition-timing-function: var(--ui-easing-standard, cubic-bezier(.2, 0, 0, 1));
+    }
+
+    html[data-surface="flush"] .ui-tab-strip__count:not(.ui-tab-strip__count--neutral) {
+        min-inline-size: 1.25rem;
+        block-size: 1.125rem;
+        padding-inline: 0.3125rem;
+        border: 1px solid var(--md-outline-variant);
+        border-radius: var(--md-shape-xs, 2px);
+    }
+
+    html[data-surface="flush"] .ui-tab-strip__count--neutral {
+        min-inline-size: auto;
+        block-size: auto;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background-color: transparent;
+        color: var(--md-on-surface-variant);
+        font-weight: 400;
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(button:not([aria-selected="true"]), a:not([aria-current="page"])):not(:disabled):not([aria-disabled="true"]):hover .ui-tab-strip__count--neutral {
+        color: var(--md-on-surface);
+    }
+
+    html[data-surface="flush"] .ui-tab-strip > :is(button[aria-selected="true"], a[aria-current="page"]) .ui-tab-strip__count--neutral {
+        color: var(--ui-primary-text, var(--md-primary));
+        font-weight: 600;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html[data-surface="flush"] .ui-tab-strip > :is(a, button),
+        html[data-surface="flush"] .ui-tab-strip__count {
+            transition: none;
+        }
+    }
+
     /* The strip joins the session it switches: no stack gap between the strip
        and its content when that content closes the container (other stacks,
        e.g. with alerts after the content, keep their gap). */
-    html[data-surface="flush"] :where(.tw\:grid, .tw\:flex):has(> .ui-server-tab-nav + :last-child) {
+    html[data-surface="flush"] :where(.tw\:grid, .tw\:flex):has(> :is(.ui-server-tab-nav, .ui-tab-strip-host) + :last-child) {
         row-gap: 0;
     }
 
@@ -259,7 +357,20 @@
         }
 
         html[data-surface="flush"] .ui-tab-strip > :is(a[aria-current="page"], button[aria-selected="true"]) {
+            color: Highlight;
             border-block-end-color: Highlight;
+        }
+
+        html[data-surface="flush"] .ui-tab-strip > :is(a, button):focus-visible {
+            outline-color: Highlight;
+        }
+
+        html[data-surface="flush"] .ui-tab-strip__count:not(.ui-tab-strip__count--neutral) {
+            border-color: CanvasText;
+        }
+
+        html[data-surface="flush"] .ui-tab-strip > :is(a[aria-current="page"], button[aria-selected="true"]) .ui-tab-strip__count--neutral {
+            color: Highlight;
         }
     }
 
@@ -267,5 +378,11 @@
     html[data-surface="flush"] h1.ui-session-band {
         padding-block: var(--ui-density-toolbar-block, .5rem);
         font-size: var(--ui-font-size-base);
+    }
+
+    /* Account shell rail and content band stay crisp on the flush canvas. */
+    html[data-surface="flush"] .ui-account-rail {
+        border-radius: 0;
+        box-shadow: none;
     }
 }

@@ -283,7 +283,8 @@
                                                     'bank' => $adasiBank, 'account' => $adasiAccNo, 'holder' => $adasiAccHolder,
                                                 ]);
                                                 $fullDraftText = __('local_invoice.refund_contact.draft', ['subject' => $mailSubject, 'body' => $mailBody]);
-                                                $mailUrl = 'mailto:' . $adasiFinanceEmail . '?subject=' . rawurlencode($mailSubject) . '&body=' . rawurlencode($mailBody);
+                                                $mailBodyCrLf = str_replace(["\r\n", "\r", "\n"], "\r\n", $mailBody);
+                                                $mailUrl = 'mailto:' . $adasiFinanceEmail . '?subject=' . rawurlencode($mailSubject) . '&body=' . rawurlencode($mailBodyCrLf);
                                                 $gmailUrl = 'https://mail.google.com/mail/?view=cm&fs=1&to=' . rawurlencode($adasiFinanceEmail) . '&su=' . rawurlencode($mailSubject) . '&body=' . rawurlencode($mailBody);
                                                 $outlookUrl = 'https://outlook.office.com/mail/deeplink/compose?to=' . rawurlencode($adasiFinanceEmail) . '&subject=' . rawurlencode($mailSubject) . '&body=' . rawurlencode($mailBody);
                                             @endphp
@@ -322,7 +323,9 @@
                                                     </li>
                                                     <li>
                                                         <a class="dropdown-item tw:flex tw:items-center tw:gap-2 tw:py-1.5 tw:px-3 tw:text-on-surface tw:hover:bg-surface-container"
-                                                            href="{{ $mailUrl }}">
+                                                            href="{{ $mailUrl }}"
+                                                            target="_blank"
+                                                            rel="noopener noreferrer">
                                                             <x-ui.icon name="mail" size="xs" class="tw:text-primary tw:shrink-0" />
                                                             <span>{{ __('local_invoice.refund_contact.email_app') }}</span>
                                                         </a>
@@ -352,25 +355,30 @@
                                         @endif
                                         @if(!empty($adasiFinanceWa))
                                             @php
-                                                $cleanWa = preg_replace('/[^0-9]/', '', (string) $adasiFinanceWa);
+                                                $cleanWa = preg_replace('/[^0-9]/', '', (string) $adasiFinanceWa) ?? '';
                                                 if (str_starts_with($cleanWa, '0')) {
                                                     $cleanWa = '62' . substr($cleanWa, 1);
+                                                } elseif (str_starts_with($cleanWa, '8')) {
+                                                    $cleanWa = '62' . $cleanWa;
                                                 }
+                                                $hasValidWa = preg_match('/^[1-9][0-9]{7,14}$/', $cleanWa) === 1;
                                                 $waText = __('local_invoice.refund_contact.whatsapp_body', [
                                                     'company' => $companyName, 'invoice' => $invoice->invoice_number ?? '-',
                                                     'po' => $invoice->po_number ?? '-', 'amount' => $regionalFormatter->money($overAmount, 0),
                                                     'bank' => $adasiBank, 'account' => $adasiAccNo, 'holder' => $adasiAccHolder,
                                                 ]);
-                                                $waUrl = 'https://wa.me/' . $cleanWa . '?text=' . rawurlencode($waText);
+                                                $waUrl = $hasValidWa ? ('https://wa.me/' . $cleanWa . '?text=' . rawurlencode($waText)) : null;
                                             @endphp
-                                            <a href="{{ $waUrl }}"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:hover:bg-success-container/80 tw:text-success-container-foreground tw:hover:underline tw:transition-colors"
-                                                title="{{ __('local_invoice.refund_contact.whatsapp') }}">
-                                                <x-ui.icon name="whatsapp" size="sm" class="tw:w-4 tw:h-4 tw:shrink-0" />
-                                                <span>WhatsApp</span>
-                                            </a>
+                                            @if($waUrl)
+                                                <a href="{{ $waUrl }}"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-success-container tw:hover:bg-success-container/80 tw:text-success-container-foreground tw:no-underline tw:hover:underline tw:transition-colors"
+                                                    title="{{ __('local_invoice.refund_contact.whatsapp') }}">
+                                                    <x-ui.icon name="whatsapp" size="sm" class="tw:w-4 tw:h-4 tw:shrink-0" />
+                                                    <span>WhatsApp</span>
+                                                </a>
+                                            @endif
                                         @endif
                                     </div>
                                 @endif
@@ -436,7 +444,8 @@
                                 </span>
                             </div>
                             <a href="{{ route('attachments.show', $proof) }}"
-                                target="_blank"
+                                data-download-pdf
+                                data-no-loader
                                 class="tw:inline-flex tw:items-center tw:gap-1.5 tw:px-2.5 tw:py-1 tw:rounded-ui-sm tw:text-ui-xs tw:font-semibold tw:bg-primary/10 tw:text-primary tw:hover:bg-primary/20 tw:transition-colors tw:shrink-0">
                                 <x-ui.icon name="download" size="xs" />
                                 <span>{{ __('local_invoice.actions.download_proof') }}</span>
@@ -738,7 +747,7 @@
                                 @endif
                                 <div class="tw:flex tw:flex-wrap tw:gap-2">
                                     @foreach($rev->documents as $revDoc)
-                                        <a href="{{ route('local-invoice-documents.show', $revDoc) }}" target="_blank" class="tw:text-ui-xs tw:text-primary tw:underline tw:hover:text-primary/80">
+                                        <a href="{{ route('local-invoice-documents.show', $revDoc) }}" data-pdf-preview class="tw:text-ui-xs tw:text-primary tw:underline tw:hover:text-primary/80">
                                             {{ $docTypeLabels[$revDoc->document_type] ?? __('local_invoice.documents.types.'.$revDoc->document_type) }}
                                         </a>
                                         @if(! $loop->last) <span class="tw:text-on-surface-variant">·</span> @endif

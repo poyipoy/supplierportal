@@ -51,6 +51,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'estimated_arrival' => $estimatedArrival,
                 'notes' => 'Direct quotation approval',
                 'port_of_discharge' => 'TANJUNG_PRIOK',
@@ -84,6 +85,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ]);
@@ -102,6 +104,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ]);
@@ -120,6 +123,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ]);
@@ -139,6 +143,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ]);
@@ -194,6 +199,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $currentQuotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ]);
@@ -224,6 +230,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ]);
@@ -241,11 +248,11 @@ class QuotationDirectPoGenerationTest extends TestCase
         $quotation = $this->createQuotation($pr, Quotation::STATUS_SUBMITTED);
 
         $this->actingAs($this->supplier)
-            ->post(route('purchasing.quotations.generate-po', $quotation))
+            ->post(route('purchasing.quotations.generate-po', $quotation), ['expected_offer_version' => 1])
             ->assertForbidden();
 
         $this->actingAs($this->qc)
-            ->post(route('purchasing.quotations.generate-po', $quotation))
+            ->post(route('purchasing.quotations.generate-po', $quotation), ['expected_offer_version' => 1])
             ->assertForbidden();
 
         $this->assertDatabaseCount('purchase_orders', 0);
@@ -259,6 +266,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $response = $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'estimated_arrival' => 'not-a-date',
                 'notes' => str_repeat('x', 1001),
                 'port_of_discharge' => 'INVALID_PORT',
@@ -277,6 +285,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PERAK',
             ])
             ->assertSessionHasErrors('confirm_port_of_discharge');
@@ -285,6 +294,7 @@ class QuotationDirectPoGenerationTest extends TestCase
 
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PERAK',
                 'confirm_port_of_discharge' => '1',
             ])

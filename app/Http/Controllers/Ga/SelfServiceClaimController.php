@@ -34,10 +34,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SelfServiceClaimController extends Controller
 {
-    private function routePrefix(Request $request): string
-    {
-        return $request->user()?->isQc() ? 'qc.claims' : 'employee.claims';
-    }
+    private const ROUTE_PREFIX = 'employee.claims';
 
     public function index(Request $request, SelfServiceClaimGridBuilder $grid): View
     {
@@ -52,8 +49,7 @@ class SelfServiceClaimController extends Controller
             'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
 
-        $routePrefix = $this->routePrefix($request);
-        $ssr = $grid->ssrPayload($request, $user, $employee, $routePrefix, $filters);
+        $ssr = $grid->ssrPayload($request, $user, $employee, self::ROUTE_PREFIX, $filters);
         $drafts = FormDraft::where('user_id', $user->id)->where('form_key', FormDraft::FORM_GA_CLAIM)->latest('updated_at')->limit(50)->get();
 
         $initialSearch = trim((string) ($filters['q'] ?? $filters['search'] ?? ''));
@@ -69,7 +65,7 @@ class SelfServiceClaimController extends Controller
             ...$ssr,
             'drafts' => $drafts,
             'employee' => $employee,
-            'routePrefix' => $routePrefix,
+            'routePrefix' => self::ROUTE_PREFIX,
             'initialSearch' => $initialSearch,
             'initialFilters' => $initialFilters,
         ]);
@@ -87,7 +83,7 @@ class SelfServiceClaimController extends Controller
             'claim_type' => ['nullable', Rule::in(GaClaim::CLAIM_TYPES)],
         ]);
 
-        return $grid->gridResponse($request, $user, $employee, $this->routePrefix($request), $filters);
+        return $grid->gridResponse($request, $user, $employee, self::ROUTE_PREFIX, $filters);
     }
 
     public function create(Request $request, ?FormDraft $draft = null): View
@@ -95,7 +91,6 @@ class SelfServiceClaimController extends Controller
         $user = $request->user();
         /** @var Employee|null $employee */
         $employee = Employee::with(['activeBankAccounts', 'departmentRef.head.user'])->where('user_id', $user->id)->first();
-        $prefix = $this->routePrefix($request);
         $department = $employee?->departmentRef;
         $deptHeadValid = $department !== null && $department->is_active && $department->hasValidHead();
         $deptHeadPolicy = app(DeptHeadApprovalPolicyService::class);
@@ -120,7 +115,7 @@ class SelfServiceClaimController extends Controller
         return view('employee.claims.create', [
             'employee' => $employee,
             'activeBankAccounts' => $employee?->activeBankAccounts ?? collect(),
-            'routePrefix' => $prefix,
+            'routePrefix' => self::ROUTE_PREFIX,
             'claimTypes' => GaClaim::CLAIM_TYPES,
             'defaultDate' => BusinessTime::today()->toDateString(),
             'draft' => $draft?->load('documents'),
@@ -128,26 +123,25 @@ class SelfServiceClaimController extends Controller
                 'id' => 'd:'.$doc->id,
                 'name' => (string) $doc->original_filename,
                 'size' => (int) $doc->file_size,
-                'url' => route($prefix.'.drafts.documents.show', [$draft, $doc]),
+                'url' => route(self::ROUTE_PREFIX.'.drafts.documents.show', [$draft, $doc]),
             ])->values()->all(),
             'openAdvance' => $openAdvances->first(),
             'openAdvances' => $openAdvances,
             'deptHeadInfo' => $deptHeadInfo,
-            'relationSearchUrl' => route($prefix.'.relations.search'),
+            'relationSearchUrl' => route(self::ROUTE_PREFIX.'.relations.search'),
         ]);
     }
 
     public function store(StoreGaClaimRequest $request, GaClaimService $service, FormDraftService $drafts): JsonResponse|RedirectResponse
     {
         $user = $request->user();
-        $prefix = $this->routePrefix($request);
         $draft = $drafts->resolveOwned($user, $request->input('draft'), FormDraft::FORM_GA_CLAIM);
         $kept = (array) $request->input('kept_document_ids', []);
 
         if ($request->isDraftIntent()) {
             $saved = $drafts->save($user, FormDraft::FORM_GA_CLAIM, $request->validated(), $request->allFiles(), $kept, $draft);
 
-            return $this->respond($request, route($prefix.'.drafts.edit', $saved), __('ga.drafts.saved'));
+            return $this->respond($request, route(self::ROUTE_PREFIX.'.drafts.edit', $saved), __('ga.drafts.saved'));
         }
 
         $claim = $service->submitClaim($user, $request->validated(), $request->allFiles(), draft: $draft, keptDraftDocumentIds: $kept);
@@ -172,7 +166,7 @@ class SelfServiceClaimController extends Controller
             ])
             : null;
 
-        return $this->respond($request, route($prefix.'.show', $claim), $message, $warning);
+        return $this->respond($request, route(self::ROUTE_PREFIX.'.show', $claim), $message, $warning);
     }
 
     public function editDraft(Request $request, FormDraft $draft): View
@@ -187,7 +181,7 @@ class SelfServiceClaimController extends Controller
         abort_unless($draft->form_key === FormDraft::FORM_GA_CLAIM && $request->user()->can('delete', $draft), 404);
         $drafts->discard($request->user(), $draft);
 
-        return redirect()->route($this->routePrefix($request).'.index')->with('success', __('ga.drafts.discarded'));
+        return redirect()->route(self::ROUTE_PREFIX.'.index')->with('success', __('ga.drafts.discarded'));
     }
 
     public function showDraftDocument(Request $request, FormDraft $draft, FormDraftDocument $draftDocument): Response
@@ -253,13 +247,11 @@ class SelfServiceClaimController extends Controller
             'advanceSettlement.shortfallClaim.paymentVoucher',
         ]);
 
-        $routePrefix = $this->routePrefix($request);
-
         return view('employee.claims.show', [
             'claim' => $claim,
-            'routePrefix' => $routePrefix,
+            'routePrefix' => self::ROUTE_PREFIX,
             'claimTypes' => GaClaim::CLAIM_TYPES,
-            'recordNav' => PurchasingNavigation::recordWindowNavigation($routePrefix.'.index', $routePrefix.'.show', $claim->getRouteKey()),
+            'recordNav' => PurchasingNavigation::recordWindowNavigation(self::ROUTE_PREFIX.'.index', self::ROUTE_PREFIX.'.show', $claim->getRouteKey()),
         ]);
     }
 
@@ -269,9 +261,8 @@ class SelfServiceClaimController extends Controller
 
         $service->resubmitClaim($request->user(), $claim, $data, $request->allFiles());
 
-        $prefix = $this->routePrefix($request);
         $message = __('ga.feedback.resubmitted', ['number' => $claim->claim_number]);
-        $redirect = route($prefix.'.show', $claim);
+        $redirect = route(self::ROUTE_PREFIX.'.show', $claim);
 
         if ($request->expectsJson()) {
             $request->session()->flash('success', $message);

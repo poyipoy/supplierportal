@@ -38,11 +38,11 @@ class TwoFactorAndAdminStepUpHardeningTest extends TestCase
 
         // Missing code fails validation.
         $this->post(route('profile.two-factor.recovery-codes'), [])
-            ->assertSessionHasErrors('code');
+            ->assertSessionHasErrors('code', null, 'regenerateRecoveryCodes');
 
         // Using a recovery code instead of 6-digit TOTP must be rejected.
         $this->post(route('profile.two-factor.recovery-codes'), ['code' => $initialCodes[0]])
-            ->assertSessionHasErrors('code');
+            ->assertSessionHasErrors('code', null, 'regenerateRecoveryCodes');
 
         // Valid 6-digit TOTP (tested on a fresh subject within auth.security-action's 3-hit budget)
         // succeeds and rotates all 8 recovery codes.

@@ -1,9 +1,11 @@
 import { isTrustedSameOrigin } from './origin-validator.js';
-import { projectPortalLink, resolveAnyPortalUrl, TYPE_RESOURCE } from './portal-context-url.js';
+import { projectPortalLink, TYPE_RESOURCE } from './portal-context-url.js';
+import { resolvePortalLinkTarget } from './portal-link-resolver.js';
 import {
     appendEmbedParam,
     isDownloadOrBinaryUrl,
     isNonMutatingPostUrl,
+    isPortalPagePath,
     isSameOriginUrl,
     isTopLevelOnlyUrl,
     safeWebUrl,
@@ -99,12 +101,14 @@ export function bootWorkspaceEmbedBridge() {
 
     const resolveAnchorUrl = (anchor, rawHref) => {
         const absUrl = toAbsoluteUrl(rawHref);
-        const contextLinks = getParentContextLinks();
-        if (contextLinks?.enabled && absUrl.includes('favoriteContext=')) {
-            const resolved = resolveAnyPortalUrl(absUrl, origin, contextLinks);
-            if (resolved?.internalUrl) {
-                return { absUrl, internalUrl: resolved.internalUrl, kind: resolved.kind, wasProjected: true };
-            }
+        const resolved = resolvePortalLinkTarget(absUrl, window);
+        if (resolved.resolved && resolved.internalUrl) {
+            return {
+                absUrl,
+                internalUrl: resolved.internalUrl,
+                kind: resolved.kind,
+                wasProjected: absUrl.includes('favoriteContext=') || isPortalPagePath(absUrl, origin, prefix),
+            };
         }
         const remembered = anchor ? anchorOriginalUrls.get(anchor) : null;
         if (remembered) {
@@ -278,7 +282,14 @@ export function bootWorkspaceEmbedBridge() {
         }
 
         const rawHref = anchor.getAttribute('href');
-        if (!rawHref || rawHref.startsWith('#') || /^(javascript|mailto|tel|blob):/i.test(rawHref)) return;
+        if (!rawHref || rawHref.startsWith('#') || /^(javascript|blob):/i.test(rawHref)) return;
+        if (/^(mailto|tel):/i.test(rawHref)) {
+            if (!anchor.getAttribute('target')) {
+                anchor.setAttribute('target', '_blank');
+                anchor.setAttribute('rel', 'noopener noreferrer');
+            }
+            return;
+        }
 
         const { absUrl, internalUrl, kind, wasProjected } = resolveAnchorUrl(anchor, rawHref);
         if (!isSameOriginUrl(absUrl, origin)) {
@@ -300,9 +311,13 @@ export function bootWorkspaceEmbedBridge() {
             return;
         }
 
-        if (kind === TYPE_RESOURCE || isTopLevelOnlyUrl(internalUrl, origin, prefix)) {
+        if (
+            kind === TYPE_RESOURCE
+            || isPortalPagePath(internalUrl, origin, prefix)
+            || isTopLevelOnlyUrl(internalUrl, origin, prefix)
+        ) {
             event.preventDefault();
-            shell.breakoutToTop(internalUrl);
+            shell.breakoutToTop(stripEmbedParam(internalUrl, origin));
             return;
         }
 
@@ -312,6 +327,11 @@ export function bootWorkspaceEmbedBridge() {
             || anchor.hasAttribute('data-tabs-link')
             || anchor.closest?.('[data-server-tabs-nav]')
         ) {
+            if (isPortalPagePath(internalUrl, origin, prefix)) {
+                event.preventDefault();
+                shell.breakoutToTop(stripEmbedParam(internalUrl, origin));
+                return;
+            }
             if (wasProjected) {
                 event.preventDefault();
                 window.location.assign(appendEmbedParam(internalUrl, origin));
@@ -370,6 +390,12 @@ export function bootWorkspaceEmbedBridge() {
             }
         }
 
+        if (isPortalPagePath(internalUrl, origin, prefix)) {
+            event.preventDefault();
+            shell.breakoutToTop(stripEmbedParam(internalUrl, origin));
+            return;
+        }
+
         if (wasProjected) {
             // Never append _embed=1 to portal.page (SEC-07 rejects it with 403); navigate iframe to internalUrl.
             event.preventDefault();
@@ -391,7 +417,7 @@ export function bootWorkspaceEmbedBridge() {
         const method = (form.getAttribute('method') || 'get').toLowerCase();
         const actionUrl = toAbsoluteUrl(form.getAttribute('action') || window.location.href);
 
-        if (isTopLevelOnlyUrl(actionUrl, origin, prefix)) {
+        if (isTopLevelOnlyUrl(actionUrl, origin, prefix) || isPortalPagePath(actionUrl, origin, prefix)) {
             form.target = '_top';
             return;
         }
@@ -415,18 +441,31 @@ export function bootWorkspaceEmbedBridge() {
         const absUrl = toAbsoluteUrl(rawTarget);
         if (!isSameOriginUrl(absUrl, origin)) return;
 
-        if (isTopLevelOnlyUrl(absUrl, origin, prefix)) {
-            event.preventDefault();
-            shell.breakoutToTop(absUrl);
+        const resolvedTarget = resolvePortalLinkTarget(absUrl, window);
+        const cleanUrl = stripEmbedParam(resolvedTarget.internalUrl || absUrl, origin);
+
+        if (isDownloadOrBinaryUrl(cleanUrl, origin)) {
+            if (cleanUrl !== absUrl) {
+                event.preventDefault();
+                window.location.assign(cleanUrl);
+            }
             return;
         }
 
-        if (!isDownloadOrBinaryUrl(absUrl, origin)) {
-            const embeddedUrl = appendEmbedParam(absUrl, origin);
-            if (embeddedUrl !== absUrl) {
-                event.preventDefault();
-                window.location.assign(embeddedUrl);
-            }
+        if (
+            resolvedTarget.kind === TYPE_RESOURCE
+            || isPortalPagePath(cleanUrl, origin, prefix)
+            || isTopLevelOnlyUrl(cleanUrl, origin, prefix)
+        ) {
+            event.preventDefault();
+            shell.breakoutToTop(cleanUrl);
+            return;
+        }
+
+        const embeddedUrl = appendEmbedParam(cleanUrl, origin);
+        if (embeddedUrl !== rawTarget || embeddedUrl !== absUrl) {
+            event.preventDefault();
+            window.location.assign(embeddedUrl);
         }
     });
 
@@ -452,28 +491,49 @@ export function bootWorkspaceEmbedBridge() {
     }
 
     // Mirror theme/density/accent changes to parent & sibling iframes cleanly.
-    ['adasi:theme-change', 'adasi:accent-change', 'adasi:shell-change', 'adasi:density-change'].forEach((evtName) => {
-        window.addEventListener(evtName, () => shell.syncPreferencesFromEmbed(window));
+    window.addEventListener('adasi:theme-change', (event) => {
+        shell.syncPreferencesFromEmbed(window, { type: 'theme', ...(event?.detail || {}) });
     });
-    shell.syncPreferencesFromEmbed(window);
+    ['adasi:accent-change', 'adasi:shell-change', 'adasi:density-change'].forEach((evtName) => {
+        window.addEventListener(evtName, () => shell.syncPreferencesFromEmbed(window, { type: 'appearance' }));
+    });
+    shell.syncPreferencesFromEmbed(window, { type: 'boot' });
 
     // Sync ServerTabs or in-frame history updates to top shell URL cleanly.
     const rawPushState = window.history.pushState.bind(window.history);
     const rawReplaceState = window.history.replaceState.bind(window.history);
 
     window.history.pushState = (state, unused, url) => {
-        const target = url ? appendEmbedParam(toAbsoluteUrl(String(url)), origin) : url;
-        rawPushState(state, unused, target);
-        if (url && !state?.adasiUnsaved) {
-            shell.notifyEmbedNavigated(window, stripEmbedParam(toAbsoluteUrl(String(url)), origin), document.title, 'replace');
+        if (!url) {
+            rawPushState(state, unused, url);
+            return;
+        }
+        const resolved = resolvePortalLinkTarget(toAbsoluteUrl(String(url)), window).internalUrl;
+        if (isPortalPagePath(resolved, origin, prefix) || isTopLevelOnlyUrl(resolved, origin, prefix)) {
+            rawPushState(state, unused, url);
+            return;
+        }
+        const cleanUrl = stripEmbedParam(resolved, origin);
+        rawPushState(state, unused, appendEmbedParam(cleanUrl, origin));
+        if (!state?.adasiUnsaved) {
+            shell.notifyEmbedNavigated(window, cleanUrl, document.title, 'replace');
         }
     };
 
     window.history.replaceState = (state, unused, url) => {
-        const target = url ? appendEmbedParam(toAbsoluteUrl(String(url)), origin) : url;
-        rawReplaceState(state, unused, target);
-        if (url && !state?.adasiUnsaved) {
-            shell.notifyEmbedNavigated(window, stripEmbedParam(toAbsoluteUrl(String(url)), origin), document.title, 'replace');
+        if (!url) {
+            rawReplaceState(state, unused, url);
+            return;
+        }
+        const resolved = resolvePortalLinkTarget(toAbsoluteUrl(String(url)), window).internalUrl;
+        if (isPortalPagePath(resolved, origin, prefix) || isTopLevelOnlyUrl(resolved, origin, prefix)) {
+            rawReplaceState(state, unused, url);
+            return;
+        }
+        const cleanUrl = stripEmbedParam(resolved, origin);
+        rawReplaceState(state, unused, appendEmbedParam(cleanUrl, origin));
+        if (!state?.adasiUnsaved) {
+            shell.notifyEmbedNavigated(window, cleanUrl, document.title, 'replace');
         }
     };
 

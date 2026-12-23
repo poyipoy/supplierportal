@@ -25,6 +25,7 @@ final class SessionLifecycle
         'notifications.unread-count',
         'conversations.unread-count',
         'conversations.messages.latest',
+        'negotiations.state',
         'exports.status',
         'finance.local-procurement.imports.status',
         'purchasing.local-procurement.imports.status',

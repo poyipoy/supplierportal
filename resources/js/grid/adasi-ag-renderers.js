@@ -11,6 +11,7 @@
  */
 
 import { cloneGridIcon, isSafeGridUrl, isSameOriginGridUrl } from './adasi-ag-dom.js';
+import { classifyPortalDocumentAction } from '../document-url-classifier.js';
 import {
     buildContextualActionLabel,
     createActionsCellElement,
@@ -155,19 +156,26 @@ function createLinkCell(cell, hostEl, doc, win, { demoted = false } = {}) {
         primaryEl.setAttribute('href', href);
         primaryEl.textContent = label;
 
+        const sameOrigin = isSameOriginGridUrl(href, win);
+        const docActionKind = sameOrigin
+            ? classifyPortalDocumentAction(href, { origin: win?.location?.origin })
+            : null;
         const target = cell?.target === '_blank' ? '_blank' : null;
-        if (target) {
+        if (docActionKind === 'download') {
+            primaryEl.setAttribute('data-download-file', '');
+        } else if (docActionKind === 'preview') {
+            primaryEl.setAttribute('data-pdf-preview', '');
+            primaryEl.setAttribute('data-pdf-title', cell?.tooltip || label);
+        } else if (target) {
             primaryEl.setAttribute('target', '_blank');
             primaryEl.setAttribute('rel', 'noopener noreferrer');
-        } else if (typeof win?.AdasiNavigateUrl === 'function') {
+        } else if (sameOrigin && typeof win?.AdasiNavigateUrl === 'function') {
             primaryEl.addEventListener('click', (event) => {
                 if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                     return;
                 }
-                if (isSameOriginGridUrl(href, win)) {
-                    event.preventDefault();
-                    win.AdasiNavigateUrl(href, { label });
-                }
+                event.preventDefault();
+                win.AdasiNavigateUrl(href, { label });
             });
         }
 
@@ -466,6 +474,7 @@ export function createAgCellRendererClass({
     skipActionKeys = [],
     demotePrimaryLink = false,
     drillKey = null,
+    inlineController = null,
 } = {}) {
     return class AdasiAgCellRenderer {
         init(params) {
@@ -484,7 +493,12 @@ export function createAgCellRendererClass({
             }
             const colField = field || params?.colDef?.field || params?.colDef?.colId || '';
             const isPinnedTotals = params?.node?.rowPinned === 'bottom';
-            const cellPayload = resolveCellPayload(params, colField);
+            const rawPayload = resolveCellPayload(params, colField);
+            const rowId = params?.data?.id !== undefined && params?.data?.id !== null ? String(params.data.id) : '';
+            const overlay = (!isPinnedTotals && inlineController && rowId)
+                ? inlineController.buildDraftCellOverlay(rowId, colField, rawPayload)
+                : null;
+            const cellPayload = overlay ? overlay.cell : rawPayload;
 
             const rendered = renderTypedCellElement({
                 type,
@@ -504,18 +518,42 @@ export function createAgCellRendererClass({
                 drillKey,
             });
 
-            if (typeof this.gui.replaceChildren === 'function') {
-                if (rendered.el) {
-                    this.gui.replaceChildren(rendered.el);
+            const nodes = [];
+            if (rendered.el) {
+                nodes.push(rendered.el);
+            }
+            if (overlay?.dirty) {
+                this.gui.setAttribute('data-inline-dirty', 'true');
+            } else {
+                this.gui.removeAttribute('data-inline-dirty');
+            }
+            if (overlay?.error) {
+                this.gui.setAttribute('aria-invalid', 'true');
+                this.gui.setAttribute('aria-description', String(overlay.error));
+                const errBadge = this.ownerDoc.createElement('span');
+                errBadge.className = 'ui-ag-inline-error-badge';
+                errBadge.setAttribute('aria-hidden', 'true');
+                errBadge.setAttribute('data-ui-tooltip', String(overlay.error));
+                const errIcon = cloneGridIcon(hostEl, 'inline-error', this.ownerDoc) || cloneGridIcon(hostEl, 'triangle-alert', this.ownerDoc);
+                if (errIcon) errBadge.appendChild(errIcon);
+                nodes.push(errBadge);
+            } else {
+                this.gui.removeAttribute('aria-invalid');
+                if (overlay?.dirty) {
+                    this.gui.setAttribute('aria-description', String(i18n?.inline?.cell_dirty_a11y || 'Modified, unsaved'));
                 } else {
-                    this.gui.replaceChildren();
+                    this.gui.removeAttribute('aria-description');
                 }
+            }
+
+            if (typeof this.gui.replaceChildren === 'function') {
+                this.gui.replaceChildren(...nodes);
             } else {
                 while (this.gui.firstChild) {
                     this.gui.removeChild(this.gui.firstChild);
                 }
-                if (rendered.el) {
-                    this.gui.appendChild(rendered.el);
+                for (const node of nodes) {
+                    this.gui.appendChild(node);
                 }
             }
 

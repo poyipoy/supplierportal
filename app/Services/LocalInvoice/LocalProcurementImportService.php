@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\FileSecurity\FileInspectionService;
 use App\Support\LocalPoPrNumber;
+use Illuminate\Database\DetectsConcurrencyErrors;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +29,8 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class LocalProcurementImportService
 {
+    use DetectsConcurrencyErrors;
+
     public function start(User $actor, UploadedFile $file, string $kind): array
     {
         Gate::forUser($actor)->authorize('create', LocalProcurementImport::class);
@@ -34,40 +38,37 @@ class LocalProcurementImportService
         if (! in_array($kind, LocalProcurementImport::KINDS, true)) {
             throw new RuntimeException('Unsupported import kind.');
         }
-        $reader = app(LocalProcurementStreamingReader::class);
-        $format = $reader->inspectFile($file->getPathname(), $file->getClientOriginalExtension());
-        $path = 'imports/uploads/'.Str::uuid().'.'.$format;
-        $stored = app(FileInspectionService::class)->storeUpload($file, 'spreadsheet_import', $path, 'import_file');
-        $absolutePath = Storage::disk('private')->path($path);
-        $fastPathMax = max(0, (int) config('local_procurement_imports.fast_path_max_rows', 2000));
         $started = microtime(true);
+        $reader = app(LocalProcurementStreamingReader::class);
+        $extension = $file->getClientOriginalExtension();
+        $large = is_file($file->getPathname()) && $reader->isLarge($file->getPathname(), $extension);
+        $format = $reader->inspectFile($file->getPathname(), $extension, deferContent: $large);
+        $inspection = $reader->inspection;
+        $path = 'imports/uploads/'.Str::uuid().'.'.$format;
+        $stored = app(FileInspectionService::class)->storeInspectedUpload($file, $inspection, $path, 'import_file');
+        $fastPathMax = max(0, (int) config('local_procurement_imports.fast_path_max_rows', 2000));
 
         try {
-            $import = DB::transaction(function () use ($actor, $file, $kind, $path, $stored, $absolutePath, $fastPathMax, $reader, $started) {
+            // Read before taking the operator lock, so a slow file never blocks the
+            // operator's other requests. The transaction below checks capacity again.
+            $this->assertCapacity($actor);
+            $bufferedRows = [];
+            $spilled = $fastPathMax === 0 || $large || $this->clearlyAboveFastPath($reader, Storage::disk('private')->path($path), $format, $fastPathMax);
+            $readerError = null;
+            if (! $spilled) {
+                [$bufferedRows, $spilled, $readerError] = $this->readWithinFastPath($reader, Storage::disk('private')->path($path), $kind, $fastPathMax, inspected: true);
+            }
+
+            $import = DB::transaction(function () use ($actor, $file, $kind, $path, $stored, $inspection, $reader, $started, $bufferedRows, $spilled, $readerError) {
                 $lockedActor = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
                 Gate::forUser($lockedActor)->authorize('create', LocalProcurementImport::class);
-                $active = LocalProcurementImport::where('user_id', $actor->id)
-                    ->whereIn('kind', LocalProcurementImport::KINDS)
-                    ->whereIn('status', LocalProcurementImport::ACTIVE)
-                    ->where(fn ($q) => $q->where('expires_at', '>', now())->orWhereIn('status', ['READING', 'VALIDATING', 'IMPORTING']))->count();
-                if ($active >= (int) config('local_procurement_imports.active_per_user')) {
-                    throw ValidationException::withMessages(['import_file' => __('local_procurement.large_import.capacity')]);
-                }
+                $this->assertCapacity($actor);
 
-                $checksum = hash_file('sha256', $absolutePath);
+                $checksum = $inspection->sha256;
                 $filename = mb_substr($file->getClientOriginalName(), 0, 255);
                 $expiresAt = now()->addHours((int) config('local_procurement_imports.preview_hours'));
-                $bufferedRows = [];
-                $spilled = $fastPathMax === 0;
-                $readerError = null;
-
-                if (! $spilled) {
-                    [$bufferedRows, $spilled, $readerError] = $this->readWithinFastPath($reader, $absolutePath, $kind, $fastPathMax);
-                }
 
                 if ($spilled) {
-                    unset($bufferedRows);
-
                     return $this->enqueueNewPreview($actor, $kind, $checksum, $filename, $expiresAt, $path, $stored);
                 }
 
@@ -150,6 +151,7 @@ class LocalProcurementImportService
                     'status' => 'IMPORTING',
                     'failure' => null,
                     'owner_job_key' => $runKey,
+                    'queued_at' => null,
                     'lease_expires_at' => now()->addSeconds((int) config('local_procurement_imports.commit_seconds') + 30),
                 ]);
 
@@ -158,7 +160,7 @@ class LocalProcurementImportService
 
             $this->assertQueue();
             $job = new ProcessLocalProcurementImport($import->id, 'confirm');
-            $import->update(['status' => 'IMPORTING', 'failure' => null, 'owner_job_key' => $job->runKey]);
+            $import->update(['status' => 'IMPORTING', 'failure' => null, 'owner_job_key' => $job->runKey, 'queued_at' => now()]);
             dispatch($job->onQueue(config('local_procurement_imports.queue')));
 
             return $import->fresh();
@@ -166,7 +168,9 @@ class LocalProcurementImportService
 
         if ($runSyncCommit) {
             try {
-                $this->executeCommit($import->id, $runKey, rethrowBudgetExceeded: false);
+                if (! $this->executeCommit($import->id, $runKey, fromQueue: false)) {
+                    $this->handCommitToQueue($import, $runKey);
+                }
             } catch (\Throwable $exception) {
                 // Synchronous web requests have no queue retry loop; release the operator slot cleanly after rollback.
                 LocalProcurementImport::whereKey($import->id)->where('owner_job_key', $runKey)->where('status', 'IMPORTING')->update([
@@ -214,7 +218,7 @@ class LocalProcurementImportService
             return false;
         }
         $inspection = $attachment->fileInspection;
-        if ($inspection?->status === 'VALIDATED') {
+        if (in_array($inspection?->status, ['VALIDATED', 'PENDING'], true)) {
             return $inspection->file_path === $attachment->file_path
                 && filesize(Storage::disk('private')->path($attachment->file_path)) === $inspection->file_size;
         }
@@ -231,49 +235,49 @@ class LocalProcurementImportService
         ])->validate();
         $fastPathMax = max(0, (int) config('local_procurement_imports.fast_path_max_rows', 2000));
         $started = microtime(true);
+        $reader = app(LocalProcurementStreamingReader::class);
 
-        $import = DB::transaction(function () use ($actor, $candidate, $expectedAttempt, $fastPathMax, $started) {
-            $lockedActor = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
-            $import = LocalProcurementImport::whereKey($candidate->id)->lockForUpdate()->firstOrFail();
-            Gate::forUser($lockedActor)->authorize('revalidate', $import);
-            abort_unless(in_array($import->status, ['READY', 'VALIDATION_FAILED', 'FAILED'], true), 409, __('local_procurement.revalidation.not_available'));
-            abort_unless((int) $import->attempt === $expectedAttempt, 409, __('local_procurement.revalidation.refresh_required'));
-            abort_if($import->expires_at->isPast(), 419, __('local_procurement.feedback.preview_expired'));
-            if (! $this->canRevalidate($import)) {
-                throw ValidationException::withMessages(['import_file' => __('local_procurement.revalidation.file_unavailable')]);
-            }
+        // Check, then read outside the locks. The transaction repeats the checks.
+        $current = LocalProcurementImport::findOrFail($candidate->id);
+        $this->assertRevalidatable($actor, $current, $expectedAttempt);
+        $attachment = $current->attachments->first();
+        $inspection = $attachment->fileInspection;
+        $path = Storage::disk('private')->path($attachment->file_path);
+        // A deferred inspection has not passed yet, so only the worker may open this file.
+        $pending = $inspection?->status === 'PENDING';
+        if (! $pending) {
             try {
-                app(FileAccessGuard::class)->assertReadable($import->attachments->first());
+                app(FileAccessGuard::class)->assertReadable($attachment);
             } catch (HttpExceptionInterface $exception) {
                 throw ValidationException::withMessages(['import_file' => __('local_procurement.revalidation.file_unavailable')]);
             }
-            $active = LocalProcurementImport::where('user_id', $actor->id)->where('id', '!=', $import->id)
-                ->whereIn('kind', LocalProcurementImport::KINDS)->whereIn('status', LocalProcurementImport::ACTIVE)
-                ->where(fn ($q) => $q->where('expires_at', '>', now())->orWhereIn('status', ['READING', 'VALIDATING', 'IMPORTING']))->count();
-            if ($active >= (int) config('local_procurement_imports.active_per_user')) {
-                throw ValidationException::withMessages(['import_file' => __('local_procurement.large_import.capacity')]);
+        }
+        $bufferedRows = [];
+        $spilled = $pending || $fastPathMax === 0;
+        $readerError = null;
+        if (! $spilled) {
+            if (! hash_equals($current->checksum, hash_file('sha256', $path))) {
+                throw new RuntimeException('Import checksum mismatch.');
             }
+            $extension = pathinfo($path, PATHINFO_EXTENSION);
+            $spilled = $reader->isLarge($path, $extension) || $this->clearlyAboveFastPath($reader, $path, $extension, $fastPathMax);
+        }
+        if (! $spilled) {
+            [$bufferedRows, $spilled, $readerError] = $this->readWithinFastPath($reader, $path, $current->kind, $fastPathMax, $this->isInspected($current, $inspection));
+        }
+
+        $import = DB::transaction(function () use ($actor, $candidate, $expectedAttempt, $started, $reader, $bufferedRows, $spilled, $readerError) {
+            $lockedActor = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
+            $import = LocalProcurementImport::whereKey($candidate->id)->lockForUpdate()->firstOrFail();
+            $this->assertRevalidatable($lockedActor, $import, $expectedAttempt);
 
             app(LocalProcurementImportProgress::class)->forget($import);
 
-            $bufferedRows = [];
-            $spilled = $fastPathMax === 0;
-            $readerError = null;
-            $reader = app(LocalProcurementStreamingReader::class);
-
-            if (! $spilled) {
-                $path = Storage::disk('private')->path($import->attachments->firstOrFail()->file_path);
-                if (! hash_equals($import->checksum, hash_file('sha256', $path))) {
-                    throw new RuntimeException('Import checksum mismatch.');
-                }
-                [$bufferedRows, $spilled, $readerError] = $this->readWithinFastPath($reader, $path, $import->kind, $fastPathMax);
-            }
-
             if ($spilled) {
-                unset($bufferedRows);
                 $this->assertQueue();
+                $this->assertQueueCapacity($import->id);
                 $job = new ProcessLocalProcurementImport($import->id, 'preview');
-                $import->fill(['status' => 'QUEUED', 'owner_job_key' => $job->runKey, 'summary' => null,
+                $import->fill(['status' => 'QUEUED', 'owner_job_key' => $job->runKey, 'summary' => null, 'queued_at' => now(), 'stage_metrics' => null,
                     'failure' => null, 'warnings' => null, 'finished_at' => null, 'lease_expires_at' => null,
                     'processed_rows' => 0, 'source_rows' => 0]);
                 $import->fill(['token_hash' => hash('sha256', $this->generationTokenFor($import))])->save();
@@ -284,7 +288,7 @@ class LocalProcurementImportService
 
             $runKey = (string) Str::uuid();
             $import->fill(['status' => 'READING', 'attempt' => (int) $import->attempt + 1, 'owner_job_key' => $runKey,
-                'summary' => null, 'failure' => null, 'warnings' => null, 'finished_at' => null,
+                'queued_at' => null, 'stage_metrics' => null, 'summary' => null, 'failure' => null, 'warnings' => null, 'finished_at' => null,
                 'lease_expires_at' => null, 'processed_rows' => 0, 'source_rows' => 0]);
             $import->fill(['token_hash' => hash('sha256', $this->generationTokenFor($import))])->save();
 
@@ -319,7 +323,7 @@ class LocalProcurementImportService
                 return null;
             }
             $record->update(['status' => 'READING', 'attempt' => $record->attempt + 1, 'processed_rows' => 0,
-                'source_rows' => 0, 'summary' => null, 'failure' => null, 'lease_expires_at' => now()->addSeconds(600)]);
+                'source_rows' => 0, 'summary' => null, 'failure' => null, 'lease_expires_at' => now()->addSeconds(600), 'stage_metrics' => null]);
 
             return $record;
         });
@@ -332,25 +336,46 @@ class LocalProcurementImportService
         $stats = $this->emptySummaryAccumulator();
         try {
             Gate::forUser($actor)->authorize('view', $import);
-            $path = Storage::disk('private')->path($import->attachments()->firstOrFail()->file_path);
+            $attachment = $import->attachments()->with('fileInspection')->firstOrFail();
+            $path = Storage::disk('private')->path($attachment->file_path);
             if (! hash_equals($import->checksum, hash_file('sha256', $path))) {
                 // The stored file does not change between attempts: fail once.
                 throw new PermanentJobFailure('Import checksum mismatch.', 'integrity');
             }
+            $metrics = app(LocalProcurementImportMetrics::class);
+            $queueWait = LocalProcurementImportMetrics::queueWait($import);
+            if ($attachment->fileInspection?->status === 'PENDING') {
+                // The upload request checked only the container of this large workbook. No row is read before this passes.
+                $measure = $metrics->begin();
+                app(FileInspectionService::class)->completeInspection($attachment->fileInspection, 'import_file');
+                $metrics->record($import, 'inspect', $measure, 0, ['bytes' => (int) $attachment->fileInspection->file_size]);
+            }
+            $inspected = $this->isInspected($import, $attachment->fileInspection);
+            $telemetry = app(LocalProcurementImportProgress::class);
+            $estimatedRows = (int) $reader->estimatedRows($path, pathinfo($path, PATHINFO_EXTENSION));
+            $telemetry->write($import, 'READING', 0, $estimatedRows, (string) $import->owner_job_key);
+            $measure = $metrics->begin();
+            ImportSharedStringsCacheFactory::$lastChoice = null;
             $batch = [];
-            foreach ($reader->rows($path, $import->kind) as $row) {
+            foreach ($reader->rows($path, $import->kind, $inspected) as $row) {
                 $batch[] = $row;
                 if (count($batch) === $this->batchSize()) {
                     $this->stage($import, $batch, $stats);
                     $batch = [];
+                    $telemetry->write($import, 'READING', (int) $import->processed_rows, max($estimatedRows, (int) $import->processed_rows), (string) $import->owner_job_key);
                     $this->deadline($started, (int) config('local_procurement_imports.timeout_seconds'));
                 }
             }
             if ($batch !== []) {
                 $this->stage($import, $batch, $stats);
             }
+            $metrics->record($import, 'read', $measure, (int) $import->processed_rows, ['queue_wait_seconds' => $queueWait,
+                'format' => strtolower(pathinfo($path, PATHINFO_EXTENSION)), 'shared_strings_cache' => ImportSharedStringsCacheFactory::$lastChoice,
+                'projected_reader' => (bool) config('local_procurement_imports.projected_reader')]);
             $this->ownedUpdate($import, ['status' => 'VALIDATING', 'warnings' => $reader->warnings]);
+            $measure = $metrics->begin();
             $this->consolidate($import, $import->kind, $started, $stats);
+            $metrics->record($import, 'consolidate', $measure, (int) $import->processed_rows);
             $summary = $this->finalizeSummary($stats, $import->processed_rows);
             $noNewRecords = $summary['invalid'] === 0 && ($summary[$import->kind === 'PO' ? 'new_po' : 'new_gr'] + ($import->kind === 'PO' ? $summary['po_pr_filled'] : 0)) === 0;
             $failed = $summary['invalid'] > 0 || $noNewRecords;
@@ -364,11 +389,13 @@ class LocalProcurementImportService
                 $this->validator($import->kind)->recordPreview($actor, $import->original_filename,
                     ['success' => ! $failed, 'rows' => [], 'errors' => [], 'source_row_count' => $import->processed_rows, 'summary' => $summary, 'checksum' => $import->checksum]);
             });
+            app(LocalProcurementImportNotifier::class)->finished($import->id, 'preview');
         } catch (ImportAttemptSuperseded $exception) {
             return;
         } catch (ValidationException $exception) {
             $this->ownedUpdate($import, ['status' => 'VALIDATION_FAILED', 'failure' => implode(' ', array_slice($exception->validator->errors()->all(), 0, 10)),
                 'lease_expires_at' => null, 'finished_at' => now()]);
+            app(LocalProcurementImportNotifier::class)->finished($import->id, 'preview');
         } catch (\Throwable $exception) {
             $this->ownedUpdate($import, ['lease_expires_at' => null]);
             throw $exception;
@@ -377,23 +404,40 @@ class LocalProcurementImportService
 
     public function commit(int $id, ?string $runKey = null): void
     {
-        $this->executeCommit($id, $runKey, rethrowBudgetExceeded: true);
+        $this->executeCommit($id, $runKey, fromQueue: true);
     }
 
-    private function executeCommit(int $id, ?string $runKey, bool $rethrowBudgetExceeded): void
+    /** @return bool false when another save of the same kind kept the commit lock; the import is unchanged */
+    private function executeCommit(int $id, ?string $runKey, bool $fromQueue): bool
     {
         if ($this->retireUnsupported($id)) {
-            return;
+            return true;
         }
-        $owner = $runKey ?? LocalProcurementImport::find($id)?->owner_job_key;
-        $userId = LocalProcurementImport::whereKey($id)->value('user_id');
-        if (! $userId) {
-            return;
+        $candidate = LocalProcurementImport::find($id);
+        if (! $candidate) {
+            return true;
+        }
+        $owner = $runKey ?? $candidate->owner_job_key;
+        $userId = $candidate->user_id;
+        // Waiting here holds no row lock, unlike waiting inside the transaction.
+        $lock = 'local-import-commit:'.$candidate->kind.':'.substr(hash('sha256', (string) DB::getDatabaseName()), 0, 16);
+        $wait = (int) config('local_procurement_imports.commit_lock_wait_seconds.'.($fromQueue ? 'worker' : 'web'));
+        if ((int) DB::selectOne('SELECT GET_LOCK(?, ?) AS acquired', [$lock, $wait], false)->acquired !== 1) {
+            if ($fromQueue) {
+                throw new RuntimeException('Another import of the same kind is still being saved.');
+            }
+
+            return false;
         }
         $executionNumber = 0;
+        $metricRows = 0;
+        $metrics = app(LocalProcurementImportMetrics::class);
+        $measure = $metrics->begin();
+        $queueWait = $fromQueue ? LocalProcurementImportMetrics::queueWait($candidate) : null;
         try {
-            DB::transaction(function () use ($id, $runKey, $userId, &$executionNumber) {
-                $actor = User::whereKey($userId)->lockForUpdate()->firstOrFail();
+            $this->commitTransaction(function () use ($id, $runKey, $userId, &$executionNumber, &$metricRows) {
+                // Shared: the role cannot change during the save, while the operator's other work continues.
+                $actor = User::whereKey($userId)->sharedLock()->firstOrFail();
                 $import = LocalProcurementImport::whereKey($id)->lockForUpdate()->firstOrFail();
                 if ($import->status !== 'IMPORTING' || ($runKey !== null && $import->owner_job_key !== $runKey)) {
                     return;
@@ -404,6 +448,7 @@ class LocalProcurementImportService
                 $telemetry = app(LocalProcurementImportProgress::class);
                 $totalRecords = DB::table('local_procurement_import_records')->where('import_id', $id)
                     ->where('attempt', $import->attempt)->where('kind', $import->kind)->count();
+                $metricRows = $totalRecords;
                 $telemetry->write($import, $executionNumber > 1 ? 'RETRYING' : 'PREPARING', 0, $totalRecords, $execution);
                 Gate::forUser($actor)->authorize('confirm', $import);
                 if ($import->kind === 'PO') {
@@ -421,9 +466,10 @@ class LocalProcurementImportService
                 }
                 // Lock existing parents once, globally ordered, before any GR writes.
                 $ids = [];
-                foreach ($this->recordBatches($import, ['id', 'values']) as $records) {
-                    $poNumbers = $records->map(fn ($r) => mb_strtolower(trim((string) (json_decode($r->values, true)['po_number'] ?? ''))))
-                        ->filter()->unique()->values()->all();
+                $setBased = app(LocalGrSetBasedCommit::class);
+                $useSetBased = $setBased->supports($import);
+                $poNumberBatches = $useSetBased ? array_chunk($setBased->poNumbers($import), $this->batchSize()) : $this->stagedPoNumbers($import);
+                foreach ($poNumberBatches as $poNumbers) {
                     if ($poNumbers !== []) {
                         array_push($ids, ...LocalPurchaseOrder::forceIndex('local_purchase_orders_po_number_unique')->whereIn('po_number', $poNumbers)->pluck('id')->all());
                     }
@@ -441,7 +487,14 @@ class LocalProcurementImportService
                     'sourceRows' => $import->source_rows, 'totalConsolidated' => (int) ($import->summary['consolidated_gr'] ?? 0), 'total' => $import->source_rows];
                 $processedRecords = 0;
                 $telemetry->write($import, 'SAVING', 0, $totalRecords, $execution);
-                foreach ($this->recordBatches($import) as $records) {
+                $registered = $useSetBased ? $setBased->existingRecords($import, $lockedPoMap, fn () => $this->commitDeadline($started)) : null;
+                if ($registered !== null) {
+                    $counts = array_merge($counts, $setBased->commit($import, $actor, $registered, function (int $saved) use ($telemetry, $import, $totalRecords, $execution, $started) {
+                        $telemetry->write($import, $saved >= $totalRecords ? 'FINALIZING' : 'SAVING', $saved, $totalRecords, $execution);
+                        $this->commitDeadline($started);
+                    }));
+                }
+                foreach ($registered === null ? $this->recordBatches($import) : [] as $records) {
                     $rows = $records->map(fn ($r) => json_decode($r->values, true))->all();
                     if ($records->first()->kind === 'GR') {
                         // Staging is already normalized and sealed. The domain batch below
@@ -478,7 +531,11 @@ class LocalProcurementImportService
                     'new_gr' => $counts['newGr'], 'existing_gr' => $counts['existingGr'],
                 ]),
                     'finished_at' => now(), 'lease_expires_at' => null]);
-            }, 3);
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            // Another transaction registered one of these numbers after the preview. Nothing was saved.
+            LocalProcurementImport::whereKey($id)->where('owner_job_key', $owner)->where('status', 'IMPORTING')->update(['status' => 'VALIDATION_FAILED',
+                'failure' => __('local_procurement.import.data_changed'), 'finished_at' => now(), 'lease_expires_at' => null]);
         } catch (ValidationException $exception) {
             LocalProcurementImport::whereKey($id)->where('owner_job_key', $owner)->where('status', 'IMPORTING')->update(['status' => 'VALIDATION_FAILED',
                 'failure' => implode(' ', $exception->validator->errors()->all()), 'finished_at' => now(), 'lease_expires_at' => null]);
@@ -487,7 +544,7 @@ class LocalProcurementImportService
             // Fenced like the other terminal writes: a newer attempt keeps its state.
             LocalProcurementImport::whereKey($id)->where('owner_job_key', $owner)->where('status', 'IMPORTING')->update(['status' => 'FAILED',
                 'failure' => __('local_procurement.large_import.budget_exceeded'), 'finished_at' => now(), 'lease_expires_at' => null]);
-            if ($rethrowBudgetExceeded) {
+            if ($fromQueue) {
                 throw $exception;
             }
         } finally {
@@ -495,14 +552,148 @@ class LocalProcurementImportService
             if ($finished && $finished->owner_job_key === $owner) {
                 app(LocalProcurementImportProgress::class)->forget($finished);
             }
+            $this->releaseCommitLock($lock);
+            if ($executionNumber > 0 && $finished && $finished->owner_job_key === $owner) {
+                // Recorded after the commit or rollback, so the measurements never join the financial transaction.
+                $metrics->record($finished, 'commit', $measure, $metricRows, ['queue_wait_seconds' => $queueWait,
+                    'executions' => $executionNumber, 'outcome' => $finished->status, 'worker' => $fromQueue,
+                    'set_based' => (bool) config('local_procurement_imports.set_based_commit') && $finished->kind === 'GR']);
+                if ($fromQueue) {
+                    app(LocalProcurementImportNotifier::class)->finished($finished->id, 'confirm');
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * READ COMMITTED takes no gap locks, so manual receipts and invoices outside the file do not
+     * wait for the import. The level covers one transaction and must be set again for each retry,
+     * which is why DB::transaction() does not retry here.
+     */
+    private function commitTransaction(\Closure $commit): void
+    {
+        for ($attempt = 1; ; $attempt++) {
+            $outermost = DB::transactionLevel() === 0;
+            if ($outermost && $this->readCommittedAllowed()) {
+                DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            }
+            try {
+                DB::transaction($commit);
+
+                return;
+            } catch (\Throwable $exception) {
+                if (! $outermost || $attempt >= 3 || ! $this->causedByConcurrencyError($exception)) {
+                    throw $exception;
+                }
+                usleep(random_int(100, 400) * 1000 * $attempt);
+            }
         }
     }
 
-    private function readWithinFastPath(LocalProcurementStreamingReader $reader, string $path, string $kind, int $fastPathMax): array
+    /** InnoDB refuses READ COMMITTED writes while the server logs statements for replication. */
+    private function readCommittedAllowed(): bool
+    {
+        if (! config('local_procurement_imports.commit_read_committed')) {
+            return false;
+        }
+        $binlog = DB::selectOne('SELECT @@log_bin AS enabled, @@binlog_format AS format', [], false);
+
+        return (int) $binlog->enabled !== 1 || strtoupper((string) $binlog->format) !== 'STATEMENT';
+    }
+
+    private function releaseCommitLock(string $lock): void
+    {
+        try {
+            DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [$lock], false);
+        } catch (\Throwable $exception) {
+            // A closed connection has already released it.
+            report($exception);
+        }
+    }
+
+    /** The web request keeps no operator waiting behind another save: the worker finishes this one. */
+    private function handCommitToQueue(LocalProcurementImport $import, string $runKey): void
+    {
+        $this->assertQueue();
+        DB::transaction(function () use ($import, $runKey) {
+            $job = new ProcessLocalProcurementImport($import->id, 'confirm');
+            $moved = LocalProcurementImport::whereKey($import->id)->where('owner_job_key', $runKey)->where('status', 'IMPORTING')
+                ->update(['owner_job_key' => $job->runKey, 'lease_expires_at' => null, 'queued_at' => now()]);
+            if ($moved) {
+                dispatch($job->onQueue(config('local_procurement_imports.queue')));
+            }
+        });
+    }
+
+    private function assertCapacity(User $actor, ?int $exceptImport = null): void
+    {
+        $active = LocalProcurementImport::where('user_id', $actor->id)
+            ->when($exceptImport !== null, fn ($query) => $query->where('id', '!=', $exceptImport))
+            ->whereIn('kind', LocalProcurementImport::KINDS)->whereIn('status', LocalProcurementImport::ACTIVE)
+            ->where(fn ($q) => $q->where('expires_at', '>', now())->orWhereIn('status', ['READING', 'VALIDATING', 'IMPORTING']))->count();
+        if ($active >= (int) config('local_procurement_imports.active_per_user')) {
+            throw ValidationException::withMessages(['import_file' => __('local_procurement.large_import.capacity')]);
+        }
+    }
+
+    /**
+     * Portal-wide backpressure: new uploads and rechecks that need the worker wait their turn
+     * outside the queue once it holds enough work. A soft limit: two requests at the same moment
+     * may both pass. Saving a reviewed import is never refused here.
+     */
+    private function assertQueueCapacity(?int $exceptImport = null): void
+    {
+        $limit = (int) config('local_procurement_imports.max_queue_work', 10);
+        if ($limit <= 0) {
+            return;
+        }
+        $queued = LocalProcurementImport::whereIn('status', LocalProcurementImport::QUEUE_WORK)->whereIn('kind', LocalProcurementImport::KINDS)
+            ->whereNotNull('queued_at')->when($exceptImport !== null, fn ($q) => $q->where('id', '!=', $exceptImport))
+            ->where(fn ($q) => $q->where('status', '!=', 'QUEUED')->orWhere('expires_at', '>', now()))->count();
+        if ($queued >= $limit) {
+            throw ValidationException::withMessages(['import_file' => __('local_procurement.large_import.queue_full', ['count' => $queued])]);
+        }
+    }
+
+    private function assertRevalidatable(User $actor, LocalProcurementImport $import, int $expectedAttempt): void
+    {
+        Gate::forUser($actor)->authorize('revalidate', $import);
+        abort_unless(in_array($import->status, ['READY', 'VALIDATION_FAILED', 'FAILED'], true), 409, __('local_procurement.revalidation.not_available'));
+        abort_unless((int) $import->attempt === $expectedAttempt, 409, __('local_procurement.revalidation.refresh_required'));
+        abort_if($import->expires_at->isPast(), 419, __('local_procurement.feedback.preview_expired'));
+        if (! $this->canRevalidate($import)) {
+            throw ValidationException::withMessages(['import_file' => __('local_procurement.revalidation.file_unavailable')]);
+        }
+        $this->assertCapacity($actor, $import->id);
+    }
+
+    /** The stored bytes already passed the current content inspection. The caller has matched them to the checksum. */
+    private function isInspected(LocalProcurementImport $import, ?FileInspection $inspection): bool
+    {
+        return $inspection?->status === FileInspection::STATUS_VALIDATED
+            && $inspection->policy_version === config('native_file_security.policy_version')
+            && hash_equals($import->checksum, $inspection->sha256);
+    }
+
+    /**
+     * The cheap row estimate already says the file cannot fit the fast path, so the request does
+     * not read 2,001 rows only to learn that. A wrong estimate costs nothing: a low one falls back
+     * to reading the rows, a high one (Excel counts formatted empty rows) only queues a small file.
+     */
+    private function clearlyAboveFastPath(LocalProcurementStreamingReader $reader, string $path, string $extension, int $fastPathMax): bool
+    {
+        $estimate = $reader->estimatedRows($path, $extension);
+
+        return $estimate !== null && $estimate > $fastPathMax * 1.2;
+    }
+
+    private function readWithinFastPath(LocalProcurementStreamingReader $reader, string $path, string $kind, int $fastPathMax, bool $inspected = false): array
     {
         $rows = [];
         try {
-            foreach ($reader->rows($path, $kind) as $row) {
+            foreach ($reader->rows($path, $kind, $inspected) as $row) {
                 if (count($rows) >= $fastPathMax) {
                     return [[], true, null];
                 }
@@ -531,6 +722,7 @@ class LocalProcurementImportService
         array $stored,
     ): LocalProcurementImport {
         $this->assertQueue();
+        $this->assertQueueCapacity();
         $job = new ProcessLocalProcurementImport(0, 'preview');
         $import = LocalProcurementImport::create([
             'user_id' => $actor->id,
@@ -543,6 +735,7 @@ class LocalProcurementImportService
             'attempt' => 0,
             'owner_job_key' => $job->runKey,
             'expires_at' => $expiresAt,
+            'queued_at' => now(),
         ]);
         $import->fill(['token_hash' => hash('sha256', $this->generationTokenFor($import))])->save();
         $import->attachments()->create([
@@ -736,7 +929,11 @@ class LocalProcurementImportService
         $column = $kind === 'PO' ? 'po_key' : 'gr_key';
         $group = null;
         $pending = [];
+        $consumed = 0;
+        $telemetry = app(LocalProcurementImportProgress::class);
+        $telemetry->write($import, 'VALIDATING', 0, (int) $import->processed_rows, (string) $import->owner_job_key);
         foreach ($this->sourceBatches($import, $column) as $batch) {
+            $consumed += count($batch);
             foreach ($batch as $row) {
                 if (json_decode($row->errors, true) !== [] || $row->{$column} === null) {
                     continue;
@@ -753,6 +950,7 @@ class LocalProcurementImportService
                 $this->mergeIntoGroup($group, $row->{$column}, $values, (int) $row->source_row, $kind);
             }
             $this->ownedUpdate($import, ['lease_expires_at' => now()->addSeconds(600)]);
+            $telemetry->write($import, 'VALIDATING', $consumed, (int) $import->processed_rows, (string) $import->owner_job_key);
             $this->deadline($started, (int) config('local_procurement_imports.timeout_seconds'));
         }
         if ($group) {
@@ -863,6 +1061,9 @@ class LocalProcurementImportService
 
             $record['values'] = json_encode($values);
             $record['errors'] = json_encode($mergedErrors);
+            if ($import->kind === 'GR' && config('local_procurement_imports.set_based_commit')) {
+                $record += LocalGrSetBasedCommit::stagedColumns($values, $mergedErrors === [] && in_array($action, ['NEW', 'EXISTING'], true));
+            }
         }
         unset($record);
         DB::table('local_procurement_import_records')->insert($records);
@@ -911,12 +1112,22 @@ class LocalProcurementImportService
         } while ($batch->count() === $this->batchSize());
     }
 
+    /** @return \Generator<list<string>> */
+    private function stagedPoNumbers(LocalProcurementImport $import): \Generator
+    {
+        foreach ($this->recordBatches($import, ['id', 'values']) as $records) {
+            yield $records->map(fn ($r) => mb_strtolower(trim((string) (json_decode($r->values, true)['po_number'] ?? ''))))
+                ->filter()->unique()->values()->all();
+        }
+    }
+
     private function recordBatches(LocalProcurementImport $import, array $columns = ['*']): \Generator
     {
         $records = fn () => DB::table('local_procurement_import_records')->where('import_id', $import->id)
             ->where('attempt', $import->attempt)->where('kind', $import->kind);
+        // Starting at the first record keeps the scan off every older import's rows.
+        $last = (int) $records()->min('id') - 1;
         $maxId = (int) $records()->max('id');
-        $last = 0;
         do {
             // Without the hint MySQL sometimes picks local_import_document_unique and
             // filesorts every record of the import for each batch (seen in EXPLAIN).

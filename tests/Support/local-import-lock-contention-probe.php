@@ -136,7 +136,7 @@ try {
     // count how often the commit transaction starts (deadlock restarts).
     $transactionStarts = 0;
     DB::listen(function ($query) use ($marker, $parent, &$transactionStarts) {
-        if (str_contains($query->sql, 'from `users`') && str_contains($query->sql, 'for update')) {
+        if (str_contains($query->sql, 'from `local_procurement_imports`') && str_contains($query->sql, 'for update')) {
             $transactionStarts++;
         }
         if (! is_file($marker) && str_contains($query->sql, 'for update') && str_contains($query->sql, 'local_purchase_orders')

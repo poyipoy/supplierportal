@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -36,6 +37,13 @@ class Quotation extends Model
     public const STATUS_REJECTED = 'rejected';
 
     public const STATUS_ALL_UNAVAILABLE = 'all_unavailable';
+
+    public const CHAT_STATUSES = [
+        self::STATUS_SUBMITTED,
+        self::STATUS_REVISION_REQUESTED,
+        self::STATUS_ACCEPTED,
+        self::STATUS_ALL_UNAVAILABLE,
+    ];
 
     public const AWARD_ELIGIBLE_STATUSES = [
         self::STATUS_SUBMITTED,
@@ -89,6 +97,24 @@ class Quotation extends Model
     public function isExpired(): bool
     {
         return $this->validity_period !== null && $this->validity_period->lt(BusinessTime::today());
+    }
+
+    public function negotiationThread(): HasOne
+    {
+        return $this->hasOne(NegotiationThread::class);
+    }
+
+    public function scopeWithDisplayedOfferVersion(Builder $query): void
+    {
+        $query->addSelect([
+            'displayed_offer_version' => NegotiationThread::select('current_offer_version')
+                ->whereColumn('quotation_id', 'quotations.id'),
+        ]);
+    }
+
+    public function displayedOfferVersion(): int
+    {
+        return (int) ($this->displayed_offer_version ?? 1);
     }
 
     /**
@@ -250,6 +276,11 @@ class Quotation extends Model
     public function exchangeRate(): BelongsTo
     {
         return $this->exchange_rate();
+    }
+
+    public function revisionDraft(): HasOne
+    {
+        return $this->hasOne(QuotationRevisionDraft::class);
     }
 
     public function items(): HasMany

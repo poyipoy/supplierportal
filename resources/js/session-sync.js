@@ -56,6 +56,22 @@ export function isSignedOutMessage(message) {
     return message !== null && typeof message === 'object' && message.type === 'signed-out';
 }
 
+function readXsrfCookie(doc) {
+    const raw = typeof doc?.cookie === 'string' ? doc.cookie : '';
+    if (raw === '') return '';
+    for (const part of raw.split(';')) {
+        const trimmed = part.trim();
+        if (!trimmed.startsWith('XSRF-TOKEN=')) continue;
+        const value = trimmed.slice('XSRF-TOKEN='.length);
+        try {
+            return decodeURIComponent(value);
+        } catch {
+            return value;
+        }
+    }
+    return '';
+}
+
 // Background polls are GET requests and only ever see 401.
 export function sessionEndedByResponse(response) {
     return response?.status === 401;
@@ -222,7 +238,7 @@ function isPassiveFetchRequest(win, input, init, statusUrl) {
     return PASSIVE_POLL_PATH_RE.test(normalizePathname(win, target));
 }
 
-function observeFetch(win, { onActionResponse, onPollResponse, onServerTouch, getEpoch, statusUrl, heartbeatUrl, reconnectUrl }, tokens) {
+function observeFetch(win, { onActionResponse, onPollResponse, onServerTouch, getEpoch, statusUrl, heartbeatUrl, reconnectUrl, reauthUrl }, tokens) {
     if (typeof win.fetch !== 'function' || win.fetch.adasiSessionObserved) return;
     const original = win.fetch;
     const observed = function observedFetch(...args) {
@@ -233,6 +249,7 @@ function observeFetch(win, { onActionResponse, onPollResponse, onServerTouch, ge
         const isStatusCall = sameOriginTarget && isMatchingPath(win, target, statusUrl);
         const isHeartbeatCall = sameOriginTarget && isMatchingPath(win, target, heartbeatUrl);
         const isReconnectCall = sameOriginTarget && isMatchingPath(win, target, reconnectUrl);
+        const isReauthCall = sameOriginTarget && isMatchingPath(win, target, reauthUrl);
         const isPassive = sameOriginTarget && isPassiveFetchRequest(win, input, init, statusUrl);
 
         if (tokens.retired.size > 0 && init && typeof init === 'object' && sameOriginTarget) {
@@ -246,7 +263,7 @@ function observeFetch(win, { onActionResponse, onPollResponse, onServerTouch, ge
                 return response;
             }
             const sameOriginResponse = isSameOrigin(win, response?.url || target);
-            if (!sameOriginResponse || isStatusCall || isHeartbeatCall || isReconnectCall) {
+            if (!sameOriginResponse || isStatusCall || isHeartbeatCall || isReconnectCall || isReauthCall) {
                 return response;
             }
             if (isPassive) {
@@ -418,37 +435,59 @@ export function bootSessionSync(win, doc) {
     const performReauth = async () => {
         const fallbackTarget = win.AdasiLoginUrl || currentPageUrl(win);
         if (!reauthUrl || typeof win.fetch !== 'function' || !isSameOrigin(win, reauthUrl)) {
-            leave(currentPageUrl(win) || fallbackTarget);
+            leave(fallbackTarget);
             return;
         }
-        try {
-            const csrf = currentCsrfToken();
-            const headers = {
+        const reauthTarget = new URL(reauthUrl, win.location.href).toString();
+        const reauthBody = JSON.stringify({ intended: currentPageUrl(win) });
+        const sendReauth = (extraHeaders) => win.fetch(reauthTarget, {
+            method: 'POST',
+            headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
-            };
-            if (csrf) headers['X-CSRF-TOKEN'] = csrf;
-            const url = new URL(reauthUrl, win.location.href);
-            const response = await win.fetch(url.toString(), {
-                method: 'POST',
-                headers,
-                credentials: 'same-origin',
-                cache: 'no-store',
-                body: JSON.stringify({ intended: currentPageUrl(win) }),
-            });
+                ...extraHeaders,
+            },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: reauthBody,
+        });
+        const handleReauthResponse = async (response) => {
             let body = null;
             try { body = await response.json(); } catch { body = null; }
             if (response.ok && typeof body?.redirect === 'string' && isSameOrigin(win, body.redirect)) {
                 leave(body.redirect);
-                return;
+                return true;
             }
-            if (response.status === 419 || response.status === 401) {
-                leave(currentPageUrl(win) || fallbackTarget);
-                return;
+            return false;
+        };
+        try {
+            const csrf = currentCsrfToken();
+            let response = await sendReauth(csrf ? { 'X-CSRF-TOKEN': csrf } : {});
+            if (await handleReauthResponse(response)) return;
+
+            if (response.status === 419 && hasStatusUrl && isSameOrigin(win, session.statusUrl)) {
+                // Idle termination rotates the server CSRF token while keeping AuthReconnectGrant;
+                // a passive GET refreshes the XSRF-TOKEN cookie so POST /session/reauth can still revoke it.
+                const refreshUrl = new URL(session.statusUrl, win.location.href);
+                refreshUrl.searchParams.set('passive', '1');
+                await win.fetch(refreshUrl.toString(), {
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        [PASSIVE_CHECK_HEADER]: 'passive',
+                    },
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                });
+                const xsrf = readXsrfCookie(doc);
+                if (xsrf !== '') {
+                    response = await sendReauth({ 'X-XSRF-TOKEN': xsrf });
+                    if (await handleReauthResponse(response)) return;
+                }
             }
-        } catch { /* Fall back to page reload which preserves intended URL via guest middleware. */ }
-        leave(currentPageUrl(win) || fallbackTarget);
+        } catch { /* Navigate cleanly to login rather than looping on stale user URL. */ }
+        leave(fallbackTarget);
     };
     const notify = (type, text) => {
         if (!text) return;
@@ -683,7 +722,7 @@ export function bootSessionSync(win, doc) {
             // Another account signed in on this browser: this page's data is not theirs.
             return body.user_id === session.userId
                 ? { token: body.csrf_token, timing: body }
-                : { url: currentPageUrl(win) };
+                : { url: win.AdasiLoginUrl || currentPageUrl(win) };
         }
         if ([401, 403, 419].includes(response.status)) {
             const challenge = typeof body?.two_factor_url === 'string' && isSameOrigin(win, body.two_factor_url)
@@ -992,6 +1031,7 @@ export function bootSessionSync(win, doc) {
             statusUrl: session?.statusUrl,
             heartbeatUrl,
             reconnectUrl,
+            reauthUrl,
         }, tokens);
     }
 

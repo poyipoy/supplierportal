@@ -770,6 +770,7 @@
 
         // Global Event Delegation for any image preview triggers with automatic Gallery grouping
         document.addEventListener('click', (e) => {
+            if (e.defaultPrevented) return;
             const trigger = e.target.closest('[data-lightbox-image], a.image-preview-trigger, a[data-lightbox-preview], a[href*="/attachments/"]:has(img), a.qc-evidence-preview');
             if (!trigger) return;
 

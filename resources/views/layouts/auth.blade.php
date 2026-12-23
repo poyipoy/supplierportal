@@ -5,13 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="text-scale" content="scale">
     <meta name="color-scheme" content="light dark">
+    <style>html[data-theme="dark"],html[data-theme="dark"] body{background-color:#14171B;color-scheme:dark;}</style>
     <script>
         (() => {
             const pref = @js($preferenceFrontendPayload['theme'] ?? 'system');
+            const accent = @js($preferenceFrontendPayload['accent'] ?? 'brand');
             const mql = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
             const apply = () => {
                 const dark = pref === 'dark' || (pref === 'system' && Boolean(mql && mql.matches));
-                document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+                const effective = dark ? 'dark' : 'light';
+                document.documentElement.dataset.theme = effective;
+                if (accent) document.documentElement.dataset.accent = accent;
+                const csMeta = document.querySelector?.('meta[name="color-scheme"]');
+                if (csMeta) csMeta.setAttribute('content', effective);
             };
             apply();
             if (pref === 'system' && mql && typeof mql.addEventListener === 'function') {

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCssWithImports } from './helpers/read-css.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const css = readFileSync(path.join(root, 'resources/css/app.css'), 'utf8');
+const css = readCssWithImports(path.join(root, 'resources/css/app.css'));
 const blade = readFileSync(path.join(root, 'resources/views/local-supplier/supplier-audits/edit.blade.php'), 'utf8');
 
 const ACCENTS = ['brand', 'slate', 'indigo', 'teal', 'violet'];

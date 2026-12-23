@@ -11,15 +11,18 @@ use App\Models\PrItem;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
-use App\Models\User;
 use App\Services\FileSecurity\FileAccessGuard;
 use App\Services\FileSecurity\FileInspectionService;
 use App\Services\Materials\MaterialWeightCalculator;
-use App\Services\NotificationService;
+use App\Services\Negotiation\AuditContext;
+use App\Services\Negotiation\OfferVersionRecorder;
 use App\Support\Materials\DimensionRange;
-use App\Support\NotificationCategory;
 use App\Support\Procurement\ProcurementFeatures;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -32,8 +35,8 @@ use Throwable;
 class QuotationSubmissionService
 {
     public function __construct(
-        private readonly NotificationService $notifications,
         private readonly MaterialWeightCalculator $weightCalculator,
+        private readonly OfferVersionRecorder $versions,
     ) {}
 
     /**
@@ -49,12 +52,6 @@ class QuotationSubmissionService
         $quotation = Quotation::where('pr_id', $prId)
             ->where('supplier_id', auth()->id())
             ->first();
-
-        $supplierCurrency = ! empty($validated['currency'])
-            ? $validated['currency']
-            : ($quotation?->currency ?? 'USD');
-
-        $wasRevisionRequested = $quotation?->status === Quotation::STATUS_REVISION_REQUESTED;
 
         if ($quotation && ! $quotation->canBeRevisedBySupplier()) {
             if ($request->expectsJson()) {
@@ -117,29 +114,7 @@ class QuotationSubmissionService
                 Gate::authorize('update', $quotation);
             }
 
-            $nextStatus = $request->action === 'submitted'
-                ? Quotation::STATUS_SUBMITTED
-                : ($wasRevisionRequested ? Quotation::STATUS_REVISION_REQUESTED : Quotation::STATUS_DRAFT);
-
-            $exchangeRateId = $quotation?->currency === $supplierCurrency
-                ? $quotation?->exchange_rate_id
-                : null;
-            if ($request->action === 'submitted') {
-                $rate = ExchangeRate::latestRate($supplierCurrency);
-                if (! $rate) {
-                    if (! $allUnavailable) {
-                        DB::rollBack();
-
-                        return back()
-                            ->withInput()
-                            ->with('error', __('supplier.errors.rate_missing', ['currency' => $supplierCurrency]));
-                    }
-                    $exchangeRateId = null;
-                } else {
-                    $exchangeRateId = $rate->id;
-                }
-            }
-
+            $submitting = $validated['action'] === 'submitted';
             $currentPrItemIds = $lockedPrItems->pluck('id')
                 ->map(fn ($id) => (int) $id)
                 ->sort()
@@ -155,33 +130,55 @@ class QuotationSubmissionService
                 throw new \RuntimeException(__('supplier.copy.the_requisition_items_changed_while_the_quotation_was_being_saved_please_reload_and_try_again'));
             }
 
-            $paymentTerms = $allUnavailable ? null : ($validated['payment_terms'] ?? null);
-            $estimatedDelivery = $allUnavailable ? null : ($request->filled('estimated_delivery') ? $request->estimated_delivery : null);
-            $validityPeriod = $allUnavailable ? null : ($request->filled('validity_period') ? $request->validity_period : null);
+            $supplierCurrency = $validated['currency'] ?? $quotation?->currency ?? 'USD';
+            $header = [
+                'currency' => $supplierCurrency,
+                'estimated_delivery' => $allUnavailable ? null : ($validated['estimated_delivery'] ?? null),
+                'payment_terms' => $allUnavailable ? null : ($validated['payment_terms'] ?? null),
+                'validity_period' => $allUnavailable ? null : ($validated['validity_period'] ?? null),
+                'general_notes' => $validated['general_notes'] ?? null,
+            ];
+            $prItemsById = $lockedPrItems->load('materialMaster')->keyBy('id');
+
+            if ($wasRevisionRequested && ! $submitting) {
+                $this->saveRevisionDraft($request, $quotation, $header, $validated['items'], $prItemsById);
+                DB::commit();
+
+                return $this->savedResponse($request, $pr, __('supplier.copy.revised_quotation_draft_successfully_saved'));
+            }
+
+            if ($wasRevisionRequested) {
+                $this->versions->baselineForLockedQuotation($quotation);
+            }
+
+            $nextStatus = $submitting ? Quotation::STATUS_SUBMITTED : Quotation::STATUS_DRAFT;
+            $exchangeRateId = $quotation?->currency === $supplierCurrency ? $quotation?->exchange_rate_id : null;
+            if ($submitting) {
+                $rate = ExchangeRate::latestRate($supplierCurrency);
+                if (! $rate && ! $allUnavailable) {
+                    DB::rollBack();
+
+                    return back()
+                        ->withInput()
+                        ->with('error', __('supplier.errors.rate_missing', ['currency' => $supplierCurrency]));
+                }
+                $exchangeRateId = $rate?->id;
+            }
+
+            $quotationAttributes = [
+                ...$header,
+                'submitted_at' => $submitting ? now() : $quotation?->submitted_at,
+                'exchange_rate_id' => $exchangeRateId,
+            ];
 
             if (! $quotation) {
                 $quotation = Quotation::create([
+                    ...$quotationAttributes,
                     'pr_id' => $prId,
-                    'supplier_id' => auth()->id(),
-                    'currency' => $supplierCurrency,
+                    'supplier_id' => $supplierId,
                     'status' => $nextStatus,
-                    'submitted_at' => $request->action === 'submitted' ? now() : null,
-                    'exchange_rate_id' => $exchangeRateId,
-                    'estimated_delivery' => $estimatedDelivery,
-                    'payment_terms' => $paymentTerms,
-                    'validity_period' => $validityPeriod,
-                    'general_notes' => $request->general_notes,
                 ]);
             } else {
-                $quotationAttributes = [
-                    'currency' => $supplierCurrency,
-                    'submitted_at' => $request->action === 'submitted' ? now() : $quotation->submitted_at,
-                    'exchange_rate_id' => $exchangeRateId,
-                    'estimated_delivery' => $estimatedDelivery,
-                    'payment_terms' => $paymentTerms,
-                    'validity_period' => $validityPeriod,
-                    'general_notes' => $request->general_notes,
-                ];
                 $nextStatusEnum = QuotationStatus::tryFromWithLegacy($nextStatus);
                 if ($quotation->statusEnum() !== $nextStatusEnum) {
                     $quotation = app(QuotationStateEngine::class)->transition(
@@ -217,80 +214,12 @@ class QuotationSubmissionService
 
             foreach ($validated['items'] as $index => $itemData) {
                 /** @var PrItem $prItem */
-                $prItem = PrItem::query()
-                    ->with('materialMaster')
-                    ->whereKey((int) $itemData['pr_item_id'])
-                    ->where('pr_id', $pr->id)
-                    ->firstOrFail();
-
+                $prItem = $prItemsById->get((int) $itemData['pr_item_id']);
                 $rawItem = $request->input("items.{$index}", $itemData);
                 $rawItem = is_array($rawItem) ? $rawItem : $itemData;
-                $hasExplicitAvailability = array_key_exists('is_available', $rawItem)
-                    || (array_key_exists('availability', $rawItem)
-                        && trim((string) ($rawItem['availability'] ?? '')) !== '');
-                $legacyPayload = ! $hasExplicitAvailability;
-                $availabilityInput = array_key_exists('is_available', $rawItem)
-                    ? $rawItem['is_available']
-                    : ($rawItem['availability'] ?? true);
-                $isAvailable = QuotationItem::normalizeAvailabilityState($availabilityInput);
-                $priceValue = $isAvailable && (($rawItem['price_per_kg'] ?? null) !== null && ($rawItem['price_per_kg'] ?? '') !== '')
-                    ? (float) $rawItem['price_per_kg']
-                    : null;
-                $lengthInput = array_key_exists('available_length_input', $rawItem)
-                    ? $rawItem['available_length_input']
-                    : ($rawItem['available_length'] ?? null);
-                if (($lengthInput === null || $lengthInput === '')
-                    && ($rawItem['available_length_min'] ?? null) !== null
-                    && ($rawItem['available_length_max'] ?? null) !== null) {
-                    $lengthInput = (string) $rawItem['available_length_min'].'-'.(string) $rawItem['available_length_max'];
-                }
-                $length = DimensionRange::parse($lengthInput);
-                $availability = QuotationItem::sanitizeAvailabilityData($rawItem, $prItem);
-                $offeredQty = $rawItem['available_qty'] ?? null;
-                $offeredQty = $offeredQty === null || $offeredQty === '' ? null : (int) $offeredQty;
-                $offer = $isAvailable
-                    ? $this->resolveOfferedWeight($prItem, $rawItem, $length, $legacyPayload)
-                    : ['weight' => null, 'source' => null, 'error' => null];
-                if ($isAvailable
-                    && $offeredQty !== null
-                    && ! ProcurementFeatures::surplusOffersAllowed()
-                    && $offeredQty > $prItem->quantity_value) {
-                    throw new \RuntimeException(__('supplier.copy.the_offered_quantity_no_longer_fits_the_current_requested_quantity_please_reload_the_requisition_and'));
-                }
-                if ($request->action === 'submitted'
-                    && $isAvailable
-                    && ! $legacyPayload
-                    && ($offeredQty === null || $offer['weight'] === null || $priceValue === null)) {
-                    throw new \RuntimeException(__('supplier.copy.the_available_offer_changed_while_it_was_being_saved_please_reload_the_requisition_and_complete_the'));
-                }
-                $availability['offered_weight_per_unit'] = $offer['weight'];
-                $availability['offered_weight_source'] = $offer['source'];
-                $offerTotalWeight = $isAvailable && $offeredQty !== null && $offer['weight'] !== null
-                    ? round($offeredQty * $offer['weight'], 4, PHP_ROUND_HALF_UP)
-                    : null;
-                $amount = ! $isAvailable
-                    ? 0.0
-                    : ($legacyPayload
-                        ? (QuotationItem::calculateRequestedAmount($prItem, $priceValue) ?? 0.0)
-                        : ($offerTotalWeight === null
-                            ? 0.0
-                            : QuotationItem::calculateOfferAmount($offerTotalWeight, $priceValue)));
-                $offer = [
-                    ...$availability,
-                    'price_per_kg' => $priceValue,
-                    'offer_total_weight' => $offerTotalWeight,
-                    'amount' => $amount,
-                ];
-                $offerFields = $offer;
-                unset($offerFields['price_per_kg'], $offerFields['amount'], $offerFields['offer_total_weight']);
-
-                $quotationItem = $quotation->items()->create([
-                    'pr_item_id' => $prItem->id,
-                    'price_per_kg' => $offer['price_per_kg'],
-                    'amount' => $offer['amount'],
-                    'notes' => $itemData['notes'] ?? null,
-                    ...$offerFields,
-                ]);
+                $quotationItem = $quotation->items()->create(
+                    $this->offerItemAttributes($prItem, $itemData, $rawItem, $submitting),
+                );
 
                 $mtcFile = $request->file("items.{$index}.mtc_file");
                 $copyAttachmentId = filter_var($rawItem['copy_from_attachment_id'] ?? null, FILTER_VALIDATE_INT);
@@ -335,7 +264,7 @@ class QuotationSubmissionService
                 }
             }
 
-            if ($request->action === 'submitted' && $pr->status === 'submitted') {
+            if ($submitting && $pr->status === 'submitted') {
                 app(PurchaseRequisitionStateEngine::class)->transition(
                     model: $pr,
                     target: PurchaseRequisitionStatus::BIDDING,
@@ -343,7 +272,7 @@ class QuotationSubmissionService
                 );
             }
 
-            if ($request->action === 'submitted') {
+            if ($submitting) {
                 $hasAvailable = $quotation->items()->where('is_available', true)->exists();
                 $finalStatusEnum = $hasAvailable ? QuotationStatus::SUBMITTED : QuotationStatus::ALL_UNAVAILABLE;
                 if ($quotation->statusEnum() !== $finalStatusEnum) {
@@ -353,6 +282,17 @@ class QuotationSubmissionService
                         actor: auth()->user()
                     );
                 }
+                if ($wasRevisionRequested) {
+                    $quotation->revisionDraft()->delete();
+                }
+
+                $this->versions->recordSupplierOffer(
+                    $quotation,
+                    $hasAvailable ? 'offer' : 'no_bid',
+                    null,
+                    $request->user(),
+                    AuditContext::fromRequest($request),
+                );
             }
 
             DB::commit();
@@ -363,44 +303,11 @@ class QuotationSubmissionService
                 }
             }
 
-            if ($request->action === 'submitted') {
-                $purchasingUsers = User::where('role', 'purchasing')->where('is_active', true)->get();
-                $title = $wasRevisionRequested ? 'supplier.notify.revised_title' : 'supplier.copy.new_quotation_received';
-                $message = $wasRevisionRequested
-                    ? 'supplier.notify.revised_body'
-                    : 'supplier.notify.submitted_body';
-
-                $event = $wasRevisionRequested ? 'quotation.revised' : 'quotation.submitted';
-                $submittedKey = $quotation->submitted_at?->format('YmdHis.u') ?? $quotation->updated_at?->format('YmdHis.u');
-                $this->notifications->send(
-                    $purchasingUsers,
-                    $event,
-                    "{$event}:{$quotation->id}:{$submittedKey}",
-                    $title,
-                    $message,
-                    route('purchasing.requisitions.show', $pr, absolute: false),
-                    'mail-check text-success',
-                    [
-                        'category' => NotificationCategory::QUOTATION,
-                        'quotation_id' => $quotation->id,
-                        'pr_id' => $pr->id,
-                        'pr_number' => $pr->pr_number,
-                    ],
-                    ['name' => auth()->user()->name, 'pr_number' => $pr->pr_number],
-                );
-            }
-
-            $msg = $request->action === 'submitted'
+            $msg = $submitting
                 ? ($wasRevisionRequested ? 'Revised quotation has been resubmitted.' : __('supplier.copy.quotation_successfully_sent'))
-                : ($wasRevisionRequested ? __('supplier.copy.revised_quotation_draft_successfully_saved') : __('supplier.copy.draft_quotation_successfully_saved'));
+                : __('supplier.copy.draft_quotation_successfully_saved');
 
-            if ($request->expectsJson()) {
-                $request->session()->flash('success', $msg);
-
-                return response()->json(['redirect' => route('supplier.quotations.period', $pr->period_id)]);
-            }
-
-            return redirect()->route('supplier.quotations.period', $pr->period_id)->with('success', $msg);
+            return $this->savedResponse($request, $pr, $msg);
         } catch (ProcurementAvailabilityException|AuthorizationException $e) {
             DB::rollBack();
             foreach ($newlyCreatedFiles as $newFile) {
@@ -424,11 +331,16 @@ class QuotationSubmissionService
                 }
             }
 
+            $message = $e->getMessage();
+            if ($e instanceof QueryException) {
+                report($e);
+                $message = __('supplier.copy.failed_to_save_quotation_an_unexpected_error_occurred_please_try_again');
+            }
             if ($request->expectsJson()) {
-                throw ValidationException::withMessages(['items' => $e->getMessage()]);
+                throw ValidationException::withMessages(['items' => $message]);
             }
 
-            return back()->withInput()->with('error', __('supplier.errors.save_with_reason', ['message' => $e->getMessage()]));
+            return back()->withInput()->with('error', __('supplier.errors.save_with_reason', ['message' => $message]));
         } catch (Throwable $e) {
             DB::rollBack();
             report($e);
@@ -445,6 +357,107 @@ class QuotationSubmissionService
 
             return back()->withInput()->with('error', __('supplier.copy.failed_to_save_quotation_an_unexpected_error_occurred_please_try_again'));
         }
+    }
+
+    private function saveRevisionDraft(Request $request, Quotation $quotation, array $header, array $items, Collection $prItems): void
+    {
+        $lines = [];
+        foreach ($items as $index => $itemData) {
+            foreach (['mtc_file', 'copy_from_attachment_id'] as $field) {
+                if (! empty($itemData[$field])) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.{$field}" => __('supplier.copy.revision_draft_mtc_submit_only'),
+                    ]);
+                }
+            }
+
+            $rawItem = $request->input("items.{$index}", $itemData);
+            $line = $this->offerItemAttributes(
+                $prItems->get((int) $itemData['pr_item_id']),
+                $itemData,
+                is_array($rawItem) ? $rawItem : $itemData,
+                submitting: false,
+            );
+            unset($line['amount']);
+            $line['keep_existing_attachment'] = filter_var($itemData['keep_existing_attachment'] ?? true, FILTER_VALIDATE_BOOLEAN);
+            $lines[] = $line;
+        }
+
+        $quotation->revisionDraft()->updateOrCreate([], [
+            'saved_by' => $quotation->supplier_id,
+            'payload' => [...$header, 'items' => $lines],
+        ]);
+    }
+
+    private function offerItemAttributes(PrItem $prItem, array $itemData, array $rawItem, bool $submitting): array
+    {
+        $hasExplicitAvailability = array_key_exists('is_available', $rawItem)
+            || (array_key_exists('availability', $rawItem)
+                && trim((string) ($rawItem['availability'] ?? '')) !== '');
+        $legacyPayload = ! $hasExplicitAvailability;
+        $availabilityInput = array_key_exists('is_available', $rawItem)
+            ? $rawItem['is_available']
+            : ($rawItem['availability'] ?? true);
+        $isAvailable = QuotationItem::normalizeAvailabilityState($availabilityInput);
+        $rawPrice = $rawItem['price_per_kg'] ?? null;
+        $price = $isAvailable && $rawPrice !== null && $rawPrice !== '' ? (float) $rawPrice : null;
+        $lengthInput = array_key_exists('available_length_input', $rawItem)
+            ? $rawItem['available_length_input']
+            : ($rawItem['available_length'] ?? null);
+        if (($lengthInput === null || $lengthInput === '')
+            && ($rawItem['available_length_min'] ?? null) !== null
+            && ($rawItem['available_length_max'] ?? null) !== null) {
+            $lengthInput = (string) $rawItem['available_length_min'].'-'.(string) $rawItem['available_length_max'];
+        }
+        $length = DimensionRange::parse($lengthInput);
+        $availability = QuotationItem::sanitizeAvailabilityData($rawItem, $prItem);
+        $offeredQty = $availability['available_qty'];
+        $offer = $isAvailable
+            ? $this->resolveOfferedWeight($prItem, $rawItem, $length, $legacyPayload)
+            : ['weight' => null, 'source' => null];
+        if ($isAvailable
+            && $offeredQty !== null
+            && ! ProcurementFeatures::surplusOffersAllowed()
+            && $offeredQty > $prItem->quantity_value) {
+            throw new \RuntimeException(__('supplier.copy.the_offered_quantity_no_longer_fits_the_current_requested_quantity_please_reload_the_requisition_and'));
+        }
+        if ($submitting
+            && $isAvailable
+            && ! $legacyPayload
+            && ($offeredQty === null || $offer['weight'] === null || $price === null)) {
+            throw new \RuntimeException(__('supplier.copy.the_available_offer_changed_while_it_was_being_saved_please_reload_the_requisition_and_complete_the'));
+        }
+
+        $totalWeight = $offeredQty !== null && $offer['weight'] !== null
+            ? round($offeredQty * $offer['weight'], 4, PHP_ROUND_HALF_UP)
+            : null;
+        $amount = match (true) {
+            ! $isAvailable => 0.0,
+            $legacyPayload => QuotationItem::calculateRequestedAmount($prItem, $price) ?? 0.0,
+            $totalWeight === null => 0.0,
+            default => QuotationItem::calculateOfferAmount($totalWeight, $price),
+        };
+
+        return [
+            ...$availability,
+            'pr_item_id' => $prItem->id,
+            'price_per_kg' => $price,
+            'amount' => $amount,
+            'notes' => $itemData['notes'] ?? null,
+            'offered_weight_per_unit' => $offer['weight'],
+            'offered_weight_source' => $offer['source'],
+        ];
+    }
+
+    private function savedResponse(Request $request, PurchaseRequisition $pr, string $message): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            $request->session()->flash('success', $message);
+
+            return response()->json(['redirect' => route('supplier.quotations.period', $pr->period_id)]);
+        }
+
+        return redirect()->route('supplier.quotations.period', $pr->period_id)->with('success', $message);
     }
 
     /**

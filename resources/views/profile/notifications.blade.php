@@ -1,13 +1,57 @@
 @extends('layouts.app')
 
 @section('title', __('notifications.preferences.title'))
-@section('page-title', __('common.notification.title'))
+@section('page-title', __('navigation.notification_settings'))
 
 @section('content')
+@php
+    $groupedCategories = collect($events)->groupBy('category', preserveKeys: true);
+    $categoryIds = [];
+    $categoryNav = [];
+    $categoryIndex = 0;
+    foreach ($groupedCategories as $category => $categoryEvents) {
+        $categoryId = 'cat-'.$categoryIndex++;
+        $categoryIds[$category] = $categoryId;
+        $categoryNav[$categoryId] = __($category);
+    }
+    $showCategoryJumpNav = count($categoryNav) > 2;
+    $canManageMutedConversations = (bool) ($canManageMutedConversations ?? false);
+    $mutedConversations = $mutedConversations ?? collect();
+@endphp
 <x-account.shell active="notifications">
+    @if($showCategoryJumpNav)
+        <x-slot:sections>
+            @foreach($categoryNav as $sectionId => $sectionLabel)
+                <li>
+                    <a href="#notification-section-{{ $sectionId }}" class="ui-focus-ring tw:flex tw:min-h-8 tw:items-center tw:rounded-ui-sm tw:ps-7 tw:pe-2.5 tw:py-1.5 tw:text-ui-xs tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface">
+                        <span class="tw:truncate">{{ $sectionLabel }}</span>
+                    </a>
+                </li>
+            @endforeach
+            @if($canManageMutedConversations)
+                <li>
+                    <a href="#notification-muted-conversations" class="ui-focus-ring tw:flex tw:min-h-8 tw:items-center tw:rounded-ui-sm tw:ps-7 tw:pe-2.5 tw:py-1.5 tw:text-ui-xs tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:bg-surface-container tw:hover:text-on-surface">
+                        <span class="tw:truncate">{{ __('notifications.preferences.muted_title') }}</span>
+                    </a>
+                </li>
+            @endif
+        </x-slot:sections>
+        <x-slot:mobileSections>
+            @foreach($categoryNav as $sectionId => $sectionLabel)
+                <a href="#notification-section-{{ $sectionId }}" class="ui-focus-ring tw:flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:text-on-surface">
+                    {{ $sectionLabel }}
+                </a>
+            @endforeach
+            @if($canManageMutedConversations)
+                <a href="#notification-muted-conversations" class="ui-focus-ring tw:flex tw:min-h-[2.5rem] tw:pointer-coarse:min-h-[3rem] tw:shrink-0 tw:whitespace-nowrap tw:items-center tw:border-0 tw:border-b-[2.5px] tw:border-solid tw:border-transparent tw:px-[0.875rem] tw:py-[0.375rem] tw:text-[0.875rem] tw:leading-tight tw:font-semibold tw:text-on-surface-variant tw:no-underline tw:transition-colors tw:hover:text-on-surface">
+                    {{ __('notifications.preferences.muted_title') }}
+                </a>
+            @endif
+        </x-slot:mobileSections>
+    @endif
 <div class="tw:grid tw:grid-cols-1 tw:gap-5">
     <x-ui.page-header
-        :title="__('common.notification.title')"
+        :title="__('navigation.notification_settings')"
         :description="__('notifications.preferences.description')"
     />
 
@@ -26,9 +70,8 @@
         </section>
     @else
         @php
-            $groupedCategories = collect($events)->groupBy('category', preserveKeys: true);
             $totalEventsCount = count($events);
-            $showTools = $totalEventsCount > 8;
+            $showTools = $totalEventsCount > 1;
             $userRole = auth()->user()?->role;
 
             $hasImportScope = false;
@@ -48,12 +91,9 @@
             $state = [];
             $meta = [];
             $categoryKeys = [];
-            $categoryIds = [];
             $initialVisible = [];
-            $categoryIndex = 0;
             foreach ($groupedCategories as $category => $categoryEvents) {
-                $categoryId = 'cat-'.$categoryIndex++;
-                $categoryIds[$category] = $categoryId;
+                $categoryId = $categoryIds[$category];
                 foreach ($categoryEvents as $key => $event) {
                     $scope = ! empty($event['supplier_scopes'])
                         ? (in_array('import', $event['supplier_scopes'], true) ? 'import' : 'local')
@@ -167,9 +207,10 @@
                             <label for="notification-search" class="tw:sr-only">{{ __('notifications.preferences.search_label') }}</label>
                             <input
                                 id="notification-search"
+                                x-ref="searchInput"
                                 type="search"
                                 autocomplete="off"
-                                class="ui-input tw:w-full tw:ps-9 tw:pe-3 tw:py-1.5 tw:text-ui-sm tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface"
+                                class="ui-input tw:w-full tw:ps-9 tw:pe-9 tw:py-1.5 tw:text-ui-sm tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:text-on-surface"
                                 placeholder="{{ __('notifications.preferences.search') }}"
                                 x-model="query"
                                 @input="applyFilters()"
@@ -177,6 +218,16 @@
                             <div class="tw:pointer-events-none tw:absolute tw:inset-y-0 tw:start-0 tw:flex tw:items-center tw:ps-2.5 tw:text-on-surface-variant">
                                 <x-ui.icon name="search" size="sm" />
                             </div>
+                            <button
+                                type="button"
+                                x-show="query.trim().length > 0"
+                                x-cloak
+                                @click="query = ''; applyFilters(); $refs.searchInput?.focus()"
+                                aria-label="{{ __('notifications.preferences.clear_search') }}"
+                                class="ui-focus-ring tw:absolute tw:inset-y-0 tw:end-0 tw:flex tw:w-8 tw:cursor-pointer tw:items-center tw:justify-center tw:border-0 tw:bg-transparent tw:text-on-surface-variant tw:hover:text-on-surface"
+                            >
+                                <x-ui.icon name="x" size="xs" />
+                            </button>
                         </div>
                             <div class="tw:grid tw:w-full tw:grid-cols-3 tw:sm:inline-flex tw:sm:w-auto tw:sm:shrink-0" role="group" aria-label="{{ __('notifications.preferences.filter') }}">
                                 @foreach($filterOptions as $filterValue => $filterLabel)
@@ -193,27 +244,34 @@
                                 @endforeach
                             </div>
 
-                            <details
-                                class="tw:relative tw:shrink-0"
-                                x-ref="quickSetup"
-                                @keydown.escape="$refs.quickSetup.open = false"
-                                @click.outside="$refs.quickSetup.open = false"
-                                x-on:pointerdown.window="if ($refs.quickSetup?.open && !$el.contains($event.target)) $refs.quickSetup.open = false"
-                                x-on:adasi:dismiss-overlays.window="if ($refs.quickSetup) $refs.quickSetup.open = false"
-                            >
-                                <summary class="ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:cursor-pointer tw:select-none tw:list-none tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container tw:[&::-webkit-details-marker]:hidden">
+                            <div class="dropdown tw:shrink-0" data-quick-setup-dropdown>
+                                <button
+                                    type="button"
+                                    data-ui-dropdown-trigger
+                                    popovertarget="notificationQuickSetupPopover"
+                                    aria-controls="notificationQuickSetupPopover"
+                                    aria-haspopup="menu"
+                                    aria-expanded="false"
+                                    class="ui-focus-ring ui-motion tw:inline-flex tw:min-h-[var(--ui-control-height-sm)] tw:cursor-pointer tw:select-none tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container"
+                                >
                                     <x-ui.icon name="sliders-horizontal" size="xs" />
-                                    {{ __('notifications.preferences.quick_setup') }}
+                                    <span>{{ __('notifications.preferences.quick_setup') }}</span>
                                     <x-ui.icon name="chevron-down" size="xs" />
-                                </summary>
-                                <div class="tw:absolute tw:start-0 tw:top-full tw:z-30 tw:mt-1 tw:w-[min(22rem,calc(100vw-2rem))] tw:border tw:border-outline tw:bg-[var(--ui-menu-bg)] tw:p-1">
+                                </button>
+                                <div
+                                    id="notificationQuickSetupPopover"
+                                    popover="auto"
+                                    data-ui-dropdown-menu
+                                    class="dropdown-menu tw:w-[min(22rem,calc(100vw-2rem))] tw:p-1"
+                                >
                                     @foreach(['everything' => ['everything', 'everything_help'], 'action_needed' => ['action_only', 'action_only_help'], 'quiet' => ['quiet', 'quiet_help']] as $preset => [$presetLabel, $presetHelp])
                                         <button
                                             type="button"
-                                            class="ui-focus-ring ui-motion tw:flex tw:w-full tw:min-h-11 tw:items-start tw:gap-2 tw:border-0 tw:bg-transparent tw:px-3 tw:py-2 tw:text-start tw:hover:bg-surface-container"
+                                            data-ui-dropdown-item
+                                            class="dropdown-item ui-focus-ring ui-motion tw:flex tw:w-full tw:min-h-11 tw:cursor-pointer tw:items-start tw:gap-2 tw:rounded-ui-xs tw:border-0 tw:bg-transparent tw:px-3 tw:py-2 tw:text-start tw:whitespace-normal tw:hover:bg-surface-container"
                                             aria-current="false"
                                             :aria-current="presetActive('{{ $preset }}') ? 'true' : 'false'"
-                                            @click="applyPreset('{{ $preset }}'); $refs.quickSetup.open = false"
+                                            @click="applyPreset('{{ $preset }}')"
                                         >
                                             <span class="tw:min-w-0 tw:flex-1">
                                                 <span class="tw:block tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('notifications.preferences.'.$presetLabel) }}</span>
@@ -225,9 +283,12 @@
                                         </button>
                                     @endforeach
                                 </div>
-                            </details>
+                            </div>
 
-                        <p class="tw:m-0 tw:ms-auto tw:text-ui-xs tw:tabular-nums tw:text-on-surface-variant" x-text="summaryText()">{{ __('notifications.preferences.summary', ['enabled' => $onCount, 'total' => $totalEventsCount, 'silent' => $inboxOnlyCount, 'off' => $totalEventsCount - $onCount]) }}</p>
+                        <p class="tw:m-0 tw:ms-auto tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:text-ui-xs tw:tabular-nums tw:text-on-surface-variant">
+                            <span x-show="query.trim().length > 0" x-cloak class="tw:rounded-ui-xs tw:bg-surface-container tw:px-1.5 tw:py-0.5 tw:font-semibold tw:text-on-surface" x-text="shownMessage"></span>
+                            <span x-text="summaryText()">{{ __('notifications.preferences.summary', ['enabled' => $onCount, 'total' => $totalEventsCount, 'silent' => $inboxOnlyCount, 'off' => $totalEventsCount - $onCount]) }}</span>
+                        </p>
                 </div>
                 <p class="tw:sr-only" role="status" aria-live="polite" x-text="shownMessage"></p>
             @endif
@@ -246,9 +307,10 @@
                     $allInbox = $categoryOn === count($categoryKeys[$categoryId]);
                 @endphp
                 <section
+                    id="notification-section-{{ $categoryId }}"
                     aria-labelledby="notification-category-{{ $loop->index }}"
                     data-category="{{ $categoryLabel }}"
-                    class="tw:overflow-hidden tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface"
+                    class="tw:scroll-mt-20 tw:overflow-hidden tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface"
                     x-show="categoryVisible('{{ $categoryId }}')"
                     @unless($categoryShown) style="display: none;" @endunless
                 >
@@ -395,19 +457,22 @@
 
             <x-ui.action-bar class="tw:mt-1">
                 <x-slot:left>
-                    <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1 tw:text-ui-xs">
-                        <div role="status" aria-live="polite">
-                            <span x-show="dirtyCount > 0" x-cloak class="tw:font-semibold tw:text-on-surface" x-text="unsavedText()">{{ __('notifications.preferences.unsaved', ['count' => 0]) }}</span>
-                            <span x-show="dirtyCount === 0" class="tw:text-on-surface-variant">{{ __('notifications.preferences.no_changes') }}</span>
-                        </div>
-                        <x-ui.button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            x-on:click="$dispatch('open-ui-dialog', 'reset-notification-preferences')"
-                        >
-                            {{ __('notifications.preferences.reset') }}
-                        </x-ui.button>
+                    <x-ui.button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        x-on:click="$dispatch('open-ui-dialog', 'reset-notification-preferences')"
+                    >
+                        <x-ui.icon name="rotate-ccw" size="xs" />
+                        <span>{{ __('notifications.preferences.reset') }}</span>
+                    </x-ui.button>
+                    <span class="tw:hidden tw:sm:inline-block tw:h-4 tw:w-px tw:bg-outline-variant" aria-hidden="true"></span>
+                    <div class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-ui-xs" role="status" aria-live="polite">
+                        <span x-show="dirtyCount > 0" x-cloak class="tw:inline-flex tw:items-center tw:gap-1.5 tw:font-semibold tw:text-warning">
+                            <span class="tw:h-2 tw:w-2 tw:rounded-full tw:bg-warning" aria-hidden="true"></span>
+                            <span x-text="unsavedText()">{{ __('notifications.preferences.unsaved', ['count' => 0]) }}</span>
+                        </span>
+                        <span x-show="dirtyCount === 0" class="tw:text-on-surface-variant">{{ __('notifications.preferences.no_changes') }}</span>
                     </div>
                 </x-slot:left>
                 <x-slot:right>
@@ -429,6 +494,62 @@
                 </x-slot:right>
             </x-ui.action-bar>
         </form>
+    @endif
+
+    @if($canManageMutedConversations)
+        <x-ui.card id="notification-muted-conversations" class="tw:scroll-mt-20" aria-labelledby="muted-conversations-title">
+            <x-slot:header>
+                <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                    <h2 id="muted-conversations-title" class="tw:m-0 tw:text-ui-base tw:font-semibold">{{ __('notifications.preferences.muted_title') }}</h2>
+                    @if($mutedConversations->isNotEmpty())
+                        <x-ui.status-chip tone="neutral" class="ui-tabular-nums">{{ $mutedConversations->count() }}</x-ui.status-chip>
+                    @endif
+                </div>
+                <p class="tw:m-0 tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('notifications.preferences.muted_help') }}</p>
+            </x-slot:header>
+
+            @if($mutedConversations->isEmpty())
+                <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('notifications.preferences.muted_empty') }}</p>
+            @else
+                <div class="tw:grid tw:gap-2">
+                    @foreach($mutedConversations as $mutedConversation)
+                        @php
+                            $partner = $mutedConversation->getPartner(auth()->id());
+                            $partnerName = $partner?->isSupplier()
+                                ? ($partner->supplier?->company_name ?: $partner->name)
+                                : ($partner?->name ?? __('notifications.conversation.user'));
+                            $conversationRouteName = auth()->user()->isPurchasing()
+                                ? 'purchasing.conversations.show'
+                                : 'supplier.conversations.show';
+                        @endphp
+                        <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3.5 tw:py-2.5" data-muted-conversation-row="{{ $mutedConversation->getRouteKey() }}">
+                            <div class="tw:flex tw:min-w-0 tw:items-start tw:gap-2.5">
+                                <x-ui.icon name="bell-off" size="sm" class="tw:mt-0.5 tw:shrink-0 tw:text-on-surface-variant" />
+                                <div class="tw:min-w-0">
+                                    <div class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $mutedConversation->context_label }}</div>
+                                    <div class="tw:text-ui-xs tw:text-on-surface-variant">{{ $partnerName }}</div>
+                                </div>
+                            </div>
+                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                                @if(\Illuminate\Support\Facades\Route::has($conversationRouteName))
+                                    <x-ui.button :href="route($conversationRouteName, $mutedConversation)" variant="ghost" size="sm">
+                                        {{ __('notifications.preferences.open_conversation') }}
+                                    </x-ui.button>
+                                @endif
+                                <form method="POST" action="{{ route('conversations.unmute', $mutedConversation) }}" class="tw:m-0">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-ui.button type="submit" variant="outline" size="sm">
+                                        <x-slot:leading><x-ui.icon name="bell-ring" size="xs" /></x-slot:leading>
+                                        {{ __('notifications.preferences.unmute') }}
+                                    </x-ui.button>
+                                </form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </x-ui.card>
     @endif
 
     <x-ui.dialog

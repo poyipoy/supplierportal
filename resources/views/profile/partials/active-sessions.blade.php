@@ -3,39 +3,60 @@
         {{ __('security.sessions_help', ['count' => config('auth_security.session.max_concurrent_sessions', 3)]) }}
     </p>
 
-    @if (session('status') === 'session-revoked')
-        <p class="tw:m-0 tw:mb-4 tw:text-ui-xs tw:font-semibold tw:text-primary" role="status">{{ __('security.device_signed_out') }}</p>
-    @elseif (session('warning'))
-        <p class="tw:m-0 tw:mb-4 tw:text-ui-xs tw:font-semibold tw:text-error" role="alert">{{ session('warning') }}</p>
-    @endif
-
     <div class="tw:grid tw:gap-2">
         @forelse ($activeSessions as $activeSession)
+            @php
+                $sessionDeviceLabel = $activeSession->device_label ?? \App\Services\Auth\KnownDeviceService::deviceLabel($activeSession->user_agent ?? null);
+                $rawSessionUa = trim((string) ($activeSession->user_agent ?? ''));
+            @endphp
             <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface-container tw:px-3 tw:py-2.5">
                 <div class="tw:flex tw:min-w-0 tw:items-start tw:gap-2.5">
-                    <x-ui.icon name="monitor" size="sm" />
+                    <x-ui.icon name="monitor" size="sm" class="tw:mt-0.5 tw:shrink-0 tw:text-on-surface-variant" />
                     <div class="tw:min-w-0 tw:wrap-break-word">
-                        <p class="tw:m-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                            {{ $activeSession->ip_address ?: __('security.unknown_ip') }}
+                        <p class="tw:m-0 tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                            <span @if($rawSessionUa !== '' && $rawSessionUa !== $sessionDeviceLabel) data-ui-tooltip="{{ $rawSessionUa }}" @endif>{{ $sessionDeviceLabel }}</span>
                             @if ($activeSession->is_current)
-                                <span class="tw:ml-1 tw:rounded-ui-xs tw:bg-primary/10 tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-primary">{{ __('security.this_device') }}</span>
+                                <x-ui.status-chip tone="info">{{ __('security.this_device') }}</x-ui.status-chip>
                             @endif
                         </p>
                         <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
-                            {{ \Illuminate\Support\Str::limit($activeSession->user_agent ?: __('security.unknown_device'), 60) }} &middot; {{ __('security.last_active', ['time' => $activeSession->last_active_at->locale(app()->getLocale())->diffForHumans()]) }}
+                            {{ $activeSession->ip_address ?: __('security.unknown_ip') }} &middot; {{ __('security.last_active', ['time' => $activeSession->last_active_at->locale(app()->getLocale())->diffForHumans()]) }}
                         </p>
                     </div>
                 </div>
 
                 @unless ($activeSession->is_current)
-                    <form method="POST" action="{{ route('profile.sessions.revoke') }}">
+                    @php $sessionDialogName = 'confirm-revoke-session-'.$loop->index; @endphp
+                    <form id="revoke-session-form-{{ $loop->index }}" method="POST" action="{{ route('profile.sessions.revoke') }}" class="tw:m-0">
                         @csrf
                         @method('DELETE')
                         <input type="hidden" name="session_token" value="{{ $activeSession->revocation_token }}">
-                        <button type="submit" class="ui-focus-ring ui-motion tw:inline-flex tw:h-8 tw:shrink-0 tw:items-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-error tw:hover:bg-error/10">
-                            <x-ui.icon name="trash-2" size="sm" />{{ __('security.sign_out') }}
-                        </button>
+                        <x-ui.button
+                            type="button"
+                            variant="danger-outline"
+                            size="sm"
+                            x-on:click="$dispatch('open-ui-dialog', '{{ $sessionDialogName }}')"
+                        >
+                            <x-slot:leading><x-ui.icon name="log-out" size="xs" /></x-slot:leading>
+                            {{ __('security.sign_out') }}
+                        </x-ui.button>
                     </form>
+                    <x-ui.dialog
+                        :name="$sessionDialogName"
+                        :title="__('security.confirm_sign_out_title')"
+                    >
+                        <p class="tw:m-0 tw:text-ui-sm tw:text-on-surface-variant">
+                            {{ __('security.confirm_sign_out_help', ['device' => $sessionDeviceLabel]) }}
+                        </p>
+                        <x-slot:actions>
+                            <x-ui.button type="button" variant="outline" x-on:click="$dispatch('close-ui-dialog', '{{ $sessionDialogName }}')">
+                                {{ __('common.actions.cancel') }}
+                            </x-ui.button>
+                            <x-ui.button type="submit" form="revoke-session-form-{{ $loop->index }}" variant="danger">
+                                {{ __('security.sign_out') }}
+                            </x-ui.button>
+                        </x-slot:actions>
+                    </x-ui.dialog>
                 @endunless
             </div>
         @empty

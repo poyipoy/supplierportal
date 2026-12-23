@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\LocalInvoice;
+use App\Support\Security\InlinePreviewResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use chillerlan\QRCode\QRCode;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 
@@ -17,13 +19,18 @@ class LocalInvoiceReceiptController extends Controller
     }
 
     /** Printable receipt as a PDF form; same data and authorization as the page. */
-    public function pdf(LocalInvoice $invoice)
+    public function pdf(Request $request, LocalInvoice $invoice)
     {
         $data = $this->receiptData($invoice);
 
         $pdf = Pdf::loadView('pdf.local-invoice-receipt', $data)->setPaper('a4', 'portrait');
+        $filename = 'Receipt_'.str_replace('/', '-', (string) $invoice->receipt->receipt_number).'.pdf';
 
-        return $pdf->download('Receipt_'.str_replace('/', '-', (string) $invoice->receipt->receipt_number).'.pdf')
+        if ($request->boolean('inline')) {
+            return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
+        }
+
+        return $pdf->download($filename)
             ->header('Cache-Control', 'private, no-store');
     }
 

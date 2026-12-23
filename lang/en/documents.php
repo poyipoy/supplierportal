@@ -182,7 +182,7 @@ return [
         'invalid_row_payload' => 'Invalid shipment document row payload.',
         'duplicate_shipment_row' => 'Each shipment may only appear once in a single update request.',
         'legacy_endpoint_blocked' => 'This purchase order uses shipment-tracked customs documents. Select specific shipment documents to update.',
-        'batch_refused_stale' => 'One or more shipment documents changed while you were reviewing them. No changes were saved; review the refreshed list and try again.',
+        'batch_refused_stale' => 'One or more shipment documents changed while you were reviewing them. No changes were saved. Review the refreshed list and try again.',
         'batch_refused_invalid' => 'One or more selected shipment documents cannot transition to the requested status. No changes were saved.',
         'updated_success' => 'Shipment document status updated (:updated updated, :skipped unchanged).',
         'waiting_for_shipment' => 'Waiting for supplier shipment submission',

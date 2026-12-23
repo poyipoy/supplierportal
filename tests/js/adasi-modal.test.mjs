@@ -368,3 +368,87 @@ test('modal opened from a popover menu item returns focus to the popover invoker
     assert.equal(dialog.open, false);
     assert.equal(doc.activeElement, invoker, 'focus returns to the visible popover invoker, not the hidden item');
 });
+
+test('stacked modal opened from inside level-1 modal closes only level-2 on Esc/close and returns focus to the level-1 trigger', () => {
+    const { doc, body, state } = createMockDoc();
+    bootAdasiModals(doc);
+
+    const level1 = createMockNode('DIALOG', { id: 'level1Dialog', attrs: { closedby: 'any' }, parentElement: body });
+    level1.ownerDocument = doc;
+    const drillBtn = createMockNode('BUTTON', { attrs: { 'data-ui-modal-open': '#level2Dialog' }, parentElement: level1 });
+    drillBtn.ownerDocument = doc;
+
+    const level2 = createMockNode('DIALOG', { id: 'level2Dialog', attrs: { closedby: 'any' }, parentElement: body });
+    level2.ownerDocument = doc;
+    const backBtn = createMockNode('BUTTON', { attrs: { 'data-ui-modal-close': '' }, parentElement: level2 });
+    backBtn.ownerDocument = doc;
+
+    doc._register('#level1Dialog', level1);
+    doc._register('#level2Dialog', level2);
+
+    const allDialogs = [level1, level2];
+    doc.querySelectorAll = (sel) => (sel === 'dialog[open]' ? allDialogs.filter((d) => d.open) : []);
+
+    AdasiModal.getOrCreateInstance(level1).show();
+    assert.equal(level1.open, true);
+
+    doc.dispatchEvent({ type: 'click', target: drillBtn, preventDefault() {} });
+    assert.equal(level2.open, true);
+
+    // Cancel event on level1 while level2 is open must be prevented; level2 closes instead.
+    let level1Cancelled = false;
+    level1.dispatchEvent({ type: 'cancel', preventDefault() { level1Cancelled = true; } });
+    assert.equal(level1Cancelled, true, 'level1 must ignore cancel while level2 is topmost');
+
+    doc.activeElement = backBtn;
+    doc.dispatchEvent({ type: 'click', target: backBtn, preventDefault() {} });
+    assert.equal(level2.open, false);
+    assert.equal(level1.open, true);
+    assert.equal(doc.activeElement, drillBtn, 'closing level-2 returns focus to the exact drill button inside level-1');
+});
+
+test('stacked modal blocks same-turn CloseWatcher cancel cascade onto level-1 when level-2 dismisses via Esc', async () => {
+    const { doc, body } = createMockDoc();
+    bootAdasiModals(doc);
+
+    const level1 = createMockNode('DIALOG', { id: 'escLevel1', attrs: { closedby: 'any' }, parentElement: body });
+    level1.ownerDocument = doc;
+    const drillBtn = createMockNode('BUTTON', { attrs: { 'data-ui-modal-open': '#escLevel2' }, parentElement: level1 });
+    drillBtn.ownerDocument = doc;
+    const otherBtn = createMockNode('BUTTON', { parentElement: level1 });
+    otherBtn.ownerDocument = doc;
+
+    const level2 = createMockNode('DIALOG', { id: 'escLevel2', attrs: { closedby: 'any' }, parentElement: body });
+    level2.ownerDocument = doc;
+
+    doc._register('#escLevel1', level1);
+    doc._register('#escLevel2', level2);
+    const allDialogs = [level1, level2];
+    doc.querySelectorAll = (sel) => (sel === 'dialog[open]' ? allDialogs.filter((d) => d.open) : []);
+
+    AdasiModal.getOrCreateInstance(level1).show();
+    doc.dispatchEvent({ type: 'click', target: drillBtn, preventDefault() {} });
+    assert.equal(level1.open, true);
+    assert.equal(level2.open, true);
+
+    // Chromium CloseWatcher closes level2 on cancel and may immediately fire cancel on level1 in the same turn.
+    let cancel2Prevented = false;
+    level2.dispatchEvent({ type: 'cancel', preventDefault() { cancel2Prevented = true; } });
+    assert.equal(cancel2Prevented, false);
+    level2.open = false;
+    level2.removeAttribute('open');
+    // Simulate Chrome moving activeElement to an autofocus fallback inside parent instead of drillBtn.
+    doc.activeElement = otherBtn;
+    level2.dispatchEvent({ type: 'close' });
+
+    let cancel1SameTurnPrevented = false;
+    level1.dispatchEvent({ type: 'cancel', preventDefault() { cancel1SameTurnPrevented = true; } });
+    assert.equal(cancel1SameTurnPrevented, true, 'level1 must block grouped Escape cascade in the same turn');
+    assert.equal(doc.activeElement, drillBtn, 'focus must still restore to the level-1 drill trigger');
+
+    // A subsequent Escape keypress in the next macrotask can dismiss level1 normally.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    let cancel1NextTurnPrevented = false;
+    level1.dispatchEvent({ type: 'cancel', preventDefault() { cancel1NextTurnPrevented = true; } });
+    assert.equal(cancel1NextTurnPrevented, false, 'next Escape turn can dismiss level1');
+});

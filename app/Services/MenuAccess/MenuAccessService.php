@@ -1298,6 +1298,8 @@ class MenuAccessService
 
     /**
      * Filter live dynamic gates (Dept Head & GA Approval queues) without polluting cross-request cache.
+     * Rows whose route is gone are skipped too: a deploy removes the route before `menu:sync`
+     * deactivates its row, and `route()` on such a row would fail every page of that role.
      *
      * @param  list<array<string, mixed>>  $nodes
      * @return list<array<string, mixed>>
@@ -1315,6 +1317,11 @@ class MenuAccessService
                 $node['children'] = $children;
                 $filtered[] = $node;
 
+                continue;
+            }
+
+            $routeName = $node['route_name'] ?? null;
+            if (is_string($routeName) && $routeName !== '' && ! Route::has($routeName)) {
                 continue;
             }
 

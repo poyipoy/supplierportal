@@ -6,10 +6,12 @@ use App\Models\PrItemAward;
 use App\Models\Quotation;
 use App\Support\BusinessTime;
 use App\Support\Money;
+use App\Support\Negotiation\OfferVersionSnapshot;
 use App\Support\Procurement\CustomsDocumentationProgressCalculator;
 use App\Support\Procurement\ProcurementFeatures;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Read-only Import-procurement integrity report used by the release and
@@ -22,6 +24,19 @@ class ReconcileProcurement extends Command
 
     protected $description = 'Report Import procurement release-gate metrics (read-only)';
 
+    /** Quotation statuses a negotiation thread status may sit on (NegotiationStatus::forQuotation plus expiry/approval). */
+    private const NEGOTIATION_STATUS_PAIRS = [
+        'DRAFT' => [Quotation::STATUS_DRAFT],
+        'SUBMITTED' => [Quotation::STATUS_SUBMITTED, Quotation::STATUS_ALL_UNAVAILABLE],
+        'PENDING_APPROVAL' => [Quotation::STATUS_SUBMITTED],
+        'COUNTERED' => [Quotation::STATUS_REVISION_REQUESTED],
+        'AGREED' => [Quotation::STATUS_ACCEPTED],
+        'REJECTED' => [Quotation::STATUS_REJECTED],
+        'EXPIRED' => [Quotation::STATUS_SUBMITTED, Quotation::STATUS_ALL_UNAVAILABLE, Quotation::STATUS_REVISION_REQUESTED],
+    ];
+
+    private const NEGOTIATION_RELAY_STALE_SECONDS = 900;
+
     public function handle(): int
     {
         $metrics = [
@@ -32,6 +47,7 @@ class ReconcileProcurement extends Command
             ...$this->referenceSnapshotMetrics(),
             'po_document_status_drift_count' => $this->documentStatusDriftCount(),
             'inconsistent_feature_flags' => ProcurementFeatures::hasInconsistentFlags(),
+            ...$this->negotiationMetrics(),
         ];
 
         if ($this->option('json')) {
@@ -203,6 +219,94 @@ class ReconcileProcurement extends Command
             'submitted_pr_with_logistics_count' => $submittedWithLogistics,
             'po_missing_logistics_snapshot_count' => $missingSnapshot,
             'po_mixed_logistics_count' => $mixed,
+        ];
+    }
+
+    /**
+     * NEG-31: negotiation_threads.status and quotations.status are written together by one writer;
+     * these counts must stay zero after `negotiations:baseline --execute`. Before the negotiation
+     * migrations run, only `negotiation_tables_present = false` is reported.
+     *
+     * @return array<string, int|bool>
+     */
+    private function negotiationMetrics(): array
+    {
+        if (! Schema::hasTable('negotiation_threads')) {
+            return ['negotiation_tables_present' => false];
+        }
+
+        $statusMismatch = 0;
+        $threadRows = DB::table('negotiation_threads as t')
+            ->join('quotations as q', 'q.id', '=', 't.quotation_id')
+            ->whereNull('q.deleted_at')
+            ->selectRaw('t.status as thread_status, q.status as quotation_status, COUNT(*) as aggregate')
+            ->groupBy('t.status', 'q.status')
+            ->get();
+        foreach ($threadRows as $row) {
+            if (! in_array($row->quotation_status, self::NEGOTIATION_STATUS_PAIRS[$row->thread_status] ?? [], true)) {
+                $statusMismatch += (int) $row->aggregate;
+            }
+        }
+
+        $withoutThread = DB::table('quotations as q')
+            ->whereNull('q.deleted_at')
+            ->where('q.status', '!=', Quotation::STATUS_DRAFT)
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('negotiation_threads as t')->whereColumn('t.quotation_id', 'q.id'))
+            ->count();
+
+        $versionDrift = DB::table('negotiation_threads as t')
+            ->leftJoinSub(
+                DB::table('negotiation_offer_versions')->selectRaw('negotiation_thread_id, MAX(offer_version) as max_version')->groupBy('negotiation_thread_id'),
+                'v',
+                'v.negotiation_thread_id',
+                '=',
+                't.id',
+            )
+            ->whereRaw('t.current_offer_version <> COALESCE(v.max_version, 0)')
+            ->count();
+
+        // The newest SUPPLIER version is a snapshot of the quotation row; any difference means the
+        // quotation was changed outside OfferVersionRecorder.
+        $hashMismatch = 0;
+        DB::table('negotiation_threads as t')
+            ->join('quotations as q', 'q.id', '=', 't.quotation_id')
+            ->whereNull('q.deleted_at')
+            ->whereExists(fn ($query) => $query->selectRaw('1')->from('negotiation_offer_versions as v')->whereColumn('v.negotiation_thread_id', 't.id')->where('v.party', 'SUPPLIER'))
+            ->select(['t.id', 't.quotation_id'])
+            ->orderBy('t.id')
+            ->chunkById(200, function ($threads) use (&$hashMismatch): void {
+                $latest = DB::table('negotiation_offer_versions')
+                    ->whereIn('negotiation_thread_id', $threads->pluck('id'))
+                    ->where('party', 'SUPPLIER')
+                    ->orderBy('offer_version')
+                    ->get(['negotiation_thread_id', 'content_hash'])
+                    ->groupBy('negotiation_thread_id')
+                    ->map(fn ($versions) => $versions->last()->content_hash);
+                $quotations = Quotation::query()
+                    ->with(['items.prItem', 'exchange_rate'])
+                    ->whereKey($threads->pluck('quotation_id'))
+                    ->get()
+                    ->keyBy('id');
+                foreach ($threads as $thread) {
+                    $quotation = $quotations->get($thread->quotation_id);
+                    if ($quotation === null || ! hash_equals((string) $latest->get($thread->id), OfferVersionSnapshot::fromQuotation($quotation)->attributes['content_hash'])) {
+                        $hashMismatch++;
+                    }
+                }
+            }, 't.id', 'id');
+
+        $staleRelays = DB::table('jobs')
+            ->where('payload', 'like', '%RelayNegotiationEvent%')
+            ->where('created_at', '<', BusinessTime::now()->getTimestamp() - self::NEGOTIATION_RELAY_STALE_SECONDS)
+            ->count();
+
+        return [
+            'negotiation_tables_present' => true,
+            'negotiation_thread_status_mismatch_count' => $statusMismatch,
+            'negotiation_quotation_without_thread_count' => $withoutThread,
+            'negotiation_offer_version_drift_count' => $versionDrift,
+            'negotiation_supplier_hash_mismatch_count' => $hashMismatch,
+            'negotiation_relay_jobs_stale_count' => $staleRelays,
         ];
     }
 }

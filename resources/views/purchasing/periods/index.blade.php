@@ -14,6 +14,7 @@
             table-key="purchasing.periods"
             :title="__('purchasing.copy.quotation_periods')"
             :data-url="route('purchasing.periods.grid-data')"
+            :inline-edit-url="\App\Support\PortalPath::routePath('purchasing.periods.inline-update', [], request())"
             :views-endpoint="$tableViewPayload['views_endpoint']"
             :initial-view="$tableViewPayload['initial_view']"
             :saved-views="$tableViewPayload['saved_views']"

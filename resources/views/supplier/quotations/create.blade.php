@@ -141,7 +141,7 @@
                         maxlength="100"
                         required
                         :placeholder="__('supplier.copy.e_g_t_t_30_days_after_b_l_date_l_c_at_sight_cad')"
-                        :value="$quotation->payment_terms ?? 'TT 30 Days'"
+                        :value="$revisionDraftVersion ? $quotation->payment_terms : ($quotation->payment_terms ?? 'TT 30 Days')"
                     />
                     <x-ui.textarea
                         name="general_notes"
@@ -170,7 +170,13 @@
                 @if($quotation?->status === 'revision_requested')
                     <x-ui.alert tone="warning" :title="__('supplier.copy.quotation_revision_requested')" class="tw:mt-3">
                         {{ __('supplier.copy.purchasing_asked_this_quotation_to_be_resubmitted_update_unit_prices_delivery_schedule_validity_date') }}
+                        @if($revisionDraftItemsChanged)
+                            <p class="tw:mt-2 tw:mb-0">{{ __('supplier.copy.revision_draft_items_changed') }}</p>
+                        @endif
                     </x-ui.alert>
+                @endif
+                @if($revisionDraftSavedAt)
+                    <p class="tw:mt-2 tw:mb-0 tw:text-ui-sm tw:text-on-surface-variant">{{ __('supplier.copy.revision_draft_saved_at', ['time' => $revisionDraftSavedAt]) }}</p>
                 @endif
                 @if($quotation?->reviewer_notes)
                     <div class="tw:mt-3 tw:p-2.5 tw:bg-warning-container tw:border tw:border-warning tw:rounded-ui-md tw:text-ui-xs tw:text-warning-container-foreground">
@@ -568,7 +574,7 @@
                                                     </div>
                                                     <div class="mtc-file-card__actions">
                                                         @if($mtcAttachment)
-                                                            <a href="{{ route('attachments.show', $mtcAttachment) }}" class="mtc-file-action-link" target="_blank" rel="noopener" title="{{ __('supplier.copy.view_attached_file') }}" data-mtc-server-link>
+                                                            <a href="{{ route('attachments.show', $mtcAttachment) }}" class="mtc-file-action-link" data-pdf-preview title="{{ __('supplier.copy.view_attached_file') }}" data-mtc-server-link>
                                                                 <x-ui.icon name="external-link" size="sm" />
                                                                 <span>{{ __('supplier.copy.view') }}</span>
                                                             </a>
@@ -783,6 +789,7 @@
         'surplusOffersAllowed' => (bool) $surplusOffersAllowed,
         'draftUserId' => (int) auth()->id(),
         'prHash' => $pr->hash,
+        'revisionDraftVersion' => $revisionDraftVersion,
         'submitCopy' => [
             'title' => $quotationIsRevision ? __('supplier.copy.resubmit_quotation') : __('supplier.copy.send_final_quotation'),
             'text' => $quotationIsRevision ? __('supplier.copy.the_revised_quotation_will_be_sent_back_to_purchasing_for_evaluation') : __('supplier.copy.submitted_quotations_cannot_be_modified_after_sending'),
@@ -830,6 +837,6 @@
 <template data-quotation-template="availability-icon-available"><x-ui.icon name="check" size="sm" /></template>
 <template data-quotation-template="availability-icon-unavailable"><x-ui.icon name="x" size="sm" /></template>
 @unless($shipmentMtcEnabled)
-<template data-quotation-template="mtc-view-link"><a href="#" class="mtc-file-action-link" target="_blank" rel="noopener" title="{{ __('supplier.copy.view_attached_file') }}" data-mtc-server-link><x-ui.icon name="external-link" size="sm" /><span>{{ __('supplier.copy.view') }}</span></a></template>
+<template data-quotation-template="mtc-view-link"><a href="#" class="mtc-file-action-link" data-pdf-preview title="{{ __('supplier.copy.view_attached_file') }}" data-mtc-server-link><x-ui.icon name="external-link" size="sm" /><span>{{ __('supplier.copy.view') }}</span></a></template>
 @endunless
 @endsection

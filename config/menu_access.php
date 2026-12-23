@@ -141,6 +141,7 @@ return [
         // Inline Export Helpers & Topbar Chat Unread Poller
         'exports.preview-count',
         'exports.search-suggestions',
+        'exports.document-lookup',
         'exports.definitions.*',
         'export-presets.*',
         'exports.status',

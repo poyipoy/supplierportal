@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Support\NumberFormat;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class QcItem extends Model
 {
+    /** A measurement further than this from the ordered value is marked for the reader. It never decides OK or NG. */
+    public const DIFFERENCE_LIMIT_PERCENT = 5;
+
     protected $fillable = [
         'inspection_id',
         'shipment_item_id',
@@ -30,6 +34,60 @@ class QcItem extends Model
             'actual_width' => 'decimal:4',
             'actual_length' => 'decimal:4',
             'actual_weight' => 'decimal:4',
+        ];
+    }
+
+    /**
+     * Measured against ordered, per dimension the shape uses plus weight per unit. Ordered is the size the PO
+     * buys (QC-01: the offer when it differs from the request); a row without a shipment line uses the PR.
+     * A dimension outside the shape only appears when an older inspection measured it anyway.
+     *
+     * @return array<string, array{actual: ?string, ordered: ?string, display: ?string, requested: ?string, percent: ?string, differs: bool}>
+     */
+    public function measurements(): array
+    {
+        $prItem = $this->prItem;
+        $specification = $this->shipmentItem?->quotationItem?->orderedSpecification() ?? [];
+        $relevant = PrItem::relevantDimensionFields(PrItem::canonicalShape($prItem?->shape));
+        $normalize = fn ($value): ?string => $value === null || $value === '' ? null : NumberFormat::maxDecimals($value, 4);
+
+        $measurements = [];
+        foreach ([...PrItem::DIMENSION_FIELDS, 'weight'] as $field) {
+            $actual = $normalize($this->{'actual_'.$field});
+            if ($field !== 'weight' && $actual === null && ! in_array($field, $relevant, true)) {
+                continue;
+            }
+
+            $requested = $normalize($field === 'weight' ? $prItem?->weight_needed : $prItem?->{$field});
+            $ordered = $specification[$field] ?? ['value' => $requested, 'display' => $requested, 'requested' => $requested];
+            $measurements[$field] = [
+                'actual' => $actual,
+                'ordered' => $ordered['value'],
+                'display' => $ordered['display'] === '-' ? null : $ordered['display'],
+                'requested' => $ordered['requested'],
+                ...self::difference($actual, $ordered['value']),
+            ];
+        }
+
+        return $measurements;
+    }
+
+    /**
+     * @return array{percent: ?string, differs: bool}
+     */
+    private static function difference(?string $actual, ?string $ordered): array
+    {
+        if ($actual === null || $ordered === null || bccomp($ordered, '0', 4) <= 0) {
+            return ['percent' => null, 'differs' => false];
+        }
+
+        $delta = bcmul(bcsub($actual, $ordered, 4), '100', 4);
+        $limit = bcmul($ordered, (string) self::DIFFERENCE_LIMIT_PERCENT, 4);
+
+        return [
+            'percent' => NumberFormat::maxDecimals(bcdiv($delta, $ordered, 6), 2),
+            // Compared without dividing, so a value exactly at the limit stays inside it.
+            'differs' => bccomp(ltrim($delta, '-'), $limit, 4) > 0,
         ];
     }
 

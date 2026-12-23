@@ -622,3 +622,24 @@ test('embedded initialDefinition + hover prefetch skips definition fetches, cach
 
     api.destroy();
 });
+
+test('an invalid field in a hidden tab panel is revealed before the browser focuses it', async () => {
+    const h = harness();
+    const panel = { id: 'options', hidden: true, getAttribute: () => 'options-tab' };
+    const tab = new Element(h.doc);
+    tab.getAttribute = (name) => (name === 'data-ui-tab-target' ? '#options' : null);
+    h.doc.getElementById = (id) => ({ 'options-tab': tab, options: panel })[id] || null;
+    await h.el('[data-advanced-export-form]').emit('invalid', { target: { closest: () => panel } });
+    assert.equal(panel.hidden, false);
+    assert.equal(tab.attributes.get('aria-selected'), 'true');
+});
+
+test('a new action clears the message of the previous one', async () => {
+    const h = harness(); await h.open();
+    h.el('[data-export-status]').textContent = 'Saved';
+    h.manual(); const save = h.el('[data-export-save]').emit('click');
+    assert.equal(h.el('[data-export-status]').textContent, '');
+    h.pending[0].resolve(response({ errors: { name: ['Name is required.'] } }, 422)); await save;
+    assert.equal(h.el('[data-export-error]').textContent, 'Name is required.');
+    assert.equal(h.el('[data-export-status]').textContent, '');
+});

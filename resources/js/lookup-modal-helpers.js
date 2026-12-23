@@ -47,11 +47,6 @@ export function isSafeLookupUrl(raw) {
     }
 }
 
-export function openSafeTab(rawUrl) {
-    if (!isSafeLookupUrl(rawUrl) || typeof window === 'undefined') return;
-    window.open(rawUrl, '_blank', 'noopener,noreferrer');
-}
-
 function csvCell(value) {
     const str = String(value ?? '').replace(/\r\n|\r|\n/g, ' ');
     const safe = FORMULA_PREFIX_RE.test(str) ? `'${str}` : str;

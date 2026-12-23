@@ -28,5 +28,13 @@ return [
         'ga_advance_settlement_overdue' => [
             'enabled' => (bool) env('SLA_GA_ADVANCE_SETTLEMENT_REMINDER_ENABLED', true),
         ],
+        // Hours since negotiation_threads.turn_started_at. The reminder goes to the turn holder,
+        // the escalation to the buyer owner, once per stage per turn. ConversationPresenter::slaMeta
+        // reads reminder_hours from here instead of a hardcoded 24.
+        'negotiation_turn_overdue' => [
+            'enabled' => (bool) env('SLA_NEGOTIATION_TURN_ENABLED', true),
+            'reminder_hours' => (int) env('SLA_NEGOTIATION_TURN_REMINDER_HOURS', 24),
+            'escalation_hours' => (int) env('SLA_NEGOTIATION_TURN_ESCALATION_HOURS', 48),
+        ],
     ],
 ];

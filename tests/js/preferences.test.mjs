@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { readCssWithImports } from './helpers/read-css.mjs';
+
+const readAppCss = () => readCssWithImports(new URL('../../resources/css/app.css', import.meta.url));
 
 const layout = await readFile(new URL('../../resources/views/layouts/app.blade.php', import.meta.url), 'utf8');
 
@@ -344,7 +347,7 @@ test('accent changes refresh chart chrome without changing business-series token
 });
 
 test('slate semantic tokens meet text and focus contrast in Light and Dark', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
     const body = selector => {
         const index = css.indexOf(selector + ' {');
         assert.notEqual(index, -1);
@@ -369,7 +372,7 @@ test('slate semantic tokens meet text and focus contrast in Light and Dark', asy
 });
 
 test('on-surface variant copy meets normal-text contrast on light and dark work surfaces', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
     const body = selector => {
         const index = css.indexOf(selector + ' {');
         assert.notEqual(index, -1, 'selector ' + selector + ' exists');
@@ -392,7 +395,7 @@ test('on-surface variant copy meets normal-text contrast on light and dark work 
 });
 
 test('dark overlays form a tonal elevation ladder and dark chart series stay perceivable', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
     const body = selector => {
         const index = css.indexOf(selector + ' {');
         assert.notEqual(index, -1, 'selector ' + selector + ' exists');
@@ -454,10 +457,11 @@ test('dark overlays form a tonal elevation ladder and dark chart series stay per
     assert.match(css, /\[data-ui-dropdown-menu\]\[popover\]\s*\{[^}]*background-color:\s*var\(--ui-menu-bg\);/s, 'dropdown popover consumes --ui-menu-bg');
     assert.match(css, /\.adasi-toast\s*\{[^}]*background:\s*var\(--ui-dialog-bg\);/s, 'toast consumes --ui-dialog-bg');
     assert.match(css, /\.notification-dropdown\s*\{[^}]*background:\s*var\(--ui-menu-bg\);/s, 'notification dropdown consumes --ui-menu-bg');
-    assert.match(css, /\.ui-tooltip\[popover\]\s*\{[^}]*background:\s*var\(--md-on-surface\);/s, 'tooltip popover uses inverted surface token');
-    assert.match(dark, /--md-primary:\s*#8FB9EA;/, 'dark brand primary token is readable across dark surfaces');
-    assert.match(dark, /--md-on-primary:\s*#0B192C;/, 'dark brand on-primary token passes AA on #8FB9EA');
-    assert.match(dark, /--ui-primary-text:\s*#8FB9EA;/, 'dark brand primary text token is readable on dark surface');
+    const tooltipCss = await readFile(new URL('../../resources/css/tooltip.css', import.meta.url), 'utf8');
+    assert.match(tooltipCss, /\.ui-tooltip\[popover\]\s*\{[^}]*background:\s*var\(--ui-tooltip-bg\);[^}]*color:\s*var\(--ui-tooltip-fg\);/s, 'tooltip popover uses dedicated dark-safe tooltip tokens');
+    assert.match(dark, /--md-primary:\s*#7DB2EB;/, 'dark brand primary token is readable across dark surfaces');
+    assert.match(dark, /--md-on-primary:\s*#0B192B;/, 'dark brand on-primary token passes AA on #7DB2EB');
+    assert.match(dark, /--ui-primary-text:\s*#7DB2EB;/, 'dark brand primary text token is readable on dark surface');
 });
 
 test('history restoration synchronizes appearance radios with saved preference values', async () => {
@@ -475,12 +479,12 @@ test('history restoration synchronizes appearance radios with saved preference v
 });
 
 test('slate and dark primary hover tokens use contrast-safe palette without Bootstrap bridges', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
     assert.match(css, /\.ui-button\.tw\\:bg-primary:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\)\s*\{\s*background-color:\s*var\(--ui-primary-hover\);/s, 'primary button hover uses --ui-primary-hover token');
     const darkBrand = css.slice(css.indexOf(':root[data-theme="dark"] {'));
-    assert.match(darkBrand.slice(0, darkBrand.indexOf('}')), /--ui-primary-hover: #A6C8F0;/);
+    assert.match(darkBrand.slice(0, darkBrand.indexOf('}')), /--ui-primary-hover: #96C3F2;/);
     const darkSlate = css.slice(css.indexOf(':root[data-theme="dark"][data-accent="slate"] {'));
-    assert.match(darkSlate.slice(0, darkSlate.indexOf('}')), /--ui-primary-hover: #C1CDDF/);
+    assert.match(darkSlate.slice(0, darkSlate.indexOf('}')), /--ui-primary-hover: #C2CAD7/);
 });
 
 test('charts initialized by page scripts receive saved-theme chrome when the module loads', async () => {
@@ -503,7 +507,7 @@ test('charts initialized by page scripts receive saved-theme chrome when the mod
 });
 
 test('brand default tokens and legacy appearance are strictly locked', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
 
     // Light root token assertions for brand
     assert.match(css, /--md-primary:\s*#1F5FA6;/, 'brand light primary base is #1F5FA6');
@@ -512,16 +516,18 @@ test('brand default tokens and legacy appearance are strictly locked', async () 
     assert.match(css, /--md-primary-container:\s*#EBF3FC;/, 'brand light container is #EBF3FC');
     assert.match(css, /--md-on-primary-container:\s*#0E3566;/, 'brand light on-container is #0E3566');
 
-    // Dark root token assertions for brand
+    // Dark root token assertions for brand (Cool Graphite + decoupled solid primary button)
     const darkRootIdx = css.indexOf(':root[data-theme="dark"] {');
     assert.notEqual(darkRootIdx, -1, 'dark theme root is defined');
     const darkRoot = css.slice(darkRootIdx, css.indexOf('}', darkRootIdx));
-    assert.match(darkRoot, /--md-primary:\s*#8FB9EA;/, 'brand dark primary is #8FB9EA');
-    assert.match(darkRoot, /--md-on-primary:\s*#0B192C;/, 'brand dark on-primary is #0B192C');
-    assert.match(darkRoot, /--ui-primary-text:\s*#8FB9EA;/, 'brand dark primary text is #8FB9EA');
-    assert.match(darkRoot, /--md-primary-container:\s*#1B3654;/, 'brand dark container is #1B3654');
-    assert.match(darkRoot, /--md-on-primary-container:\s*#D9E9FF;/, 'brand dark on-container is #D9E9FF');
-    assert.match(darkRoot, /--ui-input-focus:\s*#8FB9EA;/, 'brand dark input focus is #8FB9EA');
+    assert.match(darkRoot, /--md-primary:\s*#7DB2EB;/, 'brand dark primary is #7DB2EB');
+    assert.match(darkRoot, /--md-on-primary:\s*#0B192B;/, 'brand dark on-primary is #0B192B');
+    assert.match(darkRoot, /--ui-primary-text:\s*#7DB2EB;/, 'brand dark primary text is #7DB2EB');
+    assert.match(darkRoot, /--md-primary-container:\s*#1C2F45;/, 'brand dark container is #1C2F45');
+    assert.match(darkRoot, /--md-on-primary-container:\s*#D6E8FC;/, 'brand dark on-container is #D6E8FC');
+    assert.match(darkRoot, /--ui-input-focus:\s*#7DB2EB;/, 'brand dark input focus is #7DB2EB');
+    assert.match(darkRoot, /--ui-button-primary-bg:\s*#2A6BB5;/, 'brand dark solid button fill is ADASI corporate blue #2A6BB5');
+    assert.match(darkRoot, /--ui-button-primary-fg:\s*#FFFFFF;/, 'brand dark solid button text is #FFFFFF');
 
     // Swatch assertions
     assert.match(css, /\[data-accent-swatch="brand"\]\s*\{\s*background-color:\s*#1F5FA6;\s*\}/, 'brand swatch is #1F5FA6');
@@ -538,7 +544,7 @@ test('early bootstrap defaults to brand and ignores unregistered preview accents
 });
 
 test('all approved preset tokens meet text, hover, and focus contrast in Light and Dark with semantic decoupling', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
     const body = selector => {
         const index = css.indexOf(selector + ' {');
         assert.notEqual(index, -1, 'selector ' + selector + ' exists in app.css');
@@ -587,7 +593,7 @@ test('all approved preset tokens meet text, hover, and focus contrast in Light a
 });
 
 test('all five accent swatches are statically defined with exact palette colors', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
     const expected = {
         brand: '#1F5FA6',
         slate: '#475569',
@@ -625,8 +631,8 @@ test('preview layer accepts all five approved accents and rejects unapproved key
 });
 
 test('dark primary hover tokens are explicitly defined for indigo, teal, and violet', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
-    for (const [accent, hoverHex] of [['indigo', '#C7D2FE'], ['teal', '#99F6E4'], ['violet', '#DDD6FE']]) {
+    const css = readAppCss();
+    for (const [accent, hoverHex] of [['indigo', '#BAC5FD'], ['teal', '#83DDD0'], ['violet', '#D1BDFC']]) {
         const blockStart = css.indexOf(`:root[data-theme="dark"][data-accent="${accent}"] {`);
         assert.notEqual(blockStart, -1, `dark ${accent} block exists`);
         assert.match(css.slice(blockStart, css.indexOf('}', blockStart)), new RegExp(`--ui-primary-hover:\\s*${hoverHex};`));
@@ -661,7 +667,7 @@ test('shellStyle defaults to classic, supports slate live preview, rejects inval
 });
 
 test('dark slate shell tokens meet WCAG 2.2 AA contrast without halation glare across topbar, sidebar, role badges, env tags, dark mode, and all five accents', async () => {
-    const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readAppCss();
     const body = selector => {
         const index = css.indexOf(selector + ' {');
         assert.notEqual(index, -1, 'selector ' + selector + ' exists in app.css');
@@ -747,4 +753,343 @@ test('dark slate shell tokens meet WCAG 2.2 AA contrast without halation glare a
             assert.ok(ratio(value(accentBlock, '--ui-shell-focus'), topbarBg) >= 3.0, `${modeName} ${accent} shell focus >= 3:1`);
         }
     }
+
+    // Classic Light forces crisp white topbar & sidebar even when page theme is dark.
+    const darkClassic = body(':root[data-theme="dark"][data-shell="classic"]');
+    const classicTopbarBg = value(darkClassic, '--ui-shell-topbar-bg');
+    const classicSidebarBg = value(darkClassic, '--ui-shell-sidebar-bg');
+    const classicCtrlBg = value(darkClassic, '--ui-shell-topbar-control-bg');
+    const classicPillActiveBg = value(darkClassic, '--ui-shell-topbar-pill-active-bg');
+    const classicSidebarCtrlBg = value(darkClassic, '--ui-shell-sidebar-control-bg');
+    const classicSidebarActiveBg = value(darkClassic, '--ui-shell-sidebar-active-bg');
+    assert.equal(classicTopbarBg.toUpperCase(), '#FFFFFF', 'dark+classic topbar stays white');
+    assert.equal(classicSidebarBg.toUpperCase(), '#FFFFFF', 'dark+classic sidebar stays white');
+    assert.ok(ratio(value(darkClassic, '--ui-shell-topbar-fg'), classicTopbarBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-topbar-fg-muted'), classicTopbarBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-topbar-fg-muted'), classicCtrlBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-topbar-control-border'), classicTopbarBg) >= 3.0);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-topbar-control-border'), classicPillActiveBg) >= 3.0);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-topbar-pill-active-fg'), classicPillActiveBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-topbar-avatar-fg'), value(darkClassic, '--ui-shell-topbar-avatar-bg')) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-sidebar-fg'), classicSidebarBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-sidebar-fg-muted'), classicSidebarBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-sidebar-fg-muted'), classicSidebarCtrlBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-sidebar-active-fg'), classicSidebarActiveBg) >= 4.5);
+    assert.ok(ratio(value(darkClassic, '--ui-shell-sidebar-control-border'), classicSidebarBg) >= 3.0);
+
+    for (const role of ['default', 'purchasing', 'qc']) {
+        assert.ok(ratio(value(darkClassic, `--ui-shell-role-${role}-fg`), value(darkClassic, `--ui-shell-role-${role}-bg`)) >= 4.5, `dark+classic ${role} role badge >= 4.5:1`);
+        assert.ok(ratio(value(darkClassic, `--ui-shell-role-${role}-border`), classicTopbarBg) >= 3.0, `dark+classic ${role} role badge border >= 3:1`);
+    }
+    for (const tone of ['neutral', 'info', 'warning']) {
+        assert.ok(ratio(value(darkClassic, `--ui-shell-env-${tone}-fg`), value(darkClassic, `--ui-shell-env-${tone}-bg`)) >= 4.5, `dark+classic env ${tone} tag text >= 4.5:1`);
+        assert.ok(ratio(value(darkClassic, `--ui-shell-env-${tone}-border`), classicTopbarBg) >= 3.0, `dark+classic env ${tone} tag border >= 3:1`);
+    }
+    const classicBrandAccent = value(darkClassic, '--ui-shell-accent');
+    assert.ok(ratio(classicBrandAccent, classicSidebarActiveBg) >= 4.5, 'dark+classic brand accent >= 4.5:1');
+    assert.ok(ratio(classicBrandAccent, blend(classicBrandAccent, classicSidebarActiveBg, 0.16)) >= 4.5, 'dark+classic brand icon badge >= 4.5:1');
+    assert.ok(ratio(value(darkClassic, '--ui-shell-focus'), classicTopbarBg) >= 3.0, 'dark+classic brand focus >= 3:1');
+    for (const accent of ['slate', 'indigo', 'teal', 'violet']) {
+        const accentBlock = body(`:root[data-theme="dark"][data-shell="classic"][data-accent="${accent}"]`);
+        const accentColor = value(accentBlock, '--ui-shell-accent');
+        const activeBg = value(accentBlock, '--ui-shell-sidebar-active-bg');
+        const activeFg = value(accentBlock, '--ui-shell-sidebar-active-fg');
+        assert.ok(ratio(activeFg, activeBg) >= 4.5, `dark+classic ${accent} active fg >= 4.5:1`);
+        assert.ok(ratio(accentColor, activeBg) >= 4.5, `dark+classic ${accent} shell accent >= 4.5:1`);
+        assert.ok(ratio(accentColor, blend(accentColor, activeBg, 0.16)) >= 4.5, `dark+classic ${accent} portal switcher icon badge >= 4.5:1`);
+        assert.ok(ratio(value(accentBlock, '--ui-shell-focus'), classicTopbarBg) >= 3.0, `dark+classic ${accent} shell focus >= 3:1`);
+    }
+});
+
+test('commitTheme updates saved theme getter, root dataset, dispatches adasi:theme-committed, and rejects invalid values', () => {
+    const state = boot({ theme: 'light', density: 'comfortable', sidebarState: 'expanded', pageSize: 25, sidebarRevision: '1:1', accountId: '41' });
+    assert.equal(state.windowRef.AdasiPreferences.theme, 'light');
+    assert.equal(state.root.dataset.theme, 'light');
+
+    state.windowRef.AdasiPreferences.commitTheme('dark');
+    assert.equal(state.windowRef.AdasiPreferences.theme, 'dark');
+    assert.equal(state.root.dataset.theme, 'dark');
+    assert.equal(state.events.some((ev) => ev.type === 'adasi:theme-committed' && ev.detail?.theme === 'dark'), true);
+
+    // Invalid theme is ignored
+    state.windowRef.AdasiPreferences.commitTheme('ultra-violet');
+    assert.equal(state.windowRef.AdasiPreferences.theme, 'dark');
+    assert.equal(state.root.dataset.theme, 'dark');
+
+    // restoreSaved returns to newly committed dark theme, not initial light
+    state.windowRef.AdasiPreferences.previewTheme('light');
+    assert.equal(state.root.dataset.theme, 'light');
+    state.windowRef.AdasiPreferences.restoreSaved();
+    assert.equal(state.root.dataset.theme, 'dark');
+});
+
+test('bindQuickThemeSwitchers applies optimistically on success and rolls back with error toast on failure', async () => {
+    const { bindQuickThemeSwitchers } = await import('../../resources/js/preferences.js');
+
+    const createButton = (option, active) => {
+        const classes = new Set(active ? ['is-active'] : []);
+        const attrs = new Map([['aria-pressed', active ? 'true' : 'false']]);
+        return {
+            value: option,
+            dataset: { themeOption: option },
+            classList: {
+                toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)),
+                contains: (name) => classes.has(name),
+            },
+            setAttribute: (k, v) => attrs.set(k, String(v)),
+            getAttribute: (k) => attrs.get(k) ?? null,
+        };
+    };
+
+    const buttons = [createButton('light', true), createButton('system', false), createButton('dark', false)];
+    const formAttrs = new Map();
+    const form = {
+        dataset: { errorMessage: 'Could not update theme.' },
+        matches: (sel) => sel === 'form[data-quick-theme-form]',
+        getAttribute: (k) => (k === 'action' ? '/profile/theme' : formAttrs.get(k) ?? null),
+        setAttribute: (k, v) => formAttrs.set(k, String(v)),
+        removeAttribute: (k) => formAttrs.delete(k),
+        querySelector: (sel) => (sel === 'input[name="_token"]' ? { value: 'csrf-123' } : null),
+        querySelectorAll: (sel) => (sel === 'button[data-theme-option]' ? buttons : []),
+    };
+
+    let submitHandler = null;
+    const doc = {
+        addEventListener: (event, handler) => {
+            if (event === 'submit') submitHandler = handler;
+        },
+        querySelectorAll: (sel) => (sel === 'form[data-quick-theme-form]' ? [form] : []),
+        querySelector: () => null,
+    };
+
+    let currentTheme = 'light';
+    const embedSyncs = [];
+    const errors = [];
+    let fetchImpl = async () => ({ ok: true, json: async () => ({ ok: true, theme: 'dark' }) });
+
+    const prefs = {
+        get theme() {
+            return currentTheme;
+        },
+        commitTheme(val) {
+            currentTheme = val;
+        },
+    };
+    const win = {
+        addEventListener() {},
+        fetch: (...args) => fetchImpl(...args),
+        AdasiWorkspaceShell: { syncPreferencesToEmbeds: (val) => embedSyncs.push(val) },
+        AdasiToast: { error: (msg) => errors.push(msg) },
+    };
+
+    bindQuickThemeSwitchers(doc, prefs, win);
+
+    // 1. Success flow
+    let prevented = false;
+    await submitHandler({
+        target: form,
+        submitter: buttons[2],
+        preventDefault: () => { prevented = true; },
+    });
+    assert.equal(prevented, true);
+    assert.equal(currentTheme, 'dark');
+    assert.equal(buttons[2].getAttribute('aria-pressed'), 'true');
+    assert.equal(buttons[0].getAttribute('aria-pressed'), 'false');
+    assert.equal(formAttrs.has('aria-busy'), false);
+    assert.equal(embedSyncs.at(-1), 'dark');
+    assert.deepEqual(errors, []);
+
+    // 2. Failure rolls back cleanly and emits toast error
+    fetchImpl = async () => ({ ok: false, status: 500 });
+    await submitHandler({
+        target: form,
+        submitter: buttons[0],
+        preventDefault: () => {},
+    });
+    assert.equal(currentTheme, 'dark');
+    assert.equal(buttons[2].getAttribute('aria-pressed'), 'true');
+    assert.equal(buttons[0].getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(errors, ['Could not update theme.']);
+});
+
+test('workspace shell propagates the saved theme choice only from newer revisions and updates color-scheme', async () => {
+    const shellSrc = await readFile(new URL('../../resources/js/workspace-shell.js', import.meta.url), 'utf8');
+    const start = shellSrc.indexOf('syncPreferencesFromEmbed(frameWin, meta = null) {');
+    const body = shellSrc.slice(start, shellSrc.indexOf('syncUserDisplayName(', start));
+    assert.match(body, /frameRev > themeRevision/);
+    assert.match(body, /meta\?\.type === 'appearance'/);
+    assert.match(body, /meta\?\.type === 'theme'/);
+    assert.match(body, /preservePreview: true/);
+    assert.match(body, /iframe\.style\.colorScheme/);
+    assert.match(body, /meta\[name="color-scheme"\]/);
+    assert.match(body, /commitTheme\(themeChoice, \{ explicit: true, revision: themeRevision \}\)/);
+});
+
+test('previewing system survives a sibling reload, updates color-scheme everywhere, and accepts a newer saved revision', async () => {
+    const shellSrc = await readFile(new URL('../../resources/js/workspace-shell.js', import.meta.url), 'utf8');
+    const start = shellSrc.indexOf('syncPreferencesFromEmbed(frameWin, meta = null) {');
+    const end = shellSrc.indexOf('syncUserDisplayName(', start);
+    const methodsSrc = shellSrc.slice(start, end);
+
+    const makeWin = (initialSaved, initialEffective, initialRev, onCommit) => {
+        const root = { dataset: { theme: initialEffective, density: 'dense', accent: 'brand', shell: 'classic' } };
+        const metaCS = { content: initialEffective, setAttribute(_k, v) { this.content = v; } };
+        let saved = initialSaved;
+        let rev = initialRev;
+        const win = {
+            document: {
+                documentElement: root,
+                querySelector: (sel) => (sel === 'meta[name="color-scheme"]' ? metaCS : null),
+            },
+            metaCS,
+            matchMedia: () => ({ matches: false }),
+            AdasiPreferences: {
+                get theme() { return saved; },
+                get revision() { return rev; },
+                commitTheme(choice, opts = {}) {
+                    saved = choice;
+                    if (Number.isFinite(Number(opts?.revision)) && Number(opts.revision) > rev) {
+                        rev = Number(opts.revision);
+                    }
+                    if (!(opts?.preservePreview === true && onCommit?.isPreviewing?.())) {
+                        root.dataset.theme = choice === 'system' ? 'light' : choice;
+                        metaCS.content = root.dataset.theme;
+                    }
+                    onCommit?.fn?.(choice, opts);
+                },
+            },
+        };
+        return win;
+    };
+
+    const frames = new Map();
+    const topWin = makeWin('dark', 'dark', 100);
+    const custWin = makeWin('dark', 'dark', 100, { isPreviewing: () => custWin.document.documentElement.dataset.theme !== 'dark' });
+    const siblingWin = makeWin('dark', 'dark', 100);
+    const custIframe = { contentWindow: custWin, style: { colorScheme: 'dark' } };
+    const siblingIframe = { contentWindow: siblingWin, style: { colorScheme: 'dark' } };
+    frames.set('customization', custIframe);
+    frames.set('local-po', siblingIframe);
+
+    const api = vm.runInNewContext(
+        `let syncingPreferences = false; let themeRevision = 100; let activeThemePreview = null; ({ ${methodsSrc} })`,
+        { frames, window: topWin, document: topWin.document },
+    );
+
+    // 1. User clicks "System" radio in Customization (preview while saved is still 'dark' @ rev 100).
+    custWin.document.documentElement.dataset.theme = 'light';
+    custWin.metaCS.content = 'light';
+    api.syncPreferencesFromEmbed(custWin, { type: 'theme', theme: 'light', choice: 'system', preview: true });
+    assert.equal(topWin.document.documentElement.dataset.theme, 'light', 'Top switches to light on preview');
+    assert.equal(topWin.metaCS.content, 'light', 'Top color-scheme meta follows preview');
+    assert.equal(custIframe.style.colorScheme, 'light', 'Customization iframe color-scheme follows preview');
+    assert.equal(siblingIframe.style.colorScheme, 'light', 'Sibling iframe color-scheme follows preview');
+    assert.equal(siblingWin.document.documentElement.dataset.theme, 'light', 'Sibling switches to light on preview');
+    assert.equal(topWin.AdasiPreferences.theme, 'dark', 'Preview does not mutate top saved choice');
+
+    // 2. Sibling reloads from server still carrying stale rev 100 / dark: preview MUST survive.
+    siblingWin.document.documentElement.dataset.theme = 'dark';
+    siblingWin.metaCS.content = 'dark';
+    api.syncPreferencesFromEmbed(siblingWin, { type: 'boot' });
+    assert.equal(topWin.document.documentElement.dataset.theme, 'light', 'Stale sibling boot must not clobber top');
+    assert.equal(custWin.document.documentElement.dataset.theme, 'light', 'Stale sibling boot must not clobber Customization preview');
+    assert.equal(siblingWin.document.documentElement.dataset.theme, 'light', 'Shell pushes active preview into reloaded sibling');
+    assert.equal(siblingWin.metaCS.content, 'light');
+    assert.equal(siblingIframe.style.colorScheme, 'light');
+
+    // 3. Previewing back to 'dark' when top already moved to 'system' must not mutate top.saved.
+    topWin.AdasiPreferences.commitTheme('system', { revision: 100 });
+    api.syncPreferencesFromEmbed(custWin, { type: 'theme', theme: 'dark', choice: 'dark', preview: true });
+    assert.equal(topWin.AdasiPreferences.theme, 'system', 'Previewing dark must not overwrite top saved choice');
+    assert.equal(topWin.document.documentElement.dataset.theme, 'dark');
+
+    // 4. Customization owner exits preview (e.g. Discard) -> visual state restores.
+    custWin.document.documentElement.dataset.theme = 'dark';
+    api.syncPreferencesFromEmbed(custWin, { type: 'theme', theme: 'dark', choice: 'dark', preview: false });
+
+    // 5. Customization saves 'system' (server bumps rev to 101) and reloads -> shell commits across all frames.
+    const savedCustWin = makeWin('system', 'light', 101);
+    custIframe.contentWindow = savedCustWin;
+    api.syncPreferencesFromEmbed(savedCustWin, { type: 'boot' });
+    assert.equal(topWin.AdasiPreferences.theme, 'system');
+    assert.equal(topWin.AdasiPreferences.revision, 101);
+    assert.equal(topWin.document.documentElement.dataset.theme, 'light');
+    assert.equal(siblingWin.AdasiPreferences.theme, 'system');
+    assert.equal(siblingWin.document.documentElement.dataset.theme, 'light');
+    assert.equal(siblingIframe.style.colorScheme, 'light');
+    assert.equal(custIframe.style.colorScheme, 'light');
+});
+
+test('previewTheme ignores invalid values and commitTheme respects preservePreview', () => {
+    const state = boot({ theme: 'dark', revision: 10, density: 'comfortable', sidebarState: 'expanded', pageSize: 25, sidebarRevision: '1:1', accountId: '41' });
+    assert.equal(state.root.dataset.theme, 'dark');
+    assert.equal(state.windowRef.AdasiPreferences.revision, 10);
+
+    // Invalid preview value is ignored.
+    state.windowRef.AdasiPreferences.previewTheme('neon-pink');
+    assert.equal(state.root.dataset.theme, 'dark');
+
+    // Active preview survives a passive preservePreview commit, while saved theme & revision still update.
+    state.windowRef.AdasiPreferences.previewTheme('system');
+    assert.equal(state.root.dataset.theme, 'light');
+    state.windowRef.AdasiPreferences.commitTheme('dark', { revision: 11, preservePreview: true });
+    assert.equal(state.windowRef.AdasiPreferences.theme, 'dark');
+    assert.equal(state.windowRef.AdasiPreferences.revision, 11);
+    assert.equal(state.root.dataset.theme, 'light', 'preservePreview keeps the active preview visible');
+
+    // Explicit commit clears the preview and applies immediately.
+    state.windowRef.AdasiPreferences.commitTheme('dark', { explicit: true, revision: 12 });
+    assert.equal(state.root.dataset.theme, 'dark');
+    assert.equal(state.windowRef.AdasiPreferences.revision, 12);
+    const lastThemeEvent = state.events.filter((e) => e.type === 'adasi:theme-change').at(-1);
+    assert.deepEqual({ ...lastThemeEvent?.detail }, { theme: 'dark', choice: 'dark', preview: false });
+});
+
+test('quick theme switcher re-commits the saved choice so it clears an unsaved preview, without a network write', async () => {
+    const { bindQuickThemeSwitchers } = await import('../../resources/js/preferences.js');
+    const button = {
+        dataset: { themeOption: 'system' },
+        value: 'system',
+        classList: { toggle() {} },
+        setAttribute() {},
+    };
+    const form = {
+        dataset: {},
+        matches: (sel) => sel === 'form[data-quick-theme-form]',
+        getAttribute: () => '/profile/theme',
+        setAttribute() {},
+        removeAttribute() {},
+        querySelector: () => null,
+        querySelectorAll: (sel) => (sel === 'button[data-theme-option]' ? [button] : []),
+    };
+    let submitHandler = null;
+    const doc = {
+        addEventListener: (event, handler) => { if (event === 'submit') submitHandler = handler; },
+        querySelectorAll: (sel) => (sel === 'form[data-quick-theme-form]' ? [form] : []),
+        querySelector: () => null,
+    };
+    const commits = [];
+    const embedSyncs = [];
+    let fetches = 0;
+    const prefs = { theme: 'system', commitTheme: (val, options) => commits.push([val, options?.explicit === true]) };
+    const win = {
+        addEventListener() {},
+        fetch: async () => { fetches += 1; return { ok: true, json: async () => ({}) }; },
+        AdasiWorkspaceShell: { syncPreferencesToEmbeds: (val) => embedSyncs.push(val) },
+    };
+
+    bindQuickThemeSwitchers(doc, prefs, win);
+    await submitHandler({ target: form, submitter: button, preventDefault() {} });
+
+    assert.deepEqual(commits, [['system', true]], 'the already-saved choice is still applied, which drops any live preview');
+    assert.deepEqual(embedSyncs, ['system']);
+    assert.equal(fetches, 0, 'nothing changed server-side, so no PATCH is sent');
+});
+
+test('workspace shell mirrors an explicit theme choice to frames and the Customization form follows it', async () => {
+    const shellSrc = await readFile(new URL('../../resources/js/workspace-shell.js', import.meta.url), 'utf8');
+    const formSrc = await readFile(new URL('../../resources/js/customization-form.js', import.meta.url), 'utf8');
+    assert.match(shellSrc, /childWin\.AdasiPreferences\.commitTheme\(themeChoice, \{ explicit: true, revision: themeRevision \}\)/);
+    assert.match(formSrc, /explicit = event\.detail\?\.explicit === true/);
+    assert.match(formSrc, /themeWasClean \|\| explicit/);
 });

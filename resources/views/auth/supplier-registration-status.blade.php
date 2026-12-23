@@ -69,7 +69,7 @@
                     <p class="tw:m-0 tw:mt-1 tw:text-ui-sm tw:text-on-surface tw:whitespace-pre-line">{{ $latestAttempt?->reviewer_notes ?: __('registration.revision_fallback') }}</p>
                 </div>
                 <div class="tw:mt-3">
-                    <a href="{{ route('supplier.registration.edit') }}" class="ui-focus-ring ui-motion tw:inline-flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:rounded-ui-sm tw:bg-primary tw:text-primary-foreground tw:text-ui-sm tw:font-semibold tw:no-underline tw:hover:brightness-95">
+                    <a href="{{ route('supplier.registration.edit') }}" class="ui-focus-ring ui-motion tw:inline-flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:rounded-ui-sm tw:bg-button-primary tw:text-button-primary-foreground tw:text-ui-sm tw:font-semibold tw:no-underline tw:hover:bg-button-primary-hover">
                         <x-ui.icon name="edit" size="sm" />
                         <span>{{ __('registration.update_resubmit') }}</span>
                     </a>
@@ -92,7 +92,7 @@
                     {{ __('registration.congratulations', ['email' => $user->email]) }}
                 </p>
                 <div class="tw:mt-3">
-                    <a href="{{ route('login') }}" class="ui-focus-ring ui-motion tw:inline-flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:rounded-ui-sm tw:bg-primary tw:text-primary-foreground tw:text-ui-sm tw:font-semibold tw:no-underline tw:hover:brightness-95">
+                    <a href="{{ route('login') }}" class="ui-focus-ring ui-motion tw:inline-flex tw:items-center tw:gap-2 tw:px-4 tw:py-2 tw:rounded-ui-sm tw:bg-button-primary tw:text-button-primary-foreground tw:text-ui-sm tw:font-semibold tw:no-underline tw:hover:bg-button-primary-hover">
                         <x-ui.icon name="log-in" size="sm" />
                         <span>{{ __('registration.proceed_login') }}</span>
                     </a>
@@ -185,6 +185,8 @@
 
                 <a
                     href="{{ route('supplier.registration.document.download', $doc->hash) }}"
+                    data-download-pdf
+                    data-no-loader
                     class="ui-focus-ring tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold tw:text-primary tw:hover:underline tw:no-underline"
                 >
                     <x-ui.icon name="download" size="xs" />

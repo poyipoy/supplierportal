@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\UserTableView;
 use App\Services\UserPreferenceService;
+use App\Support\Grid\PrintDefaults;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -456,6 +458,75 @@ class UserCustomizationTest extends TestCase
             ->assertRedirect(route('profile.customization'));
 
         $this->assertFalse((bool) $user->fresh()->preference->quick_flow);
+    }
+
+    public function test_customization_splits_workspace_behavior_and_lists_only_own_saved_views_and_print_defaults(): void
+    {
+        $user = User::factory()->create(['role' => 'purchasing']);
+        $other = User::factory()->create(['role' => 'purchasing']);
+
+        $ownView = new UserTableView([
+            'table_key' => 'purchasing.purchase_orders',
+            'scope' => UserTableView::SCOPE_PERSONAL,
+            'name' => 'My Active POs',
+            'is_default' => true,
+            'state' => ['page_length' => 25],
+        ]);
+        $ownView->user_id = $user->id;
+        $ownView->save();
+
+        $otherView = new UserTableView([
+            'table_key' => 'purchasing.purchase_orders',
+            'scope' => UserTableView::SCOPE_PERSONAL,
+            'name' => 'Other User Secret View',
+            'is_default' => false,
+            'state' => ['page_length' => 50],
+        ]);
+        $otherView->user_id = $other->id;
+        $otherView->save();
+
+        app(UserPreferenceService::class)->savePrintDefaults($user, 'purchasing.purchase_orders', PrintDefaults::sanitize([
+            'paper' => 'a4',
+            'orientation' => 'landscape',
+            'device' => 'download',
+        ]));
+        app(UserPreferenceService::class)->savePrintDefaults($other, 'other_user.secret_print_grid', PrintDefaults::sanitize([
+            'paper' => 'letter',
+            'orientation' => 'portrait',
+            'device' => 'preview',
+        ]));
+
+        $preferenceQueries = 0;
+        DB::listen(function ($query) use (&$preferenceQueries): void {
+            if (str_contains(strtolower($query->sql), 'user_preferences')) {
+                $preferenceQueries++;
+            }
+        });
+
+        $response = $this->actingAs($user)
+            ->get(route('profile.customization'))
+            ->assertOk();
+
+        $this->assertLessThanOrEqual(1, $preferenceQueries);
+        $response->assertSee('id="appearance"', false)
+            ->assertSee('id="workspace-behavior"', false)
+            ->assertSee('id="saved-views"', false)
+            ->assertSee('My Active POs', false)
+            ->assertDontSee('Other User Secret View', false)
+            ->assertSee('purchasing.purchase_orders', false)
+            ->assertDontSee('other_user.secret_print_grid', false);
+
+        // Authorized delete of own saved view & print default
+        $this->actingAs($user)
+            ->deleteJson(route('table-views.destroy', $ownView))
+            ->assertNoContent();
+        $this->assertDatabaseMissing('user_table_views', ['id' => $ownView->id]);
+        $this->assertDatabaseHas('user_table_views', ['id' => $otherView->id]);
+
+        $this->actingAs($user)
+            ->deleteJson(route('profile.print-defaults.destroy', ['printKey' => 'purchasing.purchase_orders']))
+            ->assertOk();
+        $this->assertSame([], app(UserPreferenceService::class)->allPrintDefaults($user));
     }
 
     private function validPreferences(array $overrides = []): array

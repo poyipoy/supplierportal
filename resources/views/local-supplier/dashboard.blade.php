@@ -14,7 +14,13 @@
                 <x-ui.icon name="list" size="sm" />
                 <span>{{ __('local_invoice.dashboard.all') }}</span>
             </x-ui.button>
-            <x-ui.button :href="route('local-supplier.invoices.create')" :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)" :title="($supplierAuditInvoiceBlock ?? null) ? __('supplier_audit.invoice_block.short') : null" variant="primary">
+            @if($supplierAuditInvoiceBlock ?? null)
+                <x-ui.button :href="route('local-supplier.supplier-audits.edit', $supplierAuditInvoiceBlock)" variant="outline-primary">
+                    <x-ui.icon name="clipboard-check" size="sm" />
+                    <span>{{ __('supplier_audit.invoice_block.banner_action') }}</span>
+                </x-ui.button>
+            @endif
+            <x-ui.button :href="route('local-supplier.invoices.create')" :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)" :title="$supplierAuditInvoiceBlockReason ?? null" :aria-describedby="($supplierAuditInvoiceBlock ?? null) ? 'supplierAuditInvoiceBlockMessage' : null" variant="primary">
                 <x-ui.icon name="plus" size="sm" />
                 <span>{{ __('local_invoice.actions.submit') }}</span>
             </x-ui.button>
@@ -93,7 +99,7 @@
                 </div>
             </div>
             <div>
-                <x-ui.button :href="route('local-supplier.invoices.create')" :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)" :title="($supplierAuditInvoiceBlock ?? null) ? __('supplier_audit.invoice_block.short') : null" variant="outline" size="sm">
+                <x-ui.button :href="route('local-supplier.invoices.create')" :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)" :title="$supplierAuditInvoiceBlockReason ?? null" :aria-describedby="($supplierAuditInvoiceBlock ?? null) ? 'supplierAuditInvoiceBlockMessage' : null" variant="outline" size="sm">
                     <x-ui.icon name="upload-cloud" size="sm" />
                     <span>{{ __('local_invoice.actions.upload_new') }}</span>
                 </x-ui.button>

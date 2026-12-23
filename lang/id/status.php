@@ -19,6 +19,15 @@ return [
         'all_unavailable' => 'Semua Tidak Tersedia',
         'cancelled' => 'Dibatalkan',
     ],
+    'negotiation' => [
+        'DRAFT' => 'Draf',
+        'SUBMITTED' => 'Diajukan',
+        'COUNTERED' => 'Penawaran Balasan',
+        'PENDING_APPROVAL' => 'Menunggu Persetujuan',
+        'AGREED' => 'Disepakati',
+        'REJECTED' => 'Ditolak',
+        'EXPIRED' => 'Kedaluwarsa',
+    ],
     'po' => [
         'active' => 'Aktif',
         'waiting_qc' => 'Menunggu QC',
@@ -136,7 +145,7 @@ return [
     'meta' => [
         'unknown_value' => 'Status tidak dikenal: :value',
         'not_applicable' => 'Tidak Berlaku',
-        'no_available_items' => 'Penawaran tidak memiliki item tersedia; masa berlaku tidak diterapkan.',
+        'no_available_items' => 'Penawaran tidak memiliki item tersedia, sehingga masa berlaku tidak diterapkan.',
         'valid_until_missing' => 'Tanggal Berlaku Belum Diisi',
         'validity_missing' => 'Supplier belum mengisi tanggal berlaku penawaran.',
         'quotation_expired' => 'Penawaran kedaluwarsa dan belum dapat digunakan untuk membuat PO sampai supplier mengajukan revisi.',

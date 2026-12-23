@@ -12,13 +12,13 @@ class SurfaceHierarchyTest extends TestCase
 {
     public function test_internal_workspace_uses_layered_surface_tokens_without_changing_auth_background(): void
     {
-        $styles = file_get_contents(resource_path('css/app.css'));
-        $authStyles = file_get_contents(resource_path('css/auth.css'));
+        $styles = file_get_contents(resource_path('css/tokens.css'))."\n".file_get_contents(resource_path('css/app.css'));
+        $authStyles = file_get_contents(resource_path('css/tokens.css'))."\n".file_get_contents(resource_path('css/auth.css'));
 
         $this->assertStringContainsString('--md-background: #E5E9F0;', $styles);
         $this->assertStringContainsString('--ui-workspace-bg: #E5E9F0;', $styles);
-        $this->assertStringContainsString('--md-background: #0B1017;', $styles);
-        $this->assertStringContainsString('--ui-workspace-bg: #0B1017;', $styles);
+        $this->assertStringContainsString('--md-background: #14171B;', $styles);
+        $this->assertStringContainsString('--ui-workspace-bg: #14171B;', $styles);
         $this->assertStringContainsString('--ui-shadow-surface:', $styles);
         $this->assertStringContainsString('--ui-surface-primary: var(--md-surface);', $styles);
         $this->assertStringContainsString('--ui-surface-secondary: var(--md-surface-container);', $styles);

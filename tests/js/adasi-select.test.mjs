@@ -838,7 +838,7 @@ test('adasi-select CSS and JS satisfy ADASI design-system, accessibility, and se
     assert.match(css, /@supports\s*\(position-area:\s*block-end\)/, 'CSS Anchor Positioning must be gated inside @supports');
     assert.match(css, /@starting-style/, 'popover animation must use @starting-style');
     assert.match(css, /transition-behavior:\s*allow-discrete/, 'popover animation must use separate transition-behavior: allow-discrete');
-    assert.match(css, /:root\[data-theme="dark"\][\s\S]*--md-surface-container-high/, 'dark mode hover must step up to --md-surface-container-high');
+    assert.match(css, /background-color:\s*var\(--ui-menu-item-hover-bg\);/, 'option hover must consume --ui-menu-item-hover-bg so dark mode steps up to --md-surface-container-high');
     assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/, 'must respect prefers-reduced-motion');
     assert.match(css, /@media\s*\(forced-colors:\s*active\)/, 'must support forced-colors mode');
     assert.match(js, /isComposing\s*\|\|\s*event\.keyCode\s*===\s*229/, 'must guard Enter against IME composition');

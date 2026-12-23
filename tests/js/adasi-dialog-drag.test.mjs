@@ -63,6 +63,72 @@ test('drag is global, scoped to centered modal headers, and styled only once mov
     assert.match(app, /bootAdasiModals\(document\);\s*\nbootDialogDrag\(document, window\);/);
     assert.match(js, /dialog\.ui-native-dialog\[open\] \.modal-dialog \.modal-header/);
     assert.match(js, /data-ui-drawer/);
-    assert.match(css, /dialog\.ui-native-dialog\[data-dialog-moved\] \{\s*translate: var\(--ui-dialog-drag-x, 0\) var\(--ui-dialog-drag-y, 0\);/);
-    assert.match(css, /@media \(min-width: 48rem\) and \(pointer: fine\) \{\s*dialog\.ui-native-dialog:not\(\[data-ui-drawer\]\) > \.modal-dialog \.modal-header \{\s*cursor: move;/);
+    assert.match(css, /dialog\[data-dialog-moved\],\s*\[data-ui-dialog\] \[role="dialog"\]\[data-dialog-moved\] \{\s*translate: var\(--ui-dialog-drag-x, 0\) var\(--ui-dialog-drag-y, 0\);/);
+    assert.match(css, /@media \(min-width: 48rem\) and \(pointer: fine\) \{\s*dialog\.ui-native-dialog:not\(\[data-ui-drawer\]\) > \.modal-dialog \.modal-header,[^{}]*\{\s*cursor: move;/);
+});
+
+function fakeDoc(surfaces = []) {
+    const listeners = {};
+    return {
+        listeners,
+        documentElement: { dataset: {} },
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        querySelectorAll: () => surfaces,
+    };
+}
+
+function movedSurface(dialogName) {
+    const attrs = new Set(['data-dialog-moved']);
+    return {
+        attrs,
+        matches: (selector) => selector === 'dialog',
+        hasAttribute: (n) => attrs.has(n),
+        removeAttribute: (n) => attrs.delete(n),
+        closest: () => ({ getAttribute: () => dialogName }),
+        style: { removeProperty() {} },
+    };
+}
+
+test('every centered dialog header is a drag handle', () => {
+    const js = read('resources/js/adasi-dialog-drag.js');
+    for (const handle of [
+        'dialog.ui-native-dialog[open] .modal-dialog .modal-header',
+        'dialog[open] .ui-lookup-modal__header',
+        'dialog[open] .ui-ag-personalize-dialog__header',
+        'dialog[open] .ui-ag-inline-guard-dialog__header',
+        '[data-ui-dialog] [role="dialog"] > header',
+    ]) {
+        assert.ok(js.includes(handle), handle);
+    }
+});
+
+test('close resets any native dialog, including ones without ui-native-dialog', () => {
+    const doc = fakeDoc();
+    bootDialogDrag(doc, { matchMedia: () => ({ matches: true }), addEventListener() {} });
+    const surface = movedSurface();
+    doc.listeners.close({ target: surface });
+    assert.equal(surface.attrs.size, 0);
+});
+
+test('reopening an x-ui.dialog re-centers only that dialog', () => {
+    const target = movedSurface('manage-pr-suppliers');
+    const other = movedSurface('other');
+    const winListeners = {};
+    const win = { matchMedia: () => ({ matches: true }), addEventListener: (type, fn) => { winListeners[type] = fn; } };
+    bootDialogDrag(fakeDoc([target, other]), win);
+
+    winListeners['open-ui-dialog']({ detail: 'manage-pr-suppliers' });
+    assert.equal(target.attrs.size, 0);
+    assert.equal(other.attrs.size, 1);
+    winListeners['open-ui-dialog']({ detail: { name: 'other' } });
+    assert.equal(other.attrs.size, 0);
+});
+
+test('both entry bundles boot the drag and style it', () => {
+    for (const [script, style] of [['app.js', 'app.css'], ['auth.js', 'auth.css']]) {
+        assert.match(read(`resources/js/${script}`), /bootDialogDrag\(document, window\);/, script);
+        const css = read(`resources/css/${style}`);
+        assert.match(css, /\[data-ui-dialog\] \[role="dialog"\]\[data-dialog-moved\]/, style);
+        assert.match(css, /translate: var\(--ui-dialog-drag-x, 0\) var\(--ui-dialog-drag-y, 0\);/, style);
+    }
 });

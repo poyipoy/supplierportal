@@ -207,6 +207,41 @@ class PurchaseOrder extends Model
                         ->whereColumn('overdue_si.purchase_order_id', 'purchase_orders.id')))));
     }
 
+    /**
+     * The QC queue: POs waiting for their inspection, plus a claimed PO whose replacement shipment
+     * has arrived and still has uninspected lines. The QC list and dashboard share this predicate.
+     */
+    public function scopeAwaitingQcInspection(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $queue) => $queue
+            ->where('purchase_orders.status', 'waiting_qc')
+            ->orWhere(fn (Builder $claimed) => $claimed
+                ->where('purchase_orders.status', 'claim_needed')
+                ->whereHas('shipmentItems', fn (Builder $line) => $line
+                    ->whereHas('shipment', fn (Builder $shipment) => $shipment->where('status', Shipment::STATUS_ARRIVED))
+                    ->whereDoesntHave('qcItems'))));
+    }
+
+    /**
+     * SQL for the number of lines QC still has to inspect on a PO: the lines of its arrived shipments
+     * without an inspection, or every quoted line when the PO was received without a shipment. Mirrors
+     * the rows QcInspectionController::create() puts on the form.
+     */
+    public static function linesAwaitingQcExpression(): string
+    {
+        $arrived = "SELECT COUNT(*) FROM shipment_items AS qc_line
+            INNER JOIN shipments AS qc_shipment ON qc_shipment.id = qc_line.shipment_id AND qc_shipment.deleted_at IS NULL
+            WHERE qc_line.purchase_order_id = purchase_orders.id AND qc_shipment.status = '".Shipment::STATUS_ARRIVED."'
+            AND NOT EXISTS (SELECT 1 FROM qc_inspections AS qc_done
+                WHERE qc_done.po_id = purchase_orders.id AND qc_done.shipment_id = qc_shipment.id AND qc_done.deleted_at IS NULL)";
+        $quoted = 'SELECT COUNT(*) FROM quotation_items AS qc_quoted
+            INNER JOIN po_quotations AS qc_link ON qc_link.quotation_id = qc_quoted.quotation_id
+            INNER JOIN quotations AS qc_quotation ON qc_quotation.id = qc_link.quotation_id AND qc_quotation.deleted_at IS NULL
+            WHERE qc_link.po_id = purchase_orders.id';
+
+        return "COALESCE(NULLIF(({$arrived}), 0), ({$quoted}))";
+    }
+
     // ─── Relationships ───
 
     /**
@@ -231,6 +266,7 @@ class PurchaseOrder extends Model
     public function quotations(): BelongsToMany
     {
         return $this->belongsToMany(Quotation::class, 'po_quotations', 'po_id', 'quotation_id')
+            ->withPivot('negotiation_offer_version_id')
             ->withTimestamps();
     }
 

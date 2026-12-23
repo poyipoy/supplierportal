@@ -724,6 +724,57 @@ class WorkspaceShellSecurityTest extends TestCase
         $this->assertStringNotContainsString($subBase.$subBase, $redirectPath);
     }
 
+    public function test_embedded_redirect_resolves_authorized_resource_context_without_embed_and_blocks_unauthorized(): void
+    {
+        config()->set('ui.workspace_shell.enabled', true);
+        config()->set('portal_urls.context_urls.enabled', true);
+        config()->set('portal_urls.link_projection.enabled', true);
+
+        $finance = User::factory()->create(['role' => 'finance']);
+        $qc = User::factory()->create(['role' => 'qc']);
+
+        $securityUrl = route('profile.security');
+        $securityResourceUrl = PortalContextCodec::projectResource($securityUrl, $finance);
+        $this->assertNotNull($securityResourceUrl);
+
+        $embedRequest = Request::create(route('finance.dashboard', ['_embed' => 1]), 'GET');
+        $embedRequest->setUserResolver(static fn () => $finance);
+        $resolvedSecurity = WorkspaceShell::resolveEmbeddedRedirectTarget($embedRequest, $securityResourceUrl);
+        $this->assertSame($securityUrl, $resolvedSecurity);
+        $this->assertStringNotContainsString('_embed=', (string) $resolvedSecurity);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $targetUser = User::factory()->create(['role' => 'purchasing']);
+        $adminEditUrl = route('admin.users.edit', $targetUser);
+        $adminEditResourceUrl = PortalContextCodec::projectResource($adminEditUrl, $admin);
+        $this->assertNotNull($adminEditResourceUrl);
+
+        $qcEmbedRequest = Request::create(route('qc.dashboard', ['_embed' => 1]), 'GET');
+        $qcEmbedRequest->setUserResolver(static fn () => $qc);
+        $this->assertNull(WorkspaceShell::resolveEmbeddedRedirectTarget($qcEmbedRequest, $adminEditResourceUrl));
+    }
+
+    public function test_forbidden_embed_shell_route_keeps_sameorigin_csp_while_portal_page_embed_stays_deny(): void
+    {
+        config()->set('ui.workspace_shell.enabled', true);
+        config()->set('portal_urls.context_urls.enabled', true);
+
+        $supplier = User::factory()->create(['role' => 'supplier']);
+
+        $shellForbidden = $this->actingAs($supplier)
+            ->get(route('purchasing.shipments.index', ['_embed' => 1]));
+        $shellForbidden->assertForbidden()
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $this->assertStringContainsString("frame-ancestors 'self'", (string) $shellForbidden->headers->get('Content-Security-Policy'));
+
+        $appUuid = (string) config('portal_urls.context_urls.app_uuid');
+        $portalPageEmbed = $this->actingAs($supplier)
+            ->get(route('portal.page', ['pageUuid' => $appUuid, '_embed' => 1]));
+        $portalPageEmbed->assertForbidden()
+            ->assertHeader('X-Frame-Options', 'DENY');
+        $this->assertStringContainsString("frame-ancestors 'none'", (string) $portalPageEmbed->headers->get('Content-Security-Policy'));
+    }
+
     /**
      * @return array<string, mixed>
      */

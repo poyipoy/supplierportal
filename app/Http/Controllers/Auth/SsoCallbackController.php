@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Events\AuthSecurityEvent;
 use App\Http\Controllers\Controller;
+use App\Services\Auth\CompleteLoginService;
 use App\Services\Auth\SessionReconnectService;
 use App\Services\Auth\Sso\SsoTransactionStore;
 use Firebase\JWT\JWT;
@@ -32,7 +33,15 @@ class SsoCallbackController extends Controller
         if ($transaction === null) {
             return $this->restart($request, 'invalid_state');
         }
+        $intendedUserId = isset($transaction['intended_user_id']) && is_numeric($transaction['intended_user_id'])
+            ? (int) $transaction['intended_user_id']
+            : null;
         $request->session()->put('sso.intended', $transactions->safeIntendedUrl($request, $transaction['intended']));
+        if ($intendedUserId !== null) {
+            $request->session()->put(CompleteLoginService::SSO_INTENDED_USER_ID_KEY, $intendedUserId);
+        } else {
+            $request->session()->forget(CompleteLoginService::SSO_INTENDED_USER_ID_KEY);
+        }
 
         if ($request->query->has('error')) {
             return $this->restart($request, 'authorization_denied', __('auth.sso.access_denied'));
@@ -108,10 +117,18 @@ class SsoCallbackController extends Controller
             'sso.client_id' => $transaction['client_id'],
         ]);
         app(SessionReconnectService::class)->markGrantSsoAuthenticated($request, $request->user());
-        $request->session()->forget('sso.intended');
+        $request->session()->forget(['sso.intended', CompleteLoginService::SSO_INTENDED_USER_ID_KEY]);
         event(new AuthSecurityEvent('sso_authorization_completed', $request->user(), metadata: ['client_id' => $transaction['client_id']]));
 
-        return redirect()->to($transactions->safeIntendedUrl($request, $transaction['intended']));
+        $safeIntended = $transactions->safeIntendedUrl($request, $transaction['intended']);
+        $destination = app(CompleteLoginService::class)->resolvePostLoginDestination(
+            $request,
+            $request->user(),
+            $safeIntended,
+            $intendedUserId,
+        );
+
+        return redirect()->to($destination);
     }
 
     private function restart(Request $request, string $reason, ?string $message = null): RedirectResponse

@@ -455,6 +455,13 @@ class PaymentVoucherExportTest extends TestCase
             ->assertJsonMissing(['value' => 'PV/ENT/001'])
             ->assertJsonMissing(['value' => 'PV/NO/001']);
 
+        $zoom = $this->getJson(route('exports.document-lookup', [
+            'export_key' => 'finance.payment-vouchers',
+            'claim_type' => GaClaim::TYPE_BUSINESS_TRAVEL,
+        ]))->assertOk()->assertJsonPath('pagination.total', 1);
+        $this->assertSame('PV/TRV/001', $zoom->json('rows.0.value'));
+        $this->assertSame([], $this->getJson(route('exports.document-lookup', ['export_key' => 'finance.payment-vouchers', 'search' => 'no such voucher']))->assertOk()->json('rows'));
+
         $this->postJson(route('export-presets.store'), [
             'export_key' => 'finance.payment-vouchers',
             'name' => 'Business travel vouchers',

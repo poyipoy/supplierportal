@@ -21,10 +21,8 @@
     <div class="tab-content" id="inspectionTabsContent">
         <div @class(['tab-pane', 'active' => $activeTab === 'waiting']) id="waiting" role="tabpanel" aria-labelledby="waiting-tab" tabindex="0" @if($activeTab !== 'waiting') hidden @endif>
             <div class="tw:grid tw:gap-3">
-                <x-ui.alert tone="info">{{ __('qc.copy.shipments_in_this_queue_have_arrived_at_the_warehouse_and_require_physical_qc_inspection') }}</x-ui.alert>
-
                 <x-ui.ag-grid
-                    drill-action="detail"
+                    drill-action="start_inspection"
                     id="waitingTable"
                     variant="index"
                     table-key="qc.inspections.waiting"

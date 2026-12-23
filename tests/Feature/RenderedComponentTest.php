@@ -50,8 +50,14 @@ BLADE);
     public function test_button_variants_render_expected_border_and_background_contracts(): void
     {
         $primary = Blade::render('<x-ui.button variant="primary">Submit</x-ui.button>');
-        $this->assertStringContainsString('tw:bg-primary', $primary);
+        $this->assertStringContainsString('tw:bg-button-primary', $primary);
+        $this->assertStringContainsString('tw:text-button-primary-foreground', $primary);
         $this->assertStringContainsString('tw:border-transparent', $primary);
+
+        $danger = Blade::render('<x-ui.button variant="danger">Delete</x-ui.button>');
+        $this->assertStringContainsString('tw:bg-button-danger', $danger);
+        $this->assertStringContainsString('tw:text-button-danger-foreground', $danger);
+        $this->assertStringContainsString('tw:border-transparent', $danger);
 
         $secondary = Blade::render('<x-ui.button variant="secondary">Draft</x-ui.button>');
         $this->assertStringContainsString('tw:border-outline-variant', $secondary);

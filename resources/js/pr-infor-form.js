@@ -16,6 +16,7 @@
 import { syncFilterToggleIcons } from './grid/adasi-ag-dom.js';
 import { measureFillHeight } from './grid/adasi-ag-records.js';
 import { createInforSearchDialog } from './infor-search-dialog.js';
+import { setPaneCollapsedState } from './splitter.js';
 
 const SPLIT_STORAGE_KEY = 'adasi.pr.form.split';
 const LINES_FILL_MIN_PX = 288;
@@ -79,8 +80,9 @@ export function resolvePrDetailColumnMap(heads) {
     return cols;
 }
 
-function clampRatio(raw, min = 20, max = 62, fallback = 36) {
-    const n = Number(raw);
+function clampRatio(raw, min = 0, max = 100, fallback = 36) {
+    const hasValue = raw !== null && raw !== undefined && String(raw).trim() !== '';
+    const n = hasValue ? Number(raw) : NaN;
     const v = Number.isFinite(n) ? Math.round(n) : fallback;
     return Math.min(max, Math.max(min, v));
 }
@@ -409,18 +411,29 @@ function bindPrLineDetail(shellEl, { onChange } = {}) {
     return { isOpen: () => row !== null, close, openRemark };
 }
 
-function bindPrSplitter(shellEl) {
+export function bindPrSplitter(shellEl) {
     const splitterEl = shellEl.querySelector('[data-pr-splitter]');
+    const headerPane = shellEl.querySelector('[data-pr-header-pane]');
     const liveEl = shellEl.querySelector('[data-pr-splitter-live]');
-    if (!splitterEl) return { reset: () => {} };
+    if (!splitterEl) {
+        return {
+            reset: () => {},
+            isCollapsed: () => false,
+            restoreIfCollapsed: () => {},
+            destroy: () => {},
+        };
+    }
 
     const defaultRatio = 36;
-    const minRatio = 20;
-    const maxRatio = 62;
+    const minRatio = 0;
+    const maxRatio = 100;
     let ratio = defaultRatio;
     try {
         const stored = window.localStorage?.getItem(SPLIT_STORAGE_KEY);
-        if (stored !== null && stored !== '') ratio = clampRatio(stored, minRatio, maxRatio, defaultRatio);
+        if (stored !== null && stored.trim() !== '') {
+            const parsed = clampRatio(stored, minRatio, maxRatio, defaultRatio);
+            if (parsed > 0 && parsed < 100) ratio = parsed;
+        }
     } catch {}
 
     let dragState = null;
@@ -433,11 +446,56 @@ function bindPrSplitter(shellEl) {
         });
     };
 
-    const syncDom = () => {
-        if ((window.innerWidth || 1280) >= DESKTOP_BREAKPOINT) {
+    const ratioFromPx = (px, span) => {
+        if (px <= 0) return 0;
+        return Math.max(1, Math.round((px / span) * 100));
+    };
+
+    const resolveDragBounds = (span) => {
+        const minPx = Math.round((span * minRatio) / 100);
+        const maxPxLimit = Math.round((span * maxRatio) / 100);
+        if (!headerPane) {
+            return {
+                minPx,
+                maxPx: maxPxLimit,
+                currentHeight: Math.round((span * ratio) / 100),
+            };
+        }
+        const currentHeight = Math.round(headerPane.getBoundingClientRect().height || 0);
+        const naturalMax = Math.max(currentHeight, Math.round(headerPane.scrollHeight || currentHeight));
+        return {
+            minPx,
+            maxPx: Math.max(minPx, Math.min(naturalMax, maxPxLimit)),
+            currentHeight,
+        };
+    };
+
+    const syncDom = ({ maxPx = null } = {}) => {
+        const isDesktop = (window.innerWidth || 1280) >= DESKTOP_BREAKPOINT;
+        const isCollapsed = isDesktop && ratio <= 0;
+        if (isDesktop) {
             shellEl.style.setProperty('--ui-pr-header-ratio', `${ratio}vh`);
+            if (maxPx !== null && Number.isFinite(maxPx) && maxPx >= 0) {
+                shellEl.style.setProperty('--ui-pr-header-max', `${Math.round(maxPx)}px`);
+            } else {
+                shellEl.style.removeProperty('--ui-pr-header-max');
+            }
+            if (splitterEl.dataset) {
+                if (isCollapsed) {
+                    splitterEl.dataset.paneEdge = 'start';
+                } else {
+                    delete splitterEl.dataset.paneEdge;
+                }
+            }
         } else {
             shellEl.style.removeProperty('--ui-pr-header-ratio');
+            shellEl.style.removeProperty('--ui-pr-header-max');
+            if (splitterEl.dataset) {
+                delete splitterEl.dataset.paneEdge;
+            }
+        }
+        if (headerPane) {
+            setPaneCollapsedState(headerPane, isCollapsed);
         }
         splitterEl.setAttribute('aria-valuemin', String(minRatio));
         splitterEl.setAttribute('aria-valuemax', String(maxRatio));
@@ -445,43 +503,62 @@ function bindPrSplitter(shellEl) {
         splitterEl.setAttribute('aria-valuetext', `${ratio}%`);
     };
 
-    const commit = (next, { persist = true } = {}) => {
+    const clearStorage = () => {
+        try {
+            window.localStorage?.removeItem(SPLIT_STORAGE_KEY);
+        } catch {}
+    };
+
+    const commit = (next, { persist = true, clear = false, maxPx = null } = {}) => {
         ratio = clampRatio(next, minRatio, maxRatio, defaultRatio);
-        syncDom();
-        if (persist) {
-            try {
-                window.localStorage?.setItem(SPLIT_STORAGE_KEY, String(ratio));
-            } catch {}
+        syncDom({ maxPx });
+        if (clear) {
+            clearStorage();
+        } else if (persist) {
+            if (ratio <= 0 || ratio >= 100) {
+                clearStorage();
+            } else {
+                try {
+                    window.localStorage?.setItem(SPLIT_STORAGE_KEY, String(ratio));
+                } catch {}
+            }
         }
         return ratio;
     };
 
     const endDrag = (event = null) => {
         if (!dragState) return;
-        const latest = dragState.latestRatio;
+        const latestPx = dragState.latestPx;
+        const span = dragState.span;
         const pointerId = dragState.pointerId;
         dragState = null;
         splitterEl.classList.remove('is-dragging');
+        delete shellEl.dataset.prResizing;
         window.removeEventListener('pointerup', endDrag);
         window.removeEventListener('pointercancel', endDrag);
         try {
             const id = event?.pointerId ?? pointerId;
             if (id !== null && splitterEl.hasPointerCapture?.(id)) splitterEl.releasePointerCapture(id);
         } catch {}
-        commit(latest, { persist: true });
+        commit(ratioFromPx(latestPx, span), { persist: true, maxPx: latestPx });
     };
 
     splitterEl.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || (window.innerWidth || 1280) < DESKTOP_BREAKPOINT) return;
         event.preventDefault();
+        const span = Math.max(420, window.innerHeight || 760);
+        const { minPx, maxPx, currentHeight } = resolveDragBounds(span);
+        const startPx = Math.min(maxPx, Math.max(minPx, currentHeight));
         dragState = {
             pointerId: event.pointerId,
             startY: event.clientY,
-            startRatio: ratio,
-            latestRatio: ratio,
-            span: Math.max(420, window.innerHeight || 760),
+            startPx,
+            latestPx: startPx,
+            minPx,
+            span,
         };
         splitterEl.classList.add('is-dragging');
+        shellEl.dataset.prResizing = 'true';
         window.addEventListener('pointerup', endDrag);
         window.addEventListener('pointercancel', endDrag);
         try {
@@ -491,13 +568,19 @@ function bindPrSplitter(shellEl) {
 
     splitterEl.addEventListener('pointermove', (event) => {
         if (!dragState) return;
-        const deltaPct = ((event.clientY - dragState.startY) / dragState.span) * 100;
-        dragState.latestRatio = commit(dragState.startRatio + deltaPct, { persist: false });
+        const candidatePx = dragState.startPx + (event.clientY - dragState.startY);
+        if (candidatePx > 0 && headerPane?.dataset?.paneCollapsed === 'true') {
+            setPaneCollapsedState(headerPane, false);
+        }
+        const { maxPx } = resolveDragBounds(dragState.span);
+        const nextPx = Math.min(maxPx, Math.max(dragState.minPx, candidatePx));
+        dragState.latestPx = nextPx;
+        commit(ratioFromPx(nextPx, dragState.span), { persist: false, maxPx: nextPx });
     });
 
     splitterEl.addEventListener('lostpointercapture', () => endDrag(null));
     splitterEl.addEventListener('dblclick', () => {
-        const applied = commit(defaultRatio, { persist: true });
+        const applied = commit(defaultRatio, { persist: false, clear: true, maxPx: null });
         announce(`${applied}%`);
     });
 
@@ -511,14 +594,28 @@ function bindPrSplitter(shellEl) {
         else if (event.key === 'Enter') target = defaultRatio;
         if (target === null) return;
         event.preventDefault();
-        const applied = commit(target, { persist: true });
+        const isReset = event.key === 'Enter';
+        const applied = commit(target, { persist: !isReset, clear: isReset, maxPx: null });
         announce(`${applied}%`);
     });
 
-    window.addEventListener('resize', syncDom, { passive: true });
+    const onWindowResize = () => syncDom();
+    window.addEventListener('resize', onWindowResize, { passive: true });
     syncDom();
 
-    return { reset: () => commit(defaultRatio, { persist: true }) };
+    return {
+        reset: () => commit(defaultRatio, { persist: false, clear: true, maxPx: null }),
+        isCollapsed: () => (window.innerWidth || 1280) >= DESKTOP_BREAKPOINT && ratio <= 0,
+        restoreIfCollapsed: () => {
+            if (ratio <= 0) {
+                commit(defaultRatio, { persist: false, clear: true, maxPx: null });
+            }
+        },
+        destroy: () => {
+            endDrag(null);
+            window.removeEventListener('resize', onWindowResize);
+        },
+    };
 }
 
 function initPrInforForm(shellEl) {
@@ -884,8 +981,18 @@ function initPrInforForm(shellEl) {
         'submit-pr': () => { clearLineFilters(); if (typeof window.confirmSubmit === 'function') window.confirmSubmit(); },
         'reset-splitter': () => splitter.reset(),
         'toggle-header': () => {
-            const headerPane = shellEl.querySelector('[data-pr-header-pane]');
-            if (headerPane) headerPane.hidden = !headerPane.hidden;
+            const pane = shellEl.querySelector('[data-pr-header-pane]');
+            if (!pane) return;
+            if (pane.hidden) {
+                pane.hidden = false;
+                splitter.restoreIfCollapsed?.();
+                return;
+            }
+            if (splitter.isCollapsed?.()) {
+                splitter.restoreIfCollapsed?.();
+                return;
+            }
+            pane.hidden = true;
         },
         'help': () => {
             const dialog = document.getElementById('prFormShortcutsDialog');

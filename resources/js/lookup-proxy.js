@@ -121,9 +121,31 @@ export function applyProxySelection(fieldEl, items, mode) {
 }
 
 /**
+ * Shows the label of a value that script wrote into a browse field (an applied preset, a reset).
+ * `data-lookup-labels` maps values to labels; an unknown value is shown as is.
+ */
+export function syncBrowseFieldDisplay(valueInput) {
+    const fieldEl = valueInput?.closest?.('[data-ui-browse-field]');
+    if (!fieldEl) return;
+    const value = String(valueInput.value ?? '').trim();
+    const display = fieldEl.querySelector('[data-ui-browse-display]');
+    if (display && display !== valueInput) {
+        let labels = {};
+        try {
+            labels = JSON.parse(fieldEl.dataset.lookupLabels || '{}') || {};
+        } catch {
+            labels = {};
+        }
+        display.value = value === '' ? '' : String(labels[value] ?? value);
+    }
+    const clearBtn = fieldEl.querySelector('[data-ui-browse-clear]');
+    if (clearBtn) clearBtn.hidden = value === '';
+}
+
+/**
  * Lookup URL for a field, with live extra query params read when the zoom opens:
  * `data-lookup-params-from='{"supplier":"#historicalSupplierSelect"}'`. An empty control drops the
- * param. Fields without the attribute return `data-lookup-url` unchanged.
+ * param, and so does a disabled one. Fields without the attribute return `data-lookup-url` unchanged.
  */
 export function resolveLookupUrl(fieldEl) {
     const base = String(fieldEl?.dataset?.lookupUrl || '');
@@ -143,7 +165,8 @@ export function resolveLookupUrl(fieldEl) {
         if (!/^[a-z][a-z0-9_]*$/.test(param)) return;
         let value = '';
         try {
-            value = String(document.querySelector(String(selector))?.value ?? '').trim();
+            const control = document.querySelector(String(selector));
+            value = control?.disabled ? '' : String(control?.value ?? '').trim();
         } catch {
             value = '';
         }

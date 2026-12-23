@@ -20,7 +20,7 @@ return [
     'edit' => 'Edit',
     'save_short' => 'Save',
     'rate_label' => ':currency :year - IDR per 1 :currency',
-    'number_hint' => 'Use a decimal point without thousands separators; up to 4 decimal places (for example, 105.2).',
+    'number_hint' => 'Use a decimal point without thousands separators, up to 4 decimal places (for example, 105.2).',
     'finish_edit' => 'Save or cancel this year\'s changes before managing another year.',
     'empty' => 'No annual rates yet',
     'empty_help' => 'Choose Add year to enter USD, JPY and CNY.',

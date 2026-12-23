@@ -9,7 +9,7 @@ import {
     ColumnApiModule, ColumnAutoSizeModule, TextFilterModule, NumberFilterModule,
     DateFilterModule, CustomFilterModule, RowSelectionModule, PinnedRowModule,
     CellStyleModule, RowStyleModule, LocaleModule, ScrollApiModule,
-    RenderApiModule, RowApiModule, EventApiModule, ExternalFilterModule, ValidationModule,
+    RenderApiModule, RowApiModule, EventApiModule, ExternalFilterModule, CustomEditorModule, ValidationModule,
 } from 'ag-grid-community';
 
 export { agCreateGrid, themeQuartz };
@@ -28,6 +28,8 @@ export function registerAdasiAgGridModules() {
         EventApiModule,
         // isExternalFilterPresent / doesExternalFilterPass (page-level filters such as the comparison material select).
         ExternalFilterModule,
+        // Infor LN Quick Inline Editing custom cell editors (text, number, popover select, AdasiCalendar date).
+        CustomEditorModule,
     ];
     if (import.meta.env && import.meta.env.DEV) modules.push(ValidationModule);
     ModuleRegistry.registerModules(modules);

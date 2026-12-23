@@ -264,7 +264,6 @@ final class FinanceOverpaymentGridBuilder
                         key: 'transfer_proof',
                         label: __('local_invoice.labels.transfer_proof'),
                         url: PortalPath::routePath('attachments.show', $attachment, $request),
-                        target: '_blank',
                         primary: true,
                         icon: 'file-text',
                     );

@@ -619,7 +619,7 @@ class UnifiedClaimVoucherWorkflowTest extends TestCase
         $this->assertSame('PDJBIDJA', BankTransferMapping::resolve('BANK BJB')['sandi_bic'] ?? null);
     }
 
-    public function test_qc_uses_self_service_and_finance_submitter_can_resubmit_revised_self_service_claim(): void
+    public function test_finance_files_a_claim_for_qc_staff_and_only_the_submitter_can_resubmit_it(): void
     {
         $otherFinance = User::factory()->create([
             'name' => 'Other Finance',
@@ -628,26 +628,12 @@ class UnifiedClaimVoucherWorkflowTest extends TestCase
             'account_status' => User::ACCOUNT_STATUS_ACTIVE,
         ]);
 
-        // QC staff submits via self-service (stays SUBMITTED awaiting Finance)
-        $qcSubmit = $this->actingAs($this->qc)
-            ->postJson(route('qc.claims.store'), [
-                'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
-                'claim_date' => '2026-11-22',
-                'amount' => '310000.00',
-                'description' => 'Jamuan audit kualitas pelanggan',
-                'supporting' => NativeFileFixtures::upload('nota-jamuan.pdf', 35),
-            ]);
-
-        $qcClaim = GaClaim::where('employee_id', $this->qcProfile->id)->firstOrFail();
-        $qcSubmit->assertOk()
-            ->assertJson(['redirect' => route('qc.claims.show', $qcClaim)]);
-        $this->assertSame(GaClaim::STATUS_SUBMITTED, $qcClaim->status);
-
-        // Service-created Finance-submitted claim in SUBMITTED can be sent to NEED_REVISION and resubmitted ONLY by submitter
+        // QC staff has no claim page of its own, so Finance files the claim on their behalf. A SUBMITTED
+        // claim can be sent to NEED_REVISION and resubmitted ONLY by its submitter.
         $claim = app(GaClaimService::class)->submitClaim(
             $this->finance,
             [
-                'employee_id' => $this->otherEmployeeProfile->id,
+                'employee_id' => $this->qcProfile->id,
                 'claim_type' => GaClaim::TYPE_REIMBURSE_CLAIM,
                 'claim_date' => '2026-11-24',
                 'amount' => '250000.00',
@@ -701,10 +687,10 @@ class UnifiedClaimVoucherWorkflowTest extends TestCase
 
     public function test_inactive_linked_employee_sees_inactive_notice_and_status_filters_reject_invalid_values(): void
     {
-        $this->qcProfile->update(['is_active' => false]);
+        $this->otherEmployeeProfile->update(['is_active' => false]);
 
-        $this->actingAs($this->qc)
-            ->get(route('qc.claims.create'))
+        $this->actingAs($this->otherEmployeeUser)
+            ->get(route('employee.claims.create'))
             ->assertOk()
             ->assertSeeText(__('ga.self_service.inactive_title'))
             ->assertDontSeeText(__('ga.self_service.unlinked_title'));

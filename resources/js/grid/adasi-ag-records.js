@@ -146,7 +146,7 @@ export function measureFillHeight({ container, viewportEl, doc = container?.owne
 
 export function createRecordsController({
     container, viewportEl, config = {}, state, i18n = {}, doc, win, getGridApi, transport, listen,
-    onWindowRowsApplied = null,
+    onWindowRowsApplied = null, inlineController = null,
 }) {
     const t = i18n?.records || {};
     let pendingTarget = null;
@@ -328,9 +328,16 @@ export function createRecordsController({
     };
 
     /** Request window `offset`; rows and non-drag thumb position stay put until the server confirms it. */
-    const goTo = (offset, { focusEdge = null, announceWindow = false, force = false, keepDragPreview = false } = {}) => {
+    const goTo = (offset, { focusEdge = null, announceWindow = false, force = false, keepDragPreview = false, bypassGuard = false } = {}) => {
         const target = clampRecordOffset(offset, state.total, state.windowSize);
         if (!force && target === baseOffset()) return false;
+        if (!bypassGuard && inlineController?.isDirty?.()) {
+            void inlineController.guardTransition(
+                () => goTo(target, { focusEdge, announceWindow, force: true, keepDragPreview, bypassGuard: true }),
+                { onCancel: () => { dragPreviewOffset = null; sync(); } },
+            );
+            return false;
+        }
         const gridApi = api();
         const focused = gridApi?.getFocusedCell?.();
         const hadFocus = Boolean(focused && viewportEl?.contains?.(doc?.activeElement));

@@ -126,7 +126,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-:is(table, .ui-table, .ui-export-designer-modal) .ui-custom-select--sm > .ui-custom-select__trigger {
+:is(table, .ui-table) .ui-custom-select--sm > .ui-custom-select__trigger {
     min-height: 1.875rem;
     padding: 0.2rem 0.5rem;
     font-size: var(--ui-font-size-xs, 0.75rem);
@@ -161,7 +161,7 @@
 }
 
 .ui-custom-select__trigger:disabled {
-    background-color: var(--md-surface-container);
+    background-color: var(--ui-input-disabled-bg);
     color: var(--md-on-surface-variant);
     opacity: 0.78;
     cursor: not-allowed;
@@ -444,7 +444,7 @@
 }
 
 .ui-custom-select__search-clear:hover {
-    background-color: var(--md-surface-container);
+    background-color: var(--ui-menu-item-hover-bg);
     color: var(--md-on-surface);
 }
 
@@ -535,16 +535,8 @@
 }
 
 .ui-custom-select__option:is(:hover, .ui-custom-select__option--active):not([aria-disabled="true"]) {
-    background-color: var(--md-surface-container);
+    background-color: var(--ui-menu-item-hover-bg);
     color: var(--md-on-surface);
-}
-
-:root[data-theme="dark"] .ui-custom-select__option:is(:hover, .ui-custom-select__option--active):not([aria-disabled="true"]) {
-    background-color: var(--md-surface-container-high);
-}
-
-:root[data-theme="dark"] .ui-custom-select__search-clear:hover {
-    background-color: var(--md-surface-container-high);
 }
 
 .ui-custom-select__option[aria-selected="true"] {

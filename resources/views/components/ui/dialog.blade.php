@@ -126,7 +126,7 @@
             x-transition:leave-end="tw:translate-y-1 tw:opacity-0"
         >
             @if($title || $description || isset($header))
-                <header class="tw:flex tw:items-start tw:justify-between tw:gap-4 tw:border-b tw:border-outline-variant tw:p-5">
+                <header class="tw:flex tw:items-start tw:justify-between tw:gap-4 tw:border-b tw:border-dialog-divider tw:p-5">
                     <div class="tw:min-w-0">
                         @isset($header){{ $header }}@else
                             @if($title)<h2 id="{{ $titleId }}" class="tw:m-0 tw:text-ui-xl tw:font-semibold tw:text-on-surface">{{ $title }}</h2>@endif
@@ -139,7 +139,7 @@
                 </header>
             @endif
             <div class="tw:max-h-[min(70vh,42rem)] tw:overflow-y-auto tw:overscroll-contain tw:p-5">{{ $slot }}</div>
-            @isset($actions)<footer x-show="!actionsHidden" class="tw:flex tw:flex-col-reverse tw:gap-2 tw:border-t tw:border-outline-variant tw:p-4 tw:sm:flex-row tw:sm:justify-end">{{ $actions }}</footer>@endisset
+            @isset($actions)<footer x-show="!actionsHidden" class="tw:flex tw:flex-col-reverse tw:gap-2 tw:border-t tw:border-dialog-divider tw:p-4 tw:sm:flex-row tw:sm:justify-end">{{ $actions }}</footer>@endisset
         </section>
     </div>
 </div>

@@ -978,7 +978,7 @@ return [
         'route' => 'qc.inspections.index',
         'logical_id' => 'qc',
         'params' => [],
-        'query_allowlist' => ['page', 'status', 'start_date', 'end_date', 'shipment_id'],
+        'query_allowlist' => ['page', 'tab', 'status', 'start_date', 'end_date', 'shipment_id'],
         'description' => 'QC Inspections',
     ],
     'qcinsps100m000' => [
@@ -994,27 +994,6 @@ return [
         'params' => ['id'],
         'query_allowlist' => [],
         'description' => 'QC Inspection Details',
-    ],
-    'qcclms0000m000' => [
-        'route' => 'qc.claims.index',
-        'logical_id' => 'qc',
-        'params' => [],
-        'query_allowlist' => ['page', 'status', 'claim_type'],
-        'description' => 'QC Employee Claims',
-    ],
-    'qcclms1000m000' => [
-        'route' => 'qc.claims.create',
-        'logical_id' => 'qc',
-        'params' => [],
-        'query_allowlist' => [],
-        'description' => 'Create QC Employee Claim',
-    ],
-    'qcclms4100m000' => [
-        'route' => 'qc.claims.show',
-        'logical_id' => 'qc',
-        'params' => ['claim'],
-        'query_allowlist' => [],
-        'description' => 'QC Employee Claim Details',
     ],
 
     // Employee Self-Service (3)
@@ -1146,6 +1125,20 @@ return [
         'query_allowlist' => [],
         'description' => 'Edit Announcement',
     ],
+    'admimp0000m000' => [
+        'route' => 'admin.import-health.index',
+        'logical_id' => 'admin',
+        'params' => [],
+        'query_allowlist' => [],
+        'description' => 'Import Health',
+    ],
+    'admneg0000m000' => [
+        'route' => 'admin.negotiations.index',
+        'logical_id' => 'admin',
+        'params' => [],
+        'query_allowlist' => [],
+        'description' => 'Negotiation Evidence',
+    ],
     'admmnt0000m000' => [
         'route' => 'admin.maintenance.index',
         'logical_id' => 'admin',
@@ -1236,20 +1229,6 @@ return [
     'empclm1100m000' => [
         'route' => 'employee.claims.drafts.edit',
         'logical_id' => 'employee',
-        'params' => ['draft'],
-        'query_allowlist' => [],
-        'description' => 'Claim Draft',
-    ],
-    'qcclms6100m000' => [
-        'route' => 'qc.claims.settlement.create',
-        'logical_id' => 'qc',
-        'params' => ['claim'],
-        'query_allowlist' => [],
-        'description' => 'Advance Payment Settlement',
-    ],
-    'qcclms1100m000' => [
-        'route' => 'qc.claims.drafts.edit',
-        'logical_id' => 'qc',
         'params' => ['draft'],
         'query_allowlist' => [],
         'description' => 'Claim Draft',

@@ -108,19 +108,18 @@
 
                             <div class="tw:sm:col-span-2">
                                 <label for="settle_refund_proof" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                                    {{ __('finance.refund_ui.proof') }} <span class="tw:text-error">*</span>
+                                    {{ __('finance.refund_ui.proof') }} <span class="tw:text-error" aria-hidden="true">*</span>
                                 </label>
-                                <input
-                                    type="file"
-                                    id="settle_refund_proof"
+                                <x-ui.file-upload
                                     name="proof"
+                                    id="settle_refund_proof"
+                                    variant="infor"
+                                    :label="__('finance.refund_ui.proof')"
                                     accept=".pdf,.jpg,.jpeg,.png"
-                                    class="ui-input ui-input--sm"
-                                    required
-                                >
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">
-                                    {{ __('finance.refund_ui.formats') }}
-                                </div>
+                                    :allowedExtensions="['pdf', 'jpg', 'jpeg', 'png']"
+                                    :maxSizeMb="10"
+                                    :required="true"
+                                />
                             </div>
 
                             <div class="tw:sm:col-span-2">
@@ -191,7 +190,11 @@
             if (amountTextEl) amountTextEl.textContent = String(payload.overpayment_formatted || '—');
             if (amountInputEl) amountInputEl.value = String(payload.overpayment_amount || '');
             if (dateInputEl && !dateInputEl.value) dateInputEl.value = defaultRefundDate;
-            if (proofInputEl) proofInputEl.value = '';
+            if (proofInputEl) {
+                proofInputEl.value = '';
+                // The upload component clears its preview on an empty change.
+                proofInputEl.dispatchEvent(new Event('change'));
+            }
             if (notesInputEl) notesInputEl.value = '';
 
             const instance = window.AdasiModal?.getOrCreateInstance?.(dialog);

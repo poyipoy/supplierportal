@@ -34,6 +34,7 @@ class LocalGrImportService
     public function validate(array $rows, bool $fieldsOnly = false): array
     {
         $errors = [];
+        $reported = [];
         $parsedRows = [];
 
         // 1. Validate individual raw row fields
@@ -67,6 +68,7 @@ class LocalGrImportService
             }
 
             foreach ($rowErrors as [$field, $message]) {
+                $reported[$number."\0".$field."\0".$message] = true;
                 $errors[] = ['row' => $number, 'column' => $field, 'message' => $message];
             }
 
@@ -106,7 +108,8 @@ class LocalGrImportService
 
             if ($rowErrors !== []) {
                 foreach ($rowErrors as [$field, $message]) {
-                    if (! collect($errors)->contains(fn ($e) => $e['row'] === $number && $e['column'] === $field && $e['message'] === $message)) {
+                    if (! isset($reported[$number."\0".$field."\0".$message])) {
+                        $reported[$number."\0".$field."\0".$message] = true;
                         $errors[] = ['row' => $number, 'column' => $field, 'message' => $message];
                     }
                 }

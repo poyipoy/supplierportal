@@ -1,0 +1,22 @@
+# Prompt Gemini untuk Wave 1
+
+Salin seluruh instruksi berikut ke Gemini.
+
+---
+
+Implementasikan jalur Gemini Wave 1 Ruang Negosiasi pada C:\laragon\www\adasi_portal_supplier. Baca AGENTS.md, CLAUDE.md, framework Laravel di root, DESIGN.md, docs/plans/IMPLEMENTATION-PLAN-NEGOTIATION-CHAT-WORKSPACE-20261217.md, docs/plans/NEGOTIATION-WORKSPACE-TWO-WAVES.md, dan docs/results/NEGOTIATION-WORKSPACE-PROGRESS.md. Mulai setelah R2 selesai. Ikuti default §4.4, kontrak §0.1, §3.4 dan §5.3–5.7, registry §6.1, dan tes §7.2. Periksa perilaku audit/idempotensi dan chat lama yang sudah ada.
+
+**Kerjakan NEG-19–22.**
+
+1. **NEG-19.** Buat RelayNegotiationEvent untuk enqueue dalam transaksi database yang sama. Ikuti kontrak queue atomik export, klasifikasi retry/failure, dan notifikasi deterministik. Resolve penerima dari peserta aktif, role, kanal, dan mute saat job berjalan. Preview internal tidak masuk payload siaran. Uji rollback/commit, retry dan DLQ, dedup notifikasi, NotificationDeliveryTest, dan NotificationConversationMuteTest. Serahkan API enqueue dan bentuk referensi audit/pesan agar pemilik produsen bisa memasang hook tanpa konflik file.
+2. **NEG-20.** Kirim sinyal ringkas §5.4 lewat channel user Pusher yang sudah ada. Kegagalan broadcast tertangani dan payload tidak memuat isi, harga, atau nama. Bridge shell meneruskan ke iframe yang masih terpasang. Negosiasi tetap bekerja lewat polling saat Pusher nonaktif. Jalankan NegotiationSignalTest dan workspace-shell.test.mjs. Cek Pusher aktif, mati, dan konfigurasi salah di lingkungan yang diizinkan, lalu catat bukti aktual.
+3. **NEG-21.** Buat sync.js, send-queue.js dan state.js sebagai lazy modules. Mulai dengan fixture §5.3–5.4. Terapkan cursor hingga has_more=false, polling 60 detik dengan sinyal, 5/30 detik tanpa sinyal, backoff jitter, abort, dedup pesan, dan guard state versi lama. Simpan antrean hanya untuk teks eksternal dengan UUID stabil dan namespace cleanup logout. Hindari persistensi catatan internal, lampiran, dan aksi mengikat. Uji jam palsu, 130 pesan, reconnect, teardown, dan lazy loading.
+4. **NEG-22.** Buat conversations/workspace.blade.php dan asset yang memakai record workspace, satu H1, ringkasan/aksi giliran, tab, role=log dengan kelompok tanggal bisnis, scroll anchor, dan indikator pesan baru. Sediakan state kosong, memuat, gagal, terkunci, dan selesai. Supplier tidak menerima markup peserta/internal. PO tanpa thread tidak punya pembanding. Flag mati tetap membuka tampilan lama. Sediakan mount untuk comparison, composer, search/lampiran, dan drawer Wave 2. Jalankan NegotiationWorkspaceRenderTest en/id, build, dan cek lazy chunk.
+
+**Koordinasi.** Anda memiliki job/event, preferensi notifikasi terkait, layout app/shell JS, app.js, modul/Blade workspace baru, dan tes terkait. Codex memiliki ConversationMessageService, controller, presenter, policy, dan registry. Claude memiliki service keputusan/counter/expiry/approval/award. Minta kedua pemilik itu memasang enqueue tepat sebelum commit pada file milik mereka dan menghapus pengiriman ganda. Codex memasang view ber-flag di controller setelah payload final. Jalankan kembali uji integrasi memakai endpoint riil saat handoff siap. Kerjakan bagian fixture, modul, dan presentasi yang independen lebih dulu.
+
+Berikan API relay saat siap, dengan satu relay per aksi termasuk T07. Claude memasang hook submit supplier/recorder dan aksi domain. Codex memasang hook penulis chat dan wrapper lama. Anda memiliki bridge workspace-shell.js serta locale/config notifikasi. Codex memiliki WorkspaceShell.php dan locale inti negotiation en/id. Untuk drawer Wave 2, serahkan kontrak mount/teardown sync dan composer per root, URL endpoint, peran, ID percakapan, callback pesan, dan getter versi.
+
+**Batas.** Pakai TDD, modern-web-guidance, accessibility dan antislop. Backup file dirty ke scratchpad. Koordinasikan giliran tes PHP pada adasi_portal_test, cek proses aktif, dan pakai DB demo terpisah untuk browser. Jalankan JS test yang diminta, Pint, build, diff, dan review. Jangan commit, push, stash, reset, clean, tambah package, ubah .env/kunci asli, atau migrasi DB aplikasi. Flag produksi tetap sesuai §5.5 dan §8.
+
+**Handoff.** Tulis docs/results/NEGOTIATION-WAVE-1-GEMINI-HANDOFF.md dengan satu baris per ID berisi status, file, baseline/RED/GREEN, hasil build/lint/JS/browser aktual, kontrak hook dan mount, penyimpangan, serta verifikasi tertunda. Tunggu penutupan Wave 1 sebelum mulai Wave 2.

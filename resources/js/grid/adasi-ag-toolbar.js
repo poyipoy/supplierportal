@@ -249,7 +249,7 @@ export function createGridNavigator({ mode, state, transport, records = null, ge
 export function createGridToolbar({
     container, viewportEl, doc, win, i18n = {}, mode, state, transport, records = null,
     getGridApi, setQbeVisible = () => {}, toggleQbe = () => {}, reload = () => {}, shortcutsDialog = null,
-    announce = () => {}, listen, rowCommandsActions = {}, onAutofit = null, onResetCols = null, onClearSelection = null,
+    announce = () => {}, listen, rowCommandsActions = {}, onAutofit = null, onResetCols = null, onClearSelection = null, shouldYieldToInlineEdit = null,
 }) {
     const t = i18n?.toolbar || {};
     const keepVisible = container.dataset?.gridInforUnified === 'true';
@@ -414,6 +414,7 @@ export function createGridToolbar({
     // ---- Enter opens the focused record (Infor "Open") --------------------------------------
     listen(viewportEl, 'keydown', (event) => {
         if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        if (shouldYieldToInlineEdit?.(event)) return;
         const cell = event.target;
         if (!cell?.classList?.contains?.('ag-cell')) return; // a control inside the cell handles its own Enter
         const rowIndex = String(cell.closest?.('.ag-row')?.getAttribute?.('row-index') ?? '');

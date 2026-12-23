@@ -20,7 +20,7 @@ return [
     'edit' => 'Ubah',
     'save_short' => 'Simpan',
     'rate_label' => ':currency :year - IDR per 1 :currency',
-    'number_hint' => 'Gunakan titik desimal tanpa pemisah ribuan; maksimal 4 angka desimal (contoh: 105.2).',
+    'number_hint' => 'Gunakan titik desimal tanpa pemisah ribuan, maksimal 4 angka desimal (contoh: 105.2).',
     'finish_edit' => 'Simpan atau batalkan perubahan tahun ini sebelum mengelola tahun lain.',
     'empty' => 'Belum ada kurs tahunan',
     'empty_help' => 'Pilih Tambah Tahun untuk mengisi USD, JPY, dan CNY.',

@@ -151,6 +151,7 @@ class OrderedQuantityReadPathTest extends TestCase
         [$pr, $quotation] = $this->requisitionAndQuotation(10, 15);
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ])

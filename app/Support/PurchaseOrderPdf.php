@@ -34,7 +34,7 @@ final class PurchaseOrderPdf
         $items = $lines->map(fn ($line) => $line->quotationItem)->values();
         $quotations = $items->pluck('quotation')->unique('id')->values();
         $terms = $quotations->map(fn ($q) => trim((string) $q->payment_terms) ?: '-')->unique();
-        $paymentTerm = $terms->count() <= 1 ? ($terms->first() ?? '-') : $quotations->map(fn ($q) => ($q->purchaseRequisition?->pr_number ?: '-').': '.(trim((string) $q->payment_terms) ?: '-'))->implode('; ');
+        $paymentTerm = $terms->count() <= 1 ? ($terms->first() ?? '-') : $quotations->map(fn ($q) => ($q->purchaseRequisition?->pr_number ?: '-').': '.(trim((string) $q->payment_terms) ?: '-'))->implode(', ');
         $termLines = $wrap($paymentTerm, 166, 8);
         $notes = [];
         foreach (['validity', 'msds', 'transport', 'signed_copy'] as $key) {

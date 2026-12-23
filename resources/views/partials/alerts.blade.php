@@ -16,19 +16,37 @@
 
 @if(session('status'))
     @php
-        $statusMessage = match (session('status')) {
+        $statusKey = session('status');
+        $statusMessage = match ($statusKey) {
             'verification-link-sent' => __('auth.feedback.verification_sent'),
             'profile-updated' => __('auth.feedback.profile_updated'),
+            'avatar-updated' => __('profile.avatar_updated'),
+            'avatar-removed' => __('profile.avatar_removed'),
             'password-updated' => __('auth.feedback.password_updated'),
             'two-factor-already-enabled' => __('auth.feedback.already_enabled'),
             'two-factor-disabled' => __('auth.feedback.disabled'),
             'other-devices-logged-out' => __('auth.feedback.other_sessions_out'),
             'session-revoked' => __('security.device_signed_out'),
             'session-not-found' => __('security.session_not_found'),
-            default => session('status'),
+            'device-revoked' => __('security.device_revoked'),
+            'device-not-found' => __('security.device_not_found'),
+            default => $statusKey,
         };
+        $statusType = in_array($statusKey, [
+            'profile-updated',
+            'avatar-updated',
+            'avatar-removed',
+            'password-updated',
+            'two-factor-disabled',
+            'other-devices-logged-out',
+            'session-revoked',
+            'device-revoked',
+        ], true) ? 'success' : 'info';
+        $statusTitle = $statusType === 'success'
+            ? __('js.toast.completed')
+            : __('auth.feedback.account_update');
     @endphp
-    <div hidden data-adasi-flash data-type="info" data-title="{{ __('auth.feedback.account_update') }}" data-message="{{ $statusMessage }}" data-duration="5000"></div>
+    <div hidden data-adasi-flash data-type="{{ $statusType }}" data-title="{{ $statusTitle }}" data-message="{{ $statusMessage }}" data-duration="5000"></div>
 @endif
 
 {{-- Validation errors --}}

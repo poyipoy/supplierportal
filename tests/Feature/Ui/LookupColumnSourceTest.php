@@ -67,13 +67,23 @@ class LookupColumnSourceTest extends TestCase
 
         $localPos = $this->sources($purchasing, 'local_pos', ['context' => 'local']);
         $this->assertSame(route('purchasing.local-procurement.index', [], false), $localPos['po_number']);
-        $this->assertSame(route('purchasing.requisitions.index', [], false), $localPos['pr_number']);
+        $this->assertSame(route('purchasing.local-procurement.index', [], false), $localPos['pr_number']);
         $this->assertSame(route('purchasing.local-vendors.index', [], false), $localPos['supplier_name']);
         $this->assertNull($localPos['po_date']);
         $this->assertNull($localPos['status']);
 
-        $ga = User::factory()->create(['role' => 'ga', 'is_active' => true]);
+        $localPrsPurchasing = $this->sources($purchasing, 'local_prs');
+        $this->assertSame(route('purchasing.local-procurement.index', [], false), $localPrsPurchasing['pr_number']);
+        $this->assertSame(route('purchasing.local-procurement.index', [], false), $localPrsPurchasing['po_number']);
+        $this->assertNull($localPrsPurchasing['status']);
+        $this->assertNull($localPrsPurchasing['po_date']);
+
         $finance = User::factory()->create(['role' => 'finance', 'is_active' => true]);
+        $localPrsFinance = $this->sources($finance, 'local_prs');
+        $this->assertSame(route('finance.local-procurement.index', [], false), $localPrsFinance['pr_number']);
+        $this->assertSame(route('finance.local-procurement.index', [], false), $localPrsFinance['po_number']);
+
+        $ga = User::factory()->create(['role' => 'ga', 'is_active' => true]);
         $empGa = $this->sources($ga, 'employees');
         $this->assertSame(route('ga.employees.index', [], false), $empGa['name']);
         $this->assertNull($empGa['department']);

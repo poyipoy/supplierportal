@@ -9,10 +9,16 @@ import {
     DEFAULT_MAX_PINNED_SESSIONS,
     DEFAULT_MAX_RECENTLY_CLOSED,
     DEFAULT_SHORTCUTS_WEIGHTS,
+    formatDirtyExitConfirm,
     formatSessionContextHint,
     formatSessionDuplicateBadge,
+    forwardSignalStateToFrames,
+    forwardSignalToFrames,
+    isDownloadOrBinaryUrl,
+    isPortalPagePath,
     isSameOriginUrl,
     isTopLevelOnlyUrl,
+    capUsageMap,
     mergeWorkspaceShortcutsState,
     MIN_SHORTCUTS_PANE_WIDTH_PX,
     normalizeShortcutsLayout,
@@ -93,6 +99,23 @@ export function bootWorkspaceShell() {
         if (safeExternal) {
             window.open(safeExternal, '_blank', 'noopener,noreferrer');
         }
+    };
+
+    const isUnembeddableUrl = (url) => (
+        isPortalPagePath(url, origin, pathPrefix)
+        || isTopLevelOnlyUrl(url, origin, pathPrefix)
+        || isDownloadOrBinaryUrl(url, origin)
+    );
+
+    const handleUnembeddableNavigation = (url) => {
+        if (isDownloadOrBinaryUrl(url, origin)) {
+            const safeDownload = safeWebUrl(stripEmbedParam(url, origin), origin);
+            if (safeDownload && isSameOriginUrl(safeDownload, origin)) {
+                window.location.assign(safeDownload);
+            }
+            return;
+        }
+        breakoutToTop(url);
     };
 
     const tabbarEl = document.querySelector('[data-workspace-sessionbar]');
@@ -1243,7 +1266,8 @@ export function bootWorkspaceShell() {
     const buildShortcutsSyncPayload = () => ({
         scope: config.portalScope || 'import',
         updated_at: readShortcutsUpdatedAt() || Date.now(),
-        usage: readUsageMap(),
+        // The server rejects more than 50 usage entries with 422; storage written by older builds can exceed it.
+        usage: capUsageMap(readUsageMap()),
         favorites: readFavoritesList(),
         favorites_initialized: hasStorageKey(favoritesStorageKey),
         bookmarks: readBookmarksList(),
@@ -1304,7 +1328,7 @@ export function bootWorkspaceShell() {
             count: Number(prev.count || 0) + 1,
             lastUsedAt: Date.now(),
         };
-        writeJsonStorage(usageStorageKey, current);
+        writeJsonStorage(usageStorageKey, capUsageMap(current, { keepPath: path }));
         scheduleShortcutsSync();
     };
 
@@ -1511,7 +1535,33 @@ export function bootWorkspaceShell() {
     shortcutsLayout = readShortcutsLayout();
 
     document.addEventListener('submit', (event) => {
-        if (!event.defaultPrevented && event.target?.matches?.('[data-logout-form]')) {
+        const form = event.target;
+        if (event.defaultPrevented || !form?.matches?.('[data-logout-form], [data-portal-switch-form]')) {
+            return;
+        }
+        const isLogout = form.matches('[data-logout-form]');
+        if (form.dataset.dirtyConfirmed === '1') {
+            delete form.dataset.dirtyConfirmed;
+            if (isLogout) flushShortcutsSync({ keepalive: true });
+            return;
+        }
+        const dirtyFrames = listDirtyFrames();
+        if (dirtyFrames.length > 0) {
+            event.preventDefault();
+            const submitter = event.submitter || null;
+            void confirmDirtyWorkspaceExit(isLogout ? 'logout' : 'leave').then((confirmed) => {
+                if (!confirmed) return;
+                form.dataset.dirtyConfirmed = '1';
+                if (isLogout) flushShortcutsSync({ keepalive: true });
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit(submitter);
+                } else {
+                    form.submit();
+                }
+            });
+            return;
+        }
+        if (isLogout) {
             flushShortcutsSync({ keepalive: true });
         }
     }, true);
@@ -1656,6 +1706,9 @@ export function bootWorkspaceShell() {
     });
 
     const frames = new Map();
+    let syncingPreferences = false;
+    let themeRevision = Number.isFinite(Number(window.AdasiPreferences?.revision)) ? Number(window.AdasiPreferences.revision) : 0;
+    let activeThemePreview = null;
     const initialTab = config.initialSession || config.initialTab;
     const slowLoaderThresholdMs = Number.isFinite(Number(config.slowLoaderThresholdMs)) && Number(config.slowLoaderThresholdMs) >= 0
         ? Number(config.slowLoaderThresholdMs)
@@ -2239,11 +2292,10 @@ export function bootWorkspaceShell() {
         shortcutsSelectBtn?.focus?.();
     };
 
-    const createShortcutEmptyRow = (message) => {
+    const createShortcutEmptyRow = () => {
         const li = document.createElement('li');
         li.className = 'workspace-shortcuts__empty';
         li.setAttribute('role', 'status');
-        li.textContent = message;
         return li;
     };
 
@@ -2460,9 +2512,7 @@ export function bootWorkspaceShell() {
         if (shortcutsFrequentEl) {
             shortcutsFrequentEl.replaceChildren();
             if (frequentItems.length === 0) {
-                shortcutsFrequentEl.appendChild(
-                    createShortcutEmptyRow(i18n.emptyFrequent || 'Recently opened modules appear here automatically.'),
-                );
+                shortcutsFrequentEl.appendChild(createShortcutEmptyRow());
             } else {
                 frequentItems.forEach((item, index) => {
                     const isFav = favoriteSet.has(item.normalizedPath);
@@ -3440,7 +3490,14 @@ export function bootWorkspaceShell() {
                 return;
             }
 
-            if ((response.ok && xfo === 'DENY') || (response.status === 403 && isTopLevelOnlyUrl(ctx.frame.url, origin, pathPrefix))) {
+            if (
+                (response.ok && xfo === 'DENY')
+                || (response.status === 403 && (
+                    isPortalPagePath(ctx.frame.url, origin, pathPrefix)
+                    || isTopLevelOnlyUrl(ctx.frame.url, origin, pathPrefix)
+                    || xfo === 'DENY'
+                ))
+            ) {
                 navQueue.cancel(frameId, 'breakout');
                 cleanupAbortedFrame(frameId);
                 breakoutToTop(ctx.frame.url);
@@ -3458,6 +3515,34 @@ export function bootWorkspaceShell() {
         } finally {
             probingFrames.delete(frameId);
         }
+    };
+
+    const normalizeSignalState = (detail) => {
+        if (detail && typeof detail === 'object') {
+            const connected = Boolean(detail.connected);
+            const state = typeof detail.state === 'string' && detail.state !== ''
+                ? detail.state
+                : (connected ? 'connected' : 'disconnected');
+            return { connected, state };
+        }
+        try {
+            const connState = window.Echo?.connector?.pusher?.connection?.state;
+            if (typeof connState === 'string' && connState !== '') {
+                return { connected: connState === 'connected', state: connState };
+            }
+        } catch {
+            // Ignore Echo lookup errors.
+        }
+        return { connected: false, state: 'unavailable' };
+    };
+
+    let lastNegotiationSignalState = normalizeSignalState(window.__adasiNegotiationSignalState);
+
+    const getNegotiationSignalState = () => {
+        if (window.__adasiNegotiationSignalState && typeof window.__adasiNegotiationSignalState === 'object') {
+            lastNegotiationSignalState = normalizeSignalState(window.__adasiNegotiationSignalState);
+        }
+        return { ...lastNegotiationSignalState };
     };
 
     const onFrameLoad = (frameId, iframe) => {
@@ -3543,6 +3628,7 @@ export function bootWorkspaceShell() {
 
         syncLocaleIfNeeded(frameId, iframe, frameWin, frameDoc);
         attachGlobalShortcutListener(frameDoc);
+        forwardSignalStateToFrames([iframe], getNegotiationSignalState(), window.CustomEvent);
 
         const readiness = frameWin.AdasiEmbedReadiness;
         if (readiness && !readiness.isReady) {
@@ -3560,6 +3646,10 @@ export function bootWorkspaceShell() {
     };
 
     const createPanelAndFrame = (frame) => {
+        if (isPortalPagePath(frame.url, origin, pathPrefix) || isTopLevelOnlyUrl(frame.url, origin, pathPrefix)) {
+            breakoutToTop(frame.url);
+            return null;
+        }
         let panel = framesEl.querySelector(`[data-workspace-panel="${CSS.escape(frame.frameId)}"]`);
         if (panel) {
             const existingFrame = frames.get(frame.frameId);
@@ -3576,6 +3666,10 @@ export function bootWorkspaceShell() {
 
         const iframe = document.createElement('iframe');
         iframe.className = 'workspace-frame';
+        const initialTheme = document.documentElement?.dataset?.theme;
+        if (initialTheme === 'dark' || initialTheme === 'light') {
+            iframe.style.colorScheme = initialTheme;
+        }
         iframe.name = `workspace-frame-${frame.frameId}`;
         iframe.title = frame.title;
         iframe.loading = 'eager';
@@ -3607,6 +3701,10 @@ export function bootWorkspaceShell() {
         const iframe = frames.get(frame.frameId);
         if (!iframe || !frame) {
             if (frame && !frame.hibernated) ensureFrameMounted(frame);
+            return;
+        }
+        if (isPortalPagePath(frame.url, origin, pathPrefix) || isTopLevelOnlyUrl(frame.url, origin, pathPrefix)) {
+            breakoutToTop(frame.url);
             return;
         }
 
@@ -3830,6 +3928,14 @@ export function bootWorkspaceShell() {
 
     const stageDetailSwitchInFrame = (frameId, targetUrl, linkLabel = '') => {
         if (!frameId || !targetUrl || !isSameOriginUrl(targetUrl, origin)) return false;
+        const target = resolveLinkTarget(targetUrl);
+        const rawResolvedUrl = target.url || stripEmbedParam(targetUrl, origin);
+        if (!rawResolvedUrl || !isSameOriginUrl(rawResolvedUrl, origin)) return false;
+        if (target.kind === TYPE_RESOURCE || isUnembeddableUrl(rawResolvedUrl)) {
+            handleUnembeddableNavigation(rawResolvedUrl);
+            return true;
+        }
+
         const ctx = store.getFrameContext(frameId);
         const panel = framesEl.querySelector(`[data-workspace-panel="${CSS.escape(frameId)}"]`);
         const currentIframe = frames.get(frameId);
@@ -3837,10 +3943,14 @@ export function bootWorkspaceShell() {
 
         cancelStagedDetailSwitch(frameId);
 
-        const resolvedUrl = canonicalizeUrl(stripEmbedParam(targetUrl, origin), origin);
+        const resolvedUrl = canonicalizeUrl(stripEmbedParam(rawResolvedUrl, origin), origin);
         const embedUrl = appendEmbedParam(resolvedUrl, origin);
         const stagingIframe = document.createElement('iframe');
         stagingIframe.className = 'workspace-frame workspace-frame--staging';
+        const stagingTheme = document.documentElement?.dataset?.theme;
+        if (stagingTheme === 'dark' || stagingTheme === 'light') {
+            stagingIframe.style.colorScheme = stagingTheme;
+        }
         stagingIframe.title = linkLabel || ctx.frame.title;
         stagingIframe.loading = 'eager';
         stagingIframe.setAttribute('aria-hidden', 'true');
@@ -3920,8 +4030,8 @@ export function bootWorkspaceShell() {
             openSafeExternal(url);
             return false;
         }
-        if (isTopLevelOnlyUrl(resolvedUrl, origin, pathPrefix)) {
-            breakoutToTop(resolvedUrl);
+        if (target.kind === TYPE_RESOURCE || isUnembeddableUrl(resolvedUrl)) {
+            handleUnembeddableNavigation(resolvedUrl);
             return false;
         }
 
@@ -3998,10 +4108,10 @@ export function bootWorkspaceShell() {
     const openChildInGroup = (groupId, sourceFrameId, url, label = '', triggerEl = null, { replaceAtChildDepth = false } = {}) => {
         const target = resolveLinkTarget(url);
         const resolvedUrl = target.url || stripEmbedParam(url, origin);
-        if (!resolvedUrl || !isSameOriginUrl(resolvedUrl, origin)) return;
-        if (isTopLevelOnlyUrl(resolvedUrl, origin, pathPrefix)) {
-            breakoutToTop(resolvedUrl);
-            return;
+        if (!resolvedUrl || !isSameOriginUrl(resolvedUrl, origin)) return false;
+        if (target.kind === TYPE_RESOURCE || isUnembeddableUrl(resolvedUrl)) {
+            handleUnembeddableNavigation(resolvedUrl);
+            return false;
         }
 
         const canonicalKey = `child:${groupId}:${canonicalizeUrl(resolvedUrl, origin)}`;
@@ -4019,7 +4129,7 @@ export function bootWorkspaceShell() {
 
         if (result.blocked) {
             window.AdasiToast?.warning?.(i18n.evictionBlocked || 'All open sessions have unsaved changes.');
-            return;
+            return false;
         }
 
         if (result.closedFrameIds?.length) {
@@ -4050,7 +4160,7 @@ export function bootWorkspaceShell() {
             }
             syncTriggerPendingAttributes();
             syncTabDom();
-            return;
+            return true;
         }
 
         navQueue.clearAutoFocus();
@@ -4061,6 +4171,7 @@ export function bootWorkspaceShell() {
         }
 
         notifyActiveSurface('push');
+        return true;
     };
 
     const activateShortcuts = ({ historyMode = 'push', focusTrigger = false } = {}) => {
@@ -4182,6 +4293,40 @@ export function bootWorkspaceShell() {
         if (focusTrigger) {
             tablistEl.querySelector(`#workspace-session-${CSS.escape(res.frame.frameId)}`)?.focus?.();
         }
+    };
+
+    const listDirtyFrames = () => {
+        const dirty = [];
+        for (const group of store.groups()) {
+            for (const frame of group.frames) {
+                if (frame.isDirty) {
+                    dirty.push({
+                        frameId: frame.frameId,
+                        title: frame.title || group.baseLabel || 'ADASI Portal',
+                        url: frame.url,
+                    });
+                }
+            }
+        }
+        return dirty;
+    };
+
+    const confirmDirtyWorkspaceExit = async (mode = 'leave') => {
+        const dirtyFrames = listDirtyFrames();
+        const copy = formatDirtyExitConfirm({ dirtyFrames, mode, i18n });
+        if (!copy) return true;
+
+        if (window.AdasiAlert?.confirm) {
+            const res = await window.AdasiAlert.confirm({
+                title: copy.title,
+                text: copy.text,
+                confirmButtonText: copy.confirmButtonText,
+                cancelButtonText: copy.cancelButtonText,
+                confirmVariant: 'danger',
+            });
+            return Boolean(res?.isConfirmed);
+        }
+        return window.confirm(copy.text);
     };
 
     const confirmDirtyClose = async (dirtyFrames) => {
@@ -4320,6 +4465,10 @@ export function bootWorkspaceShell() {
 
         const iframe = frames.get(frameId);
         if (!iframe) return;
+        if (isPortalPagePath(frame.url, origin, pathPrefix) || isTopLevelOnlyUrl(frame.url, origin, pathPrefix)) {
+            breakoutToTop(frame.url);
+            return;
+        }
         frame.loading = true;
         frame.stale = false;
         syncTabDom();
@@ -6392,7 +6541,16 @@ export function bootWorkspaceShell() {
         const target = resolveLinkTarget(anchor.href);
         const url = target.url || anchor.href;
         if (!isSameOriginUrl(url, origin)) return;
-        if (target.kind === TYPE_RESOURCE || isTopLevelOnlyUrl(url, origin, pathPrefix)) return;
+        if (target.kind === TYPE_RESOURCE) return;
+        if (isPortalPagePath(url, origin, pathPrefix) || isTopLevelOnlyUrl(url, origin, pathPrefix)) {
+            if (listDirtyFrames().length > 0) {
+                event.preventDefault();
+                void confirmDirtyWorkspaceExit('leave').then((confirmed) => {
+                    if (confirmed) breakoutToTop(url);
+                });
+            }
+            return;
+        }
 
         event.preventDefault();
         window.dispatchEvent(new CustomEvent('ui-sidebar-flyout-dismiss'));
@@ -6446,7 +6604,16 @@ export function bootWorkspaceShell() {
         const target = resolveLinkTarget(anchor.href);
         const url = target.url || anchor.href;
         if (!isSameOriginUrl(url, origin)) return;
-        if (target.kind === TYPE_RESOURCE || isTopLevelOnlyUrl(url, origin, pathPrefix)) return;
+        if (target.kind === TYPE_RESOURCE) return;
+        if (isPortalPagePath(url, origin, pathPrefix) || isTopLevelOnlyUrl(url, origin, pathPrefix)) {
+            if (listDirtyFrames().length > 0) {
+                event.preventDefault();
+                void confirmDirtyWorkspaceExit('leave').then((confirmed) => {
+                    if (confirmed) breakoutToTop(url);
+                });
+            }
+            return;
+        }
 
         event.preventDefault();
         const label = anchor.getAttribute('title')
@@ -6676,10 +6843,9 @@ export function bootWorkspaceShell() {
             const frameId = frameIdForWindow(frameWin);
             const ctx = frameId ? store.getFrameContext(frameId) : null;
             if (!ctx || !url || !isSameOriginUrl(url, origin)) return false;
-            openChildInGroup(ctx.group.groupId, frameId, url, label, options?.triggerEl || null, {
+            return openChildInGroup(ctx.group.groupId, frameId, url, label, options?.triggerEl || null, {
                 replaceAtChildDepth: Boolean(options?.replaceAtChildDepth),
             });
-            return true;
         },
         closeCurrentFrame(frameWin) {
             const frameId = frameIdForWindow(frameWin);
@@ -6696,8 +6862,14 @@ export function bootWorkspaceShell() {
 
             const target = resolveLinkTarget(absUrl);
             const cleanTarget = target.url || stripEmbedParam(absUrl, origin);
-            if (target.kind === TYPE_RESOURCE) {
-                breakoutToTop(cleanTarget);
+            if (target.kind === TYPE_RESOURCE || isPortalPagePath(cleanTarget, origin, pathPrefix)) {
+                if (listDirtyFrames().length > 0) {
+                    void confirmDirtyWorkspaceExit('leave').then((confirmed) => {
+                        if (confirmed) breakoutToTop(cleanTarget);
+                    });
+                } else {
+                    breakoutToTop(cleanTarget);
+                }
                 return 'handled';
             }
             const targetModuleKey = target.key || resolveModuleForUrl(cleanTarget, ctx.group.moduleKey);
@@ -6723,7 +6895,13 @@ export function bootWorkspaceShell() {
                 return 'handled';
             }
             if (action === 'top-level') {
-                breakoutToTop(cleanTarget);
+                if (listDirtyFrames().length > 0) {
+                    void confirmDirtyWorkspaceExit('leave').then((confirmed) => {
+                        if (confirmed) breakoutToTop(cleanTarget);
+                    });
+                } else {
+                    breakoutToTop(cleanTarget);
+                }
                 return 'handled';
             }
             if (options?.detailSwitch && (action === 'join-child' || action === 'in-place')) {
@@ -6872,26 +7050,278 @@ export function bootWorkspaceShell() {
             }
             syncTabDom();
         },
-        syncPreferencesFromEmbed(frameWin) {
+        syncPreferencesFromEmbed(frameWin, meta = null) {
+            if (syncingPreferences) return;
+            syncingPreferences = true;
             try {
                 const srcRoot = frameWin?.document?.documentElement;
                 if (!srcRoot) return;
-                const attrs = ['theme', 'bsTheme', 'density', 'accent', 'shell'];
+                const nonThemeAttrs = ['density', 'accent', 'shell'];
+                const themeAttrs = ['theme', 'bsTheme'];
                 const dstRoot = document.documentElement;
-                attrs.forEach((attr) => {
-                    if (srcRoot.dataset[attr]) dstRoot.dataset[attr] = srcRoot.dataset[attr];
+                const snapshot = Object.fromEntries(
+                    [...themeAttrs, ...nonThemeAttrs].map((attr) => [attr, srcRoot.dataset[attr]]),
+                );
+                const VALID_THEMES = ['light', 'dark', 'system'];
+                const isEffective = (val) => val === 'light' || val === 'dark';
+
+                const applyMetaColorScheme = (targetWin, effective) => {
+                    if (!isEffective(effective)) return;
+                    try {
+                        const csMeta = targetWin?.document?.querySelector?.('meta[name="color-scheme"]');
+                        if (csMeta) csMeta.setAttribute('content', effective);
+                    } catch {}
+                };
+                const applyIframeCS = (iframe, effective) => {
+                    if (!isEffective(effective) || !iframe?.style) return;
+                    iframe.style.colorScheme = effective;
+                };
+                const applyVisualTheme = (effective, excludeWin = null) => {
+                    if (!isEffective(effective)) return;
+                    if (window !== excludeWin) {
+                        dstRoot.dataset.theme = effective;
+                        applyMetaColorScheme(window, effective);
+                    }
+                    frames.forEach((iframe) => {
+                        try {
+                            applyIframeCS(iframe, effective);
+                            const childWin = iframe.contentWindow;
+                            if (!childWin || childWin === excludeWin) return;
+                            const childRoot = childWin.document?.documentElement;
+                            if (childRoot) childRoot.dataset.theme = effective;
+                            applyMetaColorScheme(childWin, effective);
+                        } catch {}
+                    });
+                };
+                const mirrorNonTheme = (sourceDataset, excludeWin = null) => {
+                    if (window !== excludeWin) {
+                        nonThemeAttrs.forEach((attr) => {
+                            if (sourceDataset[attr]) dstRoot.dataset[attr] = sourceDataset[attr];
+                        });
+                    }
+                    frames.forEach((iframe) => {
+                        try {
+                            const childWin = iframe.contentWindow;
+                            if (!childWin || childWin === excludeWin) return;
+                            const childRoot = childWin.document?.documentElement;
+                            if (!childRoot) return;
+                            nonThemeAttrs.forEach((attr) => {
+                                if (sourceDataset[attr]) childRoot.dataset[attr] = sourceDataset[attr];
+                            });
+                        } catch {}
+                    });
+                };
+                const commitEverywhere = (choice, rev, excludeWin = null) => {
+                    if (!VALID_THEMES.includes(choice)) return;
+                    if (window !== excludeWin && typeof window.AdasiPreferences?.commitTheme === 'function') {
+                        window.AdasiPreferences.commitTheme(choice, { revision: rev, preservePreview: true });
+                    }
+                    frames.forEach((iframe) => {
+                        try {
+                            const childWin = iframe.contentWindow;
+                            if (!childWin || childWin === excludeWin) return;
+                            if (typeof childWin.AdasiPreferences?.commitTheme === 'function') {
+                                childWin.AdasiPreferences.commitTheme(choice, { revision: rev, preservePreview: true });
+                            }
+                        } catch {}
+                    });
+                };
+                const findIframeForWindow = (targetWin) => {
+                    for (const iframe of frames.values()) {
+                        try {
+                            if (iframe.contentWindow === targetWin) return iframe;
+                        } catch {}
+                    }
+                    return null;
+                };
+
+                // Accent / shell / density events never mutate theme or color-scheme.
+                if (meta?.type === 'appearance') {
+                    mirrorNonTheme(snapshot, frameWin);
+                    return;
+                }
+
+                const frameChoice = frameWin?.AdasiPreferences?.theme;
+                const frameRevRaw = Number(frameWin?.AdasiPreferences?.revision);
+                const frameRev = Number.isFinite(frameRevRaw) ? frameRevRaw : 0;
+                const topChoice = window.AdasiPreferences?.theme;
+
+                if (meta?.type === 'theme') {
+                    const effective = isEffective(meta.theme) ? meta.theme : snapshot.theme;
+                    const choice = VALID_THEMES.includes(meta.choice) ? meta.choice : frameChoice;
+                    if (meta.preview === true) {
+                        activeThemePreview = { theme: effective, choice, owner: frameWin };
+                        applyVisualTheme(effective, frameWin);
+                        applyIframeCS(findIframeForWindow(frameWin), effective);
+                        return;
+                    }
+                    if (activeThemePreview && activeThemePreview.owner === frameWin) {
+                        activeThemePreview = null;
+                        applyVisualTheme(effective, frameWin);
+                        applyIframeCS(findIframeForWindow(frameWin), effective);
+                        return;
+                    }
+                    if (frameRev > themeRevision) {
+                        themeRevision = frameRev;
+                        activeThemePreview = null;
+                        commitEverywhere(frameChoice, frameRev, frameWin);
+                        applyVisualTheme(effective, frameWin);
+                        applyIframeCS(findIframeForWindow(frameWin), effective);
+                        return;
+                    }
+                    if (activeThemePreview) {
+                        return;
+                    }
+                    if (VALID_THEMES.includes(frameChoice) && frameChoice === topChoice) {
+                        applyVisualTheme(effective, frameWin);
+                        applyIframeCS(findIframeForWindow(frameWin), effective);
+                    }
+                    return;
+                }
+
+                // Boot / legacy call: only accept upward updates when the frame carries a newer DB revision.
+                if (activeThemePreview && activeThemePreview.owner === frameWin) {
+                    activeThemePreview = null;
+                }
+                if (frameRev > themeRevision) {
+                    themeRevision = frameRev;
+                    activeThemePreview = null;
+                    commitEverywhere(frameChoice, frameRev, frameWin);
+                    applyVisualTheme(snapshot.theme, frameWin);
+                    applyIframeCS(findIframeForWindow(frameWin), snapshot.theme);
+                    mirrorNonTheme(snapshot, frameWin);
+                    return;
+                }
+
+                // Same or older revision: the shell is authoritative — push shell state into this frame.
+                const frameIframe = findIframeForWindow(frameWin);
+                if (VALID_THEMES.includes(topChoice) && (frameChoice !== topChoice || frameRev < themeRevision)) {
+                    frameWin.AdasiPreferences?.commitTheme?.(topChoice, { revision: themeRevision, preservePreview: true });
+                }
+                const effectiveToPush = activeThemePreview?.theme ?? dstRoot.dataset.theme;
+                if (isEffective(effectiveToPush)) {
+                    srcRoot.dataset.theme = effectiveToPush;
+                    applyMetaColorScheme(frameWin, effectiveToPush);
+                    applyIframeCS(frameIframe, effectiveToPush);
+                }
+                nonThemeAttrs.forEach((attr) => {
+                    if (dstRoot.dataset[attr]) srcRoot.dataset[attr] = dstRoot.dataset[attr];
                 });
+            } catch {} finally {
+                syncingPreferences = false;
+            }
+        },
+        syncPreferencesToEmbeds(themeChoice = null, options = null) {
+            if (syncingPreferences) return;
+            syncingPreferences = true;
+            try {
+                const srcRoot = document.documentElement;
+                const attrs = ['theme', 'bsTheme', 'density', 'accent', 'shell'];
+                const snapshot = Object.fromEntries(attrs.map((attr) => [attr, srcRoot.dataset[attr]]));
+                const nextRev = Number(options?.revision);
+                if (Number.isFinite(nextRev) && nextRev > themeRevision) {
+                    themeRevision = nextRev;
+                }
+                if (themeChoice) {
+                    activeThemePreview = null;
+                }
+                const effective = snapshot.theme === 'dark' || snapshot.theme === 'light' ? snapshot.theme : null;
+                if (effective) {
+                    const topMeta = document.querySelector?.('meta[name="color-scheme"]');
+                    if (topMeta) topMeta.setAttribute('content', effective);
+                }
                 frames.forEach((iframe) => {
                     try {
+                        if (effective && iframe.style) {
+                            iframe.style.colorScheme = effective;
+                        }
                         const childWin = iframe.contentWindow;
-                        if (!childWin || childWin === frameWin) return;
-                        const childRoot = childWin.document.documentElement;
+                        if (!childWin) return;
+                        if (themeChoice && typeof childWin.AdasiPreferences?.commitTheme === 'function') {
+                            childWin.AdasiPreferences.commitTheme(themeChoice, { explicit: true, revision: themeRevision });
+                        }
+                        const childRoot = childWin.document?.documentElement;
+                        if (!childRoot) return;
                         attrs.forEach((attr) => {
-                            if (srcRoot.dataset[attr]) childRoot.dataset[attr] = srcRoot.dataset[attr];
+                            if (snapshot[attr]) childRoot.dataset[attr] = snapshot[attr];
                         });
+                        if (effective) {
+                            const childMeta = childWin.document?.querySelector?.('meta[name="color-scheme"]');
+                            if (childMeta) childMeta.setAttribute('content', effective);
+                        }
                     } catch {}
                 });
-            } catch {}
+            } catch {} finally {
+                syncingPreferences = false;
+            }
+        },
+        syncUserDisplayName(nextName) {
+            const clean = String(nextName ?? '').trim();
+            if (!clean) return;
+            const initials = clean.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('') || '?';
+            document.querySelectorAll('[data-ui-user-display-name]').forEach((node) => {
+                node.textContent = clean;
+                if (node.hasAttribute('data-ui-tooltip')) {
+                    node.setAttribute('data-ui-tooltip', clean);
+                }
+            });
+            document.querySelectorAll('.topbar-user-chip [data-ui-user-chip-name], .sidebar-mobile-user-name').forEach((node) => {
+                node.textContent = clean;
+            });
+            document.querySelectorAll('[data-ui-self-avatar-chip] [data-ui-avatar], [data-ui-self-avatar]').forEach((avatarEl) => {
+                avatarEl.setAttribute('data-ui-avatar-name', clean);
+                const initialsEl = avatarEl.querySelector('[data-ui-avatar-initials]');
+                if (initialsEl) initialsEl.textContent = initials;
+            });
+            window.AdasiTooltip?.refresh?.(document);
+        },
+        syncUserAvatar(nextAvatarUrl, nextName) {
+            const cleanUrl = typeof nextAvatarUrl === 'string' ? nextAvatarUrl.trim() : '';
+            let safeUrl = '';
+            if (cleanUrl !== '' && isSameOriginUrl(cleanUrl, origin)) {
+                try {
+                    const parsed = new URL(cleanUrl, origin);
+                    if (/(?:^|\/)(?:profile\/avatar|users\/[^/]+\/avatar)$/.test(parsed.pathname)) {
+                        safeUrl = parsed.pathname + parsed.search;
+                    }
+                } catch {}
+            }
+            const computeInitials = (name) => String(name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('') || '?';
+
+            document.querySelectorAll('[data-ui-self-avatar-chip] [data-ui-avatar], [data-ui-self-avatar]').forEach((avatarEl) => {
+                const effectiveName = String(nextName ?? avatarEl.getAttribute('data-ui-avatar-name') ?? '').trim();
+                if (effectiveName) {
+                    avatarEl.setAttribute('data-ui-avatar-name', effectiveName);
+                }
+                const srOnly = avatarEl.querySelector('.tw\\:sr-only');
+                const existingImg = avatarEl.querySelector('[data-ui-avatar-img]');
+                const existingInitials = avatarEl.querySelector('[data-ui-avatar-initials]');
+
+                if (safeUrl !== '') {
+                    if (existingInitials) existingInitials.remove();
+                    let img = existingImg;
+                    if (!img) {
+                        img = document.createElement('img');
+                        img.alt = '';
+                        img.loading = 'lazy';
+                        img.decoding = 'async';
+                        img.setAttribute('data-ui-avatar-img', '');
+                        img.className = 'tw:h-full tw:w-full tw:object-cover';
+                        avatarEl.insertBefore(img, srOnly || null);
+                    }
+                    img.src = safeUrl;
+                } else {
+                    if (existingImg) existingImg.remove();
+                    let span = existingInitials;
+                    if (!span) {
+                        span = document.createElement('span');
+                        span.setAttribute('aria-hidden', 'true');
+                        span.setAttribute('data-ui-avatar-initials', '');
+                        avatarEl.insertBefore(span, srOnly || null);
+                    }
+                    span.textContent = computeInitials(effectiveName);
+                }
+            });
         },
         openSmartPanel(url) {
             if (!url || !isSameOriginUrl(url, origin)) return;
@@ -6931,6 +7361,16 @@ export function bootWorkspaceShell() {
                     childWin.dispatchEvent(new childWin.CustomEvent('adasi:realtime-notification', { detail: notification }));
                 } catch {}
             });
+        },
+        broadcastNegotiationSignal(signal) {
+            return forwardSignalToFrames(frames, signal, window.CustomEvent);
+        },
+        broadcastNegotiationSignalState(stateDetail) {
+            lastNegotiationSignalState = normalizeSignalState(stateDetail);
+            return forwardSignalStateToFrames(frames, lastNegotiationSignalState, window.CustomEvent);
+        },
+        getNegotiationSignalState() {
+            return getNegotiationSignalState();
         },
         breakoutToTop(url) {
             breakoutToTop(url);

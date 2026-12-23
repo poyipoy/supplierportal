@@ -8,8 +8,6 @@
     {{-- Page Title --}}
     <x-ui.grid-page-title :title="__('claims.copy.material_claims')" />
 
-    <x-ui.alert tone="warning" :title="__('claims.copy.response_required')">{{ __('claims.copy.claims_marked_as') }} <strong>{{ __('claims.copy.pending') }}</strong> {{ __('claims.copy.require_your_official_response_and_proposed_resolution_before_the_stated_deadline') }}</x-ui.alert>
-
     {{-- Claims AG Grid --}}
     <x-ui.ag-grid
         id="claimTable"

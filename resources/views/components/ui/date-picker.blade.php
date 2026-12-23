@@ -13,6 +13,7 @@
     'allowedDaysOfWeek' => null,
     'allowedDaysMessage' => null,
     'size' => 'md',
+    'labelClass' => 'tw:text-ui-sm tw:font-semibold tw:text-on-surface',
 ])
 
 @php
@@ -45,7 +46,7 @@
 >
     <div data-calendar-native class="tw:grid tw:gap-1.5">
         @if($label)
-            <label id="{{ $labelId }}" for="{{ $resolvedId }}" class="tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+            <label id="{{ $labelId }}" for="{{ $resolvedId }}" class="{{ $labelClass }}">
                 {{ $label }}
                 @if($required)<span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>@endif
             </label>
@@ -76,7 +77,7 @@
 
     <div data-calendar-enhanced hidden class="tw:grid tw:gap-1.5">
         @if($label)
-            <span id="{{ $labelId }}-enhanced" class="tw:block tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+            <span id="{{ $labelId }}-enhanced" class="tw:block {{ $labelClass }}">
                 {{ $label }}
                 @if($required)<span class="tw:text-error" aria-hidden="true">*</span><span class="tw:sr-only"> {{ __('common.required') }}</span>@endif
             </span>

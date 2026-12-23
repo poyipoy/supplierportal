@@ -47,6 +47,8 @@
     'searchPlaceholder' => null,
     'searchLabel' => null,
     'scopeChips' => [],
+    'inlineEditUrl' => null,
+    'inlineExitUrl' => null,
 ])
 
 @php
@@ -111,6 +113,13 @@
     $resolvedSearchName = in_array($searchName, ['search', 'q'], true) ? $searchName : 'search';
     $isSearchable = $isCommandBar && (bool) $searchable;
     $hasClientQuickFind = $isInforUnified && ! $isSearchable && blank($filterBarSelector);
+    $resolvedInlineEditUrl = ! $isLocalMode && is_string($inlineEditUrl) && trim($inlineEditUrl) !== ''
+        ? \App\Support\Grid\GridUrl::assertNullableSafe($inlineEditUrl, 'inlineEditUrl')
+        : null;
+    $resolvedInlineExitUrl = ! $isLocalMode && is_string($inlineExitUrl) && trim($inlineExitUrl) !== ''
+        ? \App\Support\Grid\GridUrl::assertNullableSafe($inlineExitUrl, 'inlineExitUrl')
+        : null;
+    $hasInlineEdit = $resolvedInlineEditUrl !== null;
     $resolvedScopeChips = collect(is_array($scopeChips) ? $scopeChips : [])
         ->filter(fn ($chip) => is_array($chip)
             && is_string($chip['name'] ?? null) && preg_match('/^[a-z][a-z0-9_]{0,63}$/', $chip['name']) === 1
@@ -191,6 +200,10 @@
             'defaultsUrl' => $printKey ? route('profile.print-defaults.show', ['printKey' => $printKey]) : null,
         ] : null,
         ...($hasRecordDialog ? ['recordDialog' => true] : []),
+        ...($hasInlineEdit ? [
+            'inlineEditUrl' => $resolvedInlineEditUrl,
+            'inlineExitUrl' => $resolvedInlineExitUrl,
+        ] : []),
         ...($isLocalMode ? [
             'businessTimezone' => \App\Support\BusinessTime::tz(),
             'localTotal' => $localTotal !== null ? max(count($initialRows), (int) $localTotal) : count($initialRows),
@@ -210,6 +223,7 @@
     data-grid-mode="{{ $resolvedMode }}"
     data-grid-url="{{ $dataUrl }}"
     data-qbe-open="{{ $qbe && $qbeOpen ? 'true' : 'false' }}"
+    @if($hasInlineEdit) data-grid-inline-enabled="true" @endif
     @if($effectiveTableKey) data-grid-table-key="{{ $effectiveTableKey }}" @endif
     @if($isCommandBar) data-grid-command-bar @endif
     @if($isInforUnified) data-grid-infor-unified="true" @endif
@@ -234,7 +248,7 @@
         <div class="ui-ag-commands" role="group" aria-label="{{ $commandsLabel }}" data-adasi-grid-commands>
             @if($isInforUnified)
                 <div class="ui-ag-commands__group" data-command-group="record">
-                    @if($isMainInforToolbar)
+                    @if($isMainInforToolbar || $hasInlineEdit)
                         <button
                             type="button"
                             class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
@@ -250,7 +264,7 @@
                             class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring"
                             aria-label="{{ __('table.toolbar.save') }}"
                             aria-disabled="true"
-                            data-ui-tooltip="{{ __('table.toolbar.save') }} (s)"
+                            data-ui-tooltip="{{ __('table.toolbar.save') }} (s / Ctrl+S)"
                             data-adasi-grid-save
                         >
                             <x-ui.icon name="save" size="sm" aria-hidden="true" />
@@ -301,8 +315,15 @@
                         <x-ui.icon name="trash-2" size="sm" aria-hidden="true" />
                     </button>
                 </div>
-            @elseif(isset($create))
-                <div class="ui-ag-commands__group" data-command-group="record">{{ $create }}</div>
+            @elseif($hasInlineEdit || isset($create))
+                <div class="ui-ag-commands__group" data-command-group="record">
+                    @if($hasInlineEdit)
+                        <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" aria-label="{{ __('table.toolbar.save_exit') }}" aria-disabled="true" data-ui-tooltip="{{ __('table.toolbar.save_exit') }} (e)" data-adasi-grid-save-exit><x-ui.icon name="save-x" size="sm" aria-hidden="true" /></button>
+                        <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" aria-label="{{ __('table.toolbar.save') }}" aria-disabled="true" data-ui-tooltip="{{ __('table.toolbar.save') }} (s / Ctrl+S)" data-adasi-grid-save><x-ui.icon name="save" size="sm" aria-hidden="true" /></button>
+                        <button type="button" class="ui-ag-command ui-ag-command--icon ui-motion ui-focus-ring" aria-label="{{ __('table.toolbar.revert') }}" aria-disabled="true" data-ui-tooltip="{{ __('table.toolbar.revert') }} (z)" data-adasi-grid-revert><x-ui.icon name="undo-2" size="sm" aria-hidden="true" /></button>
+                    @endif
+                    @isset($create){{ $create }}@endisset
+                </div>
             @endif
 
             <div class="ui-ag-commands__group" data-command-group="data">
@@ -656,6 +677,11 @@
             </div>
 
             <div class="ui-ag-grid__toolbar-controls tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-2 tw:shell:justify-end">
+                @if($hasInlineEdit)
+                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-primary tw:bg-primary tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-primary tw:hover:brightness-95 disabled:tw:opacity-55 disabled:tw:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-save><x-ui.icon name="save" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.save') }}</span></button>
+                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container disabled:tw:opacity-55 disabled:tw:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-save-exit><x-ui.icon name="save-x" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.save_exit') }}</span></button>
+                    <button type="button" class="ui-button ui-motion ui-focus-ring ui-ag-grid__toolbar-btn tw:inline-flex tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-ui-sm tw:border tw:border-outline-strong tw:bg-surface tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container disabled:tw:opacity-55 disabled:tw:cursor-not-allowed" disabled aria-disabled="true" data-adasi-grid-revert><x-ui.icon name="undo-2" size="xs" aria-hidden="true" /><span>{{ __('table.toolbar.revert') }}</span></button>
+                @endif
                 @isset($tools)
                     {{ $tools }}
                 @endisset
@@ -821,6 +847,16 @@
         </button>
     </div>
 
+    @if($hasInlineEdit)
+        <div
+            class="ui-ag-inline-banner tw:hidden"
+            role="alert"
+            aria-live="assertive"
+            data-adasi-grid-inline-banner
+            hidden
+        ></div>
+    @endif
+
     @php $reserveFooter = $isLocalMode || ($dataUrl !== '' && (bool) $autoLoad); @endphp
     <footer
         @if($isFlushSurface)
@@ -833,6 +869,15 @@
     >
         @if($isInforUnified)
             <div class="ui-ag-statusbar__pager" data-adasi-grid-footer-content></div>
+            @if($hasInlineEdit)
+                <span
+                    class="ui-ag-statusbar__inline tw:hidden"
+                    role="status"
+                    aria-live="polite"
+                    data-adasi-grid-inline-status
+                    hidden
+                ></span>
+            @endif
             @if($effectiveSelectable)
                 <div
                     class="ui-ag-statusbar__selection tw:hidden"
@@ -852,6 +897,14 @@
                     </button>
                 </div>
             @endif
+        @elseif($hasInlineEdit)
+            <span
+                class="ui-ag-statusbar__inline tw:hidden"
+                role="status"
+                aria-live="polite"
+                data-adasi-grid-inline-status
+                hidden
+            ></span>
         @endif
     </footer>
 
@@ -929,6 +982,17 @@
                                 $effectiveSelectable ? [['Space'], 'select_row'] : null,
                                 [['Tab'], 'exit_grid'],
                             ],
+                            ...($hasInlineEdit ? [
+                                'group_editing' => [
+                                    [['F2', '~/', 'Enter'], 'edit_cell'],
+                                    [['Tab', '~/', 'Shift + Tab'], 'next_editable_cell'],
+                                    [['Esc'], 'cancel_cell_edit'],
+                                    [['s'], 'save'],
+                                    [['e'], 'save_and_exit'],
+                                    [['Ctrl + S'], 'save_shortcut'],
+                                    [['z'], 'revert'],
+                                ],
+                            ] : []),
                         ];
                     @endphp
                     <div class="ui-ag-shortcuts-columns">
@@ -1070,5 +1134,6 @@
         <template data-adasi-grid-icon="bar-chart-2"><x-ui.icon name="bar-chart-2" size="xs" /></template>
         <template data-adasi-grid-icon="building-2"><x-ui.icon name="building-2" size="xs" /></template>
         <template data-adasi-grid-icon="arrow-right-left"><x-ui.icon name="arrow-right-left" size="xs" /></template>
+        <template data-adasi-grid-icon="inline-error"><x-ui.icon name="circle-alert" size="xs" /></template>
     @endonce
 </section>

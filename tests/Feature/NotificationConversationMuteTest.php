@@ -540,4 +540,61 @@ class NotificationConversationMuteTest extends TestCase
         $responseMuted->assertSee('value="DELETE"', false);
         $responseMuted->assertSee('title="Notifications are currently muted. Click to unmute."', false);
     }
+
+    public function test_notification_settings_lists_only_own_muted_conversations_and_supports_unmute(): void
+    {
+        $purchasingA = User::factory()->create(['role' => 'purchasing']);
+        $purchasingB = User::factory()->create(['role' => 'purchasing']);
+        $supplierA = $this->createImportSupplier();
+        $supplierB = $this->createImportSupplier();
+
+        $conversationA = $this->createConversation($purchasingA, $supplierA);
+        $conversationB = $this->createConversation($purchasingB, $supplierB);
+
+        $service = app(NotificationPreferenceService::class);
+        $service->mute($purchasingA, 'conversation', $conversationA->id);
+        $service->mute($purchasingB, 'conversation', $conversationB->id);
+
+        $response = $this->actingAs($purchasingA)
+            ->get(route('profile.notifications'))
+            ->assertOk();
+
+        $response->assertSee('id="notification-muted-conversations"', false)
+            ->assertSee('data-muted-conversation-row="'.$conversationA->getRouteKey().'"', false)
+            ->assertSee(route('conversations.unmute', $conversationA), false)
+            ->assertDontSee('data-muted-conversation-row="'.$conversationB->getRouteKey().'"', false);
+
+        // Unmuting from Notification Settings redirects back and removes only the current user's mute
+        $this->actingAs($purchasingA)
+            ->from(route('profile.notifications'))
+            ->delete(route('conversations.unmute', $conversationA))
+            ->assertRedirect(route('profile.notifications'));
+
+        $this->assertDatabaseMissing('notification_mutes', [
+            'user_id' => $purchasingA->id,
+            'subject_type' => 'conversation',
+            'subject_id' => $conversationA->id,
+        ]);
+        $this->assertDatabaseHas('notification_mutes', [
+            'user_id' => $purchasingB->id,
+            'subject_type' => 'conversation',
+            'subject_id' => $conversationB->id,
+        ]);
+
+        // Local-only supplier and finance do not see the Muted Conversations card
+        $localSupplier = User::factory()->create(['role' => 'supplier']);
+        $localSupplier->supplierScopes()->delete();
+        $localSupplier->supplierScopes()->firstOrCreate(['scope' => 'local']);
+        $this->actingAs($localSupplier)
+            ->withSession(['supplier_context' => 'local'])
+            ->get(route('profile.notifications'))
+            ->assertOk()
+            ->assertDontSee('id="notification-muted-conversations"', false);
+
+        $finance = User::factory()->create(['role' => 'finance']);
+        $this->actingAs($finance)
+            ->get(route('profile.notifications'))
+            ->assertOk()
+            ->assertDontSee('id="notification-muted-conversations"', false);
+    }
 }

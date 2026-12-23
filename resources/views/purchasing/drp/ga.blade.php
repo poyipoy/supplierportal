@@ -4,13 +4,7 @@
 
 @section('content')
 <div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-3 tw:min-w-0">
-    <x-ui.grid-page-title :title="__('finance.drp.general_affairs')">
-        <x-slot:status>
-            <x-ui.alert tone="info" :title="__('finance.drp_surface.ga_monitor')">
-                {{ __('finance.copy_review.ga_read_only') }}
-            </x-ui.alert>
-        </x-slot:status>
-    </x-ui.grid-page-title>
+    <x-ui.grid-page-title :title="__('finance.drp.general_affairs')" />
 
     <x-ui.ag-grid
         id="purchasingDrpGaGrid"

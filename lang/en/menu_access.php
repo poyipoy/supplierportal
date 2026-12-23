@@ -29,7 +29,7 @@ return [
         ],
         'qc' => [
             'label' => 'Quality Control',
-            'description' => 'Material quality inspections and self-service claim vouchers.',
+            'description' => 'Material quality inspections.',
         ],
         'employee' => [
             'label' => 'Employee',

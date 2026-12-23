@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateNotificationPreferenceRequest;
+use App\Models\Conversation;
+use App\Models\NotificationMute;
 use App\Services\NotificationPreferenceService;
 use App\Services\UserPreferenceService;
+use App\Support\PortalContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class UserNotificationPreferenceController extends Controller
@@ -24,10 +28,33 @@ class UserNotificationPreferenceController extends Controller
             $deliveryPreferences[$key] = $notifications->deliveryFor($user, $key) === 'silent' ? 'silent' : 'normal';
         }
 
+        $canManageMutedConversations = $user->isPurchasing()
+            || ($user->isSupplier() && $notifications->hasSupplierScope($user, PortalContext::SCOPE_IMPORT));
+
+        $mutedConversations = new Collection;
+        if ($canManageMutedConversations) {
+            $mutedIds = $notifications->mutedSubjectIds($user, NotificationMute::TYPE_CONVERSATION);
+            if ($mutedIds !== []) {
+                $mutedConversations = Conversation::query()
+                    ->forUser($user->id)
+                    ->whereIn('id', $mutedIds)
+                    ->with([
+                        'conversable',
+                        'purchasingUser:id,name',
+                        'supplierUser:id,name',
+                        'supplierUser.supplier:id,user_id,company_name',
+                    ])
+                    ->latest('updated_at')
+                    ->get();
+            }
+        }
+
         return view('profile.notifications', [
             'events' => $events,
             'effectivePreferences' => $notifications->effectivePreferences($user),
             'deliveryPreferences' => $deliveryPreferences,
+            'canManageMutedConversations' => $canManageMutedConversations,
+            'mutedConversations' => $mutedConversations,
         ]);
     }
 

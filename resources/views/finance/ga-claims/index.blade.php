@@ -6,10 +6,6 @@
 <div class="tw:grid tw:gap-3">
     <x-ui.grid-page-title :title="__('finance.ga.register_title')" />
 
-    @if(session('success'))
-        <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
-    @endif
-
     @php
         $employeeList = $employees ?? collect();
         $rawGaStatus = request('status');

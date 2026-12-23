@@ -23,7 +23,7 @@ class GaClaimPolicy
             return true;
         }
 
-        if ($user->isEmployee() || $user->isQc()) {
+        if ($user->isEmployee()) {
             return $claim->isOwnedByUser($user);
         }
 
@@ -100,7 +100,7 @@ class GaClaimPolicy
             return true;
         }
 
-        if ($user->isEmployee() || $user->isQc()) {
+        if ($user->isEmployee()) {
             $employee = $user->relationLoaded('employee') ? $user->employee : $user->employee()->first();
 
             return $employee !== null && $employee->is_active;
@@ -119,7 +119,7 @@ class GaClaimPolicy
             return true;
         }
 
-        if ($user->isEmployee() || $user->isQc() || $user->isPurchasing() || $user->isFinance() || $user->isGa()) {
+        if ($user->isEmployee() || $user->isPurchasing() || $user->isFinance() || $user->isGa()) {
             return $claim->isOwnedByUser($user);
         }
 
@@ -144,7 +144,7 @@ class GaClaimPolicy
             return true;
         }
 
-        return ($user->isEmployee() || $user->isQc() || $user->isPurchasing() || $user->isFinance() || $user->isGa()) && $claim->isOwnedByUser($user);
+        return ($user->isEmployee() || $user->isPurchasing() || $user->isFinance() || $user->isGa()) && $claim->isOwnedByUser($user);
     }
 
     public function verifySettlement(User $user, GaClaim $claim): bool

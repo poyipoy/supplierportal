@@ -453,12 +453,6 @@ return [
                 'route' => 'qc.inspections.index',
                 'active' => 'qc.inspections.*',
             ],
-            'qc.claims' => [
-                'label' => 'navigation.quick.claim_vouchers',
-                'icon' => 'receipt',
-                'route' => 'qc.claims.index',
-                'active' => 'qc.claims.*',
-            ],
             'qc.exports' => [
                 'label' => 'navigation.quick.exports',
                 'icon' => 'file-spreadsheet',

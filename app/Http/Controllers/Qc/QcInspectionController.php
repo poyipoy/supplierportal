@@ -6,9 +6,13 @@ use App\Exceptions\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\Filters\InspectionExportFilters;
 use App\Http\Requests\Qc\StoreQcInspectionRequest;
+use App\Models\PrItem;
 use App\Models\PurchaseOrder;
 use App\Models\QcInspection;
+use App\Models\QuotationItem;
 use App\Models\Shipment;
+use App\Models\ShipmentItem;
+use App\Services\FileSecurity\FileInspectionService;
 use App\Services\NotificationService;
 use App\Services\Qc\QcInspectionSubmissionService;
 use App\Services\RegionalDisplayFormatter;
@@ -24,6 +28,7 @@ use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
+use App\Support\NumberFormat;
 use App\Support\PortalPath;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
@@ -42,18 +47,19 @@ class QcInspectionController extends Controller
     public function index(Request $request, UserPreferenceService $preferences, RegionalDisplayFormatter $regionalFormatter)
     {
         $historyFilters = InspectionExportFilters::validated($request);
-        $waitingCount = $this->waitingPurchaseOrdersQuery()->count();
+        $waitingCount = PurchaseOrder::query()->awaitingQcInspection()->count();
         $historyCount = QcInspection::count();
 
         $userPrefs = $request->user() ? $preferences->for($request->user()) : [];
         $pageSize = (int) ($userPrefs['page_size'] ?? GridRequest::DEFAULT_PAGE_SIZE);
         $waitingTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'qc.inspections.waiting', $request);
-        $waitingGridColumns = $this->waitingGridColumnDefinitions();
+        $waitingGridColumns = self::waitingGridColumnDefinitions();
         $historyTableViewPayload = TableViewRegistry::ssrPayload($request->user(), 'qc.inspections.history', $request);
         $historyGridColumns = $this->historyGridColumnDefinitions();
 
-        // Grid-first deep links (dashboard OK/NG tiles): the outcome lands in the History Status filter
-        // cell, the inspection-date window becomes scope chips, and the History tab opens server-side.
+        // Grid-first deep links (dashboard tiles): the outcome lands in the History Status filter cell, the
+        // inspection-date window becomes scope chips, and either one, or ?tab=history alone, opens the
+        // History tab server-side.
         $historyInitialFilters = isset($historyFilters['status']) ? ['status' => ['op' => 'eq', 'val' => $historyFilters['status']]] : [];
         $historyScopeChips = [];
         foreach (['start_date' => 'inspection_date_from', 'end_date' => 'inspection_date_to'] as $key => $labelKey) {
@@ -67,7 +73,7 @@ class QcInspectionController extends Controller
                 ];
             }
         }
-        $activeTab = ($historyInitialFilters !== [] || $historyScopeChips !== []) ? 'history' : 'waiting';
+        $activeTab = $historyInitialFilters !== [] || $historyScopeChips !== [] || $request->query('tab') === 'history' ? 'history' : 'waiting';
 
         return view('qc.inspections.index', compact(
             'waitingCount',
@@ -90,12 +96,15 @@ class QcInspectionController extends Controller
     {
         $gridRequest = GridRequest::fromHttpRequest($request);
 
-        $query = $this->waitingPurchaseOrdersQuery()->with([
-            'supplier:id,name',
-            'quotations' => fn ($q) => $q->withCount('items'),
-            'shipmentItems.shipment',
-            'qcInspections:id,po_id,shipment_id',
-        ]);
+        $query = PurchaseOrder::query()
+            ->awaitingQcInspection()
+            ->select('purchase_orders.*')
+            ->selectRaw(PurchaseOrder::linesAwaitingQcExpression().' AS lines_awaiting_qc')
+            ->with([
+                'supplier:id,name',
+                'shipmentItems.shipment',
+                'qcInspections:id,po_id,shipment_id',
+            ]);
 
         $page = GridQueryApplier::apply(
             query: $query,
@@ -112,7 +121,7 @@ class QcInspectionController extends Controller
         return GridResponse::fromPage(
             page: $page,
             rowMapper: function (PurchaseOrder $po) use ($request, $regionalFormatter): array {
-                $itemCount = (int) $po->quotations->sum('items_count');
+                $itemCount = (int) $po->lines_awaiting_qc;
                 $inspectedShipmentIds = $po->qcInspections
                     ->whereNotNull('shipment_id')
                     ->pluck('shipment_id')
@@ -237,9 +246,11 @@ class QcInspectionController extends Controller
     }
 
     /**
+     * The waiting list on this page and on the QC dashboard.
+     *
      * @return list<array<string, mixed>>
      */
-    private function waitingGridColumnDefinitions(): array
+    public static function waitingGridColumnDefinitions(): array
     {
         return [
             [
@@ -397,8 +408,7 @@ class QcInspectionController extends Controller
                 filterable: true,
                 sortable: false,
                 filterUsing: static function (Builder $q, GridFilterCriterion $criterion): void {
-                    $subSql = 'SELECT COUNT(*) FROM quotation_items AS qi INNER JOIN po_quotations AS poq ON poq.quotation_id = qi.quotation_id WHERE poq.po_id = purchase_orders.id';
-                    GridEloquentFilters::applySubqueryNumeric($q, $subSql, [], $criterion);
+                    GridEloquentFilters::applySubqueryNumeric($q, PurchaseOrder::linesAwaitingQcExpression(), [], $criterion);
                 },
             ),
         ]);
@@ -462,7 +472,7 @@ class QcInspectionController extends Controller
      */
     public function create(Request $request, $po_id)
     {
-        $po = PurchaseOrder::with(['supplier', 'quotations.items.prItem', 'shipmentItems.shipment'])->findOrFail($po_id);
+        $po = PurchaseOrder::with(['supplier', 'shipmentItems.shipment'])->findOrFail($po_id);
 
         if (! in_array($po->status, ['waiting_qc', 'claim_needed'], true)) {
             return redirect()->route('qc.inspections.index')->with('error', __('qc.copy.this_po_is_not_in_waiting_qc_status'));
@@ -503,7 +513,48 @@ class QcInspectionController extends Controller
             }
         }
 
-        return view('qc.inspections.create', compact('po', 'shipment'));
+        return view('qc.inspections.create', [
+            'po' => $po,
+            'shipment' => $shipment,
+            'lines' => $this->entryLines($po, $shipment),
+            'photoLimit' => FileInspectionService::maxFilesPerRequest(),
+        ]);
+    }
+
+    /**
+     * The lines of the entry form, one per material: what the shipment brought for this PO, or every
+     * quoted material when the PO was received without a shipment. Measurements are keyed by the
+     * dimensions the shape uses plus weight per unit.
+     *
+     * @return list<array{pr_item_id: int, material: string, shape: ?string, shape_known: bool, quantity: int, consignment_weight: ?string, measurements: array<string, array{value: ?string, display: string, source: string, requested: ?string}>}>
+     */
+    private function entryLines(PurchaseOrder $po, ?Shipment $shipment): array
+    {
+        $rows = $shipment
+            ? $shipment->items()->where('purchase_order_id', $po->id)->with('quotationItem.prItem')->orderBy('id')->get()
+                ->map(static fn (ShipmentItem $line): array => [$line->quotationItem, $line])
+            : $po->load('quotations.items.prItem')->quotations->flatMap(static fn ($quotation) => $quotation->items)
+                ->map(static fn (QuotationItem $item): array => [$item, null]);
+
+        return $rows->map(static function (array $row): array {
+            [$quotationItem, $shipmentItem] = $row;
+            $prItem = $quotationItem->prItem;
+            $shape = PrItem::canonicalShape($prItem->shape);
+            $weight = $prItem->weight_needed === null ? null : NumberFormat::maxDecimals($prItem->weight_needed, 4);
+
+            return [
+                'pr_item_id' => $prItem->id,
+                'material' => (string) $prItem->material_name,
+                'shape' => $shape === null ? $prItem->shape : PrItem::shapeLabel($shape),
+                'shape_known' => $shape !== null,
+                'quantity' => (int) ($shipmentItem?->shipped_qty ?? $prItem->quantity_value),
+                'consignment_weight' => $shipmentItem?->actual_weight_kg,
+                'measurements' => [
+                    ...$quotationItem->orderedSpecification(),
+                    'weight' => ['value' => $weight, 'display' => $weight ?? '-', 'source' => 'requested', 'requested' => $weight],
+                ],
+            ];
+        })->values()->all();
     }
 
     /**
@@ -565,13 +616,17 @@ class QcInspectionController extends Controller
             'shipment',
             'inspector',
             'items.prItem',
-            'items.shipmentItem',
+            'items.shipmentItem.quotationItem.prItem',
             'attachments',
         ])->findOrFail($id);
 
         $recordNav = PurchasingNavigation::recordWindowNavigation('qc.inspections.index', 'qc.inspections.show', $inspection->getRouteKey());
 
-        return view('qc.inspections.show', compact('inspection', 'recordNav'));
+        return view('qc.inspections.show', [
+            'inspection' => $inspection,
+            'recordNav' => $recordNav,
+            'photoLimit' => FileInspectionService::maxFilesPerRequest(),
+        ]);
     }
 
     /**
@@ -629,20 +684,5 @@ class QcInspectionController extends Controller
         }
 
         return back()->with('success', __('qc.copy.qc_evidence_photos_successfully_added'));
-    }
-
-    private function waitingPurchaseOrdersQuery()
-    {
-        return PurchaseOrder::query()->where(function ($query) {
-            $query->where('purchase_orders.status', 'waiting_qc')
-                ->orWhere(function ($claimQuery) {
-                    $claimQuery->where('purchase_orders.status', 'claim_needed')
-                        ->whereHas('shipmentItems', function ($itemQuery) {
-                            $itemQuery->whereHas('shipment', fn ($shipmentQuery) => $shipmentQuery
-                                ->where('status', Shipment::STATUS_ARRIVED))
-                                ->whereDoesntHave('qcItems');
-                        });
-                });
-        });
     }
 }

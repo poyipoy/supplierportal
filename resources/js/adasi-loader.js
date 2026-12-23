@@ -1,4 +1,9 @@
 import { t } from './i18n.js';
+import {
+    extractSafeContentDispositionFilename,
+    handleBinaryFetchAuthOrHtml,
+} from './document-url-classifier.js';
+import { isSameOriginHttpUrl } from './origin-validator.js';
 import { isDownloadOrBinaryUrl } from './workspace-shell-core.js';
 import { toInternalPortalUrl } from './portal-link-resolver.js';
 
@@ -8,6 +13,20 @@ export const SLOW_AFTER = 20000;
 export const NAV_RELEASE = 60000;
 
 const INERT_SELECTOR = '#sidebar, .top-navbar, #main-content';
+
+/**
+ * Extracts the URL string from a CSS `--adasi-loader-logo` custom property value
+ * (e.g. `url('https://.../logo-adasi.png')`), returning `null` for `none` or empty values.
+ */
+export function extractLoaderLogoUrl(rawValue) {
+    const value = String(rawValue ?? '').trim();
+    if (!value) return null;
+    const match = value.match(/^url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]+))\s*\)$/i);
+    if (!match) return null;
+    const url = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+    if (!url || /^(?:(?:javascript|vbscript):|data:(?!image\/))/i.test(url)) return null;
+    return url;
+}
 
 /**
  * Token-based loader state machine, independent of the DOM so it can be unit tested.
@@ -120,6 +139,38 @@ export function createDomView(doc = document, translate = t) {
     let wantsSlow = false;
     let presented = false;
     let isStageMounted = false;
+    let preloadedLogoUrl = null;
+    let preloadedLogoImg = null;
+
+    const preloadLogo = () => {
+        const win = doc.defaultView;
+        const ImgCtor = win?.Image;
+        const root = doc.documentElement;
+        if (typeof ImgCtor !== 'function' || !root || typeof win.getComputedStyle !== 'function') return;
+
+        const logoUrl = extractLoaderLogoUrl(
+            win.getComputedStyle(root).getPropertyValue('--adasi-loader-logo'),
+        );
+        if (!logoUrl || logoUrl === preloadedLogoUrl) return;
+
+        preloadedLogoUrl = logoUrl;
+        const img = new ImgCtor();
+        preloadedLogoImg = img;
+        img.decoding = 'async';
+        img.onerror = () => {
+            if (preloadedLogoImg === img) {
+                preloadedLogoUrl = null;
+                preloadedLogoImg = null;
+            }
+        };
+        img.src = logoUrl;
+        try {
+            const decodeResult = img.decode?.();
+            if (decodeResult && typeof decodeResult.catch === 'function') {
+                decodeResult.catch(() => {});
+            }
+        } catch {}
+    };
 
     const resolveStageContainer = () => (
         doc.documentElement?.hasAttribute?.('data-workspace-shell')
@@ -214,10 +265,12 @@ export function createDomView(doc = document, translate = t) {
             this.hasPending = hasPending;
         },
         /**
-         * Built at boot, not on first display: the logo is a CSS background, which the browser only requests
-         * once the element exists. Built lazily, the logo waited for the server whenever the loader was shown.
+         * Built at boot, not on first display, and preloaded explicitly into an Image instance:
+         * Top-Layer overlays (`[popover]:not(:popover-open)`) use `display: none`, which causes
+         * browsers to skip fetching `.adasi-loader-logo`'s CSS `background-image` until opened.
          */
         mount() {
+            preloadLogo();
             const stage = resolveStageContainer();
             if (!overlay && (stage || doc.body)) {
                 build(() => this.onDismiss?.());
@@ -248,6 +301,7 @@ export function createDomView(doc = document, translate = t) {
             wantsActive = true;
             const splash = doc.defaultView?.AdasiAuthSplash;
             this.mount();
+            preloadLogo();
             if (splash?.isWaiting()) return;
             if (splash?.hasVisual()) splash.removeVisual('loader-handoff');
             if (presented) return;
@@ -329,7 +383,7 @@ export function createDomView(doc = document, translate = t) {
 
     // Tokens continue settling while the auth splash owns interaction. Only
     // pending foreground work takes presentation after its owner has released.
-    doc.defaultView?.addEventListener('adasi:auth-splash-released', () => {
+    doc.defaultView?.addEventListener?.('adasi:auth-splash-released', () => {
         view.reconcile();
     });
 
@@ -546,14 +600,19 @@ export function setTableBusy(wrapper, busy, optionsOrTranslate = t) {
 export function isPdfDownloadLink(link, win = globalThis.window) {
     if (!link || !link.href) return false;
     if (link.target && link.target !== '_self') return false;
+    if (link.hasAttribute?.('data-pdf-preview')) return false;
 
-    if (link.hasAttribute('data-download-pdf') || link.hasAttribute('data-pdf-download')) {
+    const rawHref = toInternalPortalUrl(link.href, win);
+    const origin = win?.location?.origin || 'http://localhost';
+    if (!isSameOriginHttpUrl(rawHref, origin)) return false;
+
+    if (link.hasAttribute('data-download-pdf') || link.hasAttribute('data-pdf-download') || link.hasAttribute('data-download-file')) {
         return true;
     }
 
     let url;
     try {
-        url = new URL(toInternalPortalUrl(link.href, win), win?.location?.href || 'http://localhost');
+        url = new URL(rawHref, win?.location?.href || origin);
     } catch {
         return false;
     }
@@ -571,7 +630,8 @@ export function isFullPageNavigation(link, win) {
         || link.hasAttribute('data-ui-dropdown-trigger') || link.hasAttribute('data-ui-tab')
         || link.hasAttribute('popovertarget') || link.hasAttribute('data-ui-modal-open')
         || link.hasAttribute('data-ui-modal-close') || link.hasAttribute('data-no-loader')
-        || link.hasAttribute('data-download-pdf') || link.hasAttribute('data-pdf-download')) {
+        || link.hasAttribute('data-download-pdf') || link.hasAttribute('data-pdf-download')
+        || link.hasAttribute('data-download-file') || link.hasAttribute('data-pdf-preview')) {
         return false;
     }
 
@@ -594,6 +654,13 @@ export function isFullPageNavigation(link, win) {
 
 export async function downloadFileWithLoader(link, loader, win = globalThis.window) {
     if (!link || !link.href) return;
+    const resolvedTargetUrl = toInternalPortalUrl(link.href, win);
+    const origin = win?.location?.origin || 'http://localhost';
+    if (!isSameOriginHttpUrl(resolvedTargetUrl, origin)) {
+        win?.AdasiToast?.error?.(win?.AdasiI18n?.t?.('js.toast.failed') || 'Download failed');
+        return;
+    }
+
     if (link.dataset.downloadActive === 'true') return;
     link.dataset.downloadActive = 'true';
 
@@ -605,17 +672,22 @@ export async function downloadFileWithLoader(link, loader, win = globalThis.wind
     try {
         const fetchFn = win.fetch ? win.fetch.bind(win) : globalThis.fetch;
         if (!fetchFn) {
-            win.location.href = toInternalPortalUrl(link.href, win);
+            win.location.href = resolvedTargetUrl;
             return;
         }
 
-        const response = await fetchFn(toInternalPortalUrl(link.href, win), {
+        const response = await fetchFn(resolvedTargetUrl, {
             headers: {
                 'X-Requested-With': 'XMLHttpRequest',
                 'Accept': 'application/pdf, application/octet-stream, */*',
             },
             credentials: 'same-origin',
         });
+
+        const authGuard = await handleBinaryFetchAuthOrHtml(response, win);
+        if (authGuard.blocked) {
+            throw new Error(`Blocked file download response: ${authGuard.reason}`);
+        }
 
         if (!response.ok) {
             throw new Error(`HTTP error ${response.status}`);
@@ -630,13 +702,8 @@ export async function downloadFileWithLoader(link, loader, win = globalThis.wind
                 disposition = response.headers['content-disposition'] || response.headers['Content-Disposition'] || '';
             }
         }
-        let filename = 'document.pdf';
-        const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-        if (match && match[1]) {
-            filename = decodeURIComponent(match[1]);
-        } else if (link.hasAttribute('download') && link.getAttribute('download')) {
-            filename = link.getAttribute('download');
-        }
+        const attrFilename = link.hasAttribute?.('download') ? link.getAttribute?.('download') : '';
+        const filename = extractSafeContentDispositionFilename(disposition, resolvedTargetUrl, attrFilename || 'document.pdf');
 
         const URLObj = win.URL || globalThis.URL;
         const blobUrl = URLObj.createObjectURL(blob);
@@ -683,6 +750,9 @@ export function bootAdasiLoader(win = globalThis.window) {
     });
     view.bind(() => loader.reset(), () => loader.pendingCount() > 0);
     view.mount();
+    if (!win.document.body && win.document.readyState === 'loading' && typeof win.document.addEventListener === 'function') {
+        win.document.addEventListener('DOMContentLoaded', () => view.mount(), { once: true });
+    }
     win.AdasiLoader = loader;
     loader.download = (link) => downloadFileWithLoader(link, loader, win);
     loader.setTableBusy = (wrapper, busy, optionsOrTranslate) => setTableBusy(wrapper, busy, optionsOrTranslate);

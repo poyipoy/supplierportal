@@ -134,6 +134,8 @@ test('print dialog markup, lazy preview module and native-print removal stay wir
     assert.match(dialog, /data-print-action="preview"/);
     assert.match(dialog, /data-print-defaults="save"/);
     assert.doesNotMatch(rowCommands, /win\.print\(\)/, 'the toolbar never opens the browser print dialog');
+    assert.doesNotMatch(rowCommands, /['"]_blank['"]/, 'row commands use same-tab preview/download instead of opening new browser tabs for portal docs');
+    assert.doesNotMatch(printJs, /win\.open\(/, 'ag-print never opens a new browser window or tab outside workspace shell');
     assert.doesNotMatch(printJs.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''), /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
     assert.ok(printJs.split('\n').length < 800);
     assert.match(app, /hasMarker\('\[data-print-preview\]'\)\) import\('\.\/print-preview'\)/);

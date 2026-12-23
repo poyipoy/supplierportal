@@ -90,3 +90,56 @@ test('the page loader recognises projected receipt downloads as PDF downloads, n
     assert.equal(isPdfDownloadLink(link, win), true);
     assert.equal(isFullPageNavigation(link, win), false, 'a full-page loader would never clear for a download');
 });
+
+test('resolvePortalLinkTarget resolves both favoriteContext URLs and page_registry uuidMap URLs preserving query and hash', async () => {
+    const resolver = await import('../../resources/js/portal-link-resolver.js');
+    assert.equal(typeof resolver.resolvePortalLinkTarget, 'function', 'resolvePortalLinkTarget must be exported');
+
+    const pageUuid = '702cefd7-1ab5-4038-a3e3-39e604009343';
+    const uuidMap = {
+        [`/v1/ADSI_DEV/${pageUuid}`]: {
+            key: 'requisitions',
+            url: `${origin}/v1/ADSI_DEV/purchasing/requisitions`,
+        },
+    };
+    const win = {
+        location: { origin, href: `${origin}/v1/ADSI_DEV/purchasing/dashboard` },
+        AdasiWorkspaceShellConfig: { contextLinks, uuidMap },
+    };
+
+    const sessionCtxUrl = projectPortalLink(`${origin}/v1/ADSI_DEV/purchasing/quotations?page=4&status=draft`, origin, contextLinks);
+    assert.deepEqual(resolver.resolvePortalLinkTarget(sessionCtxUrl, win), {
+        internalUrl: `${origin}/v1/ADSI_DEV/purchasing/quotations?page=4&status=draft`,
+        kind: 'session',
+        resolved: true,
+    });
+
+    const resourceCtxUrl = projectPortalLink(`${origin}/v1/ADSI_DEV/finance/invoices/${hash}/receipt/print`, origin, contextLinks);
+    assert.deepEqual(resolver.resolvePortalLinkTarget(resourceCtxUrl, win), {
+        internalUrl: `${origin}/v1/ADSI_DEV/finance/invoices/${hash}/receipt/print`,
+        kind: 'resource',
+        resolved: true,
+    });
+
+    const uuidUrl = `${origin}/v1/ADSI_DEV/${pageUuid}?status=open&_embed=1#rows`;
+    assert.deepEqual(resolver.resolvePortalLinkTarget(uuidUrl, win), {
+        internalUrl: `${origin}/v1/ADSI_DEV/purchasing/requisitions?status=open#rows`,
+        kind: 'session',
+        resolved: true,
+    });
+
+    const embedWin = { location: { origin }, parent: win };
+    assert.deepEqual(resolver.resolvePortalLinkTarget(`/v1/ADSI_DEV/${pageUuid}?page=2`, embedWin), {
+        internalUrl: `${origin}/v1/ADSI_DEV/purchasing/requisitions?page=2`,
+        kind: 'session',
+        resolved: true,
+    });
+
+    const unknownUuidUrl = `${origin}/v1/ADSI_DEV/934f47ee-06a4-4f2d-a619-e7cf35e9d91b?favoriteContext=bogus`;
+    assert.deepEqual(resolver.resolvePortalLinkTarget(unknownUuidUrl, win), {
+        internalUrl: unknownUuidUrl,
+        kind: null,
+        resolved: false,
+    });
+    assert.equal(resolver.toInternalPortalUrl(uuidUrl, win), `${origin}/v1/ADSI_DEV/purchasing/requisitions?status=open#rows`);
+});

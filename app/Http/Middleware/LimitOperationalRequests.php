@@ -23,7 +23,7 @@ class LimitOperationalRequests
             return 'search';
         }
         if (! $request->isMethod('GET') && $request->routeIs(
-            'purchasing.export.*', 'supplier.export.*', 'supplier.price-history.export',
+            'negotiations.evidence.store', 'purchasing.export.*', 'supplier.export.*', 'supplier.price-history.export',
             'qc.export.*', 'finance.master-invoices.export', 'finance.drp.export',
             'finance.drp.export-transfer', 'accounting.reports.export',
             'finance.ga-claims.nominative-export', 'purchasing.payment-vouchers.nominative-export', 'ga.payment-vouchers.nominative-export',
@@ -38,7 +38,7 @@ class LimitOperationalRequests
         if ($request->isMethod('POST') && $request->routeIs('print-preview.list-report')) {
             return 'pdf';
         }
-        if ($request->routeIs('*.search', '*.materials', '*.grid-data', '*.material-calculations.*', 'exports.definitions.show')) {
+        if ($request->routeIs('*.search', '*.materials', '*.grid-data', '*.material-calculations.*', 'exports.definitions.show', 'conversations.attachments.index')) {
             return 'search';
         }
         // Polling and downloads never share the dispatch/upload budgets.
@@ -46,7 +46,6 @@ class LimitOperationalRequests
             'local-supplier.invoices.store', 'local-supplier.invoices.resubmit',
             'finance.ga-claims.resubmit',
             'employee.claims.store', 'employee.claims.resubmit',
-            'qc.claims.store', 'qc.claims.resubmit',
             '*.claims.settlement.store', 'finance.ga-claims.settlement.store',
             'purchasing.payment-vouchers.claims.resubmit', 'ga.payment-vouchers.claims.resubmit',
             'supplier.register.store', 'supplier.registration.resubmit',

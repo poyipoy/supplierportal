@@ -76,6 +76,14 @@ class AuthSecurityServiceProvider extends ServiceProvider
             });
         }
 
+        RateLimiter::for('conversations.poll', function (Request $request): Limit {
+            $identity = $request->user()?->getAuthIdentifier();
+            $key = $identity === null ? 'ip:'.($request->ip() ?: 'unknown') : 'user:'.$identity;
+
+            return Limit::perMinute(180)->by('conversations:poll:'.$key)
+                ->response(static fn (Request $request, array $headers) => RateLimitResponse::forNamedLimiter($request, $headers));
+        });
+
         RateLimiter::for('auth.credentials', function (Request $request): Limit {
             $userId = $request->user()?->getAuthIdentifier();
             if ($userId !== null && $userId !== '') {

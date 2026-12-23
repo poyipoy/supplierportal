@@ -119,6 +119,18 @@ export function customizationForm(config) {
                     this.recompute();
                 }
             });
+            this.listen(window, 'adasi:theme-committed', (event) => {
+                const nextTheme = event.detail?.theme;
+                if (!['light', 'dark', 'system'].includes(nextTheme) || !this.saved) return;
+                const themeWasClean = !this.hasField('theme') || this.val('theme') === this.saved.theme;
+                // A quick-switcher click is an explicit choice: it replaces an unsaved radio preview too.
+                const explicit = event.detail?.explicit === true;
+                this.saved.theme = nextTheme;
+                if ((themeWasClean || explicit) && this.hasField('theme')) {
+                    this.setVal('theme', nextTheme);
+                }
+                this.recompute();
+            });
             this.listen(window, 'beforeunload', (event) => {
                 const needsConfirmation = window.AdasiUnsaved?.isDirty() ?? this.dirtyCount > 0;
                 if (needsConfirmation && this.dirtyCount > 0 && !this.isSubmitting) {
@@ -367,14 +379,18 @@ export function customizationForm(config) {
                 if (this.hasField('shell_style')) this.setVal('shell_style', this.defaults.shell_style);
                 this.setVal('accent', this.defaults.accent);
                 this.setVal('density', this.defaults.density);
-                this.setVal('sidebar_state', this.defaults.sidebar_state);
-                if (this.hasField('quick_flow')) this.setVal('quick_flow', this.defaults.quick_flow ?? false);
-                this.setVal('page_size', this.defaults.page_size);
                 window.AdasiPreferences?.previewTheme(this.defaults.theme);
                 if (this.defaults.shell_style) window.AdasiPreferences?.previewShellStyle?.(this.defaults.shell_style);
                 window.AdasiPreferences?.previewAccent(this.defaults.accent);
                 window.AdasiPreferences?.previewDensity(this.defaults.density);
+            } else if (section === 'workspace') {
+                this.setVal('sidebar_state', this.defaults.sidebar_state);
+                if (this.hasField('quick_flow')) this.setVal('quick_flow', this.defaults.quick_flow ?? false);
+                this.setVal('page_size', this.defaults.page_size);
             } else if (section === 'region') {
+                if (this.defaults.locale && this.hasField('locale')) {
+                    this.setVal('locale', this.defaults.locale);
+                }
                 this.setVal('timezone', this.defaults.timezone);
                 this.setVal('date_format', this.defaults.date_format);
                 this.setVal('time_format', this.defaults.time_format);
@@ -395,7 +411,7 @@ export function customizationForm(config) {
         },
 
         resetAll() {
-            ['appearance', 'region', 'dashboard', 'quick_access'].forEach((section) => this.resetSection(section));
+            ['appearance', 'workspace', 'region', 'dashboard', 'quick_access'].forEach((section) => this.resetSection(section));
         },
 
         discard() {

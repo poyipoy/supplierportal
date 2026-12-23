@@ -69,6 +69,8 @@ class GridPrintDialogTest extends TestCase
             ->assertOk()
             ->assertSee('data-print-preview', false)
             ->assertSee('data-print-job="'.$job.'"', false)
+            ->assertSee('data-print-preview-print', false)
+            ->assertSee('data-print-preview-download', false)
             ->assertDontSee('<b>PR</b>', false);
 
         $this->actingAs($user)->get(route('print-preview.show', ['printJob' => 'NOT-A-JOB']))->assertNotFound();

@@ -2,8 +2,8 @@
     'id',
     'storageKey' => null,
     'defaultRatio' => 40,
-    'minRatio' => 20,
-    'maxRatio' => 70,
+    'minRatio' => 0,
+    'maxRatio' => 100,
     'variant' => 'split',
     'topTabs' => null,
     'topActive' => null,
@@ -61,15 +61,16 @@
                 if (window.innerWidth < 768 || window.innerHeight < 480) return;
                 const height = Math.floor(window.innerHeight - Math.max(0, root.getBoundingClientRect().top + (window.scrollY || 0)));
                 if (height < 320) return;
-                const bound = (raw, fallback) => (Number.isFinite(Number(raw)) && Number(raw) > 0 ? Number(raw) : fallback);
-                const min = bound(root.dataset.minRatio, 20);
-                const max = bound(root.dataset.maxRatio, 70);
+                const bound = (raw, fallback) => (raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0 ? Number(raw) : fallback);
+                const min = bound(root.dataset.minRatio, 0);
+                const max = bound(root.dataset.maxRatio, 100);
                 const fallback = Math.min(max, Math.max(min, Math.round(bound(root.dataset.defaultRatio, 40))));
                 let ratio = fallback;
                 try {
                     const raw = window.localStorage.getItem('adasi.pane.record.' + (root.dataset.recordKey || root.id || 'record') + '.ratio');
                     if (raw !== null && raw !== '' && Number.isFinite(Number(raw))) {
-                        ratio = Math.min(max, Math.max(min, Math.round(Number(raw))));
+                        const clamped = Math.min(max, Math.max(min, Math.round(Number(raw))));
+                        if (clamped > 0 && clamped < 100) ratio = clamped;
                     }
                 } catch (e) {}
                 root.style.setProperty('--ui-record-ws-height', height + 'px');

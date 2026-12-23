@@ -195,7 +195,7 @@ class NotificationUrlResolver
             return false;
         }
 
-        if (in_array($name, ['employee.claims.show', 'qc.claims.show', 'purchasing.payment-vouchers.claims.show', 'ga.payment-vouchers.claims.show'], true)) {
+        if (in_array($name, ['employee.claims.show', 'purchasing.payment-vouchers.claims.show', 'ga.payment-vouchers.claims.show'], true)) {
             $claim = $this->resolveModel(GaClaim::class, $parameters['claim'] ?? null);
 
             return $claim !== null && $user->can('view', $claim);
@@ -367,7 +367,6 @@ class NotificationUrlResolver
             'ga.claims.receipt',
             'finance.ga-claims.show',
             'employee.claims.show',
-            'qc.claims.show',
             'purchasing.payment-vouchers.claims.show',
             'ga.payment-vouchers.claims.show',
             'dept-head.approvals.show',
@@ -556,7 +555,6 @@ class NotificationUrlResolver
 
         return match ($user->role) {
             'employee' => $this->route('employee.claims.show', $claim),
-            'qc' => $this->route('qc.claims.show', $claim),
             'purchasing' => $this->route('purchasing.payment-vouchers.claims.show', $claim),
             'ga' => $this->route('ga.payment-vouchers.claims.show', $claim),
             'finance', 'admin' => $this->route('finance.ga-claims.show', $claim),

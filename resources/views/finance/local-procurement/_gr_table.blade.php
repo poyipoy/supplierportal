@@ -19,6 +19,7 @@
         :table-key="$grTableKey"
         :title="__('local_procurement.labels.gr_list')"
         :data-url="route($routePrefix.'.goods-receipts.grid-data', $purchaseOrder)"
+        :inline-edit-url="$readOnly ? null : \App\Support\PortalPath::routePath($routePrefix.'.goods-receipts.inline-update', $purchaseOrder, request())"
         :views-endpoint="$grTableViewPayload['views_endpoint']"
         :initial-view="$grTableViewPayload['initial_view']"
         :saved-views="$grTableViewPayload['saved_views']"

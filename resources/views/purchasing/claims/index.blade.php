@@ -23,8 +23,6 @@
         {{-- Tab 1: Action Required --}}
         <div class="active" id="action" role="tabpanel" aria-labelledby="action-tab" tabindex="0">
             <div class="tw:grid tw:gap-3">
-                <x-ui.alert tone="warning" :title="__('claims.copy.claim_initiation_required')">{{ __('claims.copy.the_purchase_orders_below_failed_qc_inspection_with_an_ng_result_submit_a_formal_claim_to_initiate_r') }}</x-ui.alert>
-
                 <x-ui.ag-grid
                     id="actionTable"
                     variant="index"

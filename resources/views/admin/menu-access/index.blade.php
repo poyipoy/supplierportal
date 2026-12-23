@@ -76,20 +76,26 @@
         class="ui-menu-access-split"
         x-ref="splitContainer"
         x-bind:class="{ 'tw:select-none': isDraggingSplitter }"
+        x-bind:data-menu-resizing="isDraggingSplitter ? 'true' : null"
     >
         @include('admin.menu-access._left_pane')
 
         <x-ui.splitter
             class="ui-menu-access-splitter"
+            x-ref="splitterEl"
             controls="menuAccessLeftPane"
-            :min="260"
-            :max="480"
+            :min="0"
+            :max="1200"
             :value="320"
             :label="__('menu_access.aria.splitter')"
+            x-bind:class="{ 'is-dragging': isDraggingSplitter }"
+            x-bind:aria-valuemax="maxLeftWidth"
             x-bind:aria-valuenow="leftWidth"
+            x-bind:aria-valuetext="splitterValueText"
+            x-bind:data-pane-edge="splitterEdge"
             x-on:pointerdown="startSplitterDrag($event)"
             x-on:keydown="handleSplitterKeydown($event)"
-            x-on:dblclick="persistLeftWidth(320)"
+            x-on:dblclick="resetSplitterWidth()"
         />
 
         @include('admin.menu-access._tree_pane')

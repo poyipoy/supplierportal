@@ -87,7 +87,7 @@ class UserNotificationPreferencesTest extends TestCase
         foreach (['admin', 'purchasing', 'supplier', 'qc', 'accounting', 'finance', 'ga'] as $role) {
             $user = User::factory()->create(['role' => $role]);
             $this->actingAs($user)->get(route('profile.notifications'))->assertOk()
-                ->assertSeeText('Notifications')->assertSeeText('Choose which in-app notifications you want to receive.')
+                ->assertSeeText('Notification Settings')->assertSeeText('Choose which in-app notifications you want to receive.')
                 ->assertDontSeeText('Required notifications')
                 ->assertViewHas('events', function (array $events): bool {
                     $order = [
@@ -117,7 +117,7 @@ class UserNotificationPreferencesTest extends TestCase
             libxml_use_internal_errors($previous);
         }
         $xpath = new DOMXPath($document);
-        $this->assertCount(1, $xpath->query('//h1[normalize-space(.)="Notifications"]'));
+        $this->assertCount(1, $xpath->query('//h1[normalize-space(.)="Notification Settings"]'));
         $this->assertCount(1, $xpath->query('//div[@role="group" and @data-event-key="'.self::KEY.'"]//span[@id="notification-'.self::KEY.'-label" and normalize-space(.)="Invoice submitted"]'));
         $name = 'notification_preferences['.self::KEY.']';
         $checkbox = $xpath->query('//input[@type="checkbox" and @name="'.$name.'"]')->item(0);

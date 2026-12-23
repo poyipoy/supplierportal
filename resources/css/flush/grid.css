@@ -321,4 +321,31 @@
             color: HighlightText;
         }
     }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-command:is([data-adasi-grid-save], [data-adasi-grid-save-exit], [data-adasi-grid-revert]):not([aria-disabled="true"]) {
+        transition-property: background-color, border-color, color, transform;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-command:is([data-adasi-grid-save], [data-adasi-grid-save-exit], [data-adasi-grid-revert]):not([aria-disabled="true"]):active {
+        transform: scale(0.96);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-command:is([data-adasi-grid-save], [data-adasi-grid-save-exit], [data-adasi-grid-revert]):not([aria-disabled="true"]):active {
+            transform: none;
+        }
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-statusbar__inline {
+        margin-inline-start: 0.25rem;
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-inline-banner {
+        padding-inline: var(--ui-flush-inline, 1rem);
+    }
+
+    html[data-surface="flush"] .ui-ag-grid--flush .ui-ag-command.is-busy {
+        opacity: 0.65;
+        cursor: progress;
+    }
 }

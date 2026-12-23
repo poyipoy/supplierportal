@@ -47,10 +47,11 @@
                     <span>{{ __('local_invoice.form.back_list') }}</span>
                 </x-ui.button>
                 @if($purchaseOrder->status === 'OPEN')
-                    <x-ui.button :href="route('local-supplier.invoices.create')" :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)" :title="($supplierAuditInvoiceBlock ?? null) ? __('supplier_audit.invoice_block.short') : null" variant="primary" size="sm">
+                    <x-ui.button :href="route('local-supplier.invoices.create')" :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)" :title="$supplierAuditInvoiceBlockReason ?? null" :aria-describedby="($supplierAuditInvoiceBlock ?? null) ? 'supplierAuditInvoiceBlockMessage' : null" variant="primary" size="sm">
                         <x-ui.icon name="plus" size="sm" />
                         <span>{{ __('local_invoice.actions.submit') }}</span>
                     </x-ui.button>
+                    @include('local-supplier.supplier-audits._invoice-block-banner')
                 @endif
             </x-slot:actions>
             <x-slot:references>
@@ -64,7 +65,7 @@
             </x-slot:references>
             @if($latestPoDocument)
                 <x-slot:menu>
-                    <x-ui.grid-command-item :href="route('attachments.show', $latestPoDocument)" target="_blank" rel="noopener" icon="file-text">
+                    <x-ui.grid-command-item :href="route('attachments.show', $latestPoDocument)" data-pdf-preview icon="file-text">
                         {{ __('local_procurement.actions.download_po') }}
                     </x-ui.grid-command-item>
                 </x-slot:menu>
@@ -101,7 +102,7 @@
                 </x-ui.record-field>
                 <x-ui.record-field :label="__('local_invoice.labels.attached_documents')" :wide="true">
                     @if($latestPoDocument)
-                        <a href="{{ route('attachments.show', $latestPoDocument) }}" target="_blank" class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-primary tw:font-semibold tw:no-underline tw:hover:underline">
+                        <a href="{{ route('attachments.show', $latestPoDocument) }}" data-pdf-preview class="tw:inline-flex tw:items-center tw:gap-1.5 tw:text-primary tw:font-semibold tw:no-underline tw:hover:underline">
                             <x-ui.icon name="file-text" size="sm" />
                             <span>{{ $latestPoDocument->file_name }}</span>
                         </a>

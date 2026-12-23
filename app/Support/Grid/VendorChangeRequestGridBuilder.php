@@ -122,7 +122,6 @@ final class VendorChangeRequestGridBuilder
                     raw: $selectedBankDoc->original_filename,
                     href: PortalPath::routePath('supplier-master-documents.show', $selectedBankDoc, $request),
                     formatted: $selectedBankDoc->original_filename,
-                    target: '_blank',
                 );
             } elseif ($canSelectDocToApprove) {
                 $bankDocCell = GridCells::status(

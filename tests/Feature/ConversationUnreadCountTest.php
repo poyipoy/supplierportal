@@ -23,13 +23,13 @@ class ConversationUnreadCountTest extends TestCase
         $conversation = $this->conversation($purchasing, $supplier, 1);
         $otherConversation = $this->conversation($otherPurchasing, $otherSupplier, 2);
 
-        $conversation->messages()->create(['sender_id' => $supplier->id, 'body' => 'Unread one']);
-        $conversation->messages()->create(['sender_id' => $supplier->id, 'body' => 'Unread two']);
         $conversation->messages()->create([
             'sender_id' => $supplier->id,
             'body' => 'Already read',
-            'read_at' => now(),
         ]);
+        $conversation->markVisibleRead($purchasing);
+        $conversation->messages()->create(['sender_id' => $supplier->id, 'body' => 'Unread one']);
+        $conversation->messages()->create(['sender_id' => $supplier->id, 'body' => 'Unread two']);
         $conversation->messages()->create(['sender_id' => $purchasing->id, 'body' => 'Own unread flag']);
         $otherConversation->messages()->create(['sender_id' => $otherSupplier->id, 'body' => 'Unrelated']);
 

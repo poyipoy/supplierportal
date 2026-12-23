@@ -88,8 +88,7 @@
             <x-ui.button
                 :href="$initialPrintHref"
                 x-bind:href="buildUrl(printBase)"
-                target="_blank"
-                rel="noopener"
+                data-pdf-preview
                 :variant="$printVariant"
                 size="sm"
             >

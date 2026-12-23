@@ -7,8 +7,7 @@
         icon="file-text"
         size="sm"
         variant="outline"
-        target="_blank"
-        rel="noopener"
+        data-pdf-preview
         :label="__('local_procurement.gr_documents.view', ['number' => $gr->gr_number])"
     />
 @else

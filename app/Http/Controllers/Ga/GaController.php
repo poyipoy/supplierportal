@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\EmployeeBankAccount;
 use App\Models\GaClaim;
+use App\Support\Security\InlinePreviewResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use chillerlan\QRCode\QRCode;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 
@@ -36,13 +38,18 @@ class GaController extends Controller
     }
 
     /** Printable receipt as a PDF form; same data and authorization as the page. */
-    public function receiptPdf(GaClaim $claim)
+    public function receiptPdf(Request $request, GaClaim $claim)
     {
         $data = $this->receiptData($claim);
 
         $pdf = Pdf::loadView('pdf.ga-claim-receipt', $data)->setPaper('a4', 'portrait');
+        $filename = 'GA_Receipt_'.str_replace('/', '-', (string) $claim->receipt->receipt_number).'.pdf';
 
-        return $pdf->download('GA_Receipt_'.str_replace('/', '-', (string) $claim->receipt->receipt_number).'.pdf')
+        if ($request->boolean('inline')) {
+            return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
+        }
+
+        return $pdf->download($filename)
             ->header('Cache-Control', 'private, no-store');
     }
 

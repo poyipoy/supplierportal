@@ -29,7 +29,7 @@
              return count;
          }
      }">
-    <div class="modal-dialog modal-dialog-centered {{ $batch->batch_type === \App\Models\PaymentBatch::TYPE_SUPPLIER ? 'modal-lg' : '' }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable {{ $batch->batch_type === \App\Models\PaymentBatch::TYPE_SUPPLIER ? 'modal-lg' : '' }}">
         <form method="POST" action="{{ route('finance.drp.paid.mark-paid', $batch) }}">
             @csrf
             <div class="modal-content">
@@ -40,69 +40,74 @@
                     </h5>
                     <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('local_invoice.actions.close') }}"></button>
                 </div>
-                <div class="modal-body tw:space-y-3">
-                    <div class="tw:rounded-lg tw:bg-surface-container tw:p-3 tw:text-ui-xs tw:space-y-1">
-                        <div class="tw:flex tw:justify-between">
-                            <span class="tw:text-on-surface-variant">{{ __('finance.drp.batch_type') }}:</span>
-                            <span class="tw:font-semibold">{{ __('finance.closure.batch_type_'.strtolower($batch->batch_type)) }}</span>
+                <div class="modal-body tw:space-y-2.5">
+                    <div class="tw:rounded-lg tw:bg-surface-container tw:p-2.5 tw:text-ui-xs tw:grid tw:grid-cols-1 tw:sm:grid-cols-3 tw:gap-2">
+                        <div class="tw:flex tw:flex-col tw:gap-0.5">
+                            <span class="tw:text-on-surface-variant">{{ __('finance.drp.batch_type') }}</span>
+                            <span class="tw:font-semibold tw:text-on-surface">{{ __('finance.closure.batch_type_'.strtolower($batch->batch_type)) }}</span>
                         </div>
-                        <div class="tw:flex tw:justify-between">
-                            <span class="tw:text-on-surface-variant">{{ __('finance.drp_ui.account_count_label') }}</span>
-                            <span class="tw:font-semibold">{{ trans_choice('finance.drp_ui.account_count', $batch->groups_count) }}</span>
+                        <div class="tw:flex tw:flex-col tw:gap-0.5">
+                            <span class="tw:text-on-surface-variant">{{ rtrim((string) __('finance.drp_ui.account_count_label'), ': ') }}</span>
+                            <span class="tw:font-semibold tw:text-on-surface">{{ trans_choice('finance.drp_ui.account_count', $batch->groups_count) }}</span>
                         </div>
-                        <div class="tw:flex tw:justify-between tw:border-t tw:border-outline-variant tw:pt-1">
-                            <span class="tw:text-on-surface-variant">{{ __('finance.drp.total_net') }}:</span>
+                        <div class="tw:flex tw:flex-col tw:gap-0.5 tw:sm:text-end">
+                            <span class="tw:text-on-surface-variant">{{ __('finance.drp.total_net') }}</span>
                             <span class="tw:font-bold ui-tabular-nums tw:text-on-surface">
                                 Rp {{ $regionalFormatter->money($batch->total_net_amount, 0) }}
                             </span>
                         </div>
                         @if($batch->status === \App\Models\PaymentBatch::STATUS_PARTIALLY_PAID)
-                            <div class="tw:flex tw:justify-between">
-                                <span class="tw:text-on-surface-variant">{{ __('local_invoice.labels.paid') }}:</span>
-                                <span class="tw:font-bold ui-tabular-nums tw:text-success">
-                                    Rp {{ $regionalFormatter->money($batch->actual_paid_amount, 0) }}
-                                </span>
-                            </div>
-                            <div class="tw:flex tw:justify-between tw:border-t tw:border-outline-variant tw:pt-1">
-                                <span class="tw:text-warning-container-foreground tw:font-semibold">{{ __('local_invoice.labels.remaining') }}:</span>
-                                <span class="tw:font-bold ui-tabular-nums tw:text-warning-container-foreground">
-                                    Rp {{ $regionalFormatter->money($batch->remaining_amount, 0) }}
-                                </span>
+                            <div class="tw:sm:col-span-3 tw:grid tw:grid-cols-1 tw:sm:grid-cols-2 tw:gap-2 tw:border-t tw:border-outline-variant tw:pt-2">
+                                <div class="tw:flex tw:justify-between">
+                                    <span class="tw:text-on-surface-variant">{{ __('local_invoice.labels.paid') }}:</span>
+                                    <span class="tw:font-bold ui-tabular-nums tw:text-success">
+                                        Rp {{ $regionalFormatter->money($batch->actual_paid_amount, 0) }}
+                                    </span>
+                                </div>
+                                <div class="tw:flex tw:justify-between">
+                                    <span class="tw:text-warning-container-foreground tw:font-semibold">{{ __('local_invoice.labels.remaining') }}:</span>
+                                    <span class="tw:font-bold ui-tabular-nums tw:text-warning-container-foreground">
+                                        Rp {{ $regionalFormatter->money($batch->remaining_amount, 0) }}
+                                    </span>
+                                </div>
                             </div>
                         @endif
                     </div>
 
-                    <p class="tw:text-ui-xs tw:text-on-surface-variant">
+                    <p class="tw:m-0 tw:text-ui-xs tw:text-on-surface-variant">
                         {{ __('finance.drp_ui.confirm_payment_help') }}
                     </p>
 
-                    <div class="tw:space-y-3">
-                        <div>
-                            <x-ui.date-picker
-                                id="transfer_date_{{ $batchHash }}"
-                                name="transfer_date"
-                                :value="\App\Support\BusinessTime::today()->toDateString()"
-                                :label="__('finance.payment.bank_date')"
-                                required="true"
-                            />
+                    <div class="tw:space-y-2.5">
+                        <div class="tw:grid tw:grid-cols-1 tw:md:grid-cols-2 tw:gap-3 tw:items-start">
+                            <div>
+                                <x-ui.date-picker
+                                    id="transfer_date_{{ $batchHash }}"
+                                    name="transfer_date"
+                                    :value="\App\Support\BusinessTime::today()->toDateString()"
+                                    :label="__('finance.payment.bank_date')"
+                                    size="sm"
+                                    required="true"
+                                />
+                            </div>
+
+                            <div class="tw:grid tw:gap-1.5">
+                                <label for="transfer_reference_{{ $batchHash }}" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                                    {{ __('finance.drp_ui.reference_optional_label') }}
+                                </label>
+                                <input
+                                    id="transfer_reference_{{ $batchHash }}"
+                                    type="text"
+                                    name="transfer_reference"
+                                    class="ui-input ui-input--sm"
+                                    placeholder="{{ __('finance.drp_ui.reference_example') }}"
+                                    maxlength="100"
+                                >
+                            </div>
                         </div>
 
-                        <div>
-                            <label for="transfer_reference_{{ $batchHash }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
-                                {{ __('finance.drp_ui.reference_optional_label') }}
-                            </label>
-                            <input
-                                id="transfer_reference_{{ $batchHash }}"
-                                type="text"
-                                name="transfer_reference"
-                                class="ui-input ui-input--sm"
-                                placeholder="{{ __('finance.drp_ui.reference_example') }}"
-                                maxlength="100"
-                            >
-                        </div>
-
-                        <div>
-                            <label for="payment_notes_{{ $batchHash }}" class="ui-label tw:text-ui-sm tw:font-semibold tw:text-on-surface">
+                        <div class="tw:grid tw:gap-1.5">
+                            <label for="payment_notes_{{ $batchHash }}" class="ui-label tw:mb-0 tw:text-ui-sm tw:font-semibold tw:text-on-surface">
                                 {{ __('finance.payment.settlement_notes') }}
                             </label>
                             <textarea

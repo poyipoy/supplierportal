@@ -496,6 +496,10 @@ return [
     'receipt' => [
         'page_title' => 'Receipt: :number - ADASI Portal',
         'company_title' => 'PT Astra Daido Steel Indonesia — Supplier Portal',
+        'context_label' => 'Receipt context',
+        'entity_label' => 'Portal',
+        'details_heading' => 'Receipt Information',
+        'notes_heading' => 'Important Notes',
         'recorded' => 'Submission Recorded Successfully!',
         'number' => 'Receipt Number',
         'submission_number' => 'Submission Number',

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Purchasing;
 
-use App\Enums\QuotationStatus;
+use App\Exceptions\Negotiation\OfferVersionConflictException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Export\Filters\QuotationExportFilters;
 use App\Models\Conversation;
@@ -10,28 +10,27 @@ use App\Models\ExchangeRate;
 use App\Models\Period;
 use App\Models\PrItem;
 use App\Models\PrItemAward;
-use App\Models\PrItemAwardEvent;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
 use App\Models\User;
-use App\Services\NotificationService;
+use App\Services\Negotiation\NegotiationDecisionService;
+use App\Services\Negotiation\OfferVersionRecorder;
 use App\Services\Pricing\HistoricalReferencePriceService;
 use App\Services\Pricing\ReferencePriceBenchmarkResolver;
 use App\Services\Pricing\ReferencePriceRuleResolver;
 use App\Services\PrItemAwardService;
-use App\Services\Procurement\QuotationStateEngine;
 use App\Services\PurchaseOrderGenerationService;
 use App\Services\RegionalDisplayFormatter;
 use App\Support\BusinessTime;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\PurchasingQuotationGridBuilder;
-use App\Support\NotificationCategory;
 use App\Support\Procurement\LogisticsTerms;
 use App\Support\Procurement\OrderSelectionInput;
 use App\Support\Procurement\ProcurementFeatures;
 use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -42,7 +41,7 @@ use InvalidArgumentException;
 
 class QuotationListController extends Controller
 {
-    public function __construct(private readonly NotificationService $notifications) {}
+    public function __construct(private readonly NegotiationDecisionService $decisions) {}
 
     /**
      * List all incoming quotations for Purchasing.
@@ -143,7 +142,7 @@ class QuotationListController extends Controller
             'attachments',
             'purchaseOrders',
             'reviewer',
-        ])->findOrFail($id);
+        ])->withDisplayedOfferVersion()->where('status', '!=', Quotation::STATUS_DRAFT)->findOrFail($id);
 
         // Use the quotation exchange-rate snapshot for consistent history conversion.
         $quotationRate = $quotation->exchange_rate;
@@ -180,7 +179,8 @@ class QuotationListController extends Controller
             ? round($directPoTotalAmount * (float) $quotationRate->rate_to_idr, 4, PHP_ROUND_HALF_UP)
             : null;
 
-        $canCreatePo = in_array($quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)
+        $canDecideConversation = $this->mayReviewConversation($quotation);
+        $canCreatePo = $canDecideConversation && in_array($quotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)
             && $quotation->purchaseOrders->isEmpty()
             && $quotation->purchaseRequisition->status !== 'completed'
             && ! $quotation->isExpired()
@@ -188,9 +188,9 @@ class QuotationListController extends Controller
 
         // Review controls follow the same rule the review actions enforce.
         $reviewLocked = $quotation->isReferencedByAwardOrPurchaseOrder();
-        $canRequestRevision = ($quotation->canRequestRevision() || $quotation->canRequestValidityUpdateForExpiredAward())
+        $canRequestRevision = $canDecideConversation && ($quotation->canRequestRevision() || $quotation->canRequestValidityUpdateForExpiredAward())
             && ! in_array($quotation->purchaseRequisition->status, ['completed', PurchaseRequisition::STATUS_CANCELLED], true);
-        $chatAvailable = in_array($quotation->status, ['submitted', 'revision_requested', 'accepted', 'all_unavailable'], true);
+        $chatAvailable = in_array($quotation->status, Quotation::CHAT_STATUSES, true);
         $supplierDisplayName = $quotation->supplier->supplier->company_name
             ?? $quotation->supplier->name
             ?? __('purchasing.copy.supplier');
@@ -232,6 +232,7 @@ class QuotationListController extends Controller
             'latestRate',
             'canCreatePo',
             'canRequestRevision',
+            'canDecideConversation',
             'reviewLocked',
             'chatAvailable',
             'supplierDisplayName',
@@ -252,8 +253,10 @@ class QuotationListController extends Controller
         Request $request,
         $id,
         PrItemAwardService $awardService,
-        PurchaseOrderGenerationService $poService
+        PurchaseOrderGenerationService $poService,
+        OfferVersionRecorder $recorder,
     ) {
+        $this->authorizeConversationReview(Quotation::findOrFail($id));
         $validated = $request->validate([
             'estimated_arrival' => 'nullable|date',
             'notes' => 'nullable|string|max:1000',
@@ -265,13 +268,14 @@ class QuotationListController extends Controller
         ], [
             'confirm_port_of_discharge.accepted' => __('purchasing.copy.confirm_port_of_discharge_required'),
         ]);
+        $expected = NegotiationDecisionService::expectedVersion($request);
         $orderSelections = OrderSelectionInput::fromRequest($request);
 
         $prId = Quotation::query()->whereKey($id)->value('pr_id');
         abort_if($prId === null, 404);
 
         try {
-            $po = DB::transaction(function () use ($id, $prId, $request, $validated, $orderSelections, $awardService, $poService) {
+            $po = DB::transaction(function () use ($id, $prId, $request, $validated, $orderSelections, $awardService, $poService, $recorder, $expected) {
                 $lockedPr = PurchaseRequisition::query()
                     ->whereKey($prId)
                     ->lockForUpdate()
@@ -301,6 +305,15 @@ class QuotationListController extends Controller
                     throw new InvalidArgumentException(__('purchasing.copy.a_purchase_order_cannot_be_generated_because_this_purchase_requisition_is_already_completed'));
                 }
 
+                $thread = $lockedQuotation->negotiationThread()->lockForUpdate()->first();
+                $chat = $thread?->conversation()->lockForUpdate()->first();
+                if ($chat) {
+                    $this->authorize('decide', $chat);
+                }
+                if (($thread?->current_offer_version ?? 1) !== $expected) {
+                    throw new OfferVersionConflictException($thread);
+                }
+
                 if (! in_array($lockedQuotation->status, Quotation::AWARD_ELIGIBLE_STATUSES, true)) {
                     throw new InvalidArgumentException(__('purchasing.errors.ineligible_quotation', ['status' => StatusHelper::quotationLabel($lockedQuotation->status)]));
                 }
@@ -309,9 +322,16 @@ class QuotationListController extends Controller
                     throw new InvalidArgumentException(__('purchasing.copy.this_quotation_has_expired_ask_the_supplier_to_submit_a_revision_before_generating_a_purchase_order'));
                 }
 
-                if ($lockedQuotation->purchaseOrders()->exists()) {
+                if ($lockedQuotation->purchaseOrders()->withTrashed()->exists()) {
                     throw new InvalidArgumentException(__('purchasing.copy.this_quotation_is_already_assigned_to_a_purchase_order'));
                 }
+
+                $thread ??= $recorder->baselineForLockedQuotation($lockedQuotation);
+                $chat ??= $thread->conversation()->lockForUpdate()->first();
+                if ($chat) {
+                    $this->authorize('decide', $chat);
+                }
+                $this->decisions->assertCurrentOffer($lockedQuotation, $thread, $expected);
 
                 $lockedQuotationItems = QuotationItem::query()
                     ->where('quotation_id', $lockedQuotation->id)
@@ -355,9 +375,11 @@ class QuotationListController extends Controller
                     throw new InvalidArgumentException(__('purchasing.copy.direct_quotation_generation_must_produce_exactly_one_purchase_order'));
                 }
 
+                $this->decisions->recordDirectOrder($thread, $lockedQuotation, $request);
+
                 return $purchaseOrders->firstOrFail();
-            });
-        } catch (ValidationException $exception) {
+            }, 3);
+        } catch (ValidationException|OfferVersionConflictException|AuthorizationException $exception) {
             // Line-keyed order quantity / acceptance errors (M04-W).
             throw $exception;
         } catch (InvalidArgumentException $exception) {
@@ -381,179 +403,34 @@ class QuotationListController extends Controller
 
     public function accept(Request $request, $id)
     {
-        $request->validate(['reviewer_notes' => 'nullable|string|max:1000']);
-
-        try {
-            $quotation = DB::transaction(function () use ($id, $request) {
-                $quotation = $this->lockQuotationForReview($id);
-                $quotation->load(['supplier', 'purchaseRequisition', 'purchaseOrders', 'items']);
-                if ($quotation->purchaseRequisition->status === PurchaseRequisition::STATUS_CANCELLED) {
-                    throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
-                }
-                $this->assertNotReferencedByAwardOrPurchaseOrder($quotation);
-
-                if (! $quotation->canApproveBy(auth()->user())) {
-                    throw new InvalidArgumentException(__('purchasing.copy.this_quotation_cannot_be_accepted'));
-                }
-                if (! $quotation->hasAvailableItems()) {
-                    throw new InvalidArgumentException(__('purchasing.copy.this_quotation_cannot_be_accepted_because_all_items_are_marked_as_not_available_by_the_supplier'));
-                }
-                if ($quotation->isExpired()) {
-                    throw new InvalidArgumentException(__('purchasing.copy.this_quotation_has_expired_ask_the_supplier_to_submit_a_revision_before_accepting_it'));
-                }
-
-                $quotation = app(QuotationStateEngine::class)->transition(
-                    model: $quotation,
-                    target: QuotationStatus::ACCEPTED,
-                    actor: auth()->user(),
-                    metadata: [
-                        'attributes' => [
-                            'reviewed_at' => now(),
-                            'reviewed_by' => auth()->id(),
-                            'reviewer_notes' => $request->input('reviewer_notes'),
-                        ],
-                    ]
-                );
-
-                return $quotation;
-            });
-        } catch (InvalidArgumentException $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
-
-        $this->notifySupplierOfReview($quotation, 'accepted', 'purchasing.notify.accepted_title', 'purchasing.notify.accepted_body');
+        $validated = $request->validate(['reviewer_notes' => 'nullable|string|max:1000']);
+        $quotation = Quotation::findOrFail($id);
+        $this->authorizeConversationReview($quotation);
+        $this->decisions->accept($quotation, $request, $validated['reviewer_notes'] ?? null);
 
         return back()->with('success', __('purchasing.copy.quotation_successfully_accepted'));
     }
 
     public function reject(Request $request, $id)
     {
-        $request->validate([
+        $validated = $request->validate([
             'reviewer_notes' => 'required|string|max:1000',
-        ], [
-            'reviewer_notes.required' => __('purchasing.copy.rejection_notes_are_required'),
-        ]);
-
-        try {
-            $quotation = DB::transaction(function () use ($id, $request) {
-                $quotation = $this->lockQuotationForReview($id);
-                $quotation->load(['supplier', 'purchaseRequisition', 'purchaseOrders', 'items']);
-                if ($quotation->purchaseRequisition->status === PurchaseRequisition::STATUS_CANCELLED) {
-                    throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
-                }
-                $this->assertNotReferencedByAwardOrPurchaseOrder($quotation);
-
-                if (! $quotation->canApproveBy(auth()->user())) {
-                    throw new InvalidArgumentException(__('purchasing.copy.this_quotation_cannot_be_rejected'));
-                }
-                if (! $quotation->hasAvailableItems()) {
-                    throw new InvalidArgumentException(__('purchasing.copy.cannot_reject_a_quotation_that_has_no_available_items'));
-                }
-
-                $quotation = app(QuotationStateEngine::class)->transition(
-                    model: $quotation,
-                    target: QuotationStatus::REJECTED,
-                    actor: auth()->user(),
-                    metadata: [
-                        'attributes' => [
-                            'reviewed_at' => now(),
-                            'reviewed_by' => auth()->id(),
-                            'reviewer_notes' => $request->reviewer_notes,
-                        ],
-                    ]
-                );
-
-                return $quotation;
-            });
-        } catch (InvalidArgumentException $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
-
-        $this->notifySupplierOfReview($quotation, 'rejected', 'purchasing.notify.rejected_title', 'purchasing.notify.rejected_body');
+        ], ['reviewer_notes.required' => __('purchasing.copy.rejection_notes_are_required')]);
+        $quotation = Quotation::findOrFail($id);
+        $this->authorizeConversationReview($quotation);
+        $this->decisions->reject($quotation, $request, $validated['reviewer_notes']);
 
         return back()->with('success', __('purchasing.copy.quotation_successfully_rejected'));
     }
 
-    /**
-     * Ask the supplier to revise an expired quotation.
-     */
     public function requestRevision(Request $request, $id)
     {
-        $request->validate([
+        $validated = $request->validate([
             'revision_note' => 'required|string|max:1000',
-        ], [
-            'revision_note.required' => __('purchasing.copy.revision_notes_are_required'),
-        ]);
-
-        $revisionNote = trim((string) $request->input('revision_note', ''));
-        try {
-            $quotation = DB::transaction(function () use ($id, $revisionNote) {
-                $quotation = $this->lockQuotationForReview($id);
-                $quotation->load(['supplier.supplier', 'purchaseRequisition', 'purchaseOrders', 'items']);
-                if ($quotation->purchaseRequisition->status === PurchaseRequisition::STATUS_CANCELLED) {
-                    throw new InvalidArgumentException(__('purchasing.copy.pr_cancelled_action_blocked'));
-                }
-                if ($quotation->purchaseRequisition->status === 'completed') {
-                    throw new InvalidArgumentException(__('purchasing.copy.the_pr_is_completed_a_quotation_revision_cannot_be_requested'));
-                }
-
-                if ($quotation->isReferencedByAwardOrPurchaseOrder()) {
-                    if (! $quotation->canRequestValidityUpdateForExpiredAward()) {
-                        throw new InvalidArgumentException(__('notifications.conversation.quotation_in_use'));
-                    }
-
-                    $this->releaseUnorderedAwardsForExpiredRevision($quotation);
-                } elseif (! $quotation->canRequestRevision()) {
-                    throw new InvalidArgumentException(__('purchasing.copy.a_revision_can_only_be_requested_for_submitted_or_unavailable_quotations_that_have_not_been_used_to'));
-                }
-
-                $quotation = app(QuotationStateEngine::class)->transition(
-                    model: $quotation,
-                    target: QuotationStatus::REVISION_REQUESTED,
-                    actor: auth()->user(),
-                    metadata: [
-                        'attributes' => [
-                            'reviewed_at' => now(),
-                            'reviewed_by' => auth()->id(),
-                            'reviewer_notes' => $revisionNote !== '' ? $revisionNote : null,
-                        ],
-                    ]
-                );
-
-                $conversation = Conversation::firstOrCreate([
-                    'conversable_type' => PurchaseRequisition::class,
-                    'conversable_id' => $quotation->pr_id,
-                    'purchasing_user_id' => auth()->id(),
-                    'supplier_user_id' => $quotation->supplier_id,
-                ]);
-
-                $message = __(! $quotation->hasAvailableItems()
-                    ? 'notifications.conversation.revise_unavailable'
-                    : 'notifications.conversation.revise_expired', [
-                        'pr_number' => $quotation->purchaseRequisition->pr_number ?? '#'.$quotation->pr_id,
-                    ]);
-
-                if ($revisionNote !== '') {
-                    $message = __('notifications.conversation.with_revision_note', ['message' => $message, 'note' => $revisionNote]);
-                }
-
-                $conversation->messages()->create([
-                    'sender_id' => auth()->id(),
-                    'body' => $message,
-                ]);
-
-                return $quotation;
-            });
-        } catch (InvalidArgumentException $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
-
-        $this->notifySupplierOfReview(
-            $quotation,
-            'revision_requested',
-            'purchasing.copy.quotation_revision_requested',
-            'purchasing.notify.revision_body',
-        );
+        ], ['revision_note.required' => __('purchasing.copy.revision_notes_are_required')]);
+        $quotation = Quotation::findOrFail($id);
+        $this->authorizeConversationReview($quotation);
+        $this->decisions->requestRevision($quotation, $request, $validated['revision_note']);
 
         $showParameters = [$quotation];
         if (PurchasingNavigation::isSafeUrl($request->input('return_url'))) {
@@ -564,75 +441,19 @@ class QuotationListController extends Controller
             ->with('success', __('purchasing.copy.quotation_revision_request_has_been_sent_to_the_supplier'));
     }
 
-    /**
-     * Lock the requisition before the quotation, the order every award, PO,
-     * supplier and conversation writer uses, so a review cannot interleave with
-     * an award being saved for the same quotation.
-     */
-    private function lockQuotationForReview($id): Quotation
+    private function authorizeConversationReview(Quotation $quotation): void
     {
-        $prId = Quotation::query()->whereKey($id)->value('pr_id');
-        abort_if($prId === null, 404);
-
-        PurchaseRequisition::query()->whereKey($prId)->lockForUpdate()->firstOrFail();
-
-        return Quotation::query()->whereKey($id)->where('pr_id', $prId)->lockForUpdate()->firstOrFail();
+        abort_unless($this->mayReviewConversation($quotation), 403);
     }
 
-    private function assertNotReferencedByAwardOrPurchaseOrder(Quotation $quotation): void
+    private function mayReviewConversation(Quotation $quotation): bool
     {
-        if ($quotation->isReferencedByAwardOrPurchaseOrder()) {
-            throw new InvalidArgumentException(__('notifications.conversation.quotation_in_use'));
-        }
-    }
+        $chat = $quotation->negotiationThread?->conversation ?? Conversation::query()
+            ->where('conversable_type', PurchaseRequisition::class)
+            ->where('conversable_id', $quotation->pr_id)
+            ->where('supplier_user_id', $quotation->supplier_id)
+            ->oldest('id')->first();
 
-    private function releaseUnorderedAwardsForExpiredRevision(Quotation $quotation): void
-    {
-        $awards = $quotation->referencingAwardsQuery()
-            ->whereNull('purchase_order_id')
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($awards as $award) {
-            PrItemAwardEvent::create([
-                'pr_item_award_id' => $award->id,
-                'pr_id' => $award->pr_id,
-                'pr_item_id' => $award->pr_item_id,
-                'quotation_item_id' => $award->quotation_item_id,
-                'purchase_order_id' => null,
-                'event' => 'award_released_for_revision',
-                'payload' => [
-                    'quotation_id' => $quotation->id,
-                    'reason' => 'expired_quotation_revision_requested',
-                ],
-                'actor_id' => auth()->id(),
-            ]);
-
-            $award->delete();
-        }
-    }
-
-    private function notifySupplierOfReview(Quotation $quotation, string $eventSuffix, string $title, string $message): void
-    {
-        $quotation->loadMissing(['supplier', 'purchaseRequisition']);
-        $reviewKey = $quotation->reviewed_at?->format('YmdHis.u') ?? $quotation->updated_at?->format('YmdHis.u');
-
-        $this->notifications->send(
-            $quotation->supplier,
-            "quotation.{$eventSuffix}",
-            "quotation.{$eventSuffix}:{$quotation->id}:{$reviewKey}",
-            $title,
-            $message,
-            route('supplier.quotations.show', $quotation, absolute: false),
-            $eventSuffix === 'revision_requested' ? 'refresh-cw text-warning' : 'tags text-primary',
-            [
-                'category' => NotificationCategory::QUOTATION,
-                'quotation_id' => $quotation->id,
-                'pr_id' => $quotation->pr_id,
-                'pr_number' => $quotation->purchaseRequisition->pr_number,
-            ],
-            ['pr_number' => $quotation->purchaseRequisition->pr_number ?? '-'],
-        );
+        return $chat === null || auth()->user()->can('decide', $chat);
     }
 }

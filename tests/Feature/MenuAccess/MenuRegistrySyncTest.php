@@ -41,11 +41,11 @@ class MenuRegistrySyncTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
         $qcUser = User::factory()->create(['role' => 'qc', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
-        $qcClaims = Menu::query()->where('slug', 'qc.claims')->firstOrFail();
+        $qcInspections = Menu::query()->where('slug', 'qc.inspections')->firstOrFail();
 
         $service = app(MenuAccessService::class);
-        $service->updateRolePermissions('qc', [$qcClaims->id => false], $admin);
-        $service->updateUserOverrides($qcUser, [$qcClaims->id => UserMenuOverride::EFFECT_ALLOW], $admin);
+        $service->updateRolePermissions('qc', [$qcInspections->id => false], $admin);
+        $service->updateUserOverrides($qcUser, [$qcInspections->id => UserMenuOverride::EFFECT_ALLOW], $admin);
 
         $beforeCount = Menu::query()->count();
 
@@ -56,14 +56,14 @@ class MenuRegistrySyncTest extends TestCase
         $this->assertFalse(
             (bool) RoleMenuPermission::query()
                 ->where('profile_key', 'qc')
-                ->where('menu_id', $qcClaims->id)
+                ->where('menu_id', $qcInspections->id)
                 ->value('can_access')
         );
         $this->assertSame(
             UserMenuOverride::EFFECT_ALLOW,
             UserMenuOverride::query()
                 ->where('user_id', $qcUser->id)
-                ->where('menu_id', $qcClaims->id)
+                ->where('menu_id', $qcInspections->id)
                 ->value('effect')
         );
     }

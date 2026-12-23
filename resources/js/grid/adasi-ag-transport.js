@@ -49,6 +49,7 @@ export function createGridTransport({
     syncBulkBar,
     announce,
     onDataLoaded = null,
+    onBeforeRowsApplied = null,
     onDataReset = null,
     onWindowRowsApplied = null,
     onStackedDetected = null,
@@ -191,6 +192,7 @@ export function createGridTransport({
             onStackedDetected?.();
         }
 
+        onBeforeRowsApplied?.(rows);
         const gridApi = getGridApi();
         if (gridApi) {
             gridApi.setGridOption('rowData', rows);
@@ -359,6 +361,7 @@ export function createGridTransport({
                 }
 
                 syncEmptyState(startRow === 0 && rows.length === 0);
+                onBeforeRowsApplied?.(rows);
                 params.successCallback(rows, lastRow);
 
                 if (startRow === 0) {
@@ -469,6 +472,7 @@ export function createGridTransport({
             onStackedDetected?.();
         }
 
+        onBeforeRowsApplied?.(rows);
         const gridApi = getGridApi();
         if (gridApi) {
             gridApi.setGridOption('rowData', rows);

@@ -38,7 +38,7 @@ class QuotationReviewInvariantTest extends TestCase
         [, $quotation, $award] = $this->awardedQuotation();
 
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.request-revision', $quotation), ['revision_note' => 'Please extend the validity.'])
+            ->post(route('purchasing.quotations.request-revision', $quotation), ['expected_offer_version' => 1, 'revision_note' => 'Please extend the validity.'])
             ->assertRedirect()
             ->assertSessionHas('error', __('notifications.conversation.quotation_in_use'));
 
@@ -57,7 +57,7 @@ class QuotationReviewInvariantTest extends TestCase
         [, $quotation] = $this->awardedQuotation();
 
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.reject', $quotation), ['reviewer_notes' => 'Changed our mind.'])
+            ->post(route('purchasing.quotations.reject', $quotation), ['expected_offer_version' => 1, 'reviewer_notes' => 'Changed our mind.'])
             ->assertRedirect()
             ->assertSessionHas('error', __('notifications.conversation.quotation_in_use'));
 
@@ -70,7 +70,7 @@ class QuotationReviewInvariantTest extends TestCase
         [, $quotation] = $this->awardedQuotation();
 
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.accept', $quotation))
+            ->post(route('purchasing.quotations.accept', $quotation), ['expected_offer_version' => 1])
             ->assertRedirect()
             ->assertSessionHas('error', __('notifications.conversation.quotation_in_use'));
 
@@ -85,13 +85,13 @@ class QuotationReviewInvariantTest extends TestCase
         $toRevise = $this->createQuotation($pr, supplier: $this->anotherSupplier());
 
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.accept', $toAccept))
+            ->post(route('purchasing.quotations.accept', $toAccept), ['expected_offer_version' => 1])
             ->assertSessionHas('success');
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.reject', $toReject), ['reviewer_notes' => 'Higher price.'])
+            ->post(route('purchasing.quotations.reject', $toReject), ['expected_offer_version' => 1, 'reviewer_notes' => 'Higher price.'])
             ->assertSessionHas('success');
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.request-revision', $toRevise), ['revision_note' => 'Check the price.'])
+            ->post(route('purchasing.quotations.request-revision', $toRevise), ['expected_offer_version' => 1, 'revision_note' => 'Check the price.'])
             ->assertSessionHas('success');
 
         $this->assertSame(Quotation::STATUS_ACCEPTED, $toAccept->fresh()->status);
@@ -134,7 +134,7 @@ class QuotationReviewInvariantTest extends TestCase
         $this->assertContains('request_validity_extension', $keys);
 
         $this->actingAs($this->purchasing)
-            ->postJson(route('conversations.quick-action', $conversation), ['action' => 'reject_quotation', 'note' => 'No.'])
+            ->postJson(route('conversations.quick-action', $conversation), ['expected_offer_version' => 1, 'action' => 'reject_quotation', 'note' => 'No.'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('action');
         $this->assertSame(Quotation::STATUS_SUBMITTED, $quotation->fresh()->status);
@@ -194,7 +194,7 @@ class QuotationReviewInvariantTest extends TestCase
             ->assertSee(__('purchasing.copy.request_validity_update'));
 
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.request-revision', $quotation), ['revision_note' => 'Please extend validity.'])
+            ->post(route('purchasing.quotations.request-revision', $quotation), ['expected_offer_version' => 1, 'revision_note' => 'Please extend validity.'])
             ->assertRedirect()
             ->assertSessionHas('success');
 
@@ -224,7 +224,7 @@ class QuotationReviewInvariantTest extends TestCase
             ->assertDontSee(route('purchasing.quotations.request-revision', $quotation), false);
 
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.quotations.request-revision', $quotation), ['revision_note' => 'Please extend validity.'])
+            ->post(route('purchasing.quotations.request-revision', $quotation), ['expected_offer_version' => 1, 'revision_note' => 'Please extend validity.'])
             ->assertRedirect()
             ->assertSessionHas('error', __('notifications.conversation.quotation_in_use'));
     }

@@ -20,6 +20,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class QcInspectionSubmissionService
 {
@@ -174,7 +175,7 @@ class QcInspectionSubmissionService
                             continue;
                         }
 
-                        $stagedAttachments[] = $this->saveAttachment($file, $inspection);
+                        $stagedAttachments[] = $this->saveLinePhoto($file, $inspection, (int) $index);
                     }
                 }
             }
@@ -237,6 +238,18 @@ class QcInspectionSubmissionService
             DB::rollBack();
             $this->cleanupStagedAttachments($stagedAttachments);
             throw $e;
+        }
+    }
+
+    /** A refused photo names its line, because one save can carry the photos of many materials. */
+    private function saveLinePhoto(UploadedFile $file, QcInspection $inspection, int $index): string
+    {
+        try {
+            return $this->saveAttachment($file, $inspection);
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages([
+                "attachments.{$index}" => __('qc.entry.line_message', ['position' => $index + 1, 'message' => $e->getMessage()]),
+            ]);
         }
     }
 

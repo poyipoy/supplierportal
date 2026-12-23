@@ -8,6 +8,7 @@ use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
 use App\Support\Grid\PrintDefaults;
 use App\Support\Pdf\FormDocument;
+use App\Support\Security\InlinePreviewResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,12 +84,12 @@ class PrintPreviewController extends Controller
 
         $filename = Str::slug((string) $validated['title']) ?: 'list-report';
 
-        return response($dompdf->output(), 200, [
+        return InlinePreviewResponse::applySameOriginFramingHeaders(response($dompdf->output(), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$filename.'.pdf"',
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ]));
     }
 
     public function showDefaults(Request $request, UserPreferenceService $preferences, string $printKey): JsonResponse

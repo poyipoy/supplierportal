@@ -9,7 +9,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="text-scale" content="scale">
     <meta name="color-scheme" content="light dark">
+    <style>html[data-theme="dark"],html[data-theme="dark"] body{background-color:#14171B;color-scheme:dark;}</style>
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @auth
+        <meta name="adasi-print-preview-url" content="{{ route('print-preview.show', ['printJob' => 'printjobplaceholder']) }}">
+    @endauth
     <script>
         window.AdasiLoginUrl = @js(route('login'));
         window.AdasiSession = @js(auth()->check() && (config('portal_session.cross_tab_logout') || config('portal_session.scoped_storage_cleanup')) ? [
@@ -78,6 +82,9 @@
             <script id="adasi-workspace-shell-config" type="application/json">{!! json_encode($workspaceConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!}</script>
         @endif
     @endif
+    @auth
+        <script>(()=>{const t=@js($preferenceFrontendPayload['theme'] ?? 'light');const e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;const m=document.querySelector?.('meta[name="color-scheme"]');if(m)m.setAttribute('content',e);})();</script>
+    @endauth
     @if(!($isWorkspaceEmbed ?? false))
         @include('partials.auth-splash-bootstrap', ['authSplashLayout' => 'app', 'authSplashReadiness' => 'core'])
     @endif
@@ -157,7 +164,9 @@
 
                 applySidebarWidth(sidebarWidth);
 
-                const savedTheme = preferences.theme;
+                const THEME_KEYS = ['light', 'dark', 'system'];
+                let savedTheme = preferences.theme;
+                let preferenceRevision = Number.isFinite(Number(preferences.revision)) ? Number(preferences.revision) : 0;
                 const savedDensity = densityKeys.includes(preferences.density) ? preferences.density : 'comfortable';
                 const savedAccent = preferences.accent || 'brand';
                 const accentKeys = preferences.accentKeys || ['brand'];
@@ -175,7 +184,11 @@
                     const choice = previewTheme ?? savedTheme;
                     const effective = choice === 'system' ? (media.matches ? 'dark' : 'light') : choice;
                     root.dataset.theme = effective;
-                    window.dispatchEvent(new CustomEvent('adasi:theme-change', { detail: { theme: effective } }));
+                    const csMeta = document.querySelector?.('meta[name="color-scheme"]');
+                    if (csMeta) csMeta.setAttribute('content', effective);
+                    window.dispatchEvent(new CustomEvent('adasi:theme-change', {
+                        detail: { theme: effective, choice, preview: previewTheme !== null },
+                    }));
                 };
                 const applyDensity = () => {
                     root.dataset.density = previewDensity ?? savedDensity;
@@ -348,13 +361,30 @@
                     displayDate,
                     displayTimestamp,
                     pageSize: Number(preferences.pageSize),
-                    theme: savedTheme,
+                    get theme() { return savedTheme; },
+                    get revision() { return preferenceRevision; },
                     density: savedDensity,
                     accent: savedAccent,
                     shellStyle: savedShellStyle,
                     previewAccent: (value) => { if (accentKeys.includes(value)) { previewAccent = value; applyAccent(); } },
                     previewShellStyle: (value) => { if (shellStyleKeys.includes(value)) { previewShellStyle = value; applyShellStyle(); } },
-                    previewTheme: (value) => { previewTheme = value; applyTheme(); },
+                    previewTheme: (value) => { if (!THEME_KEYS.includes(value)) return; previewTheme = value; applyTheme(); },
+                    commitTheme: (value, options = {}) => {
+                        if (!THEME_KEYS.includes(value)) return;
+                        savedTheme = value;
+                        const nextRevision = Number(options?.revision);
+                        if (Number.isFinite(nextRevision) && nextRevision > preferenceRevision) {
+                            preferenceRevision = nextRevision;
+                        }
+                        const shouldPreserve = options?.preservePreview === true && previewTheme !== null;
+                        if (!shouldPreserve) {
+                            previewTheme = null;
+                            applyTheme();
+                        }
+                        window.dispatchEvent(new CustomEvent('adasi:theme-committed', {
+                            detail: { theme: savedTheme, explicit: options?.explicit === true, revision: preferenceRevision },
+                        }));
+                    },
                     previewDensity: (value) => { if (densityKeys.includes(value)) { previewDensity = value; applyDensity(); } },
                     restoreSaved: () => { previewTheme = null; previewDensity = null; previewAccent = null; previewShellStyle = null; applyTheme(); applyDensity(); applyAccent(); applyShellStyle(); },
                 });
@@ -467,6 +497,7 @@
         <x-ui.smart-panel />
         <x-ui.toast-container context="app" />
         <x-ui.image-lightbox />
+        <x-ui.pdf-viewer-modal />
     @endif
 
     <script>
@@ -863,54 +894,6 @@
     {{-- Async export: server-side generation, automatic download, no page refresh. --}}
     <script src="{{ asset('assets/js/async-export.js') }}?v={{ file_exists(public_path('assets/js/async-export.js')) ? filemtime(public_path('assets/js/async-export.js')) : '1' }}" defer></script>
 
-    {{-- Shared PDF preview script. --}}
-    <script>
-        document.addEventListener('click', function (e) {
-            const pdfBtn = e.target.closest('a[href*="/pdf/"][data-pdf-confirm]');
-            if (!pdfBtn || e.defaultPrevented || e.button !== 0) {
-                return;
-            }
-
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
-                return;
-            }
-
-            if (pdfBtn.dataset.quickFlow === 'true' || window.AdasiQuickFlow?.isEnabled?.(pdfBtn, 'pdf')) {
-                return;
-            }
-
-            e.preventDefault();
-
-            if (window.pdfConfirmationOpen) {
-                return;
-            }
-
-            window.pdfConfirmationOpen = true;
-
-            AdasiAlert.confirm({
-                title: @js(__('navigation.pdf_confirm')),
-                text: @js(__('navigation.pdf_help')),
-                confirmText: @js(__('js.actions.yes_download')),
-                cancelText: @js(__('common.actions.cancel'))
-            }).then((result) => {
-                window.pdfConfirmationOpen = false;
-
-                if (!result.isConfirmed) {
-                    return;
-                }
-
-                const target = pdfBtn.getAttribute('target');
-                if (target === '_blank') {
-                    window.open(pdfBtn.href, '_blank', 'noopener,noreferrer');
-                } else {
-                    window.location.href = pdfBtn.href;
-                }
-            }).catch(() => {
-                window.pdfConfirmationOpen = false;
-            });
-        });
-    </script>
-
     {{-- Shared Excel export preview script. --}}
     <script>
         document.addEventListener('click', function (e) {
@@ -1062,16 +1045,11 @@
     </script>
 
     @php
-    $pusherClient = config('broadcasting.connections.pusher', []);
-    $pusherOptions = $pusherClient['options'] ?? [];
-
-    $pusherClientReady = config('broadcasting.default') === 'pusher'
-        && filled($pusherClient['key'] ?? null)
-        && filled($pusherOptions['cluster'] ?? null);
+    $realtimeTransportConfig = \App\Support\Negotiation\NegotiationFeatures::realtimeTransportConfig();
 @endphp
 
 @auth
-    @if($pusherClientReady && !($isWorkspaceEmbed ?? false))
+    @if($realtimeTransportConfig !== null && !($isWorkspaceEmbed ?? false))
         {{-- Laravel Echo + Pusher Channels --}}
         <script src="https://cdn.jsdelivr.net/npm/pusher-js@8.4.0/dist/web/pusher.min.js" integrity="sha384-F0kpynobTwTZnUdhUu3W6P6QcdLW2hKKDTh6ECx+p/osH1JYIKlYqUjNc4ObdiTj" crossorigin="anonymous"></script>
         <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.19.0/dist/echo.iife.js" integrity="sha384-ScNZkQp2Eq+lxW1uQEWSn+2+fQYxKc1pCX6Vl1lxSRzJBvJ5DRR98jdTDqdde2iX" crossorigin="anonymous"></script>
@@ -1502,32 +1480,34 @@
                     showTransientNotification(notification, readUrl);
                 };
 
+                const transportConfig = @json($realtimeTransportConfig);
+                const publishNegotiationSignalState = (connected, state = null) => {
+                    const payload = {
+                        connected: Boolean(connected),
+                        state: typeof state === 'string' && state !== '' ? state : (connected ? 'connected' : 'disconnected'),
+                    };
+                    window.__adasiNegotiationSignalState = payload;
+                    window.dispatchEvent(
+                        new CustomEvent('adasi:negotiation-signal-state', {
+                            detail: payload,
+                        })
+                    );
+                    window.AdasiWorkspaceShell?.broadcastNegotiationSignalState?.(payload);
+                };
+
                 try {
-                    window.Echo = new Echo({
-                        broadcaster: 'pusher',
-
-                        key: @json($pusherClient['key']),
-
-                        cluster: @json(
-                            $pusherOptions['cluster']
-                        ),
-
-                        forceTLS: true,
-
-                        enabledTransports: [
-                            'ws',
-                            'wss'
-                        ],
-
+                    const echoOptions = {
+                        ...transportConfig,
+                        enabledTransports: ['ws', 'wss'],
                         authEndpoint: @js(url('/broadcasting/auth')),
-
                         auth: {
                             headers: {
-                                'X-CSRF-TOKEN':
-                                    csrfToken
+                                'X-CSRF-TOKEN': csrfToken
                             }
                         }
-                    });
+                    };
+
+                    window.Echo = new Echo(echoOptions);
 
                     const userChannel = window.Echo.private(
                         'App.Models.User.' + userId
@@ -1562,6 +1542,38 @@
                         );
 
                     userChannel.listen(
+                        '.negotiation.signal',
+                        (signal) => {
+                            window.dispatchEvent(
+                                new CustomEvent('adasi:negotiation-signal', {
+                                    detail: signal,
+                                })
+                            );
+                            window.AdasiWorkspaceShell?.broadcastNegotiationSignal?.(signal);
+                        }
+                    );
+
+                    const pusherConnection = window.Echo.connector?.pusher?.connection;
+                    pusherConnection?.bind?.('state_change', (states) => {
+                        const nextState = states?.current || null;
+                        publishNegotiationSignalState(nextState === 'connected', nextState);
+                    });
+
+                    pusherConnection?.bind?.('error', () => {
+                        publishNegotiationSignalState(false, 'error');
+                    });
+
+                    const initialConnState = pusherConnection?.state || 'connecting';
+                    publishNegotiationSignalState(initialConnState === 'connected', initialConnState);
+
+                    window.addEventListener('adasi:workspace-shell-ready', () => {
+                        const current = window.__adasiNegotiationSignalState;
+                        if (current) {
+                            window.AdasiWorkspaceShell?.broadcastNegotiationSignalState?.(current);
+                        }
+                    }, { once: true });
+
+                    userChannel.listen(
                         '.export.progress',
                         (progress) => window.AdasiAsyncExport
                             ?.handleProgress?.(progress)
@@ -1574,6 +1586,7 @@
                     );
 
                     window.Echo = null;
+                    publishNegotiationSignalState(false, 'failed');
                 }
             })();
         </script>

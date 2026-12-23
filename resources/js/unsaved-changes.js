@@ -431,6 +431,8 @@
 
     // Capture phase on window: runs before any page-level beforeunload handler, so it can neutralise their prompt request.
     window.addEventListener('beforeunload', ignoreNativePromptAfterConfirmedLeave, true);
+    // Whatever replaces this document starts clean, so its workspace tab must not keep the unsaved mark.
+    window.addEventListener('pagehide', () => dispatchDirtyChange(false));
     // A page restored from the back/forward cache must start with no pending confirmation or stale autofill diffs.
     window.addEventListener('pageshow', (event) => {
         leaveConfirmed = false;

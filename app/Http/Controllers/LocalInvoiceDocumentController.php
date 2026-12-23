@@ -22,7 +22,7 @@ class LocalInvoiceDocumentController extends Controller
         abort_unless($disk->exists($document->file_path), 404);
 
         $filename = $document->document_type.'.'.pathinfo($document->file_path, PATHINFO_EXTENSION);
-        $mimeType = $document->mime_type ?: $disk->mimeType($document->file_path);
+        $mimeType = $disk->mimeType($document->file_path) ?: $document->mime_type;
 
         return InlinePreviewResponse::diskResponse(
             $disk,

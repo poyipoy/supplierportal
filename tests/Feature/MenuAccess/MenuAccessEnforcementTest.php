@@ -63,14 +63,14 @@ class MenuAccessEnforcementTest extends TestCase
         $qcBlocked = User::factory()->create(['role' => 'qc', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
         $qcAllowed = User::factory()->create(['role' => 'qc', 'is_active' => true, 'account_status' => User::ACCOUNT_STATUS_ACTIVE]);
 
-        $qcClaims = Menu::query()->where('slug', 'qc.claims')->firstOrFail();
+        $qcInspections = Menu::query()->where('slug', 'qc.inspections')->firstOrFail();
 
         app(MenuAccessService::class)->updateUserOverrides($qcBlocked, [
-            $qcClaims->id => UserMenuOverride::EFFECT_DENY,
+            $qcInspections->id => UserMenuOverride::EFFECT_DENY,
         ], $admin);
 
-        $this->actingAs($qcBlocked)->get(route('qc.claims.index'))->assertForbidden();
-        $this->actingAs($qcAllowed)->get(route('qc.claims.index'))->assertOk();
+        $this->actingAs($qcBlocked)->get(route('qc.inspections.index'))->assertForbidden();
+        $this->actingAs($qcAllowed)->get(route('qc.inspections.index'))->assertOk();
     }
 
     public function test_core_account_routes_stay_accessible_even_when_all_role_menus_are_denied(): void
@@ -299,6 +299,10 @@ class MenuAccessEnforcementTest extends TestCase
 
         $this->actingAs($purchasing)
             ->getJson(route('exports.search-suggestions', ['export_key' => 'purchasing.po']))
+            ->assertForbidden();
+
+        $this->actingAs($purchasing)
+            ->getJson(route('exports.document-lookup', ['export_key' => 'purchasing.po']))
             ->assertForbidden();
 
         $this->actingAs($purchasing)

@@ -2,7 +2,9 @@
 
 namespace App\Services\LocalInvoice;
 
+use App\Data\FileSecurity\FileInspectionResult;
 use App\Services\FileSecurity\FileInspectionService;
+use App\Services\FileSecurity\NativeArchiveInspector;
 use DateTimeInterface;
 use Generator;
 use Illuminate\Support\Facades\File;
@@ -24,13 +26,72 @@ final class LocalProcurementStreamingReader
 
     public array $warnings = [];
 
-    public function inspectFile(string $path, ?string $extension = null): string
+    /** Result of the last inspectFile(), so the caller can store the file without inspecting it again. */
+    public ?FileInspectionResult $inspection = null;
+
+    public static function maxFileKib(string $extension): int
     {
+        return (int) config(strtolower($extension) === 'csv' ? 'local_procurement_imports.max_csv_file_kib' : 'local_procurement_imports.max_file_kib');
+    }
+
+    /**
+     * Rough number of data rows for the progress estimate, without reading the rows: the XLSX
+     * <dimension> element, or for CSV the line count of the first 64 KiB scaled to the file size.
+     * Null when unknown (XLS, or no dimension).
+     */
+    public function estimatedRows(string $path, string $extension): ?int
+    {
+        $max = (int) config('local_procurement_imports.max_rows', 70000);
+        $estimate = match (strtolower($extension)) {
+            'xlsx' => ($last = (new LocalProcurementProjectedXlsxReader($path, [], $this->temporaryDirectory()))->dimensionRows()) !== null ? $last - 1 : null,
+            'csv' => $this->csvRowEstimate($path),
+            default => null,
+        };
+
+        return $estimate !== null && $estimate > 0 ? min($estimate, $max) : null;
+    }
+
+    private function csvRowEstimate(string $path): ?int
+    {
+        $size = @filesize($path);
+        $handle = @fopen($path, 'rb');
+        if (! $size || ! $handle) {
+            return null;
+        }
+        try {
+            $sample = (string) fread($handle, 65536);
+        } finally {
+            fclose($handle);
+        }
+        $lines = substr_count($sample, "\n");
+
+        return $lines > 0 ? (int) round($size * $lines / max(1, strlen($sample))) - 1 : null;
+    }
+
+    /** True when the file cannot fit the fast path, judged without reading its rows. */
+    public function isLarge(string $path, string $extension): bool
+    {
+        if (strtolower($extension) !== 'xlsx') {
+            return filesize($path) > (int) config('local_procurement_imports.large_file.bytes');
+        }
+        try {
+            $entries = app(NativeArchiveInspector::class)->inspect($path, 'streaming_office');
+        } catch (ValidationException) {
+            // The full inspection refuses this file with its own message.
+            return false;
+        }
+
+        return array_sum(array_column($entries, 'declared_size')) > (int) config('local_procurement_imports.large_file.expanded_xlsx_bytes');
+    }
+
+    public function inspectFile(string $path, ?string $extension = null, bool $deferContent = false): string
+    {
+        $this->inspection = null;
         $extension = strtolower($extension ?? pathinfo($path, PATHINFO_EXTENSION));
-        if (! isset(self::MIME_TYPES[$extension]) || ! is_file($path) || ! is_readable($path) || filesize($path) > (int) config('local_procurement_imports.max_file_kib') * 1024) {
+        if (! isset(self::MIME_TYPES[$extension]) || ! is_file($path) || ! is_readable($path) || filesize($path) > self::maxFileKib($extension) * 1024) {
             $this->invalidFile();
         }
-        app(FileInspectionService::class)->inspectPath($path, 'import.'.$extension, 'spreadsheet_import', 'import_file');
+        $inspection = app(FileInspectionService::class)->inspectPath($path, 'import.'.$extension, 'spreadsheet_import', 'import_file', $deferContent);
         $stream = fopen($path, 'rb');
         if (! is_resource($stream)) {
             $this->invalidFile();
@@ -54,16 +115,21 @@ final class LocalProcurementStreamingReader
             || (str_contains($signature, "\0") && ! str_starts_with($signature, "\xFF\xFE") && ! str_starts_with($signature, "\xFE\xFF"))) {
             $this->invalidFile();
         }
+        $this->inspection = $inspection;
 
         return $extension;
     }
 
-    public function rows(string $path, string $kind): Generator
+    /** $inspected: the caller has a VALIDATED inspection of these exact bytes, checked by hash. */
+    public function rows(string $path, string $kind, bool $inspected = false): Generator
     {
         if (! isset(self::COLUMNS[$kind])) {
             throw new \InvalidArgumentException('Unsupported import kind.');
         }
-        $format = $this->inspectFile($path);
+        $format = $inspected ? strtolower(pathinfo($path, PATHINFO_EXTENSION)) : $this->inspectFile($path);
+        if (! isset(self::MIME_TYPES[$format])) {
+            $this->invalidFile();
+        }
         $this->warnings = [];
         $mapping = self::COLUMNS[$kind];
         $reader = match ($format) {
@@ -74,7 +140,9 @@ final class LocalProcurementStreamingReader
         $source = match ($format) {
             'csv' => $reader->rows($path, $kind === 'PO' ? 11 : max($mapping) + 1),
             'xls' => $reader->rows($path, array_values($mapping)),
-            default => $this->xlsxRows($path),
+            default => config('local_procurement_imports.projected_reader')
+                ? $this->projectedXlsxRows($path, array_values($mapping))
+                : $this->xlsxRows($path),
         };
         $count = 0;
         $prHeaderValid = false;
@@ -129,10 +197,8 @@ final class LocalProcurementStreamingReader
     {
         $options = new Options;
         $options->SHOULD_PRESERVE_EMPTY_ROWS = true;
-        $temporary = storage_path('app/private/imports/reader-cache');
-        File::ensureDirectoryExists($temporary);
-        $options->setTempFolder($temporary);
-        $reader = new Reader($options);
+        $options->setTempFolder($this->temporaryDirectory());
+        $reader = new Reader($options, new ImportSharedStringsCacheFactory($path));
         try {
             $reader->open($path);
             $extraSheets = 0;
@@ -153,13 +219,33 @@ final class LocalProcurementStreamingReader
                     yield [$number, $values, $formulas, $options->SHOULD_USE_1904_DATES ? 1904 : 1900];
                 }
             }
-            if ($extraSheets) {
-                $this->warnings[] = ['row' => null, 'column' => 'worksheet', 'message' => __('purchasing.imports.additional_sheets', ['count' => $extraSheets])];
-            }
+            $this->extraSheetsWarning($extraSheets);
         } finally {
             $reader->close();
             unset($sheet, $row, $cell, $reader);
             gc_collect_cycles();
+        }
+    }
+
+    private function projectedXlsxRows(string $path, array $columns): Generator
+    {
+        $reader = new LocalProcurementProjectedXlsxReader($path, $columns, $this->temporaryDirectory());
+        yield from $reader->rows();
+        $this->extraSheetsWarning($reader->extraSheets);
+    }
+
+    private function temporaryDirectory(): string
+    {
+        $temporary = storage_path('app/private/imports/reader-cache');
+        File::ensureDirectoryExists($temporary);
+
+        return $temporary;
+    }
+
+    private function extraSheetsWarning(int $count): void
+    {
+        if ($count > 0) {
+            $this->warnings[] = ['row' => null, 'column' => 'worksheet', 'message' => __('purchasing.imports.additional_sheets', ['count' => $count])];
         }
     }
 

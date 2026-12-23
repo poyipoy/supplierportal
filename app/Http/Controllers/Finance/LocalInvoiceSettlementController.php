@@ -16,8 +16,10 @@ use App\Services\Payment\SupplierOverpaymentService;
 use App\Support\Grid\FinanceOverpaymentGridBuilder;
 use App\Support\Grid\GridFilterCriterion;
 use App\Support\Grid\GridResponse;
+use App\Support\Security\InlinePreviewResponse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class LocalInvoiceSettlementController extends Controller
@@ -64,7 +66,11 @@ class LocalInvoiceSettlementController extends Controller
 
     public function printVoucher(Request $request, LocalInvoiceVoucher $voucher)
     {
-        $this->authorizeBatchMenu($request, $voucher->batch, allowPaidView: true);
+        if ($voucher->batch instanceof PaymentBatch) {
+            $this->authorizeBatchMenu($request, $voucher->batch, allowPaidView: true);
+        } else {
+            Gate::authorize('view', $voucher);
+        }
 
         $voucher->load(['invoice.supplier.supplier', 'batch', 'group.activeItems.payable']);
         $filename = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $voucher->voucher_number).'.pdf';
@@ -73,7 +79,7 @@ class LocalInvoiceSettlementController extends Controller
             return $pdf->download($filename);
         }
 
-        return $pdf->stream($filename);
+        return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
     }
 
     public function primaryPayment(Request $request, LocalInvoiceVoucher $voucher, LocalInvoicePaymentService $service)

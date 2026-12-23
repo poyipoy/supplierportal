@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readCssWithImports } from './helpers/read-css.mjs';
 
 // Chart accessibility contract (docs/audits/CHART-A11Y-BASELINE-20261102.md): series tokens that
 // stay apart for color-vision deficiencies, non-color series cues, theme-time recolor, reduced
 // motion, forced colors, keyboard readout and a text summary computed from the chart's own data.
 
-const css = await readFile(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+const css = readCssWithImports(new URL('../../resources/css/app.css', import.meta.url));
 const darkStart = css.indexOf(':root[data-theme="dark"] {');
 const lightBlock = css.slice(css.indexOf(':root {'), darkStart);
 const darkBlock = css.slice(darkStart, css.indexOf('}', darkStart));
@@ -53,6 +54,14 @@ test('series tokens are explicit, distinct, ≥ 3:1 on their surface, and separa
         }
         for (const role of ['--md-chart-ok', '--md-chart-ng']) {
             assert.ok(contrast(token(block, role), surface) >= 3, mode + ' ' + role + ' needs 3:1 on the surface');
+        }
+        if (mode === 'dark') {
+            const ok = token(block, '--md-chart-ok');
+            const ng = token(block, '--md-chart-ng');
+            assert.ok(deltaE(ok, ng) >= 15, 'dark OK/NG marks must remain clearly separated for full color vision');
+            for (const [name, matrix] of Object.entries(CVD)) {
+                assert.ok(deltaE(ok, ng, matrix) >= 6, 'dark ' + name + ' keeps OK/NG marks apart');
+            }
         }
     }
 });
@@ -226,10 +235,10 @@ test('keyboard readout: focusable canvas, arrows skip empty points, Home/End, Es
 
         assert.equal(press('ArrowRight'), true);
         assert.deepEqual(calls.active.at(-1), [{ datasetIndex: 0, index: 0 }, { datasetIndex: 1, index: 0 }]);
-        assert.equal(live.textContent, 'A: OK 1; NG <b> 2', 'labels are inserted as text, never HTML');
+        assert.equal(live.textContent, 'A: OK 1, NG <b> 2', 'labels are inserted as text, never HTML');
         press('ArrowRight');
         assert.deepEqual(calls.active.at(-1), [{ datasetIndex: 0, index: 2 }], 'the all-empty point B is skipped');
-        assert.equal(live.textContent, 'C: OK 3; NG <b> no data');
+        assert.equal(live.textContent, 'C: OK 3, NG <b> no data');
         press('Home');
         assert.equal(calls.active.at(-1)[0].index, 0);
         press('End');

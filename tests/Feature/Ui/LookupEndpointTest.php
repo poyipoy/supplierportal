@@ -488,6 +488,160 @@ class LookupEndpointTest extends TestCase
             ->assertJsonPath('pagination.total', 0);
     }
 
+    public function test_local_prs_lookup_excludes_import_prs_and_cancelled_pos_with_dedup_qbe_and_pagination(): void
+    {
+        $today = BusinessTime::today()->toDateString();
+
+        $period = Period::create([
+            'name' => 'August 2026',
+            'month' => 8,
+            'year' => 2026,
+            'status' => 'open',
+            'created_by' => $this->purchasing->id,
+        ]);
+
+        // Import PRs must NEVER appear in local_prs lookup.
+        PurchaseRequisition::create([
+            'period_id' => $period->id,
+            'pr_number' => 'REQ/08/2026/013',
+            'created_by' => $this->purchasing->id,
+            'status' => 'completed',
+        ]);
+
+        // Duplicate PR across two Local POs differing by case -> deduplicate to latest non-cancelled PO.
+        LocalPurchaseOrder::create([
+            'po_number' => 'LPO-PR-OLD',
+            'pr_number' => 'PR-LOCAL-01',
+            'supplier_id' => $this->localSupplier->id,
+            'po_date' => $today,
+            'total_amount' => '1000000.00',
+            'status' => LocalPurchaseOrder::STATUS_CLOSED,
+            'source' => 'MANUAL',
+            'created_by' => $this->finance->id,
+        ]);
+        $latestSharedPo = LocalPurchaseOrder::create([
+            'po_number' => 'LPO-PR-NEW',
+            'pr_number' => 'pr-local-01',
+            'supplier_id' => $this->localSupplier->id,
+            'po_date' => $today,
+            'total_amount' => '2000000.00',
+            'status' => LocalPurchaseOrder::STATUS_OPEN,
+            'source' => 'MANUAL',
+            'created_by' => $this->finance->id,
+        ]);
+
+        // Cancelled PO sharing PR with an active PO must not shadow the active PO.
+        LocalPurchaseOrder::create([
+            'po_number' => 'LPO-PR-CANC-SHARED',
+            'pr_number' => 'PR-LOCAL-01',
+            'supplier_id' => $this->localSupplier->id,
+            'po_date' => $today,
+            'total_amount' => '500000.00',
+            'status' => LocalPurchaseOrder::STATUS_CANCELLED,
+            'source' => 'MANUAL',
+            'created_by' => $this->finance->id,
+        ]);
+
+        // Cancelled-only PR must be excluded.
+        LocalPurchaseOrder::create([
+            'po_number' => 'LPO-PR-CANC-ONLY',
+            'pr_number' => 'PR-CANCELLED-ONLY',
+            'supplier_id' => $this->localSupplier->id,
+            'po_date' => $today,
+            'total_amount' => '500000.00',
+            'status' => LocalPurchaseOrder::STATUS_CANCELLED,
+            'source' => 'MANUAL',
+            'created_by' => $this->finance->id,
+        ]);
+
+        // Additional distinct local PRs (including wildcard characters) to verify SQL pagination > 10.
+        for ($i = 2; $i <= 12; $i++) {
+            LocalPurchaseOrder::create([
+                'po_number' => sprintf('LPO-PAGE-%02d', $i),
+                'pr_number' => $i === 12 ? 'PR_100%_LOCAL' : sprintf('PR-LOCAL-%02d', $i),
+                'supplier_id' => $this->localSupplier->id,
+                'po_date' => $today,
+                'total_amount' => '1000000.00',
+                'status' => $i % 2 === 0 ? LocalPurchaseOrder::STATUS_CLOSED : LocalPurchaseOrder::STATUS_OPEN,
+                'source' => 'MANUAL',
+                'created_by' => $this->finance->id,
+            ]);
+        }
+
+        // Unauthorized roles cannot query local_prs.
+        $this->actingAs($this->localSupplier)
+            ->getJson(route('ui.lookups.index', ['entity' => 'local_prs']))
+            ->assertForbidden();
+        $this->actingAs($this->ga)
+            ->getJson(route('ui.lookups.index', ['entity' => 'local_prs']))
+            ->assertForbidden();
+
+        // Neither finance nor purchasing sees Import PRs.
+        foreach ([$this->finance, $this->purchasing, $this->admin] as $actor) {
+            $importSearch = $this->actingAs($actor)
+                ->getJson(route('ui.lookups.index', ['entity' => 'local_prs', 'search' => 'REQ/08/2026']))
+                ->assertOk();
+            $this->assertSame(0, $importSearch->json('pagination.total'));
+            $this->assertSame([], $importSearch->json('rows'));
+        }
+
+        // Cancelled-only PR is excluded.
+        $this->actingAs($this->finance)
+            ->getJson(route('ui.lookups.index', ['entity' => 'local_prs', 'search' => 'PR-CANCELLED-ONLY']))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 0);
+
+        // Deduplicated SQL pagination across 12 distinct local PRs + null create_url + local show url.
+        $pageOne = $this->actingAs($this->purchasing)
+            ->getJson(route('ui.lookups.index', ['entity' => 'local_prs', 'per_page' => 10, 'page' => 1]))
+            ->assertOk()
+            ->assertJsonPath('title', __('table.lookup.titles.local_prs'))
+            ->assertJsonPath('actions.create_url', null)
+            ->assertJsonPath('pagination.total', 12)
+            ->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonCount(10, 'rows');
+
+        $pageTwo = $this->actingAs($this->purchasing)
+            ->getJson(route('ui.lookups.index', ['entity' => 'local_prs', 'per_page' => 10, 'page' => 2]))
+            ->assertOk()
+            ->assertJsonCount(2, 'rows');
+
+        $allReturnedPrs = collect(array_merge($pageOne->json('rows'), $pageTwo->json('rows')))
+            ->pluck('code')
+            ->all();
+        $this->assertCount(12, array_unique($allReturnedPrs));
+        $this->assertNotContains('REQ/08/2026/013', $allReturnedPrs);
+
+        // Representative row for deduplicated PR-LOCAL-01 points to latest non-cancelled Local PO.
+        $dedupRow = $this->actingAs($this->purchasing)
+            ->getJson(route('ui.lookups.index', ['entity' => 'local_prs', 'filters' => ['pr_number' => ['op' => 'eq', 'val' => 'PR-LOCAL-01']]]))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('rows.0.code', 'pr-local-01')
+            ->assertJsonPath('rows.0.cells.po_number', 'LPO-PR-NEW')
+            ->assertJsonPath('rows.0.meta.url', route('purchasing.local-procurement.show', $latestSharedPo, false));
+        $this->assertArrayNotHasKey('duplicate_url', $dedupRow->json('rows.0.meta'));
+
+        // Wildcard search & QBE filters on po_number and status work properly.
+        $this->actingAs($this->finance)
+            ->getJson(route('ui.lookups.index', ['entity' => 'local_prs', 'search' => '100%_']))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('rows.0.code', 'PR_100%_LOCAL');
+
+        $this->actingAs($this->finance)
+            ->getJson(route('ui.lookups.index', [
+                'entity' => 'local_prs',
+                'filters' => [
+                    'po_number' => 'LPO-PAGE-02',
+                    'status' => LocalPurchaseOrder::STATUS_CLOSED,
+                ],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('rows.0.code', 'PR-LOCAL-02');
+    }
+
     public function test_employees_banks_departments_exclude_and_materials_code_value_key(): void
     {
         $deptAlpha = Department::create([

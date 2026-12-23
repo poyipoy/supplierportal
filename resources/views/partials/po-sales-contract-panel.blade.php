@@ -44,7 +44,7 @@
             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:p-3">
                 <div class="tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.sales_contract_supplier_file') }}</div>
                 @if($supplierFile)
-                    <a href="{{ route('attachments.show', $supplierFile) }}" target="_blank" rel="noopener" class="tw:inline-flex tw:items-center tw:gap-1 tw:text-primary tw:no-underline tw:font-semibold tw:mt-1" data-ui-tooltip="{{ $supplierFile->file_name }}" data-ui-tooltip-when="overflow">
+                    <a href="{{ route('attachments.show', $supplierFile) }}" data-pdf-preview class="tw:inline-flex tw:items-center tw:gap-1 tw:text-primary tw:no-underline tw:font-semibold tw:mt-1" data-ui-tooltip="{{ $supplierFile->file_name }}" data-ui-tooltip-when="overflow">
                         <x-ui.icon name="file-text" size="sm" />
                         <span class="tw:truncate" style="max-width: 18rem;" data-ui-tooltip-measure>{{ $supplierFile->file_name }}</span>
                     </a>
@@ -58,7 +58,7 @@
             <div class="tw:rounded-ui-sm tw:border tw:border-outline-variant tw:p-3">
                 <div class="tw:font-semibold tw:text-on-surface">{{ __('purchasing.copy.sales_contract_purchasing_signed_file') }}</div>
                 @if($signedFile)
-                    <a href="{{ route('attachments.show', $signedFile) }}" target="_blank" rel="noopener" class="tw:inline-flex tw:items-center tw:gap-1 tw:text-primary tw:no-underline tw:font-semibold tw:mt-1" data-ui-tooltip="{{ $signedFile->file_name }}" data-ui-tooltip-when="overflow">
+                    <a href="{{ route('attachments.show', $signedFile) }}" data-pdf-preview class="tw:inline-flex tw:items-center tw:gap-1 tw:text-primary tw:no-underline tw:font-semibold tw:mt-1" data-ui-tooltip="{{ $signedFile->file_name }}" data-ui-tooltip-when="overflow">
                         <x-ui.icon name="file-check" size="sm" />
                         <span class="tw:truncate" style="max-width: 18rem;" data-ui-tooltip-measure>{{ $signedFile->file_name }}</span>
                     </a>

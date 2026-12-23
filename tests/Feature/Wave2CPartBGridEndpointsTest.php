@@ -186,7 +186,6 @@ class Wave2CPartBGridEndpointsTest extends TestCase
             route('dept-head.approvals.grid-data'),
             route('ga.approvals.grid-data'),
             route('employee.claims.grid-data'),
-            route('qc.claims.grid-data'),
             route('ga.employees.grid-data'),
             route('finance.employees.grid-data'),
             route('finance.overpayments.grid-data'),
@@ -238,17 +237,12 @@ class Wave2CPartBGridEndpointsTest extends TestCase
         $this->assertNoStoreHeader($this->actingAs($this->deptHeadUser)->getJson($deptHeadUrl)->assertOk()->headers->get('Cache-Control'));
         $this->assertNoStoreHeader($this->actingAs($this->admin)->getJson($deptHeadUrl)->assertOk()->headers->get('Cache-Control'));
 
-        // 5. Self-service claims (employee vs qc strict route separation)
+        // 5. Self-service claims (employee role only)
         $empUrl = route('employee.claims.grid-data');
         $this->actingAs($this->qcUser)->getJson($empUrl)->assertForbidden();
         $this->actingAs($this->finance)->getJson($empUrl)->assertForbidden();
         $this->actingAs($this->localSupplierA)->getJson($empUrl)->assertForbidden();
         $this->assertNoStoreHeader($this->actingAs($this->employeeUserA)->getJson($empUrl)->assertOk()->headers->get('Cache-Control'));
-
-        $qcUrl = route('qc.claims.grid-data');
-        $this->actingAs($this->employeeUserA)->getJson($qcUrl)->assertForbidden();
-        $this->actingAs($this->finance)->getJson($qcUrl)->assertForbidden();
-        $this->assertNoStoreHeader($this->actingAs($this->qcUser)->getJson($qcUrl)->assertOk()->headers->get('Cache-Control'));
 
         // 6. Supplier Registrations (admin, finance, purchasing)
         $regUrl = route('supplier-registrations.grid-data');
@@ -507,7 +501,7 @@ class Wave2CPartBGridEndpointsTest extends TestCase
         $this->assertCount(0, $gaWrongDate->json('data'));
     }
 
-    public function test_self_service_claims_enforce_strict_owner_isolation_across_employee_and_qc(): void
+    public function test_self_service_claims_enforce_strict_owner_isolation(): void
     {
         $claimA = GaClaim::create([
             'claim_number' => 'SELF-100%_ALICE',
@@ -533,7 +527,7 @@ class Wave2CPartBGridEndpointsTest extends TestCase
             'submitted_by' => $this->employeeUserB->id,
             'submitted_at' => now(),
         ]);
-        $claimQc = GaClaim::create([
+        GaClaim::create([
             'claim_number' => 'SELF-QC-CLARA',
             'employee_id' => $this->qcEmployee->id,
             'department_id' => $this->deptEngineering->id,
@@ -567,15 +561,6 @@ class Wave2CPartBGridEndpointsTest extends TestCase
             ->getJson(route('employee.claims.grid-data', ['q' => 'SELF-SECRET-BOB']))
             ->assertOk();
         $this->assertCount(0, $aliceTamperSearch->json('data'));
-
-        // Clara (QC) sees ONLY her own claim via qc.claims.grid-data
-        $qcRes = $this->actingAs($this->qcUser)
-            ->getJson(route('qc.claims.grid-data'))
-            ->assertOk();
-        $this->assertCount(1, $qcRes->json('data'));
-        $this->assertSame($claimQc->getRouteKey(), $qcRes->json('data.0.id'));
-        $this->assertSame('410000.50', $qcRes->json('totals.amount.raw'));
-        $this->assertZeroRawHtml($qcRes->json('data'));
     }
 
     public function test_employees_overpayments_vendors_and_supplier_registrations_enforce_invariants(): void
@@ -910,7 +895,7 @@ class Wave2CPartBGridEndpointsTest extends TestCase
         $this->assertNotNull($empDef);
         $this->assertFalse($empDef['team_eligible']);
         $this->assertTrue(TableViewRegistry::canAccess($this->employeeUserA, 'employee.claims'));
-        $this->assertTrue(TableViewRegistry::canAccess($this->qcUser, 'employee.claims'));
+        $this->assertFalse(TableViewRegistry::canAccess($this->qcUser, 'employee.claims'));
         $this->assertFalse(TableViewRegistry::canShareTeam($this->employeeUserA, 'employee.claims'));
         $this->assertFalse(TableViewRegistry::canShareTeam($this->qcUser, 'employee.claims'));
         $this->assertFalse(TableViewRegistry::canAccess($this->finance, 'employee.claims'));

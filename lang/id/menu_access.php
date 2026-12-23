@@ -29,7 +29,7 @@ return [
         ],
         'qc' => [
             'label' => 'Quality Control',
-            'description' => 'Inspeksi kualitas material dan voucher klaim mandiri.',
+            'description' => 'Inspeksi kualitas material.',
         ],
         'employee' => [
             'label' => 'Karyawan',

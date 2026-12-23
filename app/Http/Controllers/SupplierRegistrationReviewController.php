@@ -15,6 +15,7 @@ use App\Services\SupplierRegistrationService;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\SupplierRegistrationGridBuilder;
 use App\Support\PurchasingNavigation;
+use App\Support\Security\InlinePreviewResponse;
 use App\Support\ServerTabsResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -217,15 +218,16 @@ class SupplierRegistrationReviewController extends Controller
     }
 
     /**
-     * Securely download registration document for reviewer.
+     * Securely view or download registration document for reviewer.
      */
-    public function downloadDocument(SupplierRegistrationAttempt $attempt, SupplierMasterDocument $document)
+    public function downloadDocument(Request $request, SupplierRegistrationAttempt $attempt, SupplierMasterDocument $document)
     {
         if ((int) $document->supplier_id !== (int) $attempt->user_id) {
             abort(403, __('local_procurement.registration.document_unauthorized'));
         }
 
-        if (! Storage::disk('private')->exists($document->file_path)) {
+        $disk = Storage::disk('private');
+        if (! $disk->exists($document->file_path)) {
             abort(404, __('local_procurement.registration.document_missing'));
         }
 
@@ -233,14 +235,14 @@ class SupplierRegistrationReviewController extends Controller
         abort_unless($snapshotIds->contains((int) $document->id), 403, __('local_procurement.registration.document_unauthorized'));
         app(FileAccessGuard::class)->assertReadable($document);
 
-        return Storage::disk('private')->download(
+        $mimeType = $disk->mimeType($document->file_path) ?: $document->mime_type;
+
+        return InlinePreviewResponse::diskResponse(
+            $disk,
             $document->file_path,
             $document->original_filename,
-            [
-                'X-Content-Type-Options' => 'nosniff',
-                'Cache-Control' => 'no-store, private',
-                'Pragma' => 'no-cache',
-            ]
+            $mimeType,
+            $request->boolean('inline')
         );
     }
 }

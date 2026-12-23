@@ -30,7 +30,7 @@
                     ? $regionalFormatter->money((string) $count, 0)
                     : number_format($count);
                 $countTone = $isFlush
-                    ? 'tw:bg-surface tw:text-on-surface-variant'
+                    ? 'ui-tab-strip__count--neutral'
                     : ($count > 0 ? 'tw:bg-surface-high tw:text-on-surface' : 'tw:bg-surface-container tw:text-on-surface-variant');
             @endphp
             <a

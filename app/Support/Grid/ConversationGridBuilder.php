@@ -2,13 +2,19 @@
 
 namespace App\Support\Grid;
 
+use App\Enums\NegotiationStatus;
+use App\Enums\NegotiationTurn;
 use App\Models\Conversation;
+use App\Models\NegotiationThread;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\User;
 use App\Services\RegionalDisplayFormatter;
+use App\Support\BusinessTime;
 use App\Support\ConversationPresenter;
+use App\Support\Negotiation\NegotiationFeatures;
 use App\Support\PortalPath;
+use App\Support\StatusHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -74,6 +80,7 @@ final class ConversationGridBuilder
                 'width' => 200,
                 'minWidth' => 150,
             ],
+            ...self::negotiationColumns($isSupplier),
             [
                 'field' => 'latest_message',
                 'headerName' => $isSupplier ? __('supplier.copy.latest_message') : __('purchasing.copy.latest_message'),
@@ -127,6 +134,59 @@ final class ConversationGridBuilder
         ];
     }
 
+    private static function negotiationColumns(bool $supplier): array
+    {
+        if (! NegotiationFeatures::workspaceEnabled()) {
+            return [];
+        }
+        $statuses = [];
+        foreach (NegotiationStatus::cases() as $status) {
+            if ($status !== NegotiationStatus::DRAFT) {
+                $statuses[] = ['value' => $status->value, 'label' => self::statusLabel($status->value, $supplier)];
+            }
+        }
+        $turns = [];
+        foreach (NegotiationTurn::cases() as $turn) {
+            if (! $supplier || $turn !== NegotiationTurn::APPROVER) {
+                $turns[] = ['value' => $turn->value, 'label' => __('negotiation_workspace.turns.'.$turn->value)];
+            }
+        }
+
+        return [
+            ['field' => 'negotiation_status', 'headerName' => __('negotiation_workspace.summary.status'), 'type' => 'status', 'sortable' => true, 'filter' => 'select', 'filterOptions' => $statuses, 'width' => 165],
+            ['field' => 'turn', 'headerName' => __('negotiation_workspace.summary.turn'), 'type' => 'text', 'sortable' => true, 'filter' => 'select', 'filterOptions' => $turns, 'width' => 160],
+            ['field' => 'offer_version', 'headerName' => __('negotiation_workspace.summary.offer_version'), 'type' => 'number', 'sortable' => true, 'filter' => 'number', 'width' => 112],
+            ['field' => 'response_due_date', 'headerName' => __('negotiation_workspace.summary.deadline'), 'type' => 'date', 'sortable' => true, 'filter' => 'date', 'width' => 175],
+            ['field' => 'total_amount', 'headerName' => __('purchasing.copy.total_quotation'), 'type' => 'number', 'sortable' => true, 'filter' => 'number', 'width' => 165],
+        ];
+    }
+
+    private static function statusLabel(?string $status, bool $supplier): string
+    {
+        if ($status === null) {
+            return '—';
+        }
+
+        return $supplier && $status === 'PENDING_APPROVAL' ? __('negotiation.buyer_reviewing') : StatusHelper::negotiationLabel($status);
+    }
+
+    private static function negotiationCells(Conversation $chat, bool $supplier, RegionalDisplayFormatter $formatter): array
+    {
+        if (! NegotiationFeatures::workspaceEnabled()) {
+            return [];
+        }
+        $status = $chat->negotiation_status;
+        $amount = $chat->total_amount;
+
+        return [
+            'negotiation_status' => GridCells::status($status, self::statusLabel($status, $supplier), $status ? StatusHelper::negotiationTone($status) : 'neutral'),
+            'turn' => GridCells::text($chat->turn, $chat->turn ? __('negotiation_workspace.turns.'.$chat->turn) : '—'),
+            'offer_version' => GridCells::number($chat->offer_version, $chat->offer_version ? 'v'.$chat->offer_version : '—', 0),
+            'response_due_date' => GridCells::date($chat->response_due_date, $formatter->date($chat->response_due_date)),
+            'total_amount' => GridCells::number($amount, $amount === null ? '—' : $formatter->number($amount).' '.$chat->offer_currency, 4),
+        ];
+    }
+
     public static function response(
         Request $request,
         User $actor,
@@ -134,29 +194,60 @@ final class ConversationGridBuilder
         RegionalDisplayFormatter $regionalFormatter,
     ): GridResponse {
         $userId = (int) $actor->getKey();
-        $ownerColumn = $isSupplier ? 'conversations.supplier_user_id' : 'conversations.purchasing_user_id';
         $gridRequest = GridRequest::fromHttpRequest($request);
 
         $query = Conversation::query()
-            ->where($ownerColumn, $userId)
+            ->forUser($actor)
             ->with($isSupplier
-                ? ['conversable', 'purchasingUser:id,name', 'latestMessage.sender:id,name']
-                : ['conversable', 'supplierUser.supplier:id,user_id,company_name', 'latestMessage.sender:id,name']
+                ? ['conversable', 'purchasingUser:id,name', 'latestMessage.sender:id,name', 'negotiationThread']
+                : ['conversable', 'supplierUser.supplier:id,user_id,company_name', 'latestMessage.sender:id,name', 'negotiationThread']
             )
-            ->withMax('messages', 'created_at')
+            ->withMax(['messages' => fn ($q) => $q->visibleTo($actor)], 'created_at')
             ->withCount([
-                'messages as unread_messages_count' => static function (Builder $q) use ($userId): void {
-                    $q->where('sender_id', '!=', $userId)->whereNull('read_at');
+                'messages as unread_messages_count' => static function (Builder $q) use ($actor): void {
+                    $q->unreadFor($actor);
                 },
             ]);
 
-        $lastActivitySql = self::lastActivitySql();
+        if (NegotiationFeatures::workspaceEnabled()) {
+            $today = BusinessTime::today()->toDateString();
+            $effective = NegotiationThread::query()
+                ->select(['conversation_id', 'current_offer_version as offer_version'])
+                ->selectRaw("CASE WHEN status = 'COUNTERED' THEN negotiation_threads.response_due_date ELSE negotiation_threads.validity_until END AS response_due_date")
+                ->selectRaw("CASE WHEN (status IN ('SUBMITTED','PENDING_APPROVAL') AND validity_until < ?) OR (status = 'COUNTERED' AND negotiation_threads.response_due_date < ?) THEN 'EXPIRED' ELSE status END AS negotiation_status", [$today, $today])
+                ->selectRaw($isSupplier
+                    ? "CASE WHEN turn = 'APPROVER' THEN 'BUYER' ELSE turn END AS turn"
+                    : "CASE WHEN status = 'PENDING_APPROVAL' AND validity_until < ? THEN 'BUYER' ELSE turn END AS turn", $isSupplier ? [] : [$today])
+                ->selectRaw("NOT EXISTS (SELECT 1 FROM purchase_requisitions pr WHERE pr.id = negotiation_threads.pr_id AND pr.deleted_at IS NULL AND pr.status <> 'cancelled')
+                    OR EXISTS (SELECT 1 FROM po_quotations pq WHERE pq.quotation_id = negotiation_threads.quotation_id)
+                    OR EXISTS (SELECT 1 FROM pr_item_awards a WHERE a.quotation_id = negotiation_threads.quotation_id)
+                    OR EXISTS (SELECT 1 FROM pr_item_awards a JOIN quotation_items qi ON qi.id = a.quotation_item_id WHERE qi.quotation_id = negotiation_threads.quotation_id) AS grid_negotiation_locked")
+                ->selectRaw("EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = negotiation_threads.conversation_id AND cp.user_id = ? AND cp.removed_at IS NULL AND cp.role IN ('OWNER', 'APPROVER'))
+                    AND negotiation_threads.approval_requested_by <> ?
+                    AND JSON_CONTAINS(COALESCE((SELECT JSON_EXTRACT(ae.payload, '$.approver_user_ids') FROM negotiation_audit_events ae WHERE ae.negotiation_thread_id = negotiation_threads.id AND ae.event = 'approval_requested' ORDER BY ae.seq DESC LIMIT 1), '[]'), ?) AS grid_can_approve", [$userId, $userId, (string) $userId])
+                ->leftJoin('negotiation_offer_versions as current_offer', function ($join) {
+                    $join->on('current_offer.negotiation_thread_id', '=', 'negotiation_threads.id')
+                        ->on('current_offer.offer_version', '=', 'negotiation_threads.current_offer_version');
+                })
+                ->addSelect(['current_offer.total_amount', 'current_offer.currency as offer_currency'])
+                // Only threads of conversations this user can see: baseline threads have no
+                // conversation, and evaluating every thread made the inbox time out.
+                ->whereIn('negotiation_threads.conversation_id', Conversation::query()->forUser($actor)->select('conversations.id'));
+            $query->leftJoinSub($effective, 'neg', 'neg.conversation_id', '=', 'conversations.id')
+                ->addSelect(['neg.negotiation_status', 'neg.turn', 'neg.offer_version', 'neg.response_due_date', 'neg.total_amount', 'neg.offer_currency', 'neg.grid_negotiation_locked', 'neg.grid_can_approve']);
+        }
+
+        $lastActivitySql = self::lastActivitySql($isSupplier);
 
         $page = GridQueryApplier::apply(
             query: $query,
             request: $gridRequest,
             columns: self::columnMap($userId, $isSupplier),
-            defaultOrder: static function (Builder $q) use ($lastActivitySql): void {
+            defaultOrder: static function (Builder $q) use ($lastActivitySql, $isSupplier): void {
+                if (NegotiationFeatures::workspaceEnabled()) {
+                    $q->orderByRaw("CASE WHEN neg.grid_negotiation_locked = 0 AND neg.negotiation_status NOT IN ('AGREED', 'REJECTED') AND (neg.turn = ?".($isSupplier ? '' : " OR (neg.turn = 'APPROVER' AND neg.grid_can_approve = 1)").') THEN 0 ELSE 1 END', [$isSupplier ? 'SUPPLIER' : 'BUYER'])
+                        ->orderByRaw('neg.response_due_date IS NULL')->orderBy('neg.response_due_date');
+                }
                 $q->orderByRaw("({$lastActivitySql}) DESC");
             },
             tieBreaker: static function (Builder $q): void {
@@ -180,8 +271,7 @@ final class ConversationGridBuilder
                 $latest = $conv->latestMessage;
                 $lastActivityAt = $latest?->created_at
                     ?? ($conv->messages_max_created_at ? Carbon::parse((string) $conv->messages_max_created_at) : null)
-                    ?? $conv->updated_at
-                    ?? $conv->created_at;
+                                        ?? $conv->created_at;
 
                 $statusLabel = $conv->statusLabelFor($actor);
                 $slaBadges = [];
@@ -191,8 +281,8 @@ final class ConversationGridBuilder
 
                 $partnerKey = $isSupplier ? 'purchasing_officer' : 'supplier_name';
                 $partnerValue = $isSupplier
-                    ? ($conv->purchasingUser?->name ?? '—')
-                    : ($conv->supplierUser?->supplier?->company_name ?? $conv->supplierUser?->name ?? '—');
+                    ? ($conv->purchasingUser?->name ?? 'â€”')
+                    : ($conv->supplierUser?->supplier?->company_name ?? $conv->supplierUser?->name ?? 'â€”');
 
                 $emptyMessageCopy = $isSupplier
                     ? __('supplier.copy.no_messages_sent_yet')
@@ -212,6 +302,7 @@ final class ConversationGridBuilder
                             badges: [['label' => $isPr ? 'PR' : 'PO', 'tone' => $isPr ? 'info' : 'success']],
                         ),
                         $partnerKey => GridCells::text($partnerValue, $partnerValue),
+                        ...self::negotiationCells($conv, $isSupplier, $regionalFormatter),
                         'latest_message' => GridCells::text(
                             raw: $latest?->body,
                             formatted: $latest ? Str::limit((string) $latest->body, 70) : $emptyMessageCopy,
@@ -227,7 +318,7 @@ final class ConversationGridBuilder
                         ),
                         'last_activity' => GridCells::datetime(
                             raw: $lastActivityAt,
-                            formatted: $lastActivityAt ? $regionalFormatter->timestamp($lastActivityAt, 'datetime') : '—',
+                            formatted: $lastActivityAt ? $regionalFormatter->timestamp($lastActivityAt, 'datetime') : 'â€”',
                             subtitle: $lastActivityAt ? $lastActivityAt->copy()->locale(app()->getLocale())->diffForHumans() : null,
                         ),
                         'status' => GridCells::status(
@@ -258,9 +349,9 @@ final class ConversationGridBuilder
     {
         $docSql = self::documentContextSql();
         $docBindings = [PurchaseRequisition::class, PurchaseOrder::class];
-        $unreadSql = self::unreadCountSql();
-        $lastActivitySql = self::lastActivitySql();
-        $latestMessageSql = self::latestMessageSql();
+        $unreadSql = self::unreadCountSql($isSupplier);
+        $lastActivitySql = self::lastActivitySql($isSupplier);
+        $latestMessageSql = self::latestMessageSql($isSupplier);
 
         $partnerColumn = $isSupplier
             ? GridColumn::text(
@@ -307,6 +398,13 @@ final class ConversationGridBuilder
             );
 
         return GridColumnMap::make([
+            ...(NegotiationFeatures::workspaceEnabled() ? [
+                GridColumn::enum('negotiation_status', 'neg.negotiation_status', array_column(NegotiationStatus::cases(), 'value'), sortable: true, filterable: true),
+                GridColumn::enum('turn', 'neg.turn', $isSupplier ? ['BUYER', 'SUPPLIER', 'NONE'] : array_column(NegotiationTurn::cases(), 'value'), sortable: true, filterable: true),
+                GridColumn::number('offer_version', 'neg.offer_version', sortable: true, filterable: true),
+                GridColumn::date('response_due_date', 'neg.response_due_date', sortable: true, filterable: true),
+                GridColumn::number('total_amount', 'neg.total_amount', sortable: true, filterable: true),
+            ] : []),
             GridColumn::text(
                 key: 'document_context',
                 dbColumn: null,
@@ -393,19 +491,19 @@ final class ConversationGridBuilder
         return "COALESCE((SELECT s.company_name FROM suppliers AS s WHERE s.user_id = conversations.supplier_user_id LIMIT 1), (SELECT u.name FROM users AS u WHERE u.id = conversations.supplier_user_id LIMIT 1), '')";
     }
 
-    private static function latestMessageSql(): string
+    private static function latestMessageSql(bool $isSupplier): string
     {
-        return 'SELECT m.body FROM messages AS m WHERE m.conversation_id = conversations.id ORDER BY m.id DESC LIMIT 1';
+        return 'SELECT m.body FROM messages AS m WHERE m.conversation_id = conversations.id'.($isSupplier ? " AND m.visibility = 'external'" : '').' ORDER BY m.id DESC LIMIT 1';
     }
 
-    private static function unreadCountSql(): string
+    private static function unreadCountSql(bool $isSupplier): string
     {
-        return 'SELECT COUNT(*) FROM messages AS m_unread WHERE m_unread.conversation_id = conversations.id AND m_unread.sender_id != ? AND m_unread.read_at IS NULL';
+        return 'SELECT COUNT(*) FROM messages AS m_unread JOIN conversation_participants AS p ON p.conversation_id = m_unread.conversation_id AND p.user_id = ? AND p.removed_at IS NULL WHERE m_unread.conversation_id = conversations.id AND m_unread.sender_id != p.user_id AND m_unread.id > COALESCE(p.last_read_message_id, 0)'.($isSupplier ? " AND m_unread.visibility = 'external'" : '');
     }
 
-    private static function lastActivitySql(): string
+    private static function lastActivitySql(bool $isSupplier): string
     {
-        return 'COALESCE((SELECT MAX(m_last.created_at) FROM messages AS m_last WHERE m_last.conversation_id = conversations.id), conversations.updated_at, conversations.created_at)';
+        return 'COALESCE((SELECT MAX(m_last.created_at) FROM messages AS m_last WHERE m_last.conversation_id = conversations.id'.($isSupplier ? " AND m_last.visibility = 'external'" : '').'), conversations.created_at)';
     }
 
     private static function toneFromLegacyBadge(string $badgeClass): string

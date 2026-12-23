@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 const app = read('resources/js/app.js');
 
 test('page-specific modules are not part of the entry bundle', () => {
-    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'pages/admin-menu-access', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select', 'workbench-360', 'pr-infor-form', 'record-workspace', 'lookup-modal', 'chart-dialog', 'comparison-flush', 'inter-supplier-offer-grid']) {
+    for (const module of ['calendar', 'filter-bar', 'advanced-export', 'dashboard-editor', 'customization-form', 'notification-preferences', 'security-password-form', 'supplier-audit-form', 'psi-form', 'ga-claim-form', 'pages/admin-menu-access', 'regional-sample', 'exchange-rates', 'time-picker', 'quotation-availability-guard', 'grid/adasi-ag-grid', 'grid/adasi-matrix-grid', 'grid/adasi-pr-items-preview', 'quotation-entry-form', 'inter-supplier-comparison', 'table-group-toggles', 'checkbox-range-select', 'workbench-360', 'pr-infor-form', 'record-workspace', 'negotiation/workspace', 'lookup-modal', 'chart-dialog', 'comparison-flush', 'inter-supplier-offer-grid', 'qc-inspection-form', 'finance-invoice-verification', 'profile-avatar-cropper']) {
         assert.doesNotMatch(app, new RegExp(`^import[^\\n]*'\\./${module}(\\.js)?'`, 'm'), `${module} must stay a dynamic import`);
         assert.match(app, new RegExp(`import\\('\\./${module}'\\)`), `${module} must still be loaded where its markup is present`);
     }
@@ -17,7 +17,7 @@ test('gated Alpine components are registered before Alpine starts', () => {
     const awaited = app.indexOf('await Promise.allSettled(pageComponents)');
     const start = app.indexOf('Alpine.start();');
     assert.ok(awaited > 0 && start > awaited, 'the gated imports must be awaited before Alpine.start()');
-    for (const name of ['customizationForm', 'notificationPreferencesForm', 'supplierAuditForm', 'psiForm', 'gaClaimForm', 'gaSettlementForm', 'adminMenuAccess']) {
+    for (const name of ['customizationForm', 'notificationPreferencesForm', 'supplierAuditForm', 'psiForm', 'gaClaimForm', 'gaSettlementForm', 'adminMenuAccess', 'profileAvatarForm']) {
         assert.match(app, new RegExp(`Alpine\\.data\\('${name}', module\\.${name}\\)`));
     }
 });
@@ -56,6 +56,11 @@ test('each marker selector matches the markup that needs the module', () => {
         ['[data-pr-infor-form]', 'resources/views/purchasing/pr/edit.blade.php', 'data-pr-infor-form'],
         ['[data-ui-browse-field], [data-ui-lookup-modal]', 'resources/views/components/ui/browse-field.blade.php', 'data-ui-browse-field'],
         ['[data-record-workspace]', 'resources/views/components/ui/record-workspace.blade.php', 'data-record-workspace'],
+        ['[data-negotiation-workspace]', 'resources/views/conversations/workspace.blade.php', 'data-negotiation-workspace'],
+        ['[data-qc-inspection-form]', 'resources/views/qc/inspections/create.blade.php', 'data-qc-inspection-form'],
+        ['[data-finance-invoice-verification]', 'resources/views/finance/invoices/partials/_verification_workspace.blade.php', 'data-finance-invoice-verification'],
+        ['[data-security-password-form]', 'resources/views/profile/partials/update-password-form.blade.php', 'data-security-password-form'],
+        ['[x-data^="profileAvatarForm"]', 'resources/views/profile/partials/update-profile-avatar-form.blade.php', 'x-data="profileAvatarForm('],
     ];
     for (const [selector, view, markup] of markers) {
         assert.ok(app.includes(selector), `app.js gates on ${selector}`);

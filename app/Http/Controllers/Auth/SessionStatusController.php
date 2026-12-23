@@ -57,10 +57,15 @@ class SessionStatusController extends Controller
                 // A pending MFA code challenge is already in flight; return to the page
                 // the dialog was opened on, never to an external origin.
                 $return = $request->query('return');
-                $pending['intended'] = TwoFactorService::safeIntendedUrl(
-                    $request,
-                    is_string($return) ? $return : (string) ($pending['intended'] ?? ''),
-                );
+                if (is_string($return) && $return !== '') {
+                    $pending['intended'] = TwoFactorService::safeIntendedUrl($request, $return);
+                    $pending['intended_user_id'] = null;
+                } else {
+                    $pending['intended'] = TwoFactorService::safeIntendedUrl(
+                        $request,
+                        (string) ($pending['intended'] ?? ''),
+                    );
+                }
                 $request->session()->put(TwoFactorService::PENDING_LOGIN_KEY, $pending);
                 SessionLifecycle::markSessionMutated($request);
 

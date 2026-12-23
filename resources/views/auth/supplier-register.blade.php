@@ -470,7 +470,7 @@
     <div class="tw:flex tw:items-center tw:gap-2 tw:shrink-0">
         <button
             type="button"
-            class="ui-motion ui-focus-ring tw:px-3 tw:py-1.5 tw:rounded-ui-xs tw:bg-primary tw:text-on-primary tw:text-ui-xs tw:font-semibold tw:hover:brightness-95 tw:active:scale-95"
+            class="ui-motion ui-focus-ring tw:px-3 tw:py-1.5 tw:rounded-ui-xs tw:bg-button-primary tw:text-button-primary-foreground tw:text-ui-xs tw:font-semibold tw:hover:bg-button-primary-hover tw:active:scale-95"
             @click="restoreDraft()"
         >
             {{ __('registration.restore') }}
@@ -1577,7 +1577,7 @@
                 type="button"
                 x-show="step < maxStep"
                 @click="nextStep()"
-                class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-on-primary tw:hover:brightness-95 tw:active:scale-95"
+                class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:scale-95"
             >
                 <span>{{ __('common.actions.continue') }}</span>
                 <x-ui.icon name="arrow-right" size="sm" />
@@ -1588,7 +1588,7 @@
                 type="submit"
                 x-show="step === maxStep"
                 :disabled="!legalDeclaration || isSubmitting"
-                class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-on-primary tw:hover:brightness-95 tw:active:scale-95 tw:disabled:opacity-50 tw:disabled:pointer-events-none"
+                class="ui-motion ui-focus-ring tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-6 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:scale-95 tw:disabled:opacity-50 tw:disabled:pointer-events-none"
             >
                 <template x-if="isSubmitting">
                     <div class="tw:flex tw:items-center tw:gap-2">

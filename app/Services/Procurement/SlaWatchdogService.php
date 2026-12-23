@@ -2,9 +2,12 @@
 
 namespace App\Services\Procurement;
 
+use App\Enums\NegotiationStatus;
+use App\Enums\NegotiationTurn;
 use App\Enums\PoAcknowledgementStatus;
 use App\Models\GaClaim;
 use App\Models\LocalInvoice;
+use App\Models\NegotiationThread;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequisition;
 use App\Models\SlaEscalationLog;
@@ -44,6 +47,7 @@ class SlaWatchdogService
                 'qc_waiting_inspection' => ['reminder' => 0, 'escalation' => 0],
                 'local_invoice_verification_pending' => ['reminder' => 0, 'escalation' => 0],
                 'ga_advance_settlement_overdue' => ['reminder' => 0, 'escalation' => 0],
+                'negotiation_turn_overdue' => ['reminder' => 0, 'escalation' => 0],
             ],
         ];
 
@@ -52,6 +56,7 @@ class SlaWatchdogService
         $this->evaluateQcWaitingInspection($summary);
         $this->evaluateLocalInvoiceVerificationPending($summary);
         $this->evaluateGaAdvanceSettlementOverdue($summary);
+        $this->evaluateNegotiationTurnOverdue($summary);
 
         return $summary;
     }
@@ -415,6 +420,96 @@ class SlaWatchdogService
      *
      * @param  array<string, mixed>  $metadata
      */
+    /**
+     * NEG-14: one reminder to the turn holder and one escalation to the buyer
+     * owner per turn. The stage carries the turn start, so a new turn starts a
+     * new pair, and a rerun of the same turn finds the claimed stage. Finished,
+     * expired and locked (PR cancelled, awarded, PO issued) threads are skipped.
+     *
+     * @param  array{dispatched: int, by_rule: array<string, array{reminder: int, escalation: int}>}  $summary
+     */
+    private function evaluateNegotiationTurnOverdue(array &$summary): void
+    {
+        $ruleKey = 'negotiation_turn_overdue';
+        $config = config("sla_monitors.rules.{$ruleKey}", []);
+        if (! ($config['enabled'] ?? true)) {
+            return;
+        }
+
+        $now = BusinessTime::now();
+        $reminderHours = max(1, (int) ($config['reminder_hours'] ?? 24));
+        $escalationHours = max($reminderHours, (int) ($config['escalation_hours'] ?? 48));
+        $escalationCutoff = $now->subHours($escalationHours);
+
+        NegotiationThread::query()
+            ->with(['purchaseRequisition', 'quotation', 'supplier', 'conversation.purchasingUser', 'conversation.participants.user'])
+            ->whereIn('status', [NegotiationStatus::SUBMITTED->value, NegotiationStatus::COUNTERED->value, NegotiationStatus::PENDING_APPROVAL->value])
+            ->where('turn_started_at', '<=', BusinessTime::toStorage($now->subHours($reminderHours)))
+            ->chunkById(200, function (Collection $threads) use ($ruleKey, $now, $escalationCutoff, &$summary): void {
+                foreach ($threads as $thread) {
+                    if ($thread->effectiveStatus() !== $thread->status || $thread->lockReason() !== null) {
+                        continue;
+                    }
+
+                    $startedAt = $thread->turn_started_at;
+                    $suffix = '@'.$startedAt->getTimestamp();
+                    $hours = (int) floor($startedAt->diffInHours($now, true));
+                    $owner = $thread->conversation?->purchasingUser;
+                    $holders = match ($thread->turn) {
+                        NegotiationTurn::SUPPLIER => collect([$thread->supplier]),
+                        NegotiationTurn::APPROVER => $thread->conversation?->participants
+                            ->filter(fn ($participant) => $participant->user && $participant->user->can('approve', $thread))
+                            ->map(fn ($participant) => $participant->user) ?? collect(),
+                        default => collect([$owner]),
+                    };
+                    $holders = $holders->filter(fn ($user) => $user instanceof User && $user->isAuthenticationEligible()
+                        && ($user->isPurchasing() || $user->isImportEligible())
+                        && ($thread->conversation === null || $thread->conversation->activeParticipant($user) !== null))->unique('id')->values();
+                    $pr = $thread->purchaseRequisition;
+                    $params = ['pr_number' => $pr?->pr_number ?? '-', 'hours' => $hours];
+                    $meta = ['negotiation_thread_id' => $thread->id, 'turn' => $thread->turn->value, 'turn_started_at' => $startedAt->toIso8601String()];
+                    $data = ['quotation_id' => $thread->quotation_id, 'pr_id' => $thread->pr_id, 'category' => NotificationCategory::QUOTATION, 'domain' => 'import'];
+
+                    if ($holders->isNotEmpty() && $this->claimEscalationStage($ruleKey, NegotiationThread::class, (int) $thread->id, SlaEscalationLog::STAGE_REMINDER.$suffix, $holders->first()->id, strtolower($thread->turn->value), $meta)) {
+                        $this->notifications->send(
+                            $holders,
+                            'sla.negotiation_turn_overdue.reminder',
+                            "sla.{$ruleKey}.reminder.{$thread->id}{$suffix}",
+                            'negotiation_flow.sla.reminder_title',
+                            'negotiation_flow.sla.reminder_body',
+                            $thread->turn === NegotiationTurn::SUPPLIER
+                                ? route('supplier.quotations.show', $thread->quotation, false)
+                                : route('purchasing.quotations.show', $thread->quotation, false),
+                            'clock',
+                            $data,
+                            $params,
+                        );
+                        $summary['dispatched']++;
+                        $summary['by_rule'][$ruleKey]['reminder']++;
+                    }
+
+                    if ($owner instanceof User && $owner->isPurchasing() && $owner->isAuthenticationEligible()
+                        && $thread->conversation?->activeParticipant($owner) !== null && $startedAt->lte($escalationCutoff)
+                        && $this->claimEscalationStage($ruleKey, NegotiationThread::class, (int) $thread->id, SlaEscalationLog::STAGE_ESCALATION.$suffix, $owner->id, 'purchasing', $meta)) {
+                        $this->notifications->send(
+                            $owner,
+                            'sla.negotiation_turn_overdue.escalation',
+                            "sla.{$ruleKey}.escalation.{$thread->id}{$suffix}",
+                            'negotiation_flow.sla.escalation_title',
+                            'negotiation_flow.sla.escalation_body',
+                            route('purchasing.quotations.show', $thread->quotation, false),
+                            'alert-triangle',
+                            $data,
+                            $params,
+                            ['turn' => 'negotiation_flow.sla.turn_'.strtolower($thread->turn->value)],
+                        );
+                        $summary['dispatched']++;
+                        $summary['by_rule'][$ruleKey]['escalation']++;
+                    }
+                }
+            });
+    }
+
     private function claimEscalationStage(
         string $ruleKey,
         string $subjectType,

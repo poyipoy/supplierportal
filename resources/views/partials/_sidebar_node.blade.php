@@ -111,11 +111,11 @@
 
             @if($badgeKey === 'chat')
                 <x-slot:trailing>
-                    <span class="chat-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:bg-error tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-error-foreground {{ ($sidebarChatCount ?? 0) > 0 ? '' : 'tw:hidden' }}" aria-label="{{ __('navigation.unread_chats', ['count' => $sidebarChatCount ?? 0]) }}" data-locale-ignore>{{ $sidebarChatCount ?? 0 }}</span>
+                    <span class="chat-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:bg-badge-danger tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-badge-danger-foreground {{ ($sidebarChatCount ?? 0) > 0 ? '' : 'tw:hidden' }}" aria-label="{{ __('navigation.unread_chats', ['count' => $sidebarChatCount ?? 0]) }}" data-locale-ignore>{{ $sidebarChatCount ?? 0 }}</span>
                 </x-slot:trailing>
             @elseif($badgeKey === 'supplier_audit' && ($supplierAuditPending ?? null))
                 <x-slot:trailing>
-                    <span class="chat-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-1.5 tw:text-ui-xs tw:font-semibold {{ $supplierAuditPending->isLate() ? 'tw:bg-error tw:text-error-foreground' : 'tw:bg-primary tw:text-primary-foreground' }}" data-supplier-audit-badge aria-hidden="true">1</span>
+                    <span class="chat-badge tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:px-1.5 tw:text-ui-xs tw:font-semibold {{ $supplierAuditPending->isLate() ? 'tw:bg-badge-danger tw:text-badge-danger-foreground' : 'tw:bg-button-primary tw:text-button-primary-foreground' }}" data-supplier-audit-badge aria-hidden="true">1</span>
                 </x-slot:trailing>
             @elseif($badgeKey === 'dept_head_pending' && ($deptHeadPendingCount ?? 0) > 0)
                 <x-slot:trailing>

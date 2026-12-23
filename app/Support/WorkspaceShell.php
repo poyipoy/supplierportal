@@ -58,11 +58,18 @@ class WorkspaceShell
         'session.reconnect',
         'session.reauth',
         'profile.workspace-shortcuts.update',
+        'profile.theme.update',
         'profile.print-defaults.*',
+        'profile.avatar.*',
+        'users.avatar.show',
         'context-panel.*',
         'conversations.drawer.*',
         'conversations.unread-count',
         'conversations.messages.*',
+        'conversations.participants.*',
+        'conversations.attachments.*',
+        'supplier.conversations.start',
+        'negotiations.*',
         'notifications.summary',
         'notifications.unread-count',
         'export-presets.*',
@@ -70,6 +77,7 @@ class WorkspaceShell
         'exports.download',
         'exports.status',
         'exports.search-suggestions',
+        'exports.document-lookup',
         'attachments.*',
         'local-invoice-documents.*',
         'ga-claim-documents.*',
@@ -364,10 +372,12 @@ class WorkspaceShell
                     try {
                         $decodedCtx = PortalContextCodec::decodeScv2Payload($rawCtx, allowResource: true);
                         if ($decodedCtx['type'] === PortalContextCodec::TYPE_RESOURCE) {
-                            return null;
+                            $resolvedResource = PortalContextCodec::resolveResource($probe, $user);
+
+                            return (string) $resolvedResource['internalUrl'];
                         }
                     } catch (\Throwable) {
-                        // Fall through to safe authenticated dashboard fallback when context is invalid.
+                        return null;
                     }
                 }
                 try {
@@ -660,7 +670,6 @@ class WorkspaceShell
             'purchasing.reports.index' => __('navigation.report'),
             'qc.dashboard' => __('navigation.dashboard'),
             'qc.inspections.index' => __('navigation.qc_inspection'),
-            'qc.claims.index' => __('navigation.claim_vouchers'),
             'supplier.dashboard' => __('navigation.dashboard'),
             'supplier.outstanding-materials.index' => __('navigation.outstanding_materials'),
             'supplier.quotations.index' => __('navigation.quotation_period'),
@@ -675,7 +684,7 @@ class WorkspaceShell
             'supplier.company-profile.show' => __('navigation.company_profile'),
             'profile.edit' => __('navigation.profile'),
             'profile.customization' => __('navigation.customization'),
-            'profile.notifications' => __('common.notification.title'),
+            'profile.notifications' => __('navigation.notification_settings'),
             'notifications.index' => __('common.notification.title'),
         ];
     }
@@ -1275,7 +1284,6 @@ class WorkspaceShell
             'addedFavoriteAnnouncement' => __('navigation.workspace_shell.added_favorite_announcement'),
             'emptyFavorites' => __('navigation.workspace_shell.empty_favorites'),
             'emptyBookmarks' => __('navigation.workspace_shell.empty_bookmarks'),
-            'emptyFrequent' => __('navigation.workspace_shell.empty_frequent'),
             'cancel' => __('common.actions.cancel'),
             'minimizePane' => __('navigation.workspace_shell.minimize_pane'),
             'expandPane' => __('navigation.workspace_shell.expand_pane'),
@@ -1340,6 +1348,11 @@ class WorkspaceShell
             'clearRecentlyClosed' => __('navigation.workspace_shell.clear_recently_closed'),
             'reopenedAnnouncement' => __('navigation.workspace_shell.reopened_announcement'),
             'closedAnnouncement' => __('navigation.workspace_shell.closed_announcement'),
+            'leaveDirtyTitle' => __('navigation.workspace_shell.leave_dirty_title'),
+            'leaveDirtyConfirm' => __('navigation.workspace_shell.leave_dirty_confirm'),
+            'leaveDirtyAction' => __('navigation.workspace_shell.leave_dirty_action'),
+            'logoutDirtyConfirm' => __('navigation.workspace_shell.logout_dirty_confirm'),
+            'logoutDirtyAction' => __('navigation.workspace_shell.logout_dirty_action'),
         ];
     }
 

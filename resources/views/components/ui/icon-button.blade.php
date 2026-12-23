@@ -15,7 +15,7 @@
         'outline-primary' => 'tw:border-primary-text tw:bg-surface tw:text-primary-text tw:hover:bg-primary-container tw:hover:text-primary-container-foreground tw:active:bg-primary-container tw:active:brightness-95',
         'secondary' => 'tw:border-outline-variant tw:bg-secondary-container tw:text-secondary-container-foreground tw:hover:brightness-95 tw:active:brightness-90',
         'secondary-outline' => 'tw:border-outline-strong tw:bg-surface tw:text-on-surface tw:hover:bg-surface-container tw:hover:text-on-surface tw:active:bg-surface-high',
-        'primary' => 'tw:border-transparent tw:bg-primary tw:text-primary-foreground tw:hover:brightness-95 tw:active:brightness-90',
+        'primary' => 'tw:border-transparent tw:bg-button-primary tw:text-button-primary-foreground tw:hover:bg-button-primary-hover tw:active:brightness-95',
         'danger' => 'tw:border-transparent tw:bg-error-container tw:text-error-container-foreground tw:hover:brightness-95 tw:active:brightness-90',
         'warning-outline' => 'tw:border-warning-container-foreground tw:bg-surface tw:text-warning-container-foreground tw:hover:bg-warning-container tw:active:bg-warning-container tw:active:brightness-95',
         'success-outline' => 'tw:border-success-container-foreground tw:bg-surface tw:text-success-container-foreground tw:hover:bg-success-container tw:active:bg-success-container tw:active:brightness-95',
@@ -40,9 +40,8 @@
     <a
         @if(!$disabled) href="{{ $href }}" @endif
         aria-label="{{ $label }}"
-        title="{{ $label }}"
         @if($disabled) aria-disabled="true" tabindex="-1" @endif
-        {{ $attributes->class([$classes]) }}
+        {{ $attributes->merge(['data-ui-tooltip' => $label])->class([$classes]) }}
     >
         @isset($visual)
             {{ $visual }}
@@ -56,9 +55,8 @@
     <button
         type="{{ $type }}"
         aria-label="{{ $label }}"
-        title="{{ $label }}"
         @disabled($disabled)
-        {{ $attributes->class([$classes]) }}
+        {{ $attributes->merge(['data-ui-tooltip' => $label])->class([$classes]) }}
     >
         @isset($visual)
             {{ $visual }}

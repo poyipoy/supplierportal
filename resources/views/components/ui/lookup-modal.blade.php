@@ -22,6 +22,7 @@
         'loading' => __('table.lookup.loading'),
         'empty' => __('table.lookup.empty'),
         'error' => __('table.lookup.error'),
+        'rate_limited' => __('table.lookup.rate_limited'),
         'records_summary' => __('table.lookup.records_summary'),
         'selected_count' => __('table.selection.selected_count'),
         'filter_active' => __('table.lookup.filter_active'),

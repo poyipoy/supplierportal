@@ -11,8 +11,8 @@ export const DEFAULT_STEP_INTERVAL_MS = 220;
 export const DEFAULT_MAX_PINNED_SESSIONS = 8;
 export const DEFAULT_MAX_RECENTLY_CLOSED = 10;
 
-const DOWNLOAD_BINARY_SUFFIX_RE = /(\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/drafts\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|import-template|\/import\/(?:po|gr)\/template$|\/imports\/[^/]+\/errors\/download$|\/benchmark\/template$)/i;
-const TOP_LEVEL_SUFFIX_RE = /(\/login|\/logout|\/confirm-password|\/forgot-password|\/two-factor-challenge|\/oauth\/|\/sso\/|\/profile\/security|\/profile\/two-factor|\/supplier-context|\/admin\/users\/create|\/admin\/users\/[^/]+\/edit|\/finance\/vendor-master\/[^/]+\/payment-term|\/verify-receipt\/|\/supplier\/register|\/supplier\/registration|\/locale\/|\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/drafts\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|\/print$|import-template|\/import\/(?:po|gr)\/template$|\/imports\/[^/]+\/errors\/download$|\/benchmark\/template$)/i;
+const DOWNLOAD_BINARY_SUFFIX_RE = /(\/profile\/avatar$|\/users\/[^/]+\/avatar$|\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/drafts\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|import-template|\/import\/(?:po|gr)\/template$|\/imports\/[^/]+\/errors\/download$|\/benchmark\/template$)/i;
+const TOP_LEVEL_SUFFIX_RE = /(\/profile\/avatar$|\/users\/[^/]+\/avatar$|\/admin\/negotiation-settings(?:\/|$)|\/login|\/logout|\/confirm-password|\/forgot-password|\/two-factor-challenge|\/oauth\/|\/sso\/|\/profile\/security|\/profile\/two-factor|\/supplier-context|\/admin\/users\/create|\/admin\/users\/[^/]+\/edit|\/finance\/vendor-master\/[^/]+\/payment-term|\/verify-receipt\/|\/supplier\/register|\/supplier\/registration|\/locale\/|\/exports\/[^/]+\/download|\/shared\/pdf\/|\/attachments\/|\/local-invoice-documents\/|\/supplier-master-documents\/|\/ga-claim-documents\/|\/supplier-registrations\/[^/]+\/documents\/|\/payment-vouchers\/[^/]+\/documents\/|\/drafts\/[^/]+\/documents\/|\/export-presets(?:\/|$)|\/export(?:\/|$)|\/receipt\/print$|\/print$|import-template|\/import\/(?:po|gr)\/template$|\/imports\/[^/]+\/errors\/download$|\/benchmark\/template$)/i;
 const UUID_SEGMENT_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NON_MUTATING_POST_SUFFIX_RE = /(\/material-calculations\/(?:totals|preview)|\/import-preview|\/import\/(?:po|gr)\/preview|\/export-form|\/revalidate)$/i;
 
@@ -47,8 +47,14 @@ export function isNonMutatingPostUrl(rawUrl, origin = (typeof window !== 'undefi
 
 export function isDownloadOrBinaryUrl(rawUrl, origin = (typeof window !== 'undefined' ? window.location.origin : 'http://localhost')) {
     if (!isSameOriginUrl(rawUrl, origin)) return false;
-    const pathname = normalizePathname(rawUrl, origin);
-    return DOWNLOAD_BINARY_SUFFIX_RE.test(pathname);
+    try {
+        const parsed = new URL(rawUrl, origin);
+        const pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+        if (DOWNLOAD_BINARY_SUFFIX_RE.test(pathname)) return true;
+        return /\/print$/i.test(pathname) && parsed.searchParams.has('download');
+    } catch {
+        return false;
+    }
 }
 
 export function safeWebUrl(rawUrl, origin = 'http://localhost') {
@@ -103,6 +109,25 @@ export function canonicalizeUrl(rawUrl, origin = 'http://localhost') {
     return stripEmbedParam(rawUrl, origin);
 }
 
+export function isPortalPagePath(rawUrl, origin = 'http://localhost', pathPrefix = '') {
+    if (!isSameOriginUrl(rawUrl, origin)) return false;
+
+    const parsed = new URL(rawUrl, origin);
+    const normalizedPath = parsed.pathname.replace(/\/+$/, '') || '/';
+    const strippedPrefix = String(pathPrefix || '').trim().replace(/^\/+|\/+$/g, '');
+    const normalizedPrefix = strippedPrefix !== '' ? `/${strippedPrefix}` : '';
+    if (normalizedPath === '/' || (normalizedPrefix !== '' && normalizedPath === normalizedPrefix)) {
+        return false;
+    }
+
+    const relativePath = normalizedPrefix !== '' && normalizedPath.startsWith(`${normalizedPrefix}/`)
+        ? normalizedPath.slice(normalizedPrefix.length)
+        : normalizedPath;
+    const singleSegment = relativePath.startsWith('/') ? relativePath.slice(1) : relativePath;
+
+    return singleSegment !== '' && !singleSegment.includes('/') && UUID_SEGMENT_RE.test(singleSegment);
+}
+
 export function isTopLevelOnlyUrl(rawUrl, origin = 'http://localhost', pathPrefix = '') {
     if (!isSameOriginUrl(rawUrl, origin)) return false;
 
@@ -121,8 +146,7 @@ export function isTopLevelOnlyUrl(rawUrl, origin = 'http://localhost', pathPrefi
         return true;
     }
 
-    const singleSegment = relativePath.startsWith('/') ? relativePath.slice(1) : relativePath;
-    if (singleSegment !== '' && !singleSegment.includes('/') && UUID_SEGMENT_RE.test(singleSegment)) {
+    if (isPortalPagePath(rawUrl, origin, pathPrefix)) {
         const rawFavoriteContext = parsed.searchParams.get('favoriteContext');
         if (rawFavoriteContext) {
             const decoded = decodeScv2Payload(rawFavoriteContext, { allowResource: true });
@@ -2253,6 +2277,34 @@ function sanitizeUsageMapEntries(rawUsage, { origin = 'http://localhost', pathPr
     return clean;
 }
 
+export const SHORTCUTS_USAGE_LIMIT = 50;
+
+/**
+ * Bound a Frequently Used usage map to the server contract (`usage` max 50 entries).
+ * Evicts the least-used entry first (oldest `lastUsedAt` breaks ties) and never evicts `keepPath`,
+ * so a module that was just opened cannot drop itself out of the map while the map is full.
+ * Returns the same object when it is already within the limit.
+ */
+export function capUsageMap(usage, { limit = SHORTCUTS_USAGE_LIMIT, keepPath = null } = {}) {
+    if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return {};
+    const keys = Object.keys(usage);
+    if (keys.length <= limit) return usage;
+
+    const evictable = keys
+        .filter((key) => key !== keepPath)
+        .sort((a, b) => {
+            const countDelta = Number(usage[a]?.count || 0) - Number(usage[b]?.count || 0);
+            if (countDelta !== 0) return countDelta;
+            return Number(usage[a]?.lastUsedAt || 0) - Number(usage[b]?.lastUsedAt || 0);
+        });
+    const drop = new Set(evictable.slice(0, keys.length - limit));
+    const capped = {};
+    for (const key of keys) {
+        if (!drop.has(key)) capped[key] = usage[key];
+    }
+    return capped;
+}
+
 function sanitizeFavoritesPathList(rawFavorites, { origin = 'http://localhost', pathPrefix = '', limit = 50 } = {}) {
     if (!Array.isArray(rawFavorites)) return [];
     const seen = new Set();
@@ -2787,4 +2839,108 @@ export function resolveSidebarContextMenuItems({
     }
 
     return sections;
+}
+
+/**
+ * Formats confirmation dialog copy when leaving or signing out of the Workspace Shell
+ * while one or more embedded module tabs have unsaved changes.
+ */
+export function formatDirtyExitConfirm({ dirtyFrames = [], mode = 'leave', i18n = {} } = {}) {
+    const list = Array.isArray(dirtyFrames) ? dirtyFrames : [];
+    const count = list.length;
+    if (count === 0) return null;
+
+    const titles = list
+        .map((frame) => String(frame?.title || '').trim())
+        .filter((title) => title !== '');
+    const preview = titles.slice(0, 3).join(', ');
+    const overflow = titles.length > 3 ? ` (+${titles.length - 3})` : '';
+    const sessionList = preview ? `${preview}${overflow}` : String(count);
+
+    const isLogout = mode === 'logout';
+    const template = isLogout
+        ? (i18n.logoutDirtyConfirm || ':count open session(s) have unsaved changes (:sessions). Signing out now will discard them. Sign out anyway?')
+        : (i18n.leaveDirtyConfirm || ':count open session(s) have unsaved changes (:sessions). Leaving this workspace now will discard them. Continue?');
+
+    return {
+        title: i18n.leaveDirtyTitle || i18n.unsavedBadge || 'Unsaved changes in open sessions',
+        text: template
+            .replace(':count', String(count))
+            .replace(':sessions', sessionList),
+        confirmButtonText: isLogout
+            ? (i18n.logoutDirtyAction || 'Sign out anyway')
+            : (i18n.leaveDirtyAction || 'Leave anyway'),
+        cancelButtonText: i18n.cancel || 'Cancel',
+    };
+}
+
+/**
+ * Forward a negotiation realtime signal to every live mounted same-origin workspace iframe,
+ * skipping detached, closed, null, or inaccessible cross-origin frames without throwing.
+ */
+export function forwardSignalToFrames(framesIterable, signal, FallbackCustomEvent = null) {
+    if (!signal || typeof signal !== 'object' || !framesIterable) return 0;
+
+    const list = typeof framesIterable.values === 'function'
+        ? Array.from(framesIterable.values())
+        : Array.from(framesIterable);
+
+    let delivered = 0;
+    for (const iframe of list) {
+        try {
+            if (!iframe || iframe.isConnected === false) continue;
+            const childWin = iframe.contentWindow;
+            if (!childWin || childWin.closed) continue;
+
+            const EventCtor = typeof childWin.CustomEvent === 'function'
+                ? childWin.CustomEvent
+                : (typeof FallbackCustomEvent === 'function' ? FallbackCustomEvent : CustomEvent);
+            if (typeof EventCtor !== 'function') continue;
+
+            childWin.dispatchEvent(new EventCtor('adasi:negotiation-signal', { detail: signal }));
+            delivered += 1;
+        } catch {
+            // Skip detached or inaccessible iframes without interrupting remaining frames.
+        }
+    }
+
+    return delivered;
+}
+
+/**
+ * Forward the shell's realtime signal connection state to every live mounted same-origin
+ * workspace iframe, skipping detached, closed, null, or inaccessible frames without throwing.
+ */
+export function forwardSignalStateToFrames(framesIterable, stateDetail, FallbackCustomEvent = null) {
+    if (!stateDetail || typeof stateDetail !== 'object' || !framesIterable) return 0;
+
+    const payload = {
+        connected: Boolean(stateDetail.connected),
+        state: typeof stateDetail.state === 'string' ? stateDetail.state : null,
+    };
+
+    const list = typeof framesIterable.values === 'function'
+        ? Array.from(framesIterable.values())
+        : Array.from(framesIterable);
+
+    let delivered = 0;
+    for (const iframe of list) {
+        try {
+            if (!iframe || iframe.isConnected === false) continue;
+            const childWin = iframe.contentWindow;
+            if (!childWin || childWin.closed) continue;
+
+            const EventCtor = typeof childWin.CustomEvent === 'function'
+                ? childWin.CustomEvent
+                : (typeof FallbackCustomEvent === 'function' ? FallbackCustomEvent : CustomEvent);
+            if (typeof EventCtor !== 'function') continue;
+
+            childWin.dispatchEvent(new EventCtor('adasi:negotiation-signal-state', { detail: payload }));
+            delivered += 1;
+        } catch {
+            // Skip detached or inaccessible iframes without interrupting remaining frames.
+        }
+    }
+
+    return delivered;
 }

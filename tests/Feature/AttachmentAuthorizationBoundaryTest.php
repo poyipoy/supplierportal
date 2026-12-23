@@ -6,6 +6,7 @@ use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\LocalPurchaseOrder;
 use App\Models\Message;
+use App\Models\PurchaseRequisition;
 use App\Models\SupplierAudit;
 use App\Models\SupplierOverpaymentRefund;
 use App\Models\User;
@@ -21,8 +22,13 @@ class AttachmentAuthorizationBoundaryTest extends TestCase
     {
         $member = User::factory()->create(['role' => 'purchasing']);
         $supplier = User::factory()->create();
-        $conversation = new Conversation(['purchasing_user_id' => $member->id, 'supplier_user_id' => $supplier->id]);
-        $message = (new Message)->setRelation('conversation', $conversation);
+        $conversation = Conversation::create([
+            'conversable_type' => PurchaseRequisition::class,
+            'conversable_id' => 1,
+            'purchasing_user_id' => $member->id,
+            'supplier_user_id' => $supplier->id,
+        ]);
+        $message = $conversation->messages()->create(['sender_id' => $member->id, 'body' => 'Document']);
         $attachment = (new Attachment(['attachable_type' => Message::class]))->setRelation('attachable', $message);
         $policy = app(AttachmentPolicy::class);
 

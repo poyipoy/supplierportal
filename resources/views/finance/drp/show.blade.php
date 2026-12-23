@@ -25,8 +25,6 @@
     storage-key="finance.drp"
     variant="split"
     :default-ratio="34"
-    :min-ratio="22"
-    :max-ratio="58"
     :bottom-tabs="$bottomTabs"
     bottom-active="drp-lines"
 >

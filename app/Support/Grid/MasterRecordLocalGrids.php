@@ -42,12 +42,12 @@ final class MasterRecordLocalGrids
                 id: (string) $doc->getRouteKey(),
                 cells: [
                     'document_type' => GridCells::text((string) $doc->document_type, $typeLabel),
-                    'file_name' => GridCells::link((string) $doc->original_filename, $url, target: '_blank'),
+                    'file_name' => GridCells::link((string) $doc->original_filename, $url),
                     'file_size' => GridCells::number((int) $doc->file_size, number_format(((int) $doc->file_size) / 1024, 1).' KB', 0),
                     'uploaded_at' => GridCells::datetime($doc->created_at, formatted: $doc->created_at ? $formatter->timestamp($doc->created_at, 'datetime_comma') : '—'),
                 ],
                 actions: [
-                    GridAction::make(key: 'detail', label: __('local_invoice.actions.download'), url: $url, primary: true, icon: 'download', target: '_blank'),
+                    GridAction::make(key: 'detail', label: __('local_invoice.actions.download'), url: $url, primary: true, icon: 'download'),
                 ],
                 mmtRef: (string) $doc->original_filename,
             );

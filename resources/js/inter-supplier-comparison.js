@@ -75,7 +75,7 @@ const interSupplierChart = (function() {
                 : chartData.labels[index] + ' ' + chartData.datasets[best].label + ' ' + format(prices[best][index])))
             .filter(Boolean);
 
-        return items.length ? i18n.summary.replace(':items', items.join('; ')) : '';
+        return items.length ? i18n.summary.replace(':items', items.join(', ')) : '';
     }
 
     function build(chartData, options) {

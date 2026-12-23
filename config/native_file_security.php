@@ -20,6 +20,7 @@ return [
         'mtc' => $profile(5 * $mib, $documents),
         'shipment' => $profile(10 * $mib, array_diff($office, ['xls'])),
         'qc' => $profile(10 * $mib, ['jpg', 'jpeg', 'png']),
+        'profile_avatar' => $profile(2 * $mib, ['jpg', 'jpeg', 'png']),
         'claim' => $profile(10 * $mib, array_diff($office, ['xls'])),
         'chat' => $profile(10 * $mib, $office),
         'refund' => $profile(10 * $mib, $documents),
@@ -29,7 +30,8 @@ return [
         'po_zip_pdf' => $profile(100 * $mib, ['pdf']),
         'po_zip' => $profile(20 * $mib, ['zip']),
         'spreadsheet_preview' => $profile(10 * $mib, ['xlsx', 'xls', 'csv']),
-        'spreadsheet_import' => $profile(10 * $mib, ['xlsx', 'xls', 'csv']),
+        // Infor CSV is uncompressed, so the same 70,000 rows need a larger file than XLSX.
+        'spreadsheet_import' => $profile(10 * $mib, ['xlsx', 'xls', 'csv']) + ['max_bytes_by_extension' => ['csv' => 25 * $mib]],
         'employee_spreadsheet' => $profile(50 * $mib, ['xlsx', 'xls', 'csv']),
     ],
     'zip' => [

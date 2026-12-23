@@ -39,19 +39,7 @@
 @endphp
 
 <div class="tw:grid tw:gap-3"@if($reopenModalId) data-reopen-department-modal="{{ $reopenModalId }}"@endif>
-    <x-ui.grid-page-title :title="__('departments.title')">
-        @if($errors->any())
-            <x-slot:status>
-                <x-ui.alert tone="error" band :title="__('js.async_form.errors_title')">
-                    <ul class="tw:m-0 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
-                        @foreach($errors->all() as $err)
-                            <li>{{ $err }}</li>
-                        @endforeach
-                    </ul>
-                </x-ui.alert>
-            </x-slot:status>
-        @endif
-    </x-ui.grid-page-title>
+    <x-ui.grid-page-title :title="__('departments.title')" />
 
     <x-ui.ag-grid
         id="departmentsGrid"
@@ -60,6 +48,7 @@
         drill-action="detail"
         :title="__('departments.title')"
         :data-url="route($resolvedPrefix.'.grid-data')"
+        :inline-edit-url="\App\Support\PortalPath::routePath($resolvedPrefix.'.inline-update', [], request())"
         :views-endpoint="$tableViewPayload['views_endpoint']"
         :initial-view="$tableViewPayload['initial_view']"
         :saved-views="$tableViewPayload['saved_views']"

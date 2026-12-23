@@ -14,6 +14,9 @@
     $showMtc = $quotation->items->contains(fn ($item) => $item->attachments->isNotEmpty());
     // Purchasing-only reference column; Est. IDR is redundant for IDR quotations.
     $showRef = isset($referencePrices);
+    $showReferenceSourceLinks = (bool) ($showReferenceSourceLinks ?? true);
+    // PO-source dialogs are collected here and printed after the table (a <dialog> must not sit in a <td>).
+    $sourceDialogs = new \ArrayObject;
     $showIdr = ! $isIdr;
     $showAward = (bool) ($showAward ?? false);
     $trailingCols = 2 + ($showMtc ? 1 : 0) + ($showAward ? 1 : 0);
@@ -124,7 +127,7 @@
                     <td class="tw:text-center tw:text-on-surface-variant">—</td>
                     @if($showMtc)<td rowspan="2" class="tw:text-center">
                         @forelse($item->attachments as $attachment)
-                            <x-ui.icon-button :href="route('attachments.show', $attachment)" icon="paperclip" :label="__('common.closure.attachment_open', ['name' => $attachment->file_name])" size="sm" target="_blank" />
+                            <x-ui.icon-button :href="route('attachments.show', $attachment)" icon="paperclip" :label="__('common.closure.attachment_open', ['name' => $attachment->file_name])" size="sm" data-pdf-preview />
                         @empty
                             <span class="tw:text-on-surface-variant">—</span>
                         @endforelse
@@ -209,12 +212,17 @@
                                             </div>
                                         @endif
 
-                                        @include('procurement._reference_source_list', [
-                                            'mainSources' => $mainSources,
-                                            'altSources' => $altSources,
-                                            'fmt' => $fmt,
-                                            'fmtPrice' => $fmtPrice,
-                                        ])
+                                        @if($showReferenceSourceLinks)
+                                            @include('procurement._reference_source_list', [
+                                                'mainSources' => $mainSources,
+                                                'altSources' => $altSources,
+                                                'fmt' => $fmt,
+                                                'fmtPrice' => $fmtPrice,
+                                                'dialogKey' => $item->id,
+                                                'material' => $prItem?->material_name,
+                                                'dialogSink' => $sourceDialogs,
+                                            ])
+                                        @endif
                                     </div>
                                 @else
                                     <span class="tw:text-on-surface-variant">—</span>
@@ -284,3 +292,4 @@
         </tfoot>
     </table>
 </x-ui.data-table>
+{!! implode('', $sourceDialogs->getArrayCopy()) !!}

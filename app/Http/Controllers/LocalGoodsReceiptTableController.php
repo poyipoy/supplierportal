@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LocalGoodsReceipt;
 use App\Models\LocalPurchaseOrder;
+use App\Services\LocalInvoice\LocalProcurementMasterService;
 use App\Services\RegionalDisplayFormatter;
 use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
@@ -11,6 +12,9 @@ use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
 use App\Support\Grid\GridEloquentFilters;
 use App\Support\Grid\GridFilterCriterion;
+use App\Support\Grid\GridInlineBatch;
+use App\Support\Grid\GridInlineConflictException;
+use App\Support\Grid\GridInlineVersion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
@@ -20,9 +24,13 @@ use App\Support\PurchasingNavigation;
 use App\Support\StatusHelper;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class LocalGoodsReceiptTableController extends Controller
 {
@@ -98,6 +106,116 @@ class LocalGoodsReceiptTableController extends Controller
                 $canRestoreGr,
             ),
         );
+    }
+
+    public function inlineUpdate(
+        Request $request,
+        LocalPurchaseOrder $purchaseOrder,
+        LocalProcurementMasterService $master,
+        RegionalDisplayFormatter $formatter,
+    ): JsonResponse {
+        Gate::authorize('manage', $purchaseOrder);
+
+        $routeName = (string) $request->route()?->getName();
+        $prefix = str_starts_with($routeName, 'purchasing.')
+            ? 'purchasing.local-procurement'
+            : 'finance.local-procurement';
+        $invoiceRoute = $prefix === 'purchasing.local-procurement'
+            ? 'purchasing.local-invoices.show'
+            : 'finance.invoices.show';
+
+        $entries = GridInlineBatch::parse(
+            $request,
+            ['gr_number', 'gr_date', 'description', 'qty', 'uom'],
+            GridInlineBatch::ID_HASHID,
+        );
+
+        return GridInlineBatch::execute($entries, function (array $entry) use (
+            $request,
+            $purchaseOrder,
+            $master,
+            $formatter,
+            $prefix,
+            $invoiceRoute,
+        ): array {
+            /** @var LocalPurchaseOrder $po */
+            $po = LocalPurchaseOrder::query()->whereKey($purchaseOrder->id)->lockForUpdate()->firstOrFail();
+
+            /** @var LocalGoodsReceipt|null $gr */
+            $gr = $po->goodsReceipts()
+                ->with(['currentInvoice', 'latestGrAttachment'])
+                ->whereKey($entry['modelId'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $gr instanceof LocalGoodsReceipt) {
+                throw new ModelNotFoundException;
+            }
+
+            $canRestoreGr = $po->status === 'OPEN' && Gate::allows('restoreGoodsReceipt', $po);
+            $snapshot = self::inlineSnapshot($gr);
+            if (! GridInlineVersion::matches($entry['version'], $gr, $snapshot)) {
+                throw new GridInlineConflictException(
+                    __('table.inline.conflict_message'),
+                    self::mapGrRow($gr, $po, $request, $formatter, false, $prefix, $invoiceRoute, $canRestoreGr),
+                );
+            }
+
+            if ($gr->status !== LocalGoodsReceipt::STATUS_AVAILABLE) {
+                throw ValidationException::withMessages([
+                    'gr_number' => [__('local_procurement.validation.gr_edit_available')],
+                ]);
+            }
+
+            $changes = $entry['changes'];
+            $candidate = [
+                'gr_number' => array_key_exists('gr_number', $changes)
+                    ? trim((string) ($changes['gr_number'] ?? ''))
+                    : $snapshot['gr_number'],
+                'gr_date' => array_key_exists('gr_date', $changes)
+                    ? trim((string) ($changes['gr_date'] ?? ''))
+                    : $snapshot['gr_date'],
+                'description' => array_key_exists('description', $changes)
+                    ? (($desc = trim((string) ($changes['description'] ?? ''))) === '' ? null : $desc)
+                    : $snapshot['description'],
+                'qty' => array_key_exists('qty', $changes)
+                    ? trim((string) ($changes['qty'] ?? ''))
+                    : $snapshot['qty'],
+                'uom' => array_key_exists('uom', $changes)
+                    ? LocalGoodsReceipt::normalizeUom($changes['uom'])
+                    : $snapshot['uom'],
+            ];
+
+            $validated = Validator::make($candidate, [
+                'gr_number' => ['required', 'string', 'max:100'],
+                'gr_date' => ['required', 'date_format:Y-m-d'],
+                'qty' => ['required', 'numeric', 'gt:0', 'regex:'.LocalGoodsReceipt::QUANTITY_PATTERN],
+                'uom' => ['required', Rule::in(LocalGoodsReceipt::UOMS)],
+                'description' => ['nullable', 'string', 'max:2000'],
+            ])->validate();
+
+            $updated = $master->updateGoodsReceipt($request->user(), $gr, [
+                ...$validated,
+                'notes' => $gr->notes,
+            ]);
+            $updated->load(['currentInvoice', 'latestGrAttachment']);
+
+            return self::mapGrRow($updated, $po, $request, $formatter, false, $prefix, $invoiceRoute, $canRestoreGr);
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function inlineSnapshot(LocalGoodsReceipt $gr): array
+    {
+        return [
+            'gr_number' => (string) $gr->gr_number,
+            'gr_date' => $gr->gr_date?->format('Y-m-d') ?? '',
+            'description' => $gr->description,
+            'qty' => $gr->qty !== null ? (rtrim(rtrim((string) $gr->qty, '0'), '.') ?: '0') : '',
+            'uom' => LocalGoodsReceipt::normalizeUom($gr->uom),
+        ];
     }
 
     /**
@@ -270,7 +388,6 @@ class LocalGoodsReceiptTableController extends Controller
                     PortalPath::routePath('attachments.show', $document, $request),
                     __('local_procurement.gr_documents.view', ['number' => $gr->gr_number]),
                     $document->file_name,
-                    '_blank',
                 )
                 : GridCells::text(null, __('local_procurement.gr_documents.empty')),
         ];
@@ -347,6 +464,17 @@ class LocalGoodsReceiptTableController extends Controller
                 );
             }
 
+            $canManage = Gate::allows('manage', $purchaseOrder);
+            $rowEditable = $canManage && $gr->status === LocalGoodsReceipt::STATUS_AVAILABLE;
+            $snapshot = self::inlineSnapshot($gr);
+            $extraOptions = [];
+            if ($snapshot['uom'] !== '' && ! LocalGoodsReceipt::isSupportedUom($snapshot['uom'])) {
+                $extraOptions['uom'] = [[
+                    'value' => $snapshot['uom'],
+                    'label' => $snapshot['uom'],
+                ]];
+            }
+
             $extraMeta = [
                 'gr_number' => $gr->gr_number,
                 'gr_hash' => (string) $gr->getRouteKey(),
@@ -364,6 +492,14 @@ class LocalGoodsReceiptTableController extends Controller
                         'notes' => $gr->notes,
                     ]
                     : null,
+                'inline' => [
+                    'editable' => $rowEditable,
+                    'version' => GridInlineVersion::token($gr, $snapshot),
+                    'values' => $snapshot,
+                    'disabled_fields' => [],
+                    ...(! $rowEditable && $canManage ? ['read_only_reason' => __('local_procurement.validation.gr_edit_available')] : []),
+                    ...($extraOptions !== [] ? ['extra_options' => $extraOptions] : []),
+                ],
             ];
         }
 
@@ -392,6 +528,10 @@ class LocalGoodsReceiptTableController extends Controller
             static fn (string $st): array => ['value' => $st, 'label' => StatusHelper::localFinanceLabel($st)],
             $statusValues,
         );
+        $uomOptions = array_map(
+            static fn (string $u): array => ['value' => $u, 'label' => $u],
+            LocalGoodsReceipt::UOMS,
+        );
 
         $columns = [
             [
@@ -405,6 +545,14 @@ class LocalGoodsReceiptTableController extends Controller
                 'lockVisible' => true,
                 'width' => 170,
                 'minWidth' => 140,
+                ...(! $readOnly ? [
+                    'inline' => [
+                        'editable' => true,
+                        'editor' => 'text',
+                        'required' => true,
+                        'maxLength' => 100,
+                    ],
+                ] : []),
             ],
             [
                 'field' => 'gr_date',
@@ -414,6 +562,13 @@ class LocalGoodsReceiptTableController extends Controller
                 'sortable' => true,
                 'width' => 135,
                 'minWidth' => 115,
+                ...(! $readOnly ? [
+                    'inline' => [
+                        'editable' => true,
+                        'editor' => 'date',
+                        'required' => true,
+                    ],
+                ] : []),
             ],
             [
                 'field' => 'description',
@@ -424,6 +579,14 @@ class LocalGoodsReceiptTableController extends Controller
                 'nameColumn' => true,
                 'width' => 235,
                 'minWidth' => 170,
+                ...(! $readOnly ? [
+                    'inline' => [
+                        'editable' => true,
+                        'editor' => 'text',
+                        'nullable' => true,
+                        'maxLength' => 2000,
+                    ],
+                ] : []),
             ],
             [
                 'field' => 'qty',
@@ -434,6 +597,16 @@ class LocalGoodsReceiptTableController extends Controller
                 'align' => 'right',
                 'width' => 110,
                 'minWidth' => 96,
+                ...(! $readOnly ? [
+                    'inline' => [
+                        'editable' => true,
+                        'editor' => 'decimal',
+                        'required' => true,
+                        'min' => 0.001,
+                        'step' => '0.001',
+                        'precision' => 3,
+                    ],
+                ] : []),
             ],
             [
                 'field' => 'uom',
@@ -443,6 +616,15 @@ class LocalGoodsReceiptTableController extends Controller
                 'sortable' => true,
                 'width' => 96,
                 'minWidth' => 84,
+                ...(! $readOnly ? [
+                    'inline' => [
+                        'editable' => true,
+                        'editor' => 'select',
+                        'searchable' => true,
+                        'required' => true,
+                        'options' => $uomOptions,
+                    ],
+                ] : []),
             ],
             [
                 'field' => 'status',

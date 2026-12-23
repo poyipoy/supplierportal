@@ -196,7 +196,7 @@ export function morphDomTree(liveRoot, serverRoot) {
     if (liveRoot.hasAttribute?.('data-ui-stashed-title') || liveRoot.hasAttribute?.('data-ui-tooltip-stashed')) {
         const nextTooltip = serverRoot.getAttribute?.('data-ui-tooltip') ?? serverRoot.getAttribute?.('title');
         if (nextTooltip) {
-            liveRoot.setAttribute?.('data-ui-tooltip', nextTooltip);
+            if (liveRoot.hasAttribute?.('data-ui-tooltip')) liveRoot.setAttribute?.('data-ui-tooltip', nextTooltip);
             if (liveRoot.hasAttribute?.('data-ui-stashed-title')) {
                 liveRoot.setAttribute?.('data-ui-stashed-title', nextTooltip);
             }

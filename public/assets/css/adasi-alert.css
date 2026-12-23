@@ -5,15 +5,17 @@
     --adasi-alert-header-surface: var(--md-surface-container, #eceff4);
     --adasi-alert-footer-surface: var(--md-surface-container-low, #f6f8fb);
     --adasi-alert-border: var(--md-outline, #b8c4d4);
-    --adasi-alert-divider: var(--md-outline-variant, #d8e0ea);
+    --adasi-alert-divider: var(--ui-dialog-divider, var(--md-outline-variant, #d8e0ea));
     --adasi-alert-text: var(--md-on-surface, #161d24);
     --adasi-alert-muted: var(--md-on-surface-variant, #4f5d6c);
-    --adasi-alert-primary: var(--md-primary, #1f5fa6);
-    --adasi-alert-on-primary: var(--md-on-primary, #ffffff);
+    --adasi-alert-primary: var(--ui-button-primary-bg, var(--md-primary, #1f5fa6));
+    --adasi-alert-primary-hover: var(--ui-button-primary-hover, var(--ui-primary-hover, #184a85));
+    --adasi-alert-on-primary: var(--ui-button-primary-fg, var(--md-on-primary, #ffffff));
     --adasi-alert-primary-container: var(--md-primary-container, #e6f0fc);
     --adasi-alert-on-primary-container: var(--md-on-primary-container, #123a68);
-    --adasi-alert-danger: var(--md-error, #b12b21);
-    --adasi-alert-on-danger: var(--md-on-error, #ffffff);
+    --adasi-alert-danger: var(--ui-button-danger-bg, var(--md-error, #b12b21));
+    --adasi-alert-danger-hover: var(--ui-button-danger-hover, var(--ui-error-hover, #8f211b));
+    --adasi-alert-on-danger: var(--ui-button-danger-fg, var(--md-on-error, #ffffff));
     --adasi-alert-danger-container: var(--md-error-container, #fdf0ed);
     --adasi-alert-on-danger-container: var(--md-on-error-container, #7a1c15);
     --adasi-alert-success: var(--md-success, #146c43);
@@ -28,6 +30,7 @@
     --adasi-alert-info-container: var(--md-info-container, var(--md-primary-container, #e6f0fc));
     --adasi-alert-on-info-container: var(--md-on-info-container, var(--md-on-primary-container, #123a68));
     --adasi-alert-secondary-bg: var(--md-surface, #ffffff);
+    --adasi-alert-secondary-hover-bg: var(--md-surface-container, #eceff4);
     --adasi-alert-secondary-text: var(--md-on-surface, #161d24);
     --adasi-alert-secondary-border: var(--md-outline-strong, #5f6c7d);
     --adasi-alert-scrim: var(--ui-dialog-scrim, rgba(15, 23, 42, 0.52));
@@ -35,6 +38,13 @@
     --adasi-alert-shadow: var(--ui-shadow-2, 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 8px 10px -6px rgba(15, 23, 42, 0.08));
     --adasi-alert-radius: var(--ui-radius-surface, var(--md-shape-md, 6px));
     --adasi-alert-radius-sm: var(--ui-radius-control, var(--md-shape-sm, 4px));
+}
+
+:root[data-theme="dark"] {
+    --adasi-alert-header-surface: var(--md-surface-container-highest);
+    --adasi-alert-footer-surface: var(--md-surface-container);
+    --adasi-alert-secondary-bg: var(--md-surface-container-high);
+    --adasi-alert-secondary-hover-bg: var(--md-surface-container-highest);
 }
 
 dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog {
@@ -141,7 +151,7 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog .adasi-alert-header-t
 }
 
 .adasi-alert-close:hover {
-    background-color: var(--md-surface-container-high, rgba(15, 23, 42, 0.08));
+    background-color: var(--ui-menu-item-hover-bg, var(--md-surface-container-high));
     border-color: var(--adasi-alert-divider);
     color: var(--adasi-alert-text);
 }
@@ -367,7 +377,7 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog > .modal-dialog > .mo
 }
 
 .adasi-alert-btn--cancel:hover:not(:disabled) {
-    background-color: var(--md-surface-container, #eceff4);
+    background-color: var(--adasi-alert-secondary-hover-bg);
 }
 
 .adasi-alert-btn--primary {
@@ -377,7 +387,8 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog > .modal-dialog > .mo
 }
 
 .adasi-alert-btn--primary:hover:not(:disabled) {
-    filter: brightness(0.95);
+    background-color: var(--adasi-alert-primary-hover);
+    border-color: var(--adasi-alert-primary-hover);
 }
 
 .adasi-alert-btn--danger {
@@ -387,7 +398,8 @@ dialog.ui-native-dialog.ui-infor-dialog.adasi-alert-dialog > .modal-dialog > .mo
 }
 
 .adasi-alert-btn--danger:hover:not(:disabled) {
-    filter: brightness(0.95);
+    background-color: var(--adasi-alert-danger-hover);
+    border-color: var(--adasi-alert-danger-hover);
 }
 
 .adasi-alert-btn--success {

@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth\Sso;
 
+use App\Services\Auth\CompleteLoginService;
 use App\Services\Auth\TwoFactorService;
 use App\Support\PortalPath;
 use Illuminate\Http\Request;
@@ -11,7 +12,7 @@ class SsoTransactionStore
 {
     private const SESSION_KEY = 'sso.transactions';
 
-    public function begin(Request $request, ?string $intended = null): string
+    public function begin(Request $request, ?string $intended = null, ?int $intendedUserId = null): string
     {
         $prefix = (string) config('sso.state_prefix', 'ADASI');
         $clientId = (string) config('sso.client_id');
@@ -31,12 +32,18 @@ class SsoTransactionStore
         $transactions[$state] = [
             'verifier' => $verifier,
             'intended' => $this->safeIntendedUrl($request, $intended),
+            'intended_user_id' => $intendedUserId,
             'created_at' => now()->timestamp, // biz-time:ignore transaction expiry is an instant
             'client_id' => $clientId,
             'redirect_uri' => $redirectUri,
         ];
         $request->session()->put(self::SESSION_KEY, $transactions);
         $request->session()->put('sso.intended', $transactions[$state]['intended']);
+        if ($intendedUserId !== null) {
+            $request->session()->put(CompleteLoginService::SSO_INTENDED_USER_ID_KEY, $intendedUserId);
+        } else {
+            $request->session()->forget(CompleteLoginService::SSO_INTENDED_USER_ID_KEY);
+        }
 
         return route('passport.authorizations.authorize').'?'.http_build_query([
             'client_id' => $clientId,

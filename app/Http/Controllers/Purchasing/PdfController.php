@@ -47,7 +47,7 @@ class PdfController extends Controller
     /**
      * Generate PDF QC Inspection Report.
      */
-    public function qcInspection($id)
+    public function qcInspection(Request $request, $id)
     {
         $inspection = QcInspection::with([
             'purchaseOrder.supplier',
@@ -60,6 +60,10 @@ class PdfController extends Controller
             ->setPaper('a4', 'portrait');
 
         $filename = 'QC_Inspection_PO_'.str_replace('/', '-', $inspection->purchaseOrder->po_number).'.pdf';
+
+        if ($request->boolean('inline')) {
+            return InlinePreviewResponse::applySameOriginFramingHeaders($pdf->stream($filename));
+        }
 
         return $pdf->download($filename);
     }

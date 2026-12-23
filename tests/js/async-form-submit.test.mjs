@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { clearValidationErrors, errorKeyToFieldNames, findFieldForErrorKey, flattenErrors, handleValidationErrors, isSameOriginUrl, submitAsync } from '../../resources/js/async-form-submit.js';
+import { clearValidationErrors, errorKeyToFieldNames, fieldNameToErrorKey, findFieldForErrorKey, flattenErrors, handleValidationErrors, isSameOriginUrl, submitAsync } from '../../resources/js/async-form-submit.js';
 
 test('Laravel error keys map to the input names used by the forms', () => {
     assert.deepEqual(errorKeyToFieldNames('email'), ['email', 'email[]']);
@@ -12,6 +12,14 @@ test('Laravel error keys map to the input names used by the forms', () => {
     assert.ok(errorKeyToFieldNames('questionnaire.child_labor').includes('questionnaire'));
     assert.deepEqual(errorKeyToFieldNames(''), []);
     assert.deepEqual(errorKeyToFieldNames(null), []);
+});
+
+test('an input name maps back to its Laravel error key, so picking a new file clears the right summary entry', () => {
+    assert.equal(fieldNameToErrorKey('file'), 'file');
+    assert.equal(fieldNameToErrorKey('invoice[]'), 'invoice');
+    assert.equal(fieldNameToErrorKey('attachments[1][]'), 'attachments.1');
+    assert.equal(fieldNameToErrorKey('items[0][material_id]'), 'items.0.material_id');
+    assert.equal(fieldNameToErrorKey(undefined), '');
 });
 
 for (const status of [413, 422]) test(`${status} error restores the form without removing the selected upload`, async () => {

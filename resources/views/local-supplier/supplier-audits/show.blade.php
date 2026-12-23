@@ -139,7 +139,7 @@
                             <span class="tw:block tw:truncate tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ $audit->latestResult->file_name }}</span>
                             <span class="tw:block tw:text-ui-xs tw:text-on-surface-variant ui-tabular-nums">{{ $regionalFormatter->timestamp($audit->latestResult->created_at) }}</span>
                         </span>
-                        <x-ui.button :href="route('attachments.show', $audit->latestResult)" variant="primary" size="sm" target="_blank" rel="noopener">
+                        <x-ui.button :href="route('attachments.show', $audit->latestResult)" variant="primary" size="sm" data-pdf-preview>
                             <x-ui.icon name="download" size="sm" />
                             <span>{{ __('supplier_audit.actions.download_result') }}</span>
                         </x-ui.button>

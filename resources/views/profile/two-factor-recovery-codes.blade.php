@@ -14,31 +14,63 @@
 </div>
 
 <div class="tw:grid tw:gap-3">
-    <button type="button" id="copyRecoveryCodes" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:text-ui-sm tw:font-semibold tw:text-on-surface tw:hover:bg-surface-container">
-        <x-ui.icon name="clipboard" /> {{ __('security.copy_codes') }}
-    </button>
-    <a href="{{ route('profile.security') }}" class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:no-underline tw:hover:brightness-95">
+    <div class="tw:grid tw:grid-cols-1 tw:gap-2 tw:sm:grid-cols-2">
+        <x-ui.button type="button" id="copyRecoveryCodes" variant="outline" class="tw:h-11 tw:w-full">
+            <x-slot:leading><x-ui.icon name="clipboard" size="sm" /></x-slot:leading>
+            {{ __('security.copy_codes') }}
+        </x-ui.button>
+        <x-ui.button type="button" id="downloadRecoveryCodes" variant="outline" class="tw:h-11 tw:w-full">
+            <x-slot:leading><x-ui.icon name="download" size="sm" /></x-slot:leading>
+            {{ __('security.download_codes') }}
+        </x-ui.button>
+    </div>
+    <x-ui.button :href="route('profile.security')" class="tw:h-11 tw:w-full">
         {{ __('security.saved_codes') }}
-    </a>
+    </x-ui.button>
 </div>
 @endsection
 
 @section('scripts')
 <script>
-document.getElementById('copyRecoveryCodes').addEventListener('click', async function () {
+(() => {
     const codes = @json($codes);
-    try {
-        await navigator.clipboard.writeText(codes.join('\n'));
-        window.AdasiToast?.success(@js(__('security.codes_copied')), {
-            title: @js(__('security.codes_copied_title')),
+
+    document.getElementById('copyRecoveryCodes')?.addEventListener('click', async function () {
+        try {
+            await navigator.clipboard.writeText(codes.join('\n'));
+            window.AdasiToast?.success(@js(__('security.codes_copied')), {
+                title: @js(__('security.codes_copied_title')),
+                autoClose: 2500,
+            });
+        } catch (error) {
+            window.AdasiToast?.error(@js(__('security.copy_failed')), {
+                title: @js(__('security.copy_failed_title')),
+                autoClose: 5000,
+            });
+        }
+    });
+
+    document.getElementById('downloadRecoveryCodes')?.addEventListener('click', function () {
+        const content = [
+            'ADASI Supplier Portal - Two-Factor Recovery Codes',
+            'Keep these single-use codes in a secure place.',
+            '',
+            ...codes,
+            '',
+        ].join('\n');
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'adasi-recovery-codes.txt';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        window.AdasiToast?.success(@js(__('security.codes_downloaded')), {
             autoClose: 2500,
         });
-    } catch (error) {
-        window.AdasiToast?.error(@js(__('security.copy_failed')), {
-            title: @js(__('security.copy_failed_title')),
-            autoClose: 5000,
-        });
-    }
-});
+    });
+})();
 </script>
 @endsection

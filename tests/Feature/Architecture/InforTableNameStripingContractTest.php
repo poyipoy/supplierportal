@@ -112,7 +112,6 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/purchasing/comparison/_historical_pr_mode.blade.php',
             'resources/views/purchasing/comparison/_price_indicators.blade.php',
             'resources/views/local-supplier/purchase-orders/show.blade.php',
-            'resources/views/qc/inspections/show.blade.php',
             'resources/views/purchasing/import-suppliers/show.blade.php',
             'resources/views/admin/maintenance/show.blade.php',
             'resources/views/partials/vendor-change-request-details.blade.php',
@@ -145,6 +144,7 @@ class InforTableNameStripingContractTest extends TestCase
             'resources/views/supplier-contact/_history.blade.php',
             'resources/views/purchasing/comparison/_historical_content.blade.php',
             'resources/views/purchasing/comparison/_inter_supplier_content.blade.php',
+            'resources/views/qc/inspections/show.blade.php',
         ];
 
         foreach ($localDetailGridFiles as $relativePath) {

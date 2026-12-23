@@ -208,3 +208,52 @@ export function syncHeaderFilterIndicators(gridRootEl, {
         }
     });
 }
+
+/**
+ * Decorate editable column headers with a quiet Lucide `pencil` cue right beside the title text
+ * so operators can scan which columns allow quick inline editing without cluttering body rows.
+ */
+export function syncHeaderEditableIndicators(gridRootEl, {
+    columnMetaMap = {},
+    hostEl = null,
+    doc = null,
+} = {}) {
+    if (!gridRootEl || typeof gridRootEl.querySelectorAll !== 'function') return;
+
+    const ownerDoc = doc || gridRootEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const headerCells = gridRootEl.querySelectorAll('.ag-header-row-column .ag-header-cell[col-id]');
+
+    headerCells.forEach((cell) => {
+        const colId = cell.getAttribute('col-id') || '';
+        const isEditableCol = Boolean(
+            cell.classList?.contains?.('ui-ag-header--inline-editable')
+            || (colId && columnMetaMap?.[colId]?.inline?.editable === true),
+        );
+        const labelEl = cell.querySelector?.('.ag-header-cell-label')
+            || cell.querySelector?.('.ag-header-cell-comp-wrapper')
+            || null;
+        if (!labelEl) return;
+
+        let badge = labelEl.querySelector?.('.ui-ag-header-edit-icon') || null;
+        if (!badge && !isEditableCol) return;
+
+        if (!badge && ownerDoc && typeof ownerDoc.createElement === 'function') {
+            badge = ownerDoc.createElement('span');
+            badge.className = 'ui-ag-header-edit-icon';
+            badge.setAttribute('aria-hidden', 'true');
+            const svg = cloneGridIcon(hostEl, 'pencil', ownerDoc);
+            if (svg) badge.appendChild(svg);
+
+            const textEl = labelEl.querySelector?.('.ag-header-cell-text');
+            if (textEl && textEl.nextElementSibling && typeof labelEl.insertBefore === 'function') {
+                labelEl.insertBefore(badge, textEl.nextElementSibling);
+            } else {
+                labelEl.appendChild(badge);
+            }
+        }
+
+        if (badge) {
+            setElHidden(badge, !isEditableCol);
+        }
+    });
+}

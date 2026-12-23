@@ -18,7 +18,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 
 /**
- * Server-side AG Grid builder for Self-Service Employee & QC Claims (`employee.claims`).
+ * Server-side AG Grid builder for Employee self-service claims (`employee.claims`).
  *
  * Security & correctness invariants:
  * - Strictly owner-scoped (`submitted_by = auth()->id() OR employee_id = $employee->id`), `team_eligible: false`.
@@ -233,7 +233,6 @@ final class SelfServiceClaimGridBuilder
                     key: 'print_voucher',
                     label: __('payment_voucher.actions.print_pdf'),
                     url: PortalPath::routePath($routePrefix.'.voucher.print', $claim, $request),
-                    target: '_blank',
                     icon: 'printer',
                 );
             }

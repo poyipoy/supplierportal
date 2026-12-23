@@ -2,6 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuthAuditLog;
+use App\Models\Department;
+use App\Models\Employee;
+use App\Models\Supplier;
+use App\Models\SupplierChangeRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -118,5 +123,155 @@ class ProfileTest extends TestCase
 
         $this->assertDatabaseHas('users', ['id' => $admin->id]);
         $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_internal_user_profile_shows_last_sign_in_employee_and_headed_departments(): void
+    {
+        $user = User::factory()->create(['role' => 'purchasing']);
+        $department = Department::create([
+            'name' => 'Procurement Operations',
+            'is_active' => true,
+        ]);
+        $employee = Employee::create([
+            'user_id' => $user->id,
+            'name' => 'Rina Kartika',
+            'npk' => 'EMP-9042',
+            'department_id' => $department->id,
+            'department' => $department->name,
+            'bank_name' => 'BCA',
+            'account_number' => '1234567890',
+            'account_holder_name' => 'Rina Kartika',
+            'is_active' => true,
+        ]);
+        $department->update(['head_employee_id' => $employee->id]);
+
+        AuthAuditLog::create([
+            'user_id' => $user->id,
+            'event' => 'login_success',
+            'ip_address' => '10.10.20.5',
+            'user_agent' => 'Mozilla/5.0',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('profile.edit'))->assertOk();
+        $response->assertSeeText('Rina Kartika')
+            ->assertSeeText('EMP-9042')
+            ->assertSeeText('Procurement Operations')
+            ->assertSeeText(__('profile.department_head'))
+            ->assertDontSeeText(__('profile.never_signed_in'))
+            ->assertDontSeeText(__('profile.supplier_profiles'));
+    }
+
+    public function test_supplier_profile_shows_only_granted_scope_master_profile_links(): void
+    {
+        $importOnly = User::factory()->create(['role' => 'supplier']);
+        $importOnly->supplierScopes()->delete();
+        $importOnly->supplierScopes()->firstOrCreate(['scope' => 'import']);
+        $this->actingAs($importOnly)
+            ->withSession(['supplier_context' => 'import'])
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee(route('supplier.company-profile.show'), false)
+            ->assertDontSee(route('local-supplier.vendor-profile.show'), false);
+
+        $localOnly = User::factory()->create(['role' => 'supplier']);
+        $localOnly->supplierScopes()->delete();
+        $localOnly->supplierScopes()->firstOrCreate(['scope' => 'local']);
+        $this->actingAs($localOnly)
+            ->withSession(['supplier_context' => 'local'])
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee(route('local-supplier.vendor-profile.show'), false)
+            ->assertDontSee(route('supplier.company-profile.show'), false);
+
+        $dual = User::factory()->create(['role' => 'supplier']);
+        $dual->supplierScopes()->firstOrCreate(['scope' => 'import']);
+        $dual->supplierScopes()->firstOrCreate(['scope' => 'local']);
+        $this->actingAs($dual)
+            ->withSession(['supplier_context' => 'import'])
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee(route('supplier.company-profile.show'), false)
+            ->assertSee(route('local-supplier.vendor-profile.show'), false)
+            ->assertSee('data-portal-switch-form', false);
+    }
+
+    public function test_profile_renders_infor_ln_ergonomics_copy_email_security_readiness_and_no_font_mono(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'purchasing',
+            'two_factor_secret' => 'TESTSECRETKEY',
+            'two_factor_confirmed_at' => now()->subDay(),
+            'two_factor_recovery_codes' => ['CODE-1', 'CODE-2'],
+        ]);
+
+        AuthAuditLog::create([
+            'user_id' => $user->id,
+            'event' => 'login_success',
+            'ip_address' => '10.20.30.40',
+            'user_agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0',
+        ]);
+        AuthAuditLog::create([
+            'user_id' => $user->id,
+            'event' => 'login_failed',
+            'ip_address' => '10.20.30.99',
+            'user_agent' => 'Mozilla/5.0',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('profile.edit'))->assertOk();
+
+        $response
+            ->assertSee('data-copy-email-btn', false)
+            ->assertDontSee('name="email"', false)
+            ->assertDontSee('tw:font-mono', false)
+            ->assertSee(route('profile.security').'#security-two-factor-title', false)
+            ->assertSeeText(__('profile.password_status'))
+            ->assertSeeText(__('profile.signed_in_devices'))
+            ->assertSeeText(__('profile.recovery_codes_low', ['count' => 2]))
+            ->assertSeeText(__('profile.failed_sign_ins_notice', ['count' => 1]))
+            ->assertSeeText(__('profile.employee_not_linked'))
+            ->assertSeeText(__('profile.workspace_preferences'))
+            ->assertSeeText(__('navigation.account_nav.full_view_short'))
+            ->assertSeeText('10.20.30.40');
+    }
+
+    public function test_supplier_profile_shows_readonly_master_summary_without_sensitive_tax_or_bank_fields(): void
+    {
+        $supplierUser = User::factory()->create(['role' => 'supplier']);
+        $supplierUser->supplierScopes()->delete();
+        $supplierUser->supplierScopes()->firstOrCreate(['scope' => 'local']);
+
+        Supplier::create([
+            'user_id' => $supplierUser->id,
+            'company_title' => 'PT',
+            'company_name' => 'Nusantara Precision',
+            'vendor_category' => 'Barang',
+            'is_pkp' => true,
+            'pic_name' => 'Budi Santoso',
+            'pic_email' => 'pic@nusantara.test',
+            'npwp' => '01.234.567.8-901.000',
+            'nib' => '1234567890123',
+        ]);
+
+        SupplierChangeRequest::create([
+            'supplier_id' => $supplierUser->id,
+            'change_type' => SupplierChangeRequest::TYPE_PROFILE,
+            'current_data_snapshot' => [],
+            'proposed_data' => ['pic_name' => 'Budi Updated'],
+            'status' => SupplierChangeRequest::STATUS_PENDING,
+            'requested_by' => $supplierUser->id,
+            'requested_at' => now(),
+        ]);
+
+        $response = $this->actingAs($supplierUser)
+            ->withSession(['supplier_context' => 'local'])
+            ->get(route('profile.edit'))
+            ->assertOk();
+
+        $response
+            ->assertSeeText('PT Nusantara Precision')
+            ->assertSeeText('Budi Santoso')
+            ->assertSeeText(__('profile.pending_change_requests', ['count' => 1]))
+            ->assertDontSeeText('01.234.567.8-901.000')
+            ->assertDontSeeText('1234567890123');
     }
 }

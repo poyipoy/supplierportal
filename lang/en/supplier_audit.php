@@ -412,7 +412,7 @@ return [
         'saved' => 'Saved :time',
         'failed' => 'Could not save. Retrying…',
         'retry' => 'Retry now',
-        'session_expired' => 'Your session ended. Reload the page to continue; unsaved answers stay on this page until then.',
+        'session_expired' => 'Your session ended. Reload the page to continue. Unsaved answers stay on this page until then.',
         'reload' => 'Reload',
         'unsaved' => 'Some answers are not saved yet.',
     ],

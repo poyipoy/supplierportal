@@ -361,6 +361,7 @@ class HashidUrlSecurityTest extends TestCase
         $revisionUrl = route('purchasing.quotations.show', $this->otherQuotation);
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.request-revision', $this->otherQuotation), [
+                'expected_offer_version' => 1,
                 'revision_note' => 'Please revise the commercial terms.',
             ])
             ->assertRedirect($revisionUrl);

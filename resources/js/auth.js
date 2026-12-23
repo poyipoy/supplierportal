@@ -1,5 +1,6 @@
 import './debug-logger.js';
 import Alpine from 'alpinejs';
+import { bootDialogDrag } from './adasi-dialog-drag.js';
 import { registerToastCenter } from './toast-center';
 import { installAuthAlertBridge } from './auth-alert-bridge';
 import { bootAuthGuestSession } from './auth-guest-session';
@@ -23,12 +24,14 @@ if (gatedComponents.length) {
     await Promise.allSettled(gatedComponents);
 }
 
+bootDialogDrag(document, window);
 registerToastCenter(Alpine);
 installAuthAlertBridge();
 
 Alpine.start();
 
 const bootDeferredAuthModules = () => {
+    import('./adasi-tooltip').then((module) => module.bootAdasiTooltips(document));
     if (hasMarker('[data-auth-login-page]')) {
         bootAuthGuestSession(window, document);
     }

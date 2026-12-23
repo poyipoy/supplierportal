@@ -496,6 +496,10 @@ return [
     'receipt' => [
         'page_title' => 'Tanda Terima: :number - ADASI Portal',
         'company_title' => 'PT Astra Daido Steel Indonesia — Supplier Portal',
+        'context_label' => 'Konteks tanda terima',
+        'entity_label' => 'Portal',
+        'details_heading' => 'Informasi Tanda Terima',
+        'notes_heading' => 'Catatan Penting',
         'recorded' => 'Pengajuan Berhasil Tercatat!',
         'number' => 'Nomor Tanda Terima',
         'submission_number' => 'Nomor Pengajuan',

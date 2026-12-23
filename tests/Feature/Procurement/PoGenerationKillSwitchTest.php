@@ -113,6 +113,7 @@ class PoGenerationKillSwitchTest extends TestCase
 
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.quotations.generate-po', $quotation), [
+                'expected_offer_version' => 1,
                 'port_of_discharge' => 'TANJUNG_PRIOK',
                 'confirm_port_of_discharge' => '1',
             ])

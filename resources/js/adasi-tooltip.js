@@ -7,6 +7,12 @@ const SHOW_DELAY_MS = 350;
 const SIDEBAR_SHOW_DELAY_MS = 350;
 const WARM_HANDOFF_MS = 400;
 const VIEWPORT_PADDING = 8;
+const STASH_ATTR = 'data-ui-stashed-title';
+const STASH_NAME_ATTR = 'data-ui-stashed-title-name';
+const TITLE_SELECTOR = `[title], [${STASH_ATTR}]`;
+const TRIGGER_SELECTOR = `[data-ui-tooltip], ${TITLE_SELECTOR}`;
+// On these elements `title` is an accessible name or metadata, not a tooltip.
+const TITLE_EXEMPT_TAGS = new Set(['IFRAME', 'OBJECT', 'EMBED', 'LINK', 'STYLE']);
 
 function getDoc(target) {
     if (target?.nodeType === 9) return target;
@@ -24,6 +30,8 @@ function getState(doc) {
         state = {
             tooltipEl: null,
             activeTrigger: null,
+            hoverTitleEl: null,
+            titleObserver: null,
             showTimer: null,
             hideTimer: null,
             lastHiddenAt: 0,
@@ -103,22 +111,155 @@ function removeDescribedByToken(trigger, token = TOOLTIP_ID) {
     }
 }
 
-function stashTitleAttribute(trigger) {
-    const nativeTitle = trigger?.getAttribute?.('title');
-    if (nativeTitle) {
-        trigger.setAttribute('data-ui-stashed-title', nativeTitle);
-        trigger.removeAttribute('title');
+function normalizeText(value) {
+    return String(value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function hasStash(el) {
+    return Boolean(el?.hasAttribute?.(STASH_ATTR));
+}
+
+function titleTextOf(el) {
+    if (!el || TITLE_EXEMPT_TAGS.has(el.tagName)) return '';
+    return (el.getAttribute?.(STASH_ATTR) || el.getAttribute?.('title') || '').trim();
+}
+
+/** True when blanking `title` would leave a control without an accessible name. */
+function isNamedOnlyByTitle(el) {
+    const tag = el.tagName;
+    const isControl = ['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'SUMMARY'].includes(tag)
+        || el.hasAttribute?.('role')
+        || el.hasAttribute?.('tabindex');
+    if (!isControl || el.hasAttribute?.('aria-label') || el.hasAttribute?.('aria-labelledby')) return false;
+    if (el.labels?.length) return false;
+    if (tag === 'INPUT') return !(['button', 'submit', 'reset'].includes(el.type) && el.value);
+    if (tag === 'SELECT' || tag === 'TEXTAREA') return true;
+    return normalizeText(el.textContent) === ''
+        && !el.querySelector?.('img[alt]:not([alt=""]), [aria-label]');
+}
+
+function blankTitle(el) {
+    const text = el.getAttribute('title');
+    el.setAttribute(STASH_ATTR, text);
+    el.setAttribute('title', '');
+    if (el.hasAttribute(STASH_NAME_ATTR)) {
+        el.setAttribute('aria-label', text);
+    } else if (isNamedOnlyByTitle(el)) {
+        el.setAttribute(STASH_NAME_ATTR, '');
+        el.setAttribute('aria-label', text);
     }
 }
 
-function restoreTitleAttribute(trigger) {
-    const stashed = trigger?.getAttribute?.('data-ui-stashed-title');
-    if (stashed !== null && stashed !== undefined) {
-        if (!trigger.hasAttribute('title')) {
-            trigger.setAttribute('title', stashed);
-        }
-        trigger.removeAttribute('data-ui-stashed-title');
+function dropStash(el) {
+    el.removeAttribute(STASH_ATTR);
+    if (el.hasAttribute(STASH_NAME_ATTR)) {
+        el.removeAttribute(STASH_NAME_ATTR);
+        el.removeAttribute('aria-label');
     }
+}
+
+/**
+ * Applies `title` changes made by page code (Alpine bindings, `el.title = …`) while the attribute is
+ * stashed, so the new text wins and a cleared title does not come back on restore.
+ */
+function applyExternalTitleChanges(state, records) {
+    for (const el of new Set(records.map((record) => record.target))) {
+        if (!hasStash(el)) continue;
+        if (el.getAttribute('title')) {
+            blankTitle(el);
+        } else {
+            dropStash(el);
+        }
+    }
+    state.titleObserver?.takeRecords();
+}
+
+/** Runs our own attribute writes without mistaking them for page changes. */
+function writeTitles(doc, write) {
+    const state = getState(doc);
+    if (!state.titleObserver) {
+        const Observer = getWindow(doc)?.MutationObserver;
+        if (typeof Observer === 'function') {
+            state.titleObserver = new Observer((records) => {
+                applyExternalTitleChanges(state, records);
+                AdasiTooltip.refresh(doc);
+            });
+        }
+    }
+    const observer = state.titleObserver;
+    const pending = observer?.takeRecords();
+    if (pending?.length) applyExternalTitleChanges(state, pending);
+    write();
+    if (!observer) return;
+    observer.disconnect();
+    for (const el of new Set([state.hoverTitleEl, state.activeTrigger])) {
+        if (hasStash(el)) observer.observe(el, { attributes: true, attributeFilter: ['title'] });
+    }
+}
+
+/**
+ * Suppresses the browser tooltip. The attribute is blanked rather than removed because an empty
+ * `title` also stops the browser from falling back to an ancestor's title.
+ */
+function stashTitleAttribute(el, doc) {
+    if (!el || TITLE_EXEMPT_TAGS.has(el.tagName) || !el.getAttribute?.('title')?.trim()) return;
+    writeTitles(doc, () => blankTitle(el));
+}
+
+function restoreTitleAttribute(el, doc) {
+    if (!hasStash(el)) return;
+    writeTitles(doc, () => {
+        if (!hasStash(el)) return;
+        if (!el.getAttribute('title')) el.setAttribute('title', el.getAttribute(STASH_ATTR));
+        dropStash(el);
+    });
+}
+
+/** The browser shows the nearest title under the pointer, so only that one needs suppressing. */
+function setHoverTitleElement(el, doc) {
+    const state = getState(doc);
+    const previous = state.hoverTitleEl;
+    if (previous === el) {
+        stashTitleAttribute(el, doc);
+        return;
+    }
+    state.hoverTitleEl = el;
+    if (previous && previous !== state.activeTrigger) restoreTitleAttribute(previous, doc);
+    stashTitleAttribute(el, doc);
+}
+
+/** Text a sighted user can read, so screen-reader-only labels do not count as already visible. */
+function visibleTextOf(el) {
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el.value || '';
+    if (el.tagName === 'SELECT') return el.selectedOptions?.[0]?.textContent || '';
+    if (!el.childNodes) return el.textContent || '';
+    let text = '';
+    for (const node of el.childNodes) {
+        if (node.nodeType === 3) {
+            text += node.nodeValue;
+        } else if (node.nodeType === 1 && node.offsetWidth > 1 && node.offsetHeight > 1) {
+            text += ` ${visibleTextOf(node)} `;
+        }
+    }
+    return text;
+}
+
+function isClipped(el) {
+    // Inline boxes report 0 and screen-reader-only boxes 1; neither can be ellipsized.
+    if (!(el?.clientWidth > 1)) return false;
+    return el.scrollWidth > el.clientWidth + 1 || isLineClamped(el);
+}
+
+function isLineClamped(el) {
+    if (!(el.scrollHeight > el.clientHeight + 1)) return false;
+    return getWindow(getDoc(el))?.getComputedStyle?.(el)?.overflowY === 'hidden';
+}
+
+function isTitleTextTruncated(el) {
+    let box = el;
+    while (box && !box.clientWidth && box.parentElement) box = box.parentElement;
+    if (isClipped(box)) return true;
+    return [...(el.querySelectorAll?.('*') || [])].some(isClipped);
 }
 
 /**
@@ -308,6 +449,41 @@ function isEligibleTrigger(trigger, doc) {
     return true;
 }
 
+/**
+ * `data-ui-tooltip` wins; a plain `title` is the fallback. A title that only repeats the visible text
+ * is shown when that text is cut off, the same rule as `data-ui-tooltip-when="overflow"`.
+ */
+function tooltipTextFor(trigger, doc) {
+    if (!trigger || trigger.isConnected === false) return '';
+    if (isEligibleTrigger(trigger, doc)) return trigger.getAttribute('data-ui-tooltip').trim();
+    if (trigger.getAttribute?.('data-ui-dropdown-open') === 'true') return '';
+    if (trigger.hasAttribute?.('data-sidebar-tooltip') && doc?.documentElement?.dataset?.sidebarCollapsed === 'true') {
+        return '';
+    }
+    const title = titleTextOf(trigger);
+    if (!title) return '';
+    const repeatsVisibleText = normalizeText(visibleTextOf(trigger)).toLowerCase() === normalizeText(title).toLowerCase();
+    return repeatsVisibleText && !isTitleTextTruncated(trigger) ? '' : title;
+}
+
+function findTrigger(target, doc) {
+    let el = target?.closest?.(TRIGGER_SELECTOR);
+    while (el) {
+        if (tooltipTextFor(el, doc)) return el;
+        el = el.parentElement?.closest?.(TRIGGER_SELECTOR);
+    }
+    return null;
+}
+
+function resolvePlacement(trigger, win) {
+    if (trigger.hasAttribute?.('data-sidebar-tooltip')) return 'right';
+    const explicit = trigger.getAttribute?.('data-ui-tooltip-placement');
+    if (explicit) return explicit;
+    // A tall trigger such as a splitter leaves no room above or below itself.
+    const height = trigger.getBoundingClientRect?.().height || 0;
+    return height > (win?.innerHeight || Infinity) / 2 ? 'right' : 'top';
+}
+
 function positionTooltipFallback(trigger, tip, placement, win) {
     if (!trigger || !tip || !win || typeof trigger.getBoundingClientRect !== 'function' || typeof tip.getBoundingClientRect !== 'function') {
         return;
@@ -367,7 +543,7 @@ function hideTooltipNow(doc) {
     if (prevTrigger) {
         prevTrigger.removeAttribute?.('data-ui-tooltip-open');
         removeDescribedByToken(prevTrigger, TOOLTIP_ID);
-        restoreTitleAttribute(prevTrigger);
+        if (prevTrigger !== state.hoverTitleEl) restoreTitleAttribute(prevTrigger, doc);
     }
 
     const tip = state.tooltipEl;
@@ -390,7 +566,8 @@ function hideTooltipNow(doc) {
 }
 
 function showTooltipNow(trigger, doc) {
-    if (!isEligibleTrigger(trigger, doc)) {
+    const text = tooltipTextFor(trigger, doc);
+    if (!text) {
         hideTooltipNow(doc);
         return;
     }
@@ -402,16 +579,16 @@ function showTooltipNow(trigger, doc) {
     if (state.activeTrigger && state.activeTrigger !== trigger) {
         state.activeTrigger.removeAttribute?.('data-ui-tooltip-open');
         removeDescribedByToken(state.activeTrigger, TOOLTIP_ID);
-        restoreTitleAttribute(state.activeTrigger);
+        if (state.activeTrigger !== state.hoverTitleEl) restoreTitleAttribute(state.activeTrigger, doc);
     }
 
     const isSidebar = Boolean(trigger.hasAttribute?.('data-sidebar-tooltip'));
-    const placement = isSidebar ? 'right' : (trigger.getAttribute?.('data-ui-tooltip-placement') || 'top');
-    const text = (trigger.getAttribute?.('data-ui-tooltip') || '').trim();
+    const win = getWindow(doc);
+    const placement = resolvePlacement(trigger, win);
 
     state.activeTrigger = trigger;
     trigger.setAttribute('data-ui-tooltip-open', 'true');
-    stashTitleAttribute(trigger);
+    stashTitleAttribute(trigger, doc);
     if (!isDuplicateAccessibleName(trigger, text)) {
         addDescribedByToken(trigger, TOOLTIP_ID);
     }
@@ -433,7 +610,6 @@ function showTooltipNow(trigger, doc) {
         }
     }
 
-    const win = getWindow(doc);
     if (!win?.CSS?.supports?.('position-area', 'block-start')) {
         positionTooltipFallback(trigger, tip, placement, win);
     }
@@ -466,7 +642,8 @@ export const AdasiTooltip = Object.freeze({
         syncOverflowFocusability(root || doc, doc);
         const state = stateByDoc.get(doc);
         if (!state?.activeTrigger) return;
-        if (!isEligibleTrigger(state.activeTrigger, doc)) {
+        const text = tooltipTextFor(state.activeTrigger, doc);
+        if (!text) {
             hideTooltipNow(doc);
             return;
         }
@@ -474,7 +651,7 @@ export const AdasiTooltip = Object.freeze({
             return;
         }
         if (state.tooltipEl && !state.tooltipEl.hidden) {
-            state.tooltipEl.textContent = (state.activeTrigger.getAttribute('data-ui-tooltip') || '').trim();
+            state.tooltipEl.textContent = text;
         }
     },
     hide(doc = typeof document !== 'undefined' ? document : null) {
@@ -499,6 +676,7 @@ export const AdasiTooltip = Object.freeze({
 
 /**
  * WCAG 1.4.13 compliant delegated tooltip controller (dismissible via Esc, hoverable, persistent).
+ * Serves `data-ui-tooltip` and takes over every native `title`, including content added later.
  */
 export function bootAdasiTooltips(root = typeof document !== 'undefined' ? document : null) {
     const doc = getDoc(root);
@@ -555,8 +733,9 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
             return;
         }
 
-        const trigger = target.closest('[data-ui-tooltip]');
-        if (!trigger || !isEligibleTrigger(trigger, doc)) return;
+        setHoverTitleElement(target.closest(TITLE_SELECTOR), doc);
+        const trigger = findTrigger(target, doc);
+        if (!trigger) return;
         if (trigger === state.activeTrigger && !state.tooltipEl?.hidden) {
             state.pointerOverTrigger = true;
             if (state.hideTimer !== null) {
@@ -600,7 +779,8 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
             return;
         }
 
-        const trigger = target.closest('[data-ui-tooltip]');
+        if (!related) setHoverTitleElement(null, doc);
+        const trigger = state.activeTrigger?.contains?.(target) ? state.activeTrigger : findTrigger(target, doc);
         if (!trigger) return;
         if (related && trigger.contains?.(related)) return;
         if (trigger === state.activeTrigger || state.showTimer !== null) {
@@ -620,13 +800,33 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
         }
     });
 
+    // Click handlers read `title` as a label (workspace tabs, lightbox, PDF preview), so it is put back
+    // before they run and blanked again once the event is over.
+    const exposeTitles = () => {
+        const state = getState(doc);
+        const elements = [...new Set([state.hoverTitleEl, state.activeTrigger])].filter(hasStash);
+        if (elements.length === 0) return;
+        elements.forEach((el) => restoreTitleAttribute(el, doc));
+        setTimeout(() => {
+            for (const el of elements) {
+                if (el === state.hoverTitleEl || el === state.activeTrigger) stashTitleAttribute(el, doc);
+            }
+        }, 0);
+    };
+    win?.addEventListener?.('click', exposeTitles, true);
+    win?.addEventListener?.('auxclick', exposeTitles, true);
+
     doc.addEventListener('adasi:dropdown-show', () => {
         hideTooltipNow(doc);
     });
 
     doc.addEventListener('focusin', (event) => {
-        const trigger = event.target?.closest?.('[data-ui-tooltip]');
-        if (!trigger || !isEligibleTrigger(trigger, doc)) return;
+        const trigger = findTrigger(event.target, doc);
+        if (!trigger) return;
+        // Browsers never show a title on focus, so only the control that owns it opts in, and only
+        // for keyboard focus. `data-ui-tooltip` keeps its existing behavior.
+        if (!isEligibleTrigger(trigger, doc)
+            && (trigger !== event.target || !trigger.matches?.(':focus-visible'))) return;
         const state = getState(doc);
         if (Date.now() < state.suppressFocusUntil) return;
         clearTimers(state);
@@ -634,7 +834,7 @@ export function bootAdasiTooltips(root = typeof document !== 'undefined' ? docum
     });
 
     doc.addEventListener('focusout', (event) => {
-        const trigger = event.target?.closest?.('[data-ui-tooltip]');
+        const trigger = event.target?.closest?.(TRIGGER_SELECTOR);
         if (!trigger) return;
         const related = event.relatedTarget;
         if (related && trigger.contains?.(related)) return;

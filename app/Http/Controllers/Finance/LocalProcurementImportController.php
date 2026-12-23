@@ -28,7 +28,7 @@ class LocalProcurementImportController extends Controller
         $base = LocalProcurementImport::where('user_id', $request->user()->id)->whereIn('kind', LocalProcurementImport::KINDS)
             ->with('attachments.fileInspection');
         $columns = ['id', 'user_id', 'kind', 'status', 'original_filename', 'processed_rows', 'created_at', 'updated_at',
-            'attempt', 'owner_job_key', 'summary', 'expires_at', 'cleaned_at'];
+            'attempt', 'owner_job_key', 'summary', 'expires_at', 'cleaned_at', 'queued_at'];
         if ($request->boolean('active')) {
             $imports = (clone $base)->whereIn('status', LocalProcurementImport::ACTIVE)
                 ->where(fn ($q) => $q->where('expires_at', '>', now())->orWhereIn('status', ['READING', 'VALIDATING', 'IMPORTING']))
@@ -51,7 +51,8 @@ class LocalProcurementImportController extends Controller
             'validation_attempt' => (int) $import->attempt, 'can_revalidate' => $service->canRevalidate($import),
             'expires_at' => $import->expires_at->toIso8601String(),
             'revalidate_url' => route($this->prefix($request).'.imports.revalidate', $import),
-            'progress' => app(LocalProcurementImportProgress::class)->read($import),
+            'progress' => $progress = app(LocalProcurementImportProgress::class)->read($import),
+            'queue_position' => app(LocalProcurementImportProgress::class)->queuePosition($import, $import->status, $progress['phase']),
             'status_url' => route($this->prefix($request).'.imports.status', $import)]))->header('Cache-Control', 'private, no-store');
     }
 
@@ -66,6 +67,7 @@ class LocalProcurementImportController extends Controller
                 'filename' => $procurementImport->original_filename, 'processed_rows' => (int) $procurementImport->processed_rows,
                 'source_rows' => (int) $procurementImport->source_rows, 'failure' => $procurementImport->failure,
                 'validation_attempt' => (int) $procurementImport->attempt,
+                'queue_position' => app(LocalProcurementImportProgress::class)->queuePosition($procurementImport, $status, $progress['phase']),
                 'progress' => $progress])->header('Cache-Control', 'private, no-store');
         }
 
@@ -84,6 +86,8 @@ class LocalProcurementImportController extends Controller
         return ['id' => $procurementImport->hash, 'kind' => $procurementImport->kind, 'status' => $status,
             'filename' => $procurementImport->original_filename,
             'progress' => $progress,
+            'queue_position' => app(LocalProcurementImportProgress::class)->queuePosition($procurementImport, $status, $progress['phase']),
+            'previous_import' => in_array($status, ['READY', 'VALIDATION_FAILED'], true) ? $this->previousImport($request, $procurementImport) : null,
             'validation_attempt' => (int) $procurementImport->attempt,
             'can_revalidate' => $supported && $service->canRevalidate($procurementImport),
             'expires_at' => $procurementImport->expires_at->toIso8601String(),
@@ -100,6 +104,19 @@ class LocalProcurementImportController extends Controller
             'records_url' => route($this->prefix($request).'.imports.records', $procurementImport),
             'records_total' => $page['total'], 'errors_total' => $errors['total'],
             'errors_url' => route($this->prefix($request).'.imports.errors', $procurementImport)];
+    }
+
+    /**
+     * The same file (same SHA-256 and kind) was already saved earlier. Only a warning: a file
+     * is sometimes uploaded again on purpose, and its registered documents are skipped anyway.
+     */
+    private function previousImport(Request $request, LocalProcurementImport $import): ?array
+    {
+        $previous = LocalProcurementImport::where('kind', $import->kind)->where('checksum', $import->checksum)
+            ->where('status', 'COMPLETED')->where('id', '!=', $import->id)->latest('finished_at')->first(['id', 'user_id', 'finished_at']);
+
+        return $previous ? ['finished_at' => $previous->finished_at ? app(RegionalDisplayFormatter::class)->timestamp($previous->finished_at) : null,
+            'by_you' => (int) $previous->user_id === (int) $request->user()->id] : null;
     }
 
     private function effectiveStatus(LocalProcurementImport $procurementImport): string
@@ -135,15 +152,19 @@ class LocalProcurementImportController extends Controller
         $filename = mb_substr($base, 0, 80).'-errors.csv';
         $source = $this->errorSource($procurementImport);
         $headings = [__('local_procurement.import.row'), __('local_procurement.large_import.error_column'),
-            __('local_procurement.large_import.error_code'), __('local_procurement.large_import.error_message'), 'PO', 'GR'];
+            __('local_procurement.large_import.error_code'), __('local_procurement.large_import.error_message'), 'PO', 'GR',
+            // Added at the end, so sheets built on the first six columns keep working.
+            __('local_procurement.large_import.error_value'), __('local_procurement.large_import.error_fix')];
 
         return response()->streamDownload(function () use ($source, $headings) {
             $out = fopen('php://output', 'wb');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, $headings);
             foreach (DB::query()->fromSub($source, 'import_errors')->orderBy('source_row')->cursor() as $row) {
+                $values = json_decode((string) ($row->values ?? ''), true) ?: [];
                 foreach (json_decode($row->errors, true) ?: [] as $error) {
                     $context = is_array($error['context'] ?? null) ? $error['context'] : [];
+                    $value = is_string($error['column'] ?? null) ? ($values[$error['column']] ?? null) : null;
                     fputcsv($out, [
                         (string) ($error['row'] ?? $row->source_row),
                         SpreadsheetCellSanitizer::text($this->columnLabel($error['column'] ?? null), ''),
@@ -151,6 +172,8 @@ class LocalProcurementImportController extends Controller
                         SpreadsheetCellSanitizer::text($error['message'] ?? '', ''),
                         SpreadsheetCellSanitizer::text($context['po_number'] ?? '', ''),
                         SpreadsheetCellSanitizer::text($context['gr_number'] ?? '', ''),
+                        SpreadsheetCellSanitizer::text(is_scalar($value) ? mb_substr((string) $value, 0, 500) : '', ''),
+                        SpreadsheetCellSanitizer::text($this->fixHint($error['code'] ?? 'ROW_INVALID'), ''),
                     ]);
                 }
             }
@@ -244,10 +267,10 @@ class LocalProcurementImportController extends Controller
     private function errorSource(LocalProcurementImport $import): Builder
     {
         $rows = DB::table('local_procurement_import_rows')->where('import_id', $import->id)->where('attempt', $import->attempt)
-            ->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors']);
+            ->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors', 'values']);
 
         return DB::table('local_procurement_import_records')->where('import_id', $import->id)->where('attempt', $import->attempt)
-            ->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors'])->unionAll($rows);
+            ->whereRaw('JSON_LENGTH(errors) > 0')->select(['source_row', 'errors', 'values'])->unionAll($rows);
     }
 
     /** Jumlah error per kode + kolom, dihitung di database atas seluruh attempt (bukan halaman tampil). */
@@ -260,6 +283,15 @@ class LocalProcurementImportController extends Controller
             ->orderByDesc('errors')->limit(50)->get()
             ->map(fn ($group) => ['code' => (string) $group->code, 'column' => (string) $group->error_column,
                 'errors' => (int) $group->errors, 'rows' => (int) $group->source_rows])->all();
+    }
+
+    private function fixHint(mixed $code): string
+    {
+        // The same hints the import modal shows next to each error.
+        $key = 'js.local_import.fix_'.(is_string($code) && preg_match('/^[A-Z_]{1,40}$/', $code) ? $code : 'ROW_INVALID');
+        $hint = __($key);
+
+        return $hint === $key ? __('js.local_import.fix_ROW_INVALID') : $hint;
     }
 
     private function columnLabel(mixed $column): string

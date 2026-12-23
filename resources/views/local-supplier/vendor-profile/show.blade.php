@@ -307,7 +307,7 @@
                                             <span class="tw:text-on-surface-variant ui-tabular-nums">{{ number_format($doc->file_size / 1024, 1) }} KB · {{ $regionalFormatter->date($doc->created_at) }}</span>
                                         </td>
                                         <td class="tw:text-end">
-                                            <x-ui.button :href="route('supplier-master-documents.show', $doc)" target="_blank" variant="outline-primary" size="sm" class="tw:shrink-0">
+                                            <x-ui.button :href="route('supplier-master-documents.show', $doc)" data-pdf-preview variant="outline-primary" size="sm" class="tw:shrink-0">
                                                 {{ __('local_invoice.actions.download') }}
                                             </x-ui.button>
                                         </td>

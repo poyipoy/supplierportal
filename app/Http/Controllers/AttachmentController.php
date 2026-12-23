@@ -23,7 +23,7 @@ class AttachmentController extends Controller
             abort(404, __('common.errors.file_not_found'));
         }
 
-        $mimeType = $attachment->file_type ?: $disk->mimeType($attachment->file_path);
+        $mimeType = $disk->mimeType($attachment->file_path) ?: $attachment->file_type;
 
         return InlinePreviewResponse::diskResponse(
             $disk,

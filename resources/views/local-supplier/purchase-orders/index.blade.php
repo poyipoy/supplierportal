@@ -61,14 +61,20 @@
                     :href="route('local-supplier.invoices.create')"
                     :disabled="(bool) ($supplierAuditInvoiceBlock ?? null)"
                     :aria-label="__('local_invoice.actions.new_invoice_command')"
-                    :title="($supplierAuditInvoiceBlock ?? null) ? __('supplier_audit.invoice_block.short') : null"
-                    :data-ui-tooltip="($supplierAuditInvoiceBlock ?? null) ? __('supplier_audit.invoice_block.short') : null"
+                    :title="$supplierAuditInvoiceBlockReason ?? null"
+                    :data-ui-tooltip="$supplierAuditInvoiceBlockReason ?? null"
+                    :aria-describedby="($supplierAuditInvoiceBlock ?? null) ? 'supplierAuditInvoiceBlockMessage' : null"
                 />
             </x-slot:create>
             <x-slot:references>
                 <x-ui.grid-command-item icon="arrow-left" :href="route('local-supplier.dashboard')">
                     {{ __('common.labels_review.dashboard') }}
                 </x-ui.grid-command-item>
+                @if($supplierAuditInvoiceBlock ?? null)
+                    <x-ui.grid-command-item icon="clipboard-check" :href="route('local-supplier.supplier-audits.edit', $supplierAuditInvoiceBlock)">
+                        {{ __('supplier_audit.invoice_block.banner_action') }}
+                    </x-ui.grid-command-item>
+                @endif
             </x-slot:references>
             <x-slot:help>{{ __('local_procurement.review.po_help') }}</x-slot:help>
         </x-ui.ag-grid>

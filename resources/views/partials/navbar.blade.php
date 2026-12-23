@@ -173,22 +173,96 @@
             </span>
 
             {{-- User Dropdown --}}
+            @php
+                $authUser = auth()->user();
+                $accountNavItems = \App\Support\Ui\AccountNavigation::items($authUser);
+                $activeSupplierScope = $authUser->isSupplier() ? \App\Support\PortalContext::current($authUser) : null;
+                $isDualScopeSupplier = $authUser->isSupplier() && \App\Support\PortalContext::isDualScope($authUser);
+                $otherSupplierScope = $activeSupplierScope === \App\Support\PortalContext::SCOPE_IMPORT
+                    ? \App\Support\PortalContext::SCOPE_LOCAL
+                    : ($activeSupplierScope === \App\Support\PortalContext::SCOPE_LOCAL ? \App\Support\PortalContext::SCOPE_IMPORT : null);
+                $activeThemeChoice = is_array($userPreferences ?? null)
+                    ? (string) ($userPreferences['theme'] ?? 'system')
+                    : 'system';
+            @endphp
             <div class="dropdown">
                 <button class="topbar-user-trigger dropdown-toggle" type="button"
-                    data-ui-dropdown-trigger popovertarget="topbarUserMenuPopover" aria-controls="topbarUserMenuPopover" aria-haspopup="menu" aria-expanded="false" title="{{ auth()->user()->name }} ({{ auth()->user()->email }})">
-                    <x-ui.user-chip :name="auth()->user()->name" class="topbar-user-chip" />
+                    data-ui-dropdown-trigger data-ui-popover-disclosure="true" popovertarget="topbarUserMenuPopover" aria-controls="topbarUserMenuPopover" aria-expanded="false">
+                    <x-ui.user-chip :name="$authUser->name" :src="$authUser->avatarUrlForSelf()" class="topbar-user-chip" data-ui-self-avatar-chip />
                     <span class="tw:sr-only">{{ __('navigation.open_user') }}</span>
                 </button>
                 <ul id="topbarUserMenuPopover" popover="auto" data-ui-dropdown-menu @if(config('portal_session.logout_all_devices')) data-ui-auto-close="outside" @endif class="dropdown-menu dropdown-menu-end ui-user-menu">
                     <li class="ui-user-menu__header">
-                        <div class="tw:min-w-0">
-                            <span class="ui-user-menu__name">{{ auth()->user()->name }}</span>
-                            <span class="ui-user-menu__email">{{ auth()->user()->email }}</span>
+                        <div class="tw:min-w-0 tw:flex-1">
+                            <span class="ui-user-menu__name" data-ui-user-display-name data-ui-tooltip="{{ $authUser->name }}" data-ui-tooltip-when="overflow">{{ $authUser->name }}</span>
+                            <span class="ui-user-menu__email" data-ui-tooltip="{{ $authUser->email }}" data-ui-tooltip-when="overflow">{{ $authUser->email }}</span>
+                            <div class="ui-user-menu__meta">
+                                <span class="role-badge role-badge-{{ $authUser->role }} topbar-menu-role-badge tw:text-ui-xs">
+                                    {{ __('navigation.roles.'.$authUser->role) }}
+                                </span>
+                                @if($activeSupplierScope)
+                                    <span class="ui-user-menu__scope">
+                                        {{ \App\Support\PortalContext::label($activeSupplierScope) }}
+                                    </span>
+                                @endif
+                            </div>
                         </div>
-                        <span class="role-badge role-badge-{{ auth()->user()->role }} topbar-menu-role-badge tw:text-ui-xs">
-                            {{ __('navigation.roles.'.auth()->user()->role) }}
-                        </span>
                     </li>
+                    <li class="ui-user-menu__quick-row">
+                        <div class="ui-user-menu__quick-bar">
+                            <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('navigation.quick_theme') }}</span>
+                            <form
+                                action="{{ route('profile.theme.update') }}"
+                                method="POST"
+                                data-quick-theme-form
+                                data-managed-submit
+                                data-track-unsaved="false"
+                                data-error-message="{{ __('navigation.theme_update_failed') }}"
+                                class="ui-user-menu__theme-group"
+                                role="group"
+                                aria-label="{{ __('navigation.quick_theme') }}"
+                            >
+                                @csrf
+                                @method('PATCH')
+                                @foreach([
+                                    'light' => ['icon' => 'sun', 'label' => __('customization.choices.light')],
+                                    'system' => ['icon' => 'monitor', 'label' => __('navigation.theme_auto')],
+                                    'dark' => ['icon' => 'moon', 'label' => __('customization.choices.dark')],
+                                ] as $themeVal => $themeMeta)
+                                    <button
+                                        type="submit"
+                                        name="theme"
+                                        value="{{ $themeVal }}"
+                                        data-theme-option="{{ $themeVal }}"
+                                        class="ui-user-menu__theme-btn ui-focus-ring {{ $activeThemeChoice === $themeVal ? 'is-active' : '' }}"
+                                        aria-pressed="{{ $activeThemeChoice === $themeVal ? 'true' : 'false' }}"
+                                    >
+                                        <x-ui.icon :name="$themeMeta['icon']" size="xs" class="tw:shrink-0" />
+                                        <span>{{ $themeMeta['label'] }}</span>
+                                    </button>
+                                @endforeach
+                            </form>
+                        </div>
+                    </li>
+                    @if($isDualScopeSupplier)
+                        <li class="ui-user-menu__quick-row">
+                            @if($otherSupplierScope)
+                                <form action="{{ route('supplier-context.store') }}" method="POST" data-portal-switch-form data-track-unsaved="false" class="tw:m-0">
+                                    @csrf
+                                    <input type="hidden" name="context" value="{{ $otherSupplierScope }}">
+                                    <button type="submit" class="ui-user-menu__portal-btn ui-focus-ring">
+                                        <x-ui.icon name="arrow-left-right" size="xs" class="tw:shrink-0" />
+                                        <span class="tw:truncate">{{ __('navigation.switch_to_portal', ['portal' => \App\Support\PortalContext::label($otherSupplierScope)]) }}</span>
+                                    </button>
+                                </form>
+                            @else
+                                <a href="{{ route('supplier-context.index') }}" data-portal-switch-link class="ui-user-menu__portal-btn ui-focus-ring">
+                                    <x-ui.icon name="arrow-left-right" size="xs" class="tw:shrink-0" />
+                                    <span class="tw:truncate">{{ __('navigation.switch_portal') }}</span>
+                                </a>
+                            @endif
+                        </li>
+                    @endif
                     <li class="topbar-menu-lang-row">
                         <div class="dropdown-item-text tw:px-3.5 tw:py-1.5 tw:flex tw:items-center tw:justify-between tw:gap-2 tw:bg-surface-low tw:rounded-ui-xs tw:mx-1 tw:my-1">
                             <span class="tw:text-ui-xs tw:font-semibold tw:text-on-surface-variant">{{ __('customization.language.label') }}</span>
@@ -225,30 +299,25 @@
                 <li>
                     <hr class="dropdown-divider tw:my-1">
                 </li>
-                <li>
-                    <a href="{{ route('profile.edit') }}" class="dropdown-item ui-user-menu__item">
-                        <x-ui.icon name="user-cog" size="sm" class="tw:shrink-0" />
-                        <span>{{ __('navigation.profile') }}</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('profile.security') }}" class="dropdown-item ui-user-menu__item">
-                        <x-ui.icon name="shield-check" size="sm" class="tw:shrink-0" />
-                        <span>{{ __('navigation.security') }}</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('profile.notifications') }}" class="dropdown-item ui-user-menu__item">
-                        <x-ui.icon name="bell" size="sm" class="tw:shrink-0" />
-                        <span>{{ __('common.notification.title') }}</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('profile.customization') }}" class="dropdown-item ui-user-menu__item">
-                        <x-ui.icon name="sliders-horizontal" size="sm" class="tw:shrink-0" />
-                        <span>{{ __('navigation.customization') }}</span>
-                    </a>
-                </li>
+                @foreach($accountNavItems as $item)
+                    <li>
+                        <a
+                            href="{{ route($item['route']) }}"
+                            class="dropdown-item ui-user-menu__item {{ $item['active'] ? 'is-active' : '' }}"
+                            @if($item['active']) aria-current="page" @endif
+                            @if($item['top_level']) data-account-top-level="true" @endif
+                            @if($item['top_level'] && ! $item['active']) data-ui-tooltip="{{ __('navigation.account_nav.opens_full_page') }}" @endif
+                        >
+                            <x-ui.icon :name="$item['icon']" size="sm" @class(['tw:shrink-0', 'tw:text-warning' => $item['attention']]) />
+                            <span class="tw:min-w-0 tw:flex-1 tw:truncate">{{ $item['label'] }}</span>
+                            @if($item['attention'])
+                                <span class="tw:ms-auto tw:inline-flex tw:shrink-0 tw:items-center tw:rounded-ui-xs tw:bg-warning-container tw:px-1.5 tw:py-0.5 tw:text-ui-xs tw:font-semibold tw:text-warning-container-foreground">{{ __('navigation.account_nav.password_action_required') }}</span>
+                            @elseif($item['top_level'] && ! $item['active'])
+                                <x-ui.icon name="arrow-up-right" size="xs" class="tw:ms-auto tw:shrink-0 tw:text-on-surface-variant" />
+                            @endif
+                        </a>
+                    </li>
+                @endforeach
                 <li>
                     <hr class="dropdown-divider tw:my-1">
                 </li>
@@ -265,7 +334,7 @@
                             </label>
                         @endif
                         <button type="submit"
-                            class="dropdown-item ui-user-menu__item ui-user-menu__item--danger ui-focus-ring"
+                            class="dropdown-item ui-user-menu__item ui-user-menu__item--danger ui-focus-ring @if(config('portal_session.logout_all_devices')) tw:mt-1 @endif"
                             data-loading-text="{{ __('navigation.logging_out') }}">
                             <x-ui.icon name="log-out" size="sm" class="tw:shrink-0" />
                             <span>{{ __('navigation.logout') }}</span>

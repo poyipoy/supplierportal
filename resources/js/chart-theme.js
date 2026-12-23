@@ -103,6 +103,7 @@ export function resolveChartThemeColors() {
     const surface = getVar('--md-surface', '#FFFFFF');
     const onSurface = getVar('--md-on-surface', '#1A202C');
     const onSurfaceVariant = getVar('--md-on-surface-variant', '#64748B');
+    const outline = getVar('--md-outline', '#CBD5E1');
     const outlineVariant = getVar('--md-outline-variant', '#E2E8F0');
 
     const colors = {
@@ -125,13 +126,13 @@ export function resolveChartThemeColors() {
         surfaceContainerLow: getVar('--md-surface-container-low', '#F8FAFC'),
         onSurface,
         onSurfaceVariant,
-        outline: getVar('--md-outline', '#CBD5E1'),
+        outline,
         outlineVariant,
         gridLine: getVar('--md-chart-grid', 'rgba(200, 208, 218, 0.6)'),
         tooltipBg: getVar('--ui-menu-bg', surface),
         tooltipText: onSurface,
         tooltipMuted: onSurfaceVariant,
-        tooltipBorder: outlineVariant,
+        tooltipBorder: getVar('--ui-dialog-divider', outlineVariant),
         tooltipShadow: getVar('--md-chart-tooltip-shadow', 'rgba(15, 23, 42, 0.12)'),
         forced: false,
     };
@@ -849,7 +850,7 @@ function describeStop(chart, stop) {
         return name ? chartText('series_value', { series: name, value }) : value;
     });
 
-    return chartText('point', { label, values: values.join('; ') });
+    return chartText('point', { label, values: values.join(', ') });
 }
 
 function figureOf(canvas) {

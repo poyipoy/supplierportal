@@ -15,9 +15,11 @@ use App\Models\ExchangeRate;
 use App\Models\Period;
 use App\Models\PurchaseRequisition;
 use App\Models\Quotation;
+use App\Models\QuotationItem;
 use App\Services\Materials\MaterialWeightCalculator;
 use App\Services\NotificationService;
 use App\Services\Procurement\QuotationSubmissionService;
+use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\BusinessTime;
 use App\Support\Grid\GridAction;
@@ -38,6 +40,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\File;
@@ -903,6 +906,35 @@ class QuotationController extends Controller
             Gate::authorize('update', $quotation);
         }
 
+        $revisionDraft = $quotation?->status === Quotation::STATUS_REVISION_REQUESTED
+            ? $quotation->revisionDraft()->first()
+            : null;
+        $revisionDraftSavedAt = null;
+        $revisionDraftItemsChanged = false;
+        $revisionDraftVersion = null;
+        if ($revisionDraft) {
+            $payload = $revisionDraft->payload;
+            $draftLines = collect($payload['items'])->keyBy('pr_item_id');
+            $publishedLines = $quotation->items->keyBy('pr_item_id');
+            $revisionDraftItemsChanged = $draftLines->keys()->sort()->values()->all() !== $pr->items->pluck('id')->sort()->values()->all();
+            $revisionDraftSavedAt = app(RegionalDisplayFormatter::class)->timestamp($revisionDraft->updated_at);
+            $revisionDraftVersion = hash('sha256', json_encode([$payload, $pr->items->modelKeys()], JSON_THROW_ON_ERROR));
+
+            $quotation = clone $quotation;
+            $quotation->fill(Arr::only($payload, ['currency', 'estimated_delivery', 'payment_terms', 'validity_period', 'general_notes']));
+            $quotation->setRelation('items', $pr->items
+                ->filter(fn ($prItem) => $draftLines->has($prItem->id))
+                ->map(function ($prItem) use ($draftLines, $publishedLines): QuotationItem {
+                    $line = $draftLines->get($prItem->id);
+                    $item = new QuotationItem(Arr::except($line, 'keep_existing_attachment'));
+                    $item->setRelation('attachments', $line['keep_existing_attachment']
+                        ? ($publishedLines->get($prItem->id)?->attachments ?? collect())
+                        : collect());
+
+                    return $item;
+                })->values());
+        }
+
         $currencyOptions = ExchangeRate::CURRENCIES;
         $supplierCurrency = old('currency', $quotation?->currency);
         if (! in_array($supplierCurrency, $currencyOptions, true)) {
@@ -921,7 +953,10 @@ class QuotationController extends Controller
         $surplusOffersAllowed = ProcurementFeatures::surplusOffersAllowed();
         $shipmentMtcEnabled = ProcurementFeatures::shipmentMtcEnabled();
 
-        return view('supplier.quotations.create', compact('pr', 'quotation', 'supplierCurrency', 'supplierRate', 'currencyOptions', 'currencyRates', 'surplusOffersAllowed', 'shipmentMtcEnabled'));
+        return view('supplier.quotations.create', compact(
+            'pr', 'quotation', 'supplierCurrency', 'supplierRate', 'currencyOptions', 'currencyRates',
+            'surplusOffersAllowed', 'shipmentMtcEnabled', 'revisionDraftSavedAt', 'revisionDraftItemsChanged', 'revisionDraftVersion',
+        ));
     }
 
     public function importTemplate(Request $request, $pr_id)
@@ -1079,10 +1114,14 @@ class QuotationController extends Controller
 
         Gate::authorize('view', $quotation);
 
-        $conversation = Conversation::where('conversable_type', PurchaseRequisition::class)
+        $conversation = $quotation->negotiationThread?->conversation;
+        if ($conversation && ! $conversation->isMember(auth()->id())) {
+            $conversation = null;
+        }
+        $conversation ??= Conversation::where('conversable_type', PurchaseRequisition::class)
             ->where('conversable_id', $quotation->pr_id)
-            ->where('supplier_user_id', auth()->id())
-            ->first();
+            ->where('supplier_user_id', auth()->id())->forUser(auth()->user())
+            ->oldest('id')->first();
 
         $recordNav = PurchasingNavigation::recordWindowNavigation('supplier.quotations.index', 'supplier.quotations.show', $quotation->getRouteKey());
 

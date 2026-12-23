@@ -27,7 +27,7 @@
                     <x-ui.icon name="arrow-left" size="sm" />
                     <span>{{ __('finance.voucher.back_drp') }}</span>
                 </x-ui.button>
-                <x-ui.button :href="route('finance.vouchers.print', $voucher)" variant="outline" size="sm" target="_blank">
+                <x-ui.button :href="route('finance.vouchers.print', $voucher)" variant="outline" size="sm" data-pdf-preview>
                     <x-ui.icon name="printer" size="sm" />
                     <span>{{ __('finance.voucher.print_pdf') }}</span>
                 </x-ui.button>

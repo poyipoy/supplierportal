@@ -26,14 +26,14 @@ class EnforceSupplierDomain
             }
         }
 
-        if (($request->user()?->isLocalOperator() || $request->user()?->isEmployee()) && $request->routeIs('attachments.*', 'conversations.*', 'shared.pdf.*')) {
+        if (($request->user()?->isLocalOperator() || $request->user()?->isEmployee()) && $request->routeIs('attachments.*', 'conversations.*', 'negotiations.*', 'shared.pdf.*')) {
             abort(403);
         }
         if ($request->user()?->isSupplier() && ! $request->user()->hasSupplierScope('import') && $request->routeIs('exports.*')) {
             abort(403);
         }
         // Shared Import endpoints are outside the supplier route group.
-        if ($request->user()?->isSupplier() && $request->routeIs('supplier.*', 'attachments.*', 'conversations.*', 'shared.pdf.*')) {
+        if ($request->user()?->isSupplier() && $request->routeIs('supplier.*', 'attachments.*', 'conversations.*', 'negotiations.*', 'shared.pdf.*')) {
             abort_unless($request->user()->hasSupplierScope('import'), 403);
         }
 

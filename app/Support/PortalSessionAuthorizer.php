@@ -33,7 +33,7 @@ final class PortalSessionAuthorizer
 
     private static function authorizeRoute(?User $user, string $routeName, ?string $activeSupplierScope, bool $allowPasswordConfirm): bool
     {
-        if (! $user instanceof User || ! $user->is_active) {
+        if (! $user instanceof User || ! $user->isAuthenticationEligible()) {
             return false;
         }
 

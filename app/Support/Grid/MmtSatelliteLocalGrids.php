@@ -65,7 +65,6 @@ final class MmtSatelliteLocalGrids
                     raw: $doc->file_name ?? 'PDF',
                     href: PortalPath::routePath('attachments.show', $doc, $request),
                     formatted: 'PDF',
-                    target: '_blank',
                 )
                 : GridCells::text(null, formatted: __('local_procurement.gr_documents.empty'));
 
@@ -182,7 +181,7 @@ final class MmtSatelliteLocalGrids
             return GridResponse::row(
                 id: (string) ($attachment->getRouteKey() ?: $attachment->id),
                 cells: [
-                    'file_name' => GridCells::link($attachment->file_name, $openUrl, target: '_blank'),
+                    'file_name' => GridCells::link($attachment->file_name, $openUrl),
                     'uploaded_at' => GridCells::datetime(
                         $attachment->created_at,
                         formatted: $attachment->created_at ? $formatter->timestamp($attachment->created_at, 'datetime_comma') : '—',
@@ -195,7 +194,6 @@ final class MmtSatelliteLocalGrids
                         url: $openUrl,
                         primary: true,
                         icon: 'file-text',
-                        target: '_blank',
                     ),
                 ],
                 mmtRef: (string) $attachment->file_name,
@@ -248,7 +246,7 @@ final class MmtSatelliteLocalGrids
         $built = LocalGridRows::make($map, $documents, static function (GaClaimDocument|PaymentVoucherDocument $doc) use ($formatter, $openUrl, $withClaimColumns): array {
             $url = $openUrl($doc);
             $cells = [
-                'file_name' => GridCells::link((string) $doc->original_filename, $url, target: '_blank'),
+                'file_name' => GridCells::link((string) $doc->original_filename, $url),
                 'file_size' => GridCells::number((int) $doc->file_size, number_format(((int) $doc->file_size) / 1024, 1).' KB', 0),
                 'uploaded_at' => GridCells::datetime($doc->created_at, formatted: $doc->created_at ? $formatter->timestamp($doc->created_at, 'datetime_comma') : '—'),
             ];
@@ -266,7 +264,7 @@ final class MmtSatelliteLocalGrids
                 id: (string) $doc->getRouteKey(),
                 cells: $cells,
                 actions: [
-                    GridAction::make(key: 'detail', label: __('local_invoice.actions.download'), url: $url, primary: true, icon: 'download', target: '_blank'),
+                    GridAction::make(key: 'detail', label: __('local_invoice.actions.download'), url: $url, primary: true, icon: 'download'),
                 ],
                 mmtRef: (string) $doc->original_filename,
             );

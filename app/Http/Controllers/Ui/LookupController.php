@@ -26,6 +26,26 @@ class LookupController extends Controller
         }
 
         $validated = $request->validate([
+            ...self::queryRules(),
+            // Supplier (User hash or ext_<20hex> benchmark token) that narrows the historical_materials zoom; ignored by other entities.
+            'supplier' => ['nullable', 'string', 'max:64', 'regex:/^(?:[A-Za-z0-9]+|ext_[a-f0-9]{20})$/'],
+            // Exact shape that narrows the historical_materials zoom to the page's Shape filter.
+            'shape' => ['nullable', 'string', Rule::in(PrItem::SHAPES)],
+            // PR hash whose items the comparison_pr_materials zoom lists; ignored by other entities.
+            'pr' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
+        ]);
+
+        return response()->json($registry->query($user, $cleanEntity, $validated));
+    }
+
+    /**
+     * Search, column filter, sort and paging parameters every zoom endpoint accepts.
+     *
+     * @return array<string, mixed>
+     */
+    public static function queryRules(): array
+    {
+        return [
             'search' => ['nullable', 'string', 'max:120'],
             'filters' => ['nullable', 'array', 'max:12'],
             'filters.*' => ['nullable', function (string $attribute, mixed $value, Closure $fail): void {
@@ -79,14 +99,6 @@ class LookupController extends Controller
             'context' => ['nullable', 'in:all,local,import,unlinked'],
             'value_key' => ['nullable', 'in:hash,id,code'],
             'exclude' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
-            // Supplier (User hash or ext_<20hex> benchmark token) that narrows the historical_materials zoom; ignored by other entities.
-            'supplier' => ['nullable', 'string', 'max:64', 'regex:/^(?:[A-Za-z0-9]+|ext_[a-f0-9]{20})$/'],
-            // Exact shape that narrows the historical_materials zoom to the page's Shape filter.
-            'shape' => ['nullable', 'string', Rule::in(PrItem::SHAPES)],
-            // PR hash whose items the comparison_pr_materials zoom lists; ignored by other entities.
-            'pr' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9]+$/'],
-        ]);
-
-        return response()->json($registry->query($user, $cleanEntity, $validated));
+        ];
     }
 }

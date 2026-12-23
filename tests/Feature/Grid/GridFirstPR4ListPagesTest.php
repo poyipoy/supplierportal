@@ -300,7 +300,7 @@ class GridFirstPR4ListPagesTest extends TestCase
             ->get(route('ga.employees.index', ['department' => (string) $dept->id]))
             ->assertNotFound();
 
-        // 10. Employee & QC Self-Service Claims
+        // 10. Employee Self-Service Claims
         $employeeUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
         Employee::create([
             'user_id' => $employeeUser->id,
@@ -332,10 +332,10 @@ class GridFirstPR4ListPagesTest extends TestCase
             'claim_type' => ['op' => 'eq', 'val' => $claimType],
         ], $empClaimsConfig['initialFilters']);
 
-        $qcUser = User::factory()->create(['role' => 'qc', 'is_active' => true]);
-        $qcClaimsHtml = $this->actingAs($qcUser)->get(route('qc.claims.index'))->assertOk()->getContent();
-        $qcClaimsXpath = $this->assertGridFirstShell($qcClaimsHtml, 1);
-        $this->assertSame(0, $qcClaimsXpath->query('//*[@data-adasi-grid-create]')->length);
+        $unlinkedUser = User::factory()->create(['role' => 'employee', 'is_active' => true]);
+        $unlinkedHtml = $this->actingAs($unlinkedUser)->get(route('employee.claims.index'))->assertOk()->getContent();
+        $unlinkedXpath = $this->assertGridFirstShell($unlinkedHtml, 1);
+        $this->assertSame(0, $unlinkedXpath->query('//*[@data-adasi-grid-create]')->length);
 
         $this->actingAs($employeeUser)
             ->getJson(route('employee.claims.index', ['claim_type' => 'INVALID_TYPE']))

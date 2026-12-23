@@ -28,7 +28,7 @@
 
     <div class="tw:grid tw:grid-cols-1 tw:gap-3 tw:sm:grid-cols-2">
         <button type="button" onclick="window.location.reload()"
-            class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:hover:brightness-95">
+            class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover">
             <x-ui.icon name="refresh-cw" size="sm" />
             <span>{{ __('common.review.reload') }}</span>
         </button>

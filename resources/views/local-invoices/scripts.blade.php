@@ -23,26 +23,43 @@ document.querySelectorAll('.local-workflow-form').forEach(form => form.addEventL
     if (result.isConfirmed) { applySubmitButtonBusy(form.querySelector('[type="submit"]')); form.submit(); }
 }));
 document.querySelectorAll('[data-print-receipt]').forEach(button => button.addEventListener('click', () => window.print()));
-document.querySelectorAll('[data-copy-text], [data-copy-target]').forEach(button => button.addEventListener('click', async () => {
+const copyViaFallbackTextarea = (text) => {
+    const host = document.querySelector('dialog[open]') || document.body;
+    const textArea = document.createElement('textarea');
+    textArea.value = text;
+    textArea.setAttribute('readonly', 'readonly');
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-999999px';
+    textArea.style.top = '-999999px';
+    host.appendChild(textArea);
+    textArea.focus({ preventScroll: true });
+    textArea.select();
+    const ok = document.execCommand('copy');
+    textArea.remove();
+    if (!ok) {
+        throw new Error('execCommand copy returned false');
+    }
+};
+document.addEventListener('click', async (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-copy-text], [data-copy-target]') : null;
+    if (!button) return;
     const targetSelector = button.getAttribute('data-copy-target');
     const targetEl = targetSelector ? document.querySelector(targetSelector) : null;
     const text = targetEl ? (targetEl.value ?? targetEl.textContent) : button.getAttribute('data-copy-text');
     const successMsg = button.getAttribute('data-copy-msg') || @js(__('local_invoice.interaction.bank_copied'));
     if (!text) return;
     try {
+        let copied = false;
         if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(text);
-        } else {
-            const textArea = document.createElement('textarea');
-            textArea.value = text;
-            textArea.style.position = 'fixed';
-            textArea.style.left = '-999999px';
-            textArea.style.top = '-999999px';
-            document.body.appendChild(textArea);
-            textArea.focus();
-            textArea.select();
-            document.execCommand('copy');
-            textArea.remove();
+            try {
+                await navigator.clipboard.writeText(text);
+                copied = true;
+            } catch {
+                copied = false;
+            }
+        }
+        if (!copied) {
+            copyViaFallbackTextarea(text);
         }
         if (window.AdasiToast) {
             window.AdasiToast.success(successMsg);
@@ -55,7 +72,7 @@ document.querySelectorAll('[data-copy-text], [data-copy-target]').forEach(button
             window.AdasiToast.error(@js(__('local_invoice.interaction.copy_failed')));
         }
     }
-}));
+});
 </script>
 @endpush
 @endonce

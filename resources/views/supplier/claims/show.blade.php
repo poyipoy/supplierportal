@@ -174,7 +174,7 @@
                                 @php
                                     $isImage = str_starts_with($att->file_type ?? '', 'image/') || preg_match('/\.(jpe?g|png|webp|gif|bmp|svg)$/i', $att->file_name);
                                 @endphp
-                                <a href="{{ route('attachments.show', $att) }}" {{ $isImage ? '' : 'target=_blank' }} class="{{ $isImage ? 'image-preview-trigger ' : '' }}tw:flex tw:items-center tw:gap-2 tw:p-2 tw:no-underline tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:hover:bg-surface-low tw:transition-colors" title="{{ $att->file_name }}">
+                                <a href="{{ route('attachments.show', $att) }}" {{ $isImage ? '' : 'data-pdf-preview' }} class="{{ $isImage ? 'image-preview-trigger ' : '' }}tw:flex tw:items-center tw:gap-2 tw:p-2 tw:no-underline tw:rounded-ui-sm tw:border tw:border-outline tw:bg-surface tw:hover:bg-surface-low tw:transition-colors" title="{{ $att->file_name }}">
                                     <x-ui.icon :name="$isImage ? 'image' : 'file-text'" size="sm" class="tw:text-primary tw:shrink-0" />
                                     <span class="tw:text-ui-xs tw:text-on-surface tw:truncate">{{ $att->file_name }}</span>
                                 </a>

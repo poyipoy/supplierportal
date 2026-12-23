@@ -7,6 +7,7 @@
                     <button type="button" class="ui-focus-ring tw:inline-flex tw:h-8 tw:w-8 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:hidden" id="chatDrawerBack" title="{{ __('common.chat.back') }}" aria-label="{{ __('common.chat.back_lower') }}">
                         <x-ui.icon name="arrow-left" />
                     </button>
+                    <span id="chatDrawerAvatar" class="tw:hidden tw:shrink-0"></span>
                     <div class="tw:flex-1 tw:min-w-0 tw:overflow-hidden">
                         <h2 class="offcanvas-title tw:m-0 tw:truncate tw:text-ui-base tw:font-semibold tw:text-on-surface" id="chatDrawerTitle">{{ __('common.chat.title') }}</h2>
                         <span class="tw:block tw:truncate tw:text-ui-xs tw:text-on-surface-variant" id="chatDrawerSubtitle">{{ __('common.chat.list') }}</span>
@@ -56,8 +57,11 @@
                     <div class="chat-context-panel tw:border-b tw:border-outline-variant tw:bg-surface tw:p-3 tw:hidden" id="chatDrawerContext"></div>
                     <div class="chat-action-panel tw:border-b tw:border-outline-variant tw:bg-surface-low tw:p-2 tw:hidden" id="chatDrawerActions"></div>
                     <div class="chat-message-list tw:p-3" id="chatDrawerMessages"></div>
-                    <div class="tw:border-t tw:border-outline-variant tw:bg-surface tw:p-3">
-                        <form id="chatDrawerForm" data-managed-submit>
+                    <div class="tw:bg-surface">
+                        @if(\App\Support\Negotiation\NegotiationFeatures::workspaceEnabled())
+                            <div data-negotiation-drawer id="chatDrawerNegotiationComposer"></div>
+                        @endif
+                        <form id="chatDrawerForm" class="tw:border-t tw:border-outline-variant tw:p-3" data-managed-submit @if(\App\Support\Negotiation\NegotiationFeatures::workspaceEnabled()) hidden @endif>
                             <div class="chat-composer-tools tw:flex tw:items-center tw:justify-between tw:gap-2 tw:mb-2">
                                 <div class="dropdown tw:hidden" id="chatDrawerTemplates">
                                     <button class="ui-focus-ring tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:px-2.5 tw:text-ui-xs tw:font-semibold tw:text-on-surface tw:hover:bg-surface-low" type="button" data-ui-dropdown-trigger popovertarget="chatDrawerTemplateMenu" aria-controls="chatDrawerTemplateMenu" aria-expanded="false">
@@ -68,7 +72,7 @@
                                 <div class="tw:flex-1 tw:text-end tw:text-ui-xs tw:text-on-surface-variant tw:hidden" id="chatDrawerAttachmentList"></div>
                             </div>
                             <div class="tw:flex tw:gap-2 tw:items-end">
-                                <textarea class="tw:flex-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:resize-none" id="chatDrawerInput" rows="2" maxlength="2000" placeholder="{{ __('common.chat.type') }}" aria-label="{{ __('common.fields.message') }}"></textarea>
+                                <textarea class="tw:flex-1 tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-surface tw:px-3 tw:py-2 tw:text-ui-sm tw:text-on-surface tw:focus:border-primary tw:focus:ring-2 tw:focus:ring-primary tw:resize-none" id="chatDrawerInput" rows="2" maxlength="2000" placeholder="{{ __('common.chat.type') }}" aria-label="{{ __('common.fields.message') }}" aria-describedby="chatDrawerSendStatus"></textarea>
                                 <label class="ui-focus-ring tw:inline-flex tw:h-10 tw:w-10 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-ui-sm tw:border tw:border-outline-variant tw:bg-transparent tw:text-on-surface-variant tw:hover:bg-surface-container tw:mb-0" for="chatDrawerAttachments" title="{{ __('common.upload.attach') }}" aria-label="{{ __('common.upload.attach') }}">
                                     <x-ui.icon name="paperclip" />
                                 </label>
@@ -78,12 +82,21 @@
                                 </button>
                             </div>
                             <div class="tw:mt-1 tw:text-ui-xs tw:text-on-surface-variant">{{ __('common.chat.enter_send') }}</div>
+                            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                                <p class="tw:my-0 tw:text-ui-sm tw:text-error" role="status" data-chat-send-status id="chatDrawerSendStatus"></p>
+                                <x-ui.button type="button" variant="outline" size="sm" data-chat-send-retry hidden id="chatDrawerSendRetry">{{ __('common.chat.send_again') }}</x-ui.button>
+                            </div>
                         </form>
                     </div>
                 </div>
             </div>
         </aside>
 
+        @php
+            $drawerComposerLabels = collect(__('negotiation_workspace.composer'))
+                ->when(auth()->user()->isSupplier(), fn ($labels) => $labels->except(['internal_option', 'internal_banner', 'save_internal', 'placeholder_internal']))
+                ->mapWithKeys(fn ($value, $key) => [\Illuminate\Support\Str::camel($key) => $value])->all();
+        @endphp
         @push('scripts')
             <script>
                 (() => {
@@ -92,6 +105,9 @@
 
                     const config = {
                         myId: {{ auth()->id() }},
+                        negotiationWorkspace: @json(\App\Support\Negotiation\NegotiationFeatures::workspaceEnabled()),
+                        role: @json(auth()->user()->role),
+                        composerLabels: @json($drawerComposerLabels),
                         csrf: '{{ csrf_token() }}',
                         indexUrl: '{{ route('conversations.drawer.index') }}',
                         showUrlTemplate: '{{ route('conversations.drawer.show', ['id' => '__ID__']) }}',
@@ -126,6 +142,8 @@
                     const attachmentInput = document.getElementById('chatDrawerAttachments');
                     const attachmentListEl = document.getElementById('chatDrawerAttachmentList');
                     const sendButton = document.getElementById('chatDrawerSend');
+                    const sendStatus = document.getElementById('chatDrawerSendStatus');
+                    const sendRetry = document.getElementById('chatDrawerSendRetry');
                     const drawer = (() => {
                         let opener = null;
                         const isOpen = () => !drawerEl.hidden;
@@ -142,7 +160,7 @@
                             if (scrimEl) scrimEl.hidden = false;
                             drawerEl.hidden = false;
                             drawerEl.classList.add('show');
-                            window.AdasiOverlayModality?.acquire?.('chatDrawer', drawerEl);
+                            window.AdasiOverlayModality?.acquire?.(drawerEl, { triggerEl: opener });
                             requestAnimationFrame(() => {
                                 const target = (!conversationPane.classList.contains('tw:hidden') ? inputEl : searchEl)
                                     || drawerEl.querySelector('[data-chat-drawer-close]');
@@ -155,7 +173,7 @@
                             drawerEl.classList.remove('show');
                             drawerEl.hidden = true;
                             if (scrimEl) scrimEl.hidden = true;
-                            window.AdasiOverlayModality?.release?.('chatDrawer');
+                            window.AdasiOverlayModality?.release?.(drawerEl, { restoreFocus: false });
                             if (opener && opener.isConnected) {
                                 opener.focus?.({ preventScroll: true });
                             }
@@ -206,10 +224,13 @@
                     let lastMessageId = 0;
                     let oldestMessageId = 0;
                     let pollTimer = null;
+                    let negotiationDrawer = null;
+                    let workspaceUrl = null;
                     let searchTimer = null;
                     let isSending = false;
                     let activeOpenerButton = null;
 
+                    const failedSends = new Map();
                     const drafts = {};
                     const getDraftKey = (conversationId) => `adasi_chat_draft_${config.myId}_${conversationId}`;
 
@@ -244,8 +265,29 @@
                         } catch {}
                     };
 
+                    async function readChatMutation(response, fallback) {
+                        if (!response.ok) {
+                            const payload = await response.json().catch(() => null);
+                            const errors = Object.values(payload?.errors ?? {}).flat().filter((error) => typeof error === 'string');
+                            const reason = errors.join(' ') || (typeof payload?.message === 'string' ? payload.message : '');
+                            throw new Error(response.status < 500 && reason ? reason : fallback);
+                        }
+                        const data = await response.json().catch(() => null);
+                        if (data?.success !== true || !data.message?.id) throw new Error(fallback);
+                        return data;
+                    }
+
+                    const renderSendFailure = () => {
+                        const failure = failedSends.get(activeConversationId);
+                        sendStatus.textContent = failure ? [@js(__('common.chat.not_sent')), failure.reason].filter(Boolean).join('. ') : '';
+                        sendRetry.hidden = !failure;
+                        sendRetry.disabled = isSending;
+                    };
+
                     const setSendButtonLoading = (loading) => {
                         sendButton.disabled = loading || sendButtonDefaultDisabled;
+                        inputEl.readOnly = loading;
+                        attachmentInput.disabled = loading;
 
                         if (loading) {
                             sendButton.setAttribute('aria-busy', 'true');
@@ -288,6 +330,31 @@
                         return `${base} tw:border-outline tw:bg-transparent tw:text-on-surface tw:hover:bg-surface-container`;
                     };
 
+                    const safeAvatarUrl = (raw) => {
+                        if (typeof raw !== 'string' || raw.trim() === '') return '';
+                        try {
+                            const parsed = new URL(raw, window.location.origin);
+                            if (
+                                parsed.origin === window.location.origin
+                                && ['http:', 'https:'].includes(parsed.protocol)
+                                && /(?:^|\/)(?:profile\/avatar|users\/[^/]+\/avatar)$/.test(parsed.pathname)
+                            ) {
+                                return parsed.pathname + parsed.search;
+                            }
+                        } catch {}
+                        return '';
+                    };
+
+                    const avatarHtml = (name, rawUrl, sizeClass = 'tw:h-8 tw:w-8 tw:text-ui-xs') => {
+                        const url = safeAvatarUrl(rawUrl);
+                        const initials = String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2)
+                            .map((part) => part.charAt(0).toUpperCase()).join('') || '?';
+                        const inner = url
+                            ? `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" class="tw:h-full tw:w-full tw:object-cover">`
+                            : `<span aria-hidden="true">${escapeHtml(initials)}</span>`;
+                        return `<span aria-hidden="true" class="tw:inline-flex tw:shrink-0 tw:items-center tw:justify-center tw:overflow-hidden tw:rounded-ui-full tw:border tw:border-outline-variant tw:bg-secondary-container tw:font-semibold tw:text-secondary-container-foreground ${sizeClass}">${inner}</span>`;
+                    };
+
                     const normalizeMessage = (message) => {
                         const createdAt = message.created_at ? new Date(message.created_at) : new Date();
                         const senderName = message.sender_name || (message.sender ? message.sender.name : @js(__('common.user')));
@@ -295,6 +362,8 @@
                         return {
                             id: Number(message.id),
                             senderName,
+                            senderAvatarUrl: message.sender?.avatar_url || message.sender_avatar_url || null,
+                            type: message.type || 'text',
                             body: message.body || '',
                             isMe: Boolean(message.is_me),
                             time: message.time || createdAt.toLocaleTimeString(window.AdasiI18n.locale === 'id' ? 'id-ID' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -337,6 +406,7 @@
                     };
 
                     const setListMode = () => {
+                        negotiationDrawer?.pause();
                         if (activeConversationId) {
                             saveDraft(activeConversationId, inputEl.value);
                         }
@@ -345,7 +415,13 @@
                         clearInterval(pollTimer);
                         inputEl.value = '';
                         clearAttachments();
+                        renderSendFailure();
                         backButton.classList.add('tw:hidden');
+                        const drawerAvatarEl = document.getElementById('chatDrawerAvatar');
+                        if (drawerAvatarEl) {
+                            drawerAvatarEl.classList.add('tw:hidden');
+                            drawerAvatarEl.replaceChildren();
+                        }
                         titleEl.textContent = @js(__('common.chat.title'));
                         subtitleEl.textContent = @js(__('common.chat.list'));
                         if (muteContainer) {
@@ -362,6 +438,11 @@
 
                     const setConversationMode = (conversation) => {
                         backButton.classList.remove('tw:hidden');
+                        const drawerAvatarEl = document.getElementById('chatDrawerAvatar');
+                        if (drawerAvatarEl) {
+                            drawerAvatarEl.innerHTML = avatarHtml(conversation.partner_name || @js(__('common.chat.short')), conversation.partner_avatar_url, 'tw:h-8 tw:w-8 tw:text-ui-xs');
+                            drawerAvatarEl.classList.remove('tw:hidden');
+                        }
                         titleEl.textContent = conversation.partner_name || @js(__('common.chat.short'));
                         subtitleEl.textContent = `${conversation.context_label || '-'} · ${conversation.partner_role || ''}`;
                         if (muteContainer) {
@@ -397,23 +478,28 @@
 
                         listEl.innerHTML = filtered.map((conversation) => `
                             <button type="button" class="chat-thread-button" data-chat-conversation-id="${conversation.id}">
-                                <div class="tw:flex tw:justify-between tw:gap-2 tw:mb-1">
-                                    <div class="tw:font-semibold tw:truncate tw:flex tw:items-center tw:gap-1.5">
-                                        <span>${escapeHtml(conversation.partner_name)}</span>
-                                        ${conversation.muted ? `<span class="tw:inline-flex tw:items-center tw:text-on-surface-variant" title="${escapeHtml(window.AdasiI18n.t('js.chat.muted_help'))}"><x-ui.icon name="bell-off" size="xs" /></span>` : ''}
+                                <div class="tw:flex tw:items-start tw:gap-2.5">
+                                    ${avatarHtml(conversation.partner_name, conversation.partner_avatar_url, 'tw:h-8 tw:w-8 tw:text-ui-xs tw:mt-0.5')}
+                                    <div class="tw:min-w-0 tw:flex-1">
+                                        <div class="tw:flex tw:justify-between tw:gap-2 tw:mb-1">
+                                            <div class="tw:font-semibold tw:truncate tw:flex tw:items-center tw:gap-1.5">
+                                                <span>${escapeHtml(conversation.partner_name)}</span>
+                                                ${conversation.muted ? `<span class="tw:inline-flex tw:items-center tw:text-on-surface-variant" title="${escapeHtml(window.AdasiI18n.t('js.chat.muted_help'))}"><x-ui.icon name="bell-off" size="xs" /></span>` : ''}
+                                            </div>
+                                            ${conversation.unread_count > 0 ? `<span class="tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:bg-error tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-error-foreground">${conversation.unread_count}</span>` : ''}
+                                        </div>
+                                        <div class="tw:flex tw:items-center tw:gap-2 tw:mb-1">
+                                            <span class="${chipClass(conversation.context_type === 'PR' ? 'primary' : 'success')}">${escapeHtml(conversation.context_type)}</span>
+                                            <small class="tw:text-on-surface-variant tw:truncate">${escapeHtml(conversation.context_label)}</small>
+                                        </div>
+                                        <div class="tw:flex tw:flex-wrap tw:gap-1 tw:mb-1">
+                                            <span class="${chipClass(conversation.status_badge_class)}">${escapeHtml(conversation.status_label || @js(__('common.chat.active')))}</span>
+                                            ${conversation.sla ? `<span class="${chipClass(conversation.sla.class)}">${escapeHtml(conversation.sla.label || '')}</span>` : ''}
+                                        </div>
+                                        <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate">${escapeHtml(conversation.latest_preview)}</div>
+                                        ${conversation.latest_time ? `<div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">${escapeHtml(conversation.latest_time)}</div>` : ''}
                                     </div>
-                                    ${conversation.unread_count > 0 ? `<span class="tw:inline-flex tw:min-w-5 tw:items-center tw:justify-center tw:rounded-full tw:bg-error tw:px-1.5 tw:text-ui-xs tw:font-semibold tw:text-error-foreground">${conversation.unread_count}</span>` : ''}
                                 </div>
-                                <div class="tw:flex tw:items-center tw:gap-2 tw:mb-1">
-                                    <span class="${chipClass(conversation.context_type === 'PR' ? 'primary' : 'success')}">${escapeHtml(conversation.context_type)}</span>
-                                    <small class="tw:text-on-surface-variant tw:truncate">${escapeHtml(conversation.context_label)}</small>
-                                </div>
-                                <div class="tw:flex tw:flex-wrap tw:gap-1 tw:mb-1">
-                                    <span class="${chipClass(conversation.status_badge_class)}">${escapeHtml(conversation.status_label || @js(__('common.chat.active')))}</span>
-                                    ${conversation.sla ? `<span class="${chipClass(conversation.sla.class)}">${escapeHtml(conversation.sla.label || '')}</span>` : ''}
-                                </div>
-                                <div class="tw:text-ui-xs tw:text-on-surface-variant tw:truncate">${escapeHtml(conversation.latest_preview)}</div>
-                                ${conversation.latest_time ? `<div class="tw:text-ui-xs tw:text-on-surface-variant tw:mt-1">${escapeHtml(conversation.latest_time)}</div>` : ''}
                             </button>
                         `).join('');
                     };
@@ -489,6 +575,9 @@
                     };
 
                     const renderActions = (actions) => {
+                        if (config.negotiationWorkspace) {
+                            actions = workspaceUrl ? [{ type: 'link', url: workspaceUrl, label: @js(__('negotiation.open_workspace')), variant: 'primary' }] : [];
+                        }
                         if (!actions || actions.length === 0) {
                             actionsEl.classList.add('tw:hidden');
                             actionsEl.replaceChildren();
@@ -502,7 +591,7 @@
                                 </a>`;
                             }
 
-                            return `<button type="button" class="${actionClass(action.variant)}" data-chat-action="${escapeHtml(action.key)}" data-chat-action-label="${escapeHtml(action.label)}" data-chat-action-note="${action.requires_note ? '1' : '0'}" data-chat-action-type="${escapeHtml(action.type || 'prompt')}">
+                            return `<button type="button" class="${actionClass(action.variant)}" data-chat-action="${escapeHtml(action.key)}" data-chat-action-label="${escapeHtml(action.label)}" data-chat-action-note="${action.requires_note ? '1' : '0'}" data-chat-action-type="${escapeHtml(action.type || 'prompt')}" data-chat-offer-version="${escapeHtml(String(action.offer_version ?? ''))}">
                                 ${escapeHtml(action.label)}
                             </button>`;
                         }).join('');
@@ -545,6 +634,15 @@
                         renderAttachmentList();
                     };
 
+                    const restoreFailedAttachments = () => {
+                        const failure = failedSends.get(activeConversationId);
+                        if (!failure?.files.length) return;
+                        const transfer = new DataTransfer();
+                        failure.files.forEach((file) => transfer.items.add(file));
+                        attachmentInput.files = transfer.files;
+                        renderAttachmentList();
+                    };
+
                     const readReceiptHtml = (message) => {
                         if (!message.is_me) return '';
 
@@ -563,7 +661,7 @@
 
                         return `<div class="chat-attachment-stack tw:mt-2">
                             ${attachments.map((attachment) => `
-                                <a href="${escapeHtml(attachment.url)}" target="_blank" class="chat-attachment-link">
+                                <a href="${escapeHtml(attachment.url)}" data-pdf-preview class="chat-attachment-link">
                                     <x-ui.icon name="paperclip" class="tw:me-1" />
                                     <span class="tw:truncate">${escapeHtml(attachment.name)}</span>
                                 </a>
@@ -584,17 +682,24 @@
                         });
                     };
 
-                    const renderMessage = (message, insert = (html) => messagesEl.insertAdjacentHTML('beforeend', html)) => {
+                    const renderMessage = (message, insert = null) => {
                         const normalized = normalizeMessage(message);
+                        if (messagesEl.querySelector(`[data-message-id="${normalized.id}"]`)) return;
                         const wrapperClass = normalized.isMe ? 'tw:justify-end' : 'tw:justify-start';
                         const alignClass = normalized.isMe ? 'tw:items-end' : 'tw:items-start';
                         const bubbleClass = normalized.isMe ? 'is-me' : 'is-partner';
                         const senderLabel = normalized.senderName;
 
-                        insert(`
-                            <div class="chat-message-row ${normalized.isMe ? 'is-me' : 'is-partner'} ${wrapperClass}" data-message-id="${normalized.id}">
+                        const partnerAvatar = (!normalized.isMe && normalized.type !== 'system')
+                            ? avatarHtml(senderLabel, normalized.senderAvatarUrl, 'tw:h-6 tw:w-6 tw:text-[11px] tw:mt-0.5')
+                            : '';
+
+                        const html = `
+                            <div class="chat-message-row ${normalized.isMe ? 'is-me' : 'is-partner'} ${wrapperClass} tw:gap-2 tw:items-start" data-message-id="${normalized.id}">
+                                ${partnerAvatar}
                                 <div class="chat-message-stack ${alignClass}">
                                     <div class="chat-message-bubble ${bubbleClass}">
+                                        ${message.visibility === 'internal' ? `<div class="tw:text-ui-xs tw:font-semibold">${escapeHtml(@js(__('negotiation.internal_note')))}</div>` : ''}
                                         ${normalized.body ? `<div class="chat-message-text">${escapeHtml(normalized.body)}</div>` : ''}
                                         ${renderMessageAttachments(message.attachments)}
                                     </div>
@@ -605,8 +710,18 @@
                                     </div>
                                 </div>
                             </div>
-                        `);
-                        lastMessageId = Math.max(lastMessageId, normalized.id);
+                        `;
+                        if (insert) {
+                            insert(html);
+                            return;
+                        }
+
+                        let nextMessage = null;
+                        for (let row = messagesEl.lastElementChild; Number(row?.dataset.messageId) > normalized.id; row = row.previousElementSibling) {
+                            nextMessage = row;
+                        }
+                        if (nextMessage) nextMessage.insertAdjacentHTML('beforebegin', html);
+                        else messagesEl.insertAdjacentHTML('beforeend', html);
                     };
 
                     const scrollMessagesToBottom = () => {
@@ -661,8 +776,19 @@
                         if (button && !button.disabled) loadOlderMessages(button);
                     });
 
-                    const loadConversation = (conversationId) => {
+                    const loadConversation = async (conversationId) => {
                         const nextConversationId = String(conversationId);
+                        if (negotiationDrawer && negotiationDrawer.conversationId !== nextConversationId) {
+                            if (negotiationDrawer.hasUnsavedDraft()) {
+                                const result = await window.AdasiAlert.confirmDanger({ title: @js(__('negotiation.discard_drawer_draft')) });
+                                if (!result.isConfirmed) return;
+                                negotiationDrawer.discardDraft();
+                            }
+                            negotiationDrawer.destroy();
+                            negotiationDrawer = null;
+                        }
+                        negotiationDrawer?.pause();
+                        if (config.negotiationWorkspace) document.getElementById('chatDrawerNegotiationComposer').hidden = true;
                         const isSwitching = activeConversationId !== nextConversationId;
 
                         if (isSwitching) {
@@ -672,6 +798,8 @@
                             activeConversationId = nextConversationId;
                             inputEl.value = getDraft(activeConversationId);
                             clearAttachments();
+                            restoreFailedAttachments();
+                            renderSendFailure();
                         }
                         renderInlineLoading(messagesEl, @js(__('common.chat.messages_loading')));
 
@@ -687,6 +815,8 @@
                                     return;
                                 }
                                 setConversationMode(data.conversation);
+                                formEl.hidden = config.negotiationWorkspace || data.can_message === false;
+                                workspaceUrl = data.workspace_url;
                                 renderContext(data.context);
                                 renderActions(data.quick_actions);
                                 renderTemplates(data.templates);
@@ -703,6 +833,7 @@
                                     `;
                                 } else {
                                     data.messages.forEach((message) => renderMessage(message));
+                                    lastMessageId = data.messages.at(-1).id;
                                     oldestMessageId = data.messages[0].id;
                                     if (data.has_more_messages) {
                                         messagesEl.insertAdjacentHTML('afterbegin', olderControlHtml());
@@ -710,8 +841,53 @@
                                     scrollMessagesToBottom();
                                 }
 
-                                inputEl.focus();
-                                startPolling();
+                                if (config.negotiationWorkspace) {
+                                    const mount = document.getElementById('chatDrawerNegotiationComposer');
+                                    mount.hidden = false;
+                                    const options = {
+                                        conversationId: nextConversationId,
+                                        latestUrl: buildUrl(config.latestUrlTemplate, nextConversationId),
+                                        sendUrl: buildUrl(config.storeUrlTemplate, nextConversationId),
+                                        userId: config.myId, role: config.role,
+                                        partnerName: data.conversation.partner_name,
+                                        canMessage: data.can_message !== false,
+                                        canNoteInternal: data.can_note_internal === true,
+                                        labels: config.composerLabels,
+                                        latestMessageId: lastMessageId,
+                                        onReadReceipts(receipts) {
+                                            if (activeConversationId === nextConversationId) updateReadReceipts(receipts);
+                                        },
+                                        onMessage(message) {
+                                            if (activeConversationId !== nextConversationId) return;
+                                            document.getElementById('chatDrawerEmpty')?.remove();
+                                            const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 72;
+                                            renderMessage(message);
+                                            lastMessageId = Math.max(lastMessageId, message.id);
+                                            if (nearBottom) scrollMessagesToBottom();
+                                            if (typeof updateBadges === 'function') updateBadges();
+                                        },
+                                    };
+                                    if (negotiationDrawer && negotiationDrawer.canMessage === options.canMessage && negotiationDrawer.canNoteInternal === options.canNoteInternal) {
+                                        negotiationDrawer.resume(lastMessageId);
+                                        mount.querySelector('[data-neg-composer-input]')?.focus();
+                                    } else {
+                                        negotiationDrawer?.destroy();
+                                        negotiationDrawer = null;
+                                        const ready = window.AdasiNegotiationDrawerReady ?? new Promise(resolve => {
+                                            document.addEventListener('adasi:negotiation-drawer-ready', () => resolve(window.AdasiNegotiationDrawerReady), { once: true });
+                                        });
+                                        ready.then(module => {
+                                            if (!module || activeConversationId !== nextConversationId) return;
+                                            negotiationDrawer = module.mountDrawer(mount, options);
+                                            mount.querySelector('[data-neg-composer-input]')?.focus();
+                                        }).catch(() => {
+                                            if (activeConversationId === nextConversationId) mount.textContent = @js(__('common.chat.failed_details'));
+                                        });
+                                    }
+                                } else {
+                                    inputEl.focus();
+                                    startPolling();
+                                }
                                 if (typeof updateBadges === 'function') updateBadges();
                             })
                             .catch(() => {
@@ -728,13 +904,19 @@
                     };
 
                     const appendLatestMessages = () => {
-                        if (!activeConversationId || document.hidden) return;
+                        if (!activeConversationId || !drawerEl || drawerEl.hidden || document.hidden || window.AdasiSessionSync?.isSessionExpired?.()) return;
                         const currentPollingId = activeConversationId;
 
                         fetch(`${buildUrl(config.latestUrlTemplate, activeConversationId)}?after=${lastMessageId}`, {
                             headers: { 'Accept': 'application/json' }
                         })
-                            .then((response) => response.ok ? response.json() : null)
+                            .then((response) => {
+                                if (response.status === 401 || response.status === 419) {
+                                    window.AdasiSessionSync?.handlePollResponse?.(response);
+                                    return null;
+                                }
+                                return response.ok ? response.json() : null;
+                            })
                             .then((data) => {
                                 if (!data || activeConversationId !== currentPollingId) return;
                                 updateReadReceipts(data.read_receipts);
@@ -744,13 +926,13 @@
                                 if (emptyState) emptyState.remove();
 
                                 data.messages.forEach((message) => {
-                                    if (!messagesEl.querySelector(`[data-message-id="${message.id}"]`)) {
-                                        renderMessage(message);
-                                    }
+                                    renderMessage(message);
+                                    lastMessageId = Math.max(lastMessageId, message.id);
                                 });
                                 scrollMessagesToBottom();
                                 if (typeof updateBadges === 'function') updateBadges();
-                            });
+                            })
+                            .catch(() => { /* The next poll retries from the same cursor. */ });
                     };
 
                     const startPolling = () => {
@@ -773,40 +955,34 @@
                     window.openChatConversation = openConversation;
 
                     const runQuickAction = (button) => {
+                        if (config.negotiationWorkspace) return;
                         if (!activeConversationId || button.disabled) return;
 
+                        const conversationId = activeConversationId;
                         const action = button.dataset.chatAction;
                         const label = button.dataset.chatActionLabel || @js(__('common.chat.action'));
                         const requiresNote = button.dataset.chatActionNote === '1';
                         const actionType = button.dataset.chatActionType || 'prompt';
+                        const expected_offer_version = button.dataset.chatOfferVersion;
 
                         const execute = (note = '') => {
+                            if (activeConversationId !== conversationId || button.disabled) return;
                             button.disabled = true;
                             const originalHtml = button.innerHTML;
                             button.innerHTML = `<span class="ui-spinner tw:mr-1.5" aria-hidden="true"></span>${escapeHtml(@js(__('datatables.processing')))}`;
 
-                            return fetch(buildUrl(config.quickActionUrlTemplate, activeConversationId), {
+                            return fetch(buildUrl(config.quickActionUrlTemplate, conversationId), {
                                 method: 'POST',
                                 headers: {
                                     'Content-Type': 'application/json',
                                     'Accept': 'application/json',
-                                    'X-CSRF-TOKEN': config.csrf
+                                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
                                 },
-                                body: JSON.stringify({ action, note })
+                                body: JSON.stringify({ action, note, expected_offer_version })
                             })
-                                .then((response) => {
-                                    if (!response.ok) {
-                                        return response.json()
-                                            .then((payload) => {
-                                                const messages = payload.errors
-                                                    ? Object.values(payload.errors).flat().join('\n')
-                                                    : (payload.message || @js(__('common.chat.action_unavailable')));
-                                                throw new Error(messages);
-                                            });
-                                    }
-                                    return response.json();
-                                })
+                                .then((response) => readChatMutation(response, @js(__('common.chat.action_unavailable'))))
                                 .then((data) => {
+                                    if (activeConversationId !== conversationId) return;
                                     const emptyState = document.getElementById('chatDrawerEmpty');
                                     if (emptyState) emptyState.remove();
 
@@ -908,6 +1084,7 @@
 
                         const templateButton = event.target.closest('[data-chat-template]');
                         if (templateButton) {
+                            if (!templateMenuEl.contains(templateButton) || isSending) return;
                             const template = templateButton.dataset.chatTemplate || '';
                             inputEl.value = inputEl.value
                                 ? `${inputEl.value.trim()}\n${template}`
@@ -920,7 +1097,7 @@
                         }
 
                         const actionButton = event.target.closest('[data-chat-action]');
-                        if (actionButton) {
+                        if (actionButton && actionsEl.contains(actionButton)) {
                             runQuickAction(actionButton);
                         }
                     });
@@ -981,55 +1158,65 @@
 
                     formEl.addEventListener('submit', (event) => {
                         event.preventDefault();
-                        if (!activeConversationId || isSending) return;
+                        if (config.negotiationWorkspace || !activeConversationId || isSending) return;
 
-                        const body = inputEl.value.trim();
+                        const conversationId = activeConversationId;
+                        const draft = inputEl.value;
+                        const body = draft.trim();
                         const files = Array.from(attachmentInput.files || []);
                         if (!body && files.length === 0) return;
 
+                        saveDraft(conversationId, draft);
+                        failedSends.delete(conversationId);
                         isSending = true;
                         setSendButtonLoading(true);
+                        renderSendFailure();
                         const payload = new FormData();
                         payload.append('body', body);
                         files.forEach((file) => payload.append('attachments[]', file));
 
-                        fetch(buildUrl(config.storeUrlTemplate, activeConversationId), {
+                        fetch(buildUrl(config.storeUrlTemplate, conversationId), {
                             method: 'POST',
                             headers: {
                                 'Accept': 'application/json',
-                                'X-CSRF-TOKEN': config.csrf
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
                             },
                             body: payload
                         })
-                            .then((response) => {
-                                if (!response.ok) throw new Error(@js(__('common.chat.send_error')));
-                                return response.json();
-                            })
+                            .then((response) => readChatMutation(response, ''))
                             .then((data) => {
+                                if (getDraft(conversationId) === draft) clearDraft(conversationId);
+                                if (activeConversationId !== conversationId) return;
                                 const emptyState = document.getElementById('chatDrawerEmpty');
                                 if (emptyState) emptyState.remove();
 
-                                clearDraft(activeConversationId);
                                 inputEl.value = '';
                                 clearAttachments();
                                 renderMessage(data.message);
                                 scrollMessagesToBottom();
                                 loadConversations();
                             })
-                            .catch(() => {
-                                AdasiToast.show({
-                                    type: 'error',
-                                    title: @js(__('common.chat.send_failed')),
-                                    message: @js(__('common.chat.send_help')),
-                                    autoClose: 4000
+                            .catch((error) => {
+                                failedSends.set(conversationId, {
+                                    reason: error instanceof TypeError ? '' : error.message,
+                                    files,
                                 });
-                           })
+                                if (activeConversationId === conversationId && attachmentInput.files.length === 0) {
+                                    restoreFailedAttachments();
+                                }
+                            })
                             .finally(() => {
                                 isSending = false;
                                 setSendButtonLoading(false);
-                                inputEl.focus();
+                                renderSendFailure();
+                                if (activeConversationId === conversationId
+                                    && !window.AdasiSessionSync?.isSessionExpired?.()
+                                    && document.activeElement === document.body) {
+                                    inputEl.focus();
+                                }
                             });
                     });
+                    sendRetry.addEventListener('click', () => formEl.requestSubmit());
 
                     inputEl.addEventListener('input', () => {
                         if (activeConversationId) {
@@ -1039,10 +1226,10 @@
 
                     inputEl.addEventListener('keydown', (event) => {
                         if (event.key === 'Enter' && !event.shiftKey) {
-                            event.preventDefault();
                             if (event.isComposing || event.keyCode === 229) {
                                 return;
                             }
+                            event.preventDefault();
                             formEl.requestSubmit();
                         }
                     });
@@ -1081,12 +1268,17 @@
                             }
                         });
                     }
-                    attachmentInput.addEventListener('change', renderAttachmentList);
+                    attachmentInput.addEventListener('change', () => {
+                        const failure = failedSends.get(activeConversationId);
+                        if (failure) failure.files = Array.from(attachmentInput.files || []);
+                        renderAttachmentList();
+                    });
                     backButton.addEventListener('click', () => {
                         setListMode();
                         loadConversations();
                     });
                     drawerEl.addEventListener('adasi:drawer-hidden', () => {
+                        negotiationDrawer?.pause();
                         clearInterval(pollTimer);
                         if (activeConversationId) {
                             saveDraft(activeConversationId, inputEl.value);
@@ -1094,6 +1286,7 @@
                         activeConversationId = null;
                         inputEl.value = '';
                         clearAttachments();
+                        renderSendFailure();
 
                         if (activeOpenerButton) {
                             if (window.AdasiButton && typeof window.AdasiButton.stopLoading === 'function') {

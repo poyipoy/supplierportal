@@ -4,6 +4,8 @@ namespace App\Support\Grid;
 
 use App\Enums\GaAdvanceSettlementStatus;
 use App\Enums\GaClaimStatus;
+use App\Enums\NegotiationStatus;
+use App\Enums\NegotiationTurn;
 use App\Http\Controllers\Ga\GaApprovalController;
 use App\Models\AuthAuditLog;
 use App\Models\Conversation;
@@ -24,6 +26,7 @@ use App\Models\ReferencePriceRule;
 use App\Models\SupplierAudit;
 use App\Models\User;
 use App\Models\UserTableView;
+use App\Support\Negotiation\NegotiationFeatures;
 use App\Support\PortalPath;
 use Illuminate\Http\Request;
 
@@ -2274,7 +2277,7 @@ final class TableViewRegistry
             ],
         ],
         'employee.claims' => [
-            'roles' => ['employee', 'qc'],
+            'roles' => ['employee'],
             'supplier_scopes' => [],
             'team_eligible' => false,
             'columns' => ['claim_number', 'claim_type', 'claim_date', 'voucher_number', 'amount', 'status', 'actions'],
@@ -2397,6 +2400,23 @@ final class TableViewRegistry
                     'type' => GridColumn::TYPE_ENUM,
                     'allowed_values' => ['unresponded', 'draft', 'revision_requested', 'submitted', 'all_unavailable', 'accepted', 'rejected', 'cancelled'],
                 ],
+            ],
+        ],
+        'admin.negotiations' => [
+            'roles' => ['admin'],
+            'supplier_scopes' => [],
+            'team_eligible' => false,
+            'columns' => ['pr_number', 'supplier_name', 'status', 'offer_version', 'actions'],
+            'required_columns' => ['pr_number', 'actions'],
+            'locked_left' => [],
+            'locked_right' => [],
+            'sortable_columns' => ['pr_number', 'supplier_name', 'status', 'offer_version'],
+            'filterable_columns' => ['pr_number', 'supplier_name', 'status', 'offer_version'],
+            'filter_specs' => [
+                'pr_number' => ['type' => GridColumn::TYPE_TEXT],
+                'supplier_name' => ['type' => GridColumn::TYPE_TEXT],
+                'status' => ['type' => GridColumn::TYPE_ENUM, 'allowed_values' => ['DRAFT', 'SUBMITTED', 'COUNTERED', 'PENDING_APPROVAL', 'AGREED', 'REJECTED', 'EXPIRED']],
+                'offer_version' => ['type' => GridColumn::TYPE_NUMBER],
             ],
         ],
         'purchasing.conversations' => [
@@ -2735,7 +2755,23 @@ final class TableViewRegistry
      */
     public static function definition(string $tableKey): ?array
     {
-        return self::DEFINITIONS[$tableKey] ?? null;
+        $definition = self::DEFINITIONS[$tableKey] ?? null;
+        if (in_array($tableKey, ['supplier.conversations', 'purchasing.conversations'], true)
+            && NegotiationFeatures::workspaceEnabled()) {
+            $specs = [
+                'negotiation_status' => ['type' => GridColumn::TYPE_ENUM, 'allowed_values' => array_column(NegotiationStatus::cases(), 'value')],
+                'turn' => ['type' => GridColumn::TYPE_ENUM, 'allowed_values' => $tableKey === 'supplier.conversations' ? ['BUYER', 'SUPPLIER', 'NONE'] : array_column(NegotiationTurn::cases(), 'value')],
+                'offer_version' => ['type' => GridColumn::TYPE_NUMBER],
+                'response_due_date' => ['type' => GridColumn::TYPE_DATE],
+                'total_amount' => ['type' => GridColumn::TYPE_NUMBER],
+            ];
+            foreach (['columns', 'sortable_columns', 'filterable_columns'] as $key) {
+                array_splice($definition[$key], 2, 0, array_keys($specs));
+            }
+            $definition['filter_specs'] += $specs;
+        }
+
+        return $definition;
     }
 
     /**

@@ -60,7 +60,6 @@ final class FinanceDetailLocalGrids
                     label: __('finance.voucher.print_pdf'),
                     url: PortalPath::routePath('purchasing.vouchers.print', $item->localInvoiceVoucher, $request),
                     icon: 'printer',
-                    target: '_blank',
                     primary: true,
                 );
             } elseif ($item->payable instanceof GaClaim && $item->payable->paymentVoucher) {
@@ -69,7 +68,6 @@ final class FinanceDetailLocalGrids
                     label: __('finance.voucher.print_pdf'),
                     url: PortalPath::routePath('purchasing.payment-vouchers.claims.voucher.print', $item->payable, $request),
                     icon: 'printer',
-                    target: '_blank',
                     primary: true,
                 );
             }
@@ -280,7 +278,6 @@ final class FinanceDetailLocalGrids
                         label: __('finance.voucher.print_pdf'),
                         url: PortalPath::routePath('purchasing.vouchers.print', $item->localInvoiceVoucher, $request),
                         icon: 'printer',
-                        target: '_blank',
                     );
                 } elseif ($item->payable instanceof GaClaim && $item->payable->paymentVoucher) {
                     $actions[] = GridAction::make(
@@ -288,7 +285,6 @@ final class FinanceDetailLocalGrids
                         label: __('finance.voucher.print_pdf'),
                         url: PortalPath::routePath('purchasing.payment-vouchers.claims.voucher.print', $item->payable, $request),
                         icon: 'printer',
-                        target: '_blank',
                     );
                 }
             } else {
@@ -484,7 +480,6 @@ final class FinanceDetailLocalGrids
                     label: __('finance.voucher.print_pdf'),
                     url: PortalPath::routePath('finance.vouchers.print', $item->localInvoiceVoucher, $request),
                     icon: 'printer',
-                    target: '_blank',
                 );
                 $actions[] = GridAction::make(
                     key: 'settlement',
@@ -510,7 +505,6 @@ final class FinanceDetailLocalGrids
                     label: __('finance.voucher.print_pdf'),
                     url: PortalPath::routePath('finance.ga-claims.voucher.print', $item->payable, $request),
                     icon: 'printer',
-                    target: '_blank',
                 );
             }
             if ($group !== null && $group->status !== PaymentGroup::STATUS_CANCELLED && (! ($item->payable instanceof GaClaim) || $item->payable->paymentVoucher === null)) {

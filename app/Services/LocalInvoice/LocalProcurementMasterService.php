@@ -100,9 +100,8 @@ class LocalProcurementMasterService
             if ($inserts) {
                 LocalPurchaseOrder::insert($inserts);
                 $created = LocalPurchaseOrder::forceIndex('local_purchase_orders_po_number_unique')->whereIn('po_number', array_column($inserts, 'po_number'))->get();
-                foreach ($created as $createdPo) {
-                    $poMap->put(mb_strtolower($createdPo->po_number), $createdPo);
-                }
+                // Not added to $poMap: staging holds each PO number once, and keeping every
+                // created PO for the whole save used about 200 MB for a 70,000-row file.
                 $this->audit->recordCreatedBatch($created, 'po_created', $actor);
                 $counts['newPo'] = count($inserts);
             }

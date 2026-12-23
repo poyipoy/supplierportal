@@ -169,7 +169,7 @@ export function shouldIgnoreGridShortcut(event, doc = typeof document !== 'undef
             // Older environments without :popover-open selector support.
         }
         if (doc.querySelector('[data-smart-panel]:not(.tw\\:hidden):not([hidden])')) return true;
-        if (doc.querySelector('.ui-calendar-panel:not([hidden]), .ag-popup-child, [data-adasi-select-popover][data-ui-select-open="true"], .ui-ag-operator-menu[data-ui-op-menu-open="true"], [data-ui-status-filter-open="true"]')) return true;
+        if (doc.querySelector('.ui-calendar-panel:not([hidden]), .ag-popup-child, .ag-cell-inline-editing, .ag-custom-component-popup, [data-adasi-select-popover][data-ui-select-open="true"], .ui-ag-operator-menu[data-ui-op-menu-open="true"], [data-ui-status-filter-open="true"]')) return true;
     }
 
     return false;

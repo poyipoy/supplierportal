@@ -46,7 +46,7 @@
         <form method="POST" action="{{ route('logout') }}" class="tw:m-0 {{ (auth()->check() && \App\Support\PortalContext::isDualScope(auth()->user())) ? 'tw:sm:col-span-2' : '' }}">
             @csrf
             <button type="submit"
-                class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-primary tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-primary-foreground tw:hover:brightness-95">
+                class="ui-focus-ring ui-motion tw:flex tw:h-11 tw:w-full tw:items-center tw:justify-center tw:gap-2 tw:rounded-ui-sm tw:border-0 tw:bg-button-primary tw:px-4 tw:text-ui-sm tw:font-semibold tw:text-button-primary-foreground tw:hover:bg-button-primary-hover">
                 <x-ui.icon name="log-out" size="sm" />
                 <span>{{ __('navigation.logout') }}</span>
             </button>

@@ -6,10 +6,6 @@
 <div class="tw:grid tw:grid-cols-[minmax(0,1fr)] tw:gap-6 tw:min-w-0">
     <x-ui.grid-page-title :title="__('finance.drp.general_affairs')" />
 
-    <x-ui.alert tone="info" :title="__('finance.drp_surface.ga_workflow')">
-        {{ __('common.final_copy.ga_workflow', ['amount' => 'Rp 0']) }}
-    </x-ui.alert>
-
     {{-- Section 1: Eligible GA Claims Candidates --}}
     <div class="tw:grid tw:gap-3">
         @php

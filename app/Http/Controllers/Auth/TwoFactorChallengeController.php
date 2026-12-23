@@ -59,17 +59,22 @@ class TwoFactorChallengeController extends Controller
         }
 
         $remember = (bool) ($pending['remember'] ?? false);
-        $intended = $completeLogin->resolvePostLoginDestination(
-            $request,
-            $user,
-            (string) ($pending['intended'] ?? ''),
-        );
+        $intendedRaw = (string) ($pending['intended'] ?? '');
+        $intendedUserId = isset($pending['intended_user_id']) && is_numeric($pending['intended_user_id'])
+            ? (int) $pending['intended_user_id']
+            : null;
         if ($method === 'recovery') {
             // Consumption is a fact even if final admission or completion later fails.
             event(new AuthSecurityEvent('mfa_recovery_code_used', $user));
         }
 
         $completeLogin->complete($request, $user, $remember);
+        $intended = $completeLogin->resolvePostLoginDestination(
+            $request,
+            $user,
+            $intendedRaw,
+            $intendedUserId,
+        );
 
         if ($method !== 'recovery') {
             event(new AuthSecurityEvent('mfa_challenge_succeeded', $user));

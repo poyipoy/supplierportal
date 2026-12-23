@@ -397,8 +397,6 @@
     id="historicalWorkbench360"
     :company-bar="false"
     :default-ratio="30"
-    :min-ratio="18"
-    :max-ratio="48"
     grid-id="historicalSupportingTable"
     :splitter-label="__($pca.'.resize_panes')"
     class="ui-comparison-workbench ui-comparison-workbench--historical-compact"

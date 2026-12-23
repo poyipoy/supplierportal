@@ -8,6 +8,7 @@ use App\Exports\AdvanceMonitoringExport;
 use App\Exports\GaEntertainmentNominativeExport;
 use App\Exports\InspectionsExport;
 use App\Exports\LocalInvoicesExport;
+use App\Exports\NegotiationEvidenceExport;
 use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
 use App\Exports\PaymentVouchersExport;
@@ -23,7 +24,10 @@ use App\Exports\SupplierAuditExport;
 use App\Exports\SupplierPriceHistoryExport;
 use App\Jobs\ProcessExportJob;
 use App\Models\ExportJob;
+use App\Models\NegotiationThread;
 use App\Models\User;
+use App\Services\Negotiation\AuditContext;
+use App\Services\Negotiation\NegotiationAuditRecorder;
 use App\Services\UserPreferenceService;
 use App\Support\Export\ExportOptions;
 use App\Support\Export\ExportOptionsResolver;
@@ -38,6 +42,7 @@ class ExportDispatcher
 {
     /** @var list<class-string> */
     private const SUPPORTED_EXPORT_CLASSES = [
+        NegotiationEvidenceExport::class,
         LocalInvoicesExport::class,
         PaymentBatchDrpExport::class,
         PaymentBatchTransferExport::class,
@@ -114,6 +119,17 @@ class ExportDispatcher
         }
 
         return $connection->transaction(function () use ($user, $label, $exportClass, $args, $fileName, $options): ExportJob {
+            if ($exportClass === NegotiationEvidenceExport::class) {
+                abort_unless((int) ($args[1] ?? 0) === (int) $user->id, 403);
+                $thread = NegotiationThread::whereKey($args[0])->lockForUpdate()->firstOrFail();
+                $thread->setRelation('conversation', $thread->conversation()->lockForUpdate()->first());
+                (new $exportClass(...$args))->authorize();
+                app(NegotiationAuditRecorder::class)->record(
+                    $thread, 'evidence_exported', $user,
+                    app()->runningInConsole() && ! app()->runningUnitTests() ? AuditContext::system() : AuditContext::fromRequest(request()),
+                    ['include_internal' => (bool) $args[3]], $thread->current_offer_version,
+                );
+            }
             if (self::isListExport($exportClass)) {
                 User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
                 if (ExportJob::query()->where('user_id', $user->getKey())->whereIn('export_class', self::LIST_EXPORT_CLASSES)->whereIn('status', [ExportJob::STATUS_QUEUED, ExportJob::STATUS_PROCESSING])->count() >= (int) config('exports.max_concurrent_per_user')) {

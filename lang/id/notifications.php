@@ -10,7 +10,7 @@ return [
         'scopes' => ['import' => 'Pengadaan Material', 'local' => 'Local Supplier', 'both' => 'Pengadaan Material, Local Supplier'],
     ],
 
-    'feedback' => ['all_read' => 'Semua notifikasi telah ditandai sebagai dibaca.', 'category_read' => 'Notifikasi kategori :category telah ditandai sebagai dibaca.', 'saved' => 'Preferensi notifikasi disimpan.', 'reset' => 'Preferensi notifikasi dikembalikan ke pengaturan awal.', 'silenced' => 'Popup untuk jenis notifikasi ini dimatikan. Notifikasi tetap masuk ke daftar Notifikasi; ubah lewat Pengaturan Notifikasi.'],
+    'feedback' => ['all_read' => 'Semua notifikasi telah ditandai sebagai dibaca.', 'category_read' => 'Notifikasi kategori :category telah ditandai sebagai dibaca.', 'saved' => 'Preferensi notifikasi disimpan.', 'reset' => 'Preferensi notifikasi dikembalikan ke pengaturan awal.', 'silenced' => 'Popup untuk jenis notifikasi ini dimatikan. Notifikasi tetap masuk ke daftar Notifikasi, dan dapat diubah lewat Pengaturan Notifikasi.'],
     'conversation' => [
         'muted' => 'Notifikasi percakapan dibisukan.',
         'unmuted' => 'Notifikasi percakapan diaktifkan kembali.',
@@ -48,13 +48,15 @@ return [
             'message' => 'Ekspor tidak dapat diproses. Silakan coba lagi.',
         ],
     ],
-    'preferences.title' => 'Notifikasi - ADASI Supplier Portal',
+    'preferences.title' => 'Pengaturan Notifikasi - ADASI Supplier Portal',
     'preferences.description' => 'Pilih notifikasi dalam aplikasi yang ingin Anda terima.',
     'preferences.review' => 'Periksa preferensi notifikasi Anda',
     'preferences.settings' => 'Pengaturan notifikasi',
     'preferences.no_settings' => 'Tidak ada pengaturan notifikasi untuk akun Anda.',
     'preferences.search' => 'Cari notifikasi...',
     'preferences.search_label' => 'Cari preferensi notifikasi',
+    'preferences.clear_search' => 'Hapus pencarian',
+    'preferences.search_matches' => ':shown dari :total ditampilkan',
     'preferences.filter' => 'Filter notifikasi',
     'preferences.all' => 'Semua',
     'preferences.off' => 'Nonaktif',
@@ -69,7 +71,7 @@ return [
     'preferences.quiet_help' => 'Aktifkan semua notifikasi, tetapi tampilkan pop-up hanya untuk yang memerlukan tindakan Anda.',
     'preferences.channel_inbox' => 'Kotak masuk',
     'preferences.channel_popup' => 'Pop-up',
-    'preferences.legend_inbox' => 'Muncul di menu lonceng dan Pusat Notifikasi.',
+    'preferences.legend_inbox' => 'Muncul di menu lonceng notifikasi pada bilah atas.',
     'preferences.legend_popup' => 'Juga tampil sebagai pop-up saat Anda bekerja. Memerlukan kotak masuk.',
     'preferences.bulk_inbox' => 'Kotak masuk untuk semua notifikasi :category',
     'preferences.bulk_popup' => 'Pop-up untuk semua notifikasi :category',
@@ -88,6 +90,11 @@ return [
     'preferences.summary' => ':enabled dari :total aktif · :silent hanya kotak masuk · :off nonaktif',
     'preferences.unsaved' => 'Perubahan belum disimpan: :count',
     'preferences.scope' => 'Scope notifikasi portal supplier',
+    'preferences.muted_title' => 'Percakapan dibisukan',
+    'preferences.muted_help' => 'Percakapan yang dibisukan tetap masuk ke kotak masuk tanpa pop-up atau penghitung lencana belum dibaca. Aktifkan kembali percakapan mana pun di sini.',
+    'preferences.muted_empty' => 'Tidak ada percakapan yang dibisukan.',
+    'preferences.unmute' => 'Aktifkan notifikasi',
+    'preferences.open_conversation' => 'Buka percakapan',
     'events' => [
         'ga_advance_disbursed' => [
             'label' => 'Advance Payment cair',
@@ -140,6 +147,22 @@ return [
         'conversation_message_created' => [
             'label' => 'Pesan percakapan',
             'description' => 'Mitra percakapan mengirim pesan atau lampiran.',
+        ],
+        'negotiation_counter' => [
+            'label' => 'Penawaran balik atau revisi negosiasi',
+            'description' => 'Pengadaan mengirim penawaran balik atau meminta pembaruan penawaran.',
+        ],
+        'negotiation_response' => [
+            'label' => 'Respons atau keputusan negosiasi',
+            'description' => 'Penawaran negosiasi diajukan, disepakati, ditolak, atau dilepas.',
+        ],
+        'negotiation_approval' => [
+            'label' => 'Persetujuan internal negosiasi',
+            'description' => 'Penawaran negosiasi memerlukan persetujuan internal pembeli.',
+        ],
+        'negotiation_expired' => [
+            'label' => 'Penawaran negosiasi kedaluwarsa',
+            'description' => 'Masa berlaku atau batas waktu respons negosiasi telah berakhir.',
         ],
         'po_issued' => [
             'label' => 'Pesanan pembelian diterbitkan',
@@ -446,6 +469,38 @@ return [
         'message' => [
             'title' => 'Pesan Negosiasi Baru',
             'message' => 'Pengadaan mengirim pesan negosiasi untuk PR :pr_number.',
+        ],
+        'counter_sent' => [
+            'title' => 'Penawaran Balik Dikirim',
+            'message' => 'Pengadaan mengirim penawaran balik v:version untuk PR :pr_number.',
+        ],
+        'offer_submitted' => [
+            'title' => 'Penawaran Diajukan',
+            'message' => 'Supplier mengirim penawaran v:version untuk PR :pr_number.',
+        ],
+        'approval_requested' => [
+            'title' => 'Persetujuan Negosiasi Diminta',
+            'message' => 'Persetujuan internal diperlukan untuk penawaran v:version pada PR :pr_number.',
+        ],
+        'deal_agreed' => [
+            'title' => 'Kesepakatan Negosiasi Tercapai',
+            'message' => 'Penawaran v:version untuk PR :pr_number telah disepakati.',
+        ],
+        'deal_rejected' => [
+            'title' => 'Negosiasi Ditolak',
+            'message' => 'Negosiasi untuk PR :pr_number ditutup karena ditolak.',
+        ],
+        'offer_expired' => [
+            'title' => 'Penawaran Negosiasi Kedaluwarsa',
+            'message' => 'Penawaran v:version untuk PR :pr_number telah kedaluwarsa.',
+        ],
+        'award_released' => [
+            'title' => 'Pemenang Dilepas',
+            'message' => 'Penetapan pemenang untuk PR :pr_number dilepas agar negosiasi dilanjutkan.',
+        ],
+        'internal_note' => [
+            'title' => 'Catatan Internal Baru',
+            'message' => 'Anggota tim menambahkan catatan internal pada PR :pr_number.',
         ],
     ],
 ];

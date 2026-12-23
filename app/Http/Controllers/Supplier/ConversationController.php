@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Supplier;
 
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Models\NegotiationThread;
 use App\Services\RegionalDisplayFormatter;
 use App\Services\UserPreferenceService;
 use App\Support\ConversationPresenter;
@@ -11,6 +12,8 @@ use App\Support\Grid\ConversationGridBuilder;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
+use App\Support\Negotiation\NegotiationFeatures;
+use App\Support\Negotiation\NegotiationPresenter;
 use Illuminate\Http\Request;
 
 class ConversationController extends Controller
@@ -58,16 +61,20 @@ class ConversationController extends Controller
         $this->authorize('view', $conversation);
 
         // Mark all unread messages as read
-        $conversation->messages()
-            ->where('sender_id', '!=', auth()->id())
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        $conversation->markVisibleRead(auth()->user());
 
         $hasMoreMessages = $conversation->loadRecentMessages();
 
         $chatContext = ConversationPresenter::context($conversation, auth()->user());
         $quickActions = ConversationPresenter::quickActions($conversation, auth()->user());
         $messageTemplates = ConversationPresenter::templates($conversation, auth()->user());
+
+        if (NegotiationFeatures::workspaceEnabled()) {
+            $negotiationThread = NegotiationThread::where('conversation_id', $conversation->id)->first();
+            $negotiationState = $negotiationThread ? NegotiationPresenter::state($negotiationThread, auth()->user()) : null;
+
+            return view('conversations.workspace', compact('conversation', 'chatContext', 'quickActions', 'messageTemplates', 'hasMoreMessages', 'negotiationThread', 'negotiationState'));
+        }
 
         return view('conversations.show', compact('conversation', 'chatContext', 'quickActions', 'messageTemplates', 'hasMoreMessages'));
     }

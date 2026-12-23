@@ -15,6 +15,7 @@ import {
     isFullPageNavigation,
     isPdfDownloadLink,
     downloadFileWithLoader,
+    extractLoaderLogoUrl,
     setTableBusy,
 } from '../../resources/js/adasi-loader.js';
 
@@ -520,6 +521,91 @@ test('downloadFileWithLoader hides loader and reports error when fetch fails', a
     assert.equal(loader.pendingCount(), 0, 'no pending loader tokens remaining after error');
 });
 
+test('downloadFileWithLoader rejects HTML login redirects instead of saving corrupt document.pdf', async () => {
+    const { loader } = setup();
+    let toastErrorCalled = false;
+    let clicked = false;
+
+    const win = {
+        location: { href: 'http://localhost', origin: 'http://localhost' },
+        fetch: async () => ({
+            ok: true,
+            status: 200,
+            redirected: true,
+            url: 'http://localhost/login',
+            headers: new Map([['content-type', 'text/html; charset=UTF-8']]),
+            blob: async () => ({ size: 512, type: 'text/html' }),
+        }),
+        document: {
+            body: { appendChild() {} },
+            createElement: () => ({ click() { clicked = true; }, remove() {} }),
+        },
+        AdasiToast: { error: () => { toastErrorCalled = true; } },
+        AdasiI18n: { t: (key) => key },
+    };
+
+    const link = {
+        href: 'http://localhost/finance/invoices/123/receipt/print',
+        dataset: {},
+        hasAttribute: () => false,
+        getAttribute: () => null,
+    };
+
+    await downloadFileWithLoader(link, loader, win);
+
+    assert.equal(clicked, false, 'HTML response must never be saved as a PDF download');
+    assert.equal(toastErrorCalled, true, 'AdasiToast.error must be shown when download returns HTML');
+});
+
+test('isPdfDownloadLink and downloadFileWithLoader reject cross-origin data-download links and handle SessionSync status probes', async () => {
+    const win = { location: { href: 'http://localhost/dashboard', origin: 'http://localhost' } };
+    const crossOriginLink = {
+        href: 'https://evil.example/steal.pdf',
+        target: '',
+        dataset: {},
+        hasAttribute: (name) => name === 'data-download-pdf',
+        getAttribute: () => null,
+    };
+    assert.equal(isPdfDownloadLink(crossOriginLink, win), false);
+
+    let fetchCalled = false;
+    let toastErrorCalled = false;
+    const blockedWin = {
+        location: { href: 'http://localhost/dashboard', origin: 'http://localhost' },
+        fetch: async () => { fetchCalled = true; return { ok: true }; },
+        AdasiToast: { error: () => { toastErrorCalled = true; } },
+    };
+    await downloadFileWithLoader(crossOriginLink, { show: () => 't1', hide() {} }, blockedWin);
+    assert.equal(fetchCalled, false, 'cross-origin download must never issue fetch');
+    assert.equal(toastErrorCalled, true);
+
+    let reconnectCalled = 0;
+    const sessionWin = {
+        location: { href: 'http://localhost/dashboard', origin: 'http://localhost' },
+        document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
+        fetch: async () => ({
+            ok: true,
+            status: 200,
+            redirected: true,
+            url: 'http://localhost/login',
+            headers: { get: (n) => (n.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : '') },
+        }),
+        AdasiSessionSync: {
+            probeSessionStatus: async () => ({ authenticated: false, reason: 'idle_timeout', reconnectable: true }),
+            requestReconnect: () => { reconnectCalled += 1; },
+        },
+        AdasiToast: { error() {} },
+        setTimeout() {},
+    };
+    await downloadFileWithLoader({
+        href: 'http://localhost/finance/vouchers/1/print?download=1',
+        dataset: {},
+        hasAttribute: () => false,
+        getAttribute: () => null,
+    }, { show: () => 't2', hide() {} }, sessionWin);
+    assert.equal(reconnectCalled, 1, 'redirected login HTML response triggers SessionSync reconnect flow');
+});
+
 test('createLoaderController honors custom showDelay from runtime UI config', () => {
     const timers = fakeTimers();
     let active = false;
@@ -604,6 +690,87 @@ test('createDomView renders precision dual-arc SVG medallion with aria-hidden an
     assert.equal(overlay.innerHTML.includes('adasi-loader-medallion'), true);
     assert.equal(overlay.innerHTML.includes('adasi-loader-logo'), true);
     assert.equal(overlay.innerHTML.includes('adasi-loader-dismiss ui-focus-ring'), true);
+});
+
+test('extractLoaderLogoUrl parses quoted and unquoted CSS url() values safely', () => {
+    assert.equal(
+        extractLoaderLogoUrl(` url("http://127.0.0.1:8000/assets/images/logo-adasi.png") `),
+        'http://127.0.0.1:8000/assets/images/logo-adasi.png',
+    );
+    assert.equal(
+        extractLoaderLogoUrl(`url('https://portal.example.com/sub/assets/images/logo-adasi.png?v=1')`),
+        'https://portal.example.com/sub/assets/images/logo-adasi.png?v=1',
+    );
+    assert.equal(extractLoaderLogoUrl('url(/assets/images/logo-adasi.png)'), '/assets/images/logo-adasi.png');
+    assert.equal(extractLoaderLogoUrl('url(data:image/png;base64,AAAA)'), 'data:image/png;base64,AAAA');
+    assert.equal(extractLoaderLogoUrl('url(javascript:alert(1))'), null);
+    assert.equal(extractLoaderLogoUrl('url(data:text/html,hi)'), null);
+    assert.equal(extractLoaderLogoUrl('none'), null);
+    assert.equal(extractLoaderLogoUrl('url()'), null);
+    assert.equal(extractLoaderLogoUrl(''), null);
+});
+
+test('createDomView eagerly preloads --adasi-loader-logo on boot even when popover overlays use display:none', async () => {
+    const preloadedImages = [];
+    let currentCssUrl = `url('http://127.0.0.1:8000/assets/images/logo-adasi.png')`;
+
+    class FakeImage {
+        constructor() {
+            this.src = '';
+            this.decoding = '';
+            this.onload = null;
+            this.onerror = null;
+            this.decodeCalls = 0;
+            preloadedImages.push(this);
+        }
+        decode() {
+            this.decodeCalls += 1;
+            return Promise.resolve();
+        }
+    }
+
+    const doc = fakeDocument();
+    const origCreateElement = doc.createElement;
+    doc.createElement = (tag) => {
+        const el = origCreateElement(tag);
+        el.showPopover = () => { el.attributes['data-open'] = '1'; };
+        el.hidePopover = () => { delete el.attributes['data-open']; };
+        el.matches = (sel) => (sel === ':popover-open' ? el.attributes['data-open'] === '1' : false);
+        return el;
+    };
+    doc.documentElement = { hasAttribute: () => false };
+    doc.defaultView = {
+        Image: FakeImage,
+        getComputedStyle: () => ({
+            getPropertyValue: (name) => (name === '--adasi-loader-logo' ? currentCssUrl : ''),
+        }),
+    };
+
+    const view = createDomView(doc, (k) => k);
+    view.bind(() => {});
+    view.mount();
+
+    const overlay = doc.body.children[0];
+    assert.equal(overlay.getAttribute('popover'), 'manual', 'non-stage overlay uses Top-Layer popover where CSS hides it with display:none');
+    assert.equal(preloadedImages.length, 1, 'logo must preload eagerly at boot instead of waiting for showPopover()');
+    assert.equal(preloadedImages[0].src, 'http://127.0.0.1:8000/assets/images/logo-adasi.png');
+    assert.equal(preloadedImages[0].decoding, 'async');
+    assert.equal(preloadedImages[0].decodeCalls, 1);
+
+    // Deduplicate identical URL across repeated mount/activate calls.
+    view.mount();
+    view.activate();
+    assert.equal(preloadedImages.length, 1);
+    view.deactivate();
+
+    // If preload fails, clear the cache guard so a subsequent activate() retries cleanly.
+    currentCssUrl = `url('http://127.0.0.1:8000/assets/images/logo-adasi.png?retry=1')`;
+    view.mount();
+    assert.equal(preloadedImages.length, 2);
+    preloadedImages[1].onerror?.();
+    view.activate();
+    assert.equal(preloadedImages.length, 3);
+    view.deactivate();
 });
 
 test('Escape dismisses the loader only when the slow-state close button is visible', () => {

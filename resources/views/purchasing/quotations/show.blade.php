@@ -34,7 +34,7 @@
     $inReviewState = in_array($reviewStatus, ['submitted', 'all_unavailable'], true)
         && $quotation->purchaseOrders->isEmpty()
         && ! $isExpired;
-    $reviewOpen = $inReviewState && ! $reviewLocked;
+    $reviewOpen = $inReviewState && ! $reviewLocked && $canDecideConversation;
     $canAccept = $reviewOpen && $hasAvailableItems && $reviewStatus === 'submitted';
     $canReviseNow = $reviewOpen && $canRequestRevision;
     $canReject = $reviewOpen && $hasAvailableItems;
@@ -60,6 +60,12 @@
     if ($quotation->attachments->count() > 0) {
         $bottomTabs[] = ['id' => 'quotation-documents', 'label' => __('common.record_workspace.tab_documents'), 'count' => $quotation->attachments->count()];
     }
+    $refDialogFmt = fn ($value, int $decimals = 2) => $value === null
+        ? '—'
+        : $regionalFormatter->number(\App\Support\NumberFormat::maxDecimals($value, $decimals), 'decimal');
+    $refDialogFmtPrice = fn ($value, int $decimals = 2) => $value === null
+        ? '—'
+        : $regionalFormatter->groupedDecimal($value, $decimals);
 @endphp
 
 <x-ui.record-workspace
@@ -99,6 +105,7 @@
                 @if($canAccept)
                     <form action="{{ route('purchasing.quotations.accept', $quotation) }}" method="POST">
                         @csrf
+                        <input type="hidden" name="expected_offer_version" value="{{ $quotation->displayedOfferVersion() }}">
                         <x-ui.button type="submit" size="sm">
                             <x-ui.icon name="circle-check" size="sm" />
                             <span>{{ __('purchasing.copy.accept_quotation') }}</span>
@@ -151,6 +158,10 @@
                 @if($canReviseNow || $canReject)
                     <x-ui.grid-command-item :separator="true" />
                 @endif
+                <x-ui.grid-command-item
+                    icon="history"
+                    modal="#quotationReferenceSourcesModal"
+                >{{ __('materials.reference_prices.historical.view_sources_menu') }}</x-ui.grid-command-item>
                 <x-ui.grid-command-item
                     icon="file-spreadsheet"
                     :href="route('purchasing.export.quotations.detail', $quotation)"
@@ -250,7 +261,11 @@
         {{-- Item table: requested vs offer, read-only (shared partial, semantic paired rows). --}}
         <x-ui.record-pane id="quotation-items" :active="true">
             <div class="tw:min-w-0" data-quotation-section="detail">
-                @include('quotations._items_readonly_table', ['quotation' => $quotation, 'referencePrices' => $referencePrices])
+                @include('quotations._items_readonly_table', [
+                    'quotation' => $quotation,
+                    'referencePrices' => $referencePrices,
+                    'showReferenceSourceLinks' => false,
+                ])
             </div>
         </x-ui.record-pane>
 
@@ -274,7 +289,7 @@
                 <h2 class="tw:m-0 tw:text-ui-base tw:font-bold tw:text-on-surface">{{ trans_choice('common.closure.attachment_count', $quotation->attachments->count()) }}</h2>
                 <div class="tw:divide-y tw:divide-outline-variant tw:border tw:border-outline-variant">
                     @foreach($quotation->attachments as $att)
-                        <a href="{{ route('attachments.show', $att) }}" class="tw:py-2 tw:px-3 tw:text-ui-xs tw:flex tw:justify-between tw:items-center tw:bg-surface tw:transition-colors tw:hover:bg-surface-container tw:no-underline tw:text-on-surface" target="_blank">
+                        <a href="{{ route('attachments.show', $att) }}" class="tw:py-2 tw:px-3 tw:text-ui-xs tw:flex tw:justify-between tw:items-center tw:bg-surface tw:transition-colors tw:hover:bg-surface-container tw:no-underline tw:text-on-surface" data-pdf-preview>
                             <span class="tw:truncate"><x-ui.icon name="paperclip" size="sm" class="tw:me-1.5 tw:text-on-surface-variant" />{{ $att->file_name }}</span>
                             <x-ui.icon name="download" size="sm" class="tw:text-on-surface-variant" />
                         </a>
@@ -291,6 +306,7 @@
             <div class="modal-content">
                 <form action="{{ route('purchasing.quotations.request-revision', $quotation) }}" method="POST" id="requestRevisionForm" data-managed-submit>
                     @csrf
+                    <input type="hidden" name="expected_offer_version" value="{{ $quotation->displayedOfferVersion() }}">
                     <input type="hidden" name="return_url" value="{{ request('return_url') }}">
                     <div class="modal-header">
                         <h2 class="modal-title tw:text-ui-base tw:font-bold" id="requestRevisionModalTitle">{{ $validityUpdate ? __('purchasing.copy.request_validity_update') : __('purchasing.copy.request_revision') }}</h2>
@@ -322,6 +338,7 @@
             <div class="modal-content">
                 <form action="{{ route('purchasing.quotations.reject', $quotation) }}" method="POST">
                     @csrf
+                    <input type="hidden" name="expected_offer_version" value="{{ $quotation->displayedOfferVersion() }}">
                     <div class="modal-header">
                         <h2 class="modal-title tw:text-ui-base tw:font-bold" id="rejectQuotationModalTitle">{{ __('purchasing.copy.reject_quotation') }}</h2>
                         <button type="button" class="btn-close" data-ui-modal-close aria-label="{{ __('purchasing.copy.close') }}"></button>
@@ -349,6 +366,7 @@
             <div class="modal-content">
                 <form action="{{ route('purchasing.quotations.generate-po', $quotation) }}" method="POST" id="generatePoForm" class="tw:flex tw:flex-col tw:flex-1 tw:min-h-0 tw:overflow-hidden">
                     @csrf
+                    <input type="hidden" name="expected_offer_version" value="{{ $quotation->displayedOfferVersion() }}">
                     <div class="modal-header">
                         <div>
                             <h2 class="modal-title tw:text-ui-lg tw:font-bold" id="generatePoModalTitle">{{ __('purchasing.copy.generate_purchase_order') }}</h2>
@@ -543,6 +561,15 @@
         </div>
     </dialog>
 @endif
+
+@include('procurement._quotation_reference_sources_dialog', [
+    'quotation' => $quotation,
+    'referencePrices' => $referencePrices,
+    'dialogId' => 'quotationReferenceSourcesModal',
+    'supplierName' => $supplierDisplayName,
+    'fmt' => $refDialogFmt,
+    'fmtPrice' => $refDialogFmtPrice,
+])
 @endsection
 
 @push('scripts')

@@ -45,6 +45,9 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         ? options.allowedExtensions.map(extension => String(extension).replace(/^\./, '').toLowerCase()) : [];
     // Page-scoped copy passed from Blade (keeps the global JS dictionary under its size budget).
     const messages = (typeof options.messages === 'object' && options.messages !== null) ? options.messages : {};
+    // Types with their own limit, e.g. { csv: 25 }; every other type uses maxSizeMb.
+    const sizeLimits = new Map(Object.entries(options.maxSizeMbByExtension ?? {}).map(([extension, size]) => [extension.toLowerCase(), Number(size)]));
+    const limitFor = file => sizeLimits.get(String(file.name).split('.').pop().toLowerCase()) || maxSizeMb;
     // Row variant: a removed stored file stays listed as excluded so the removal can be undone.
     const undoableRemoval = Boolean(options.undoableRemoval);
     const previewUrls = new Map();
@@ -113,7 +116,6 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
         dragDepth: 0,
         clientError: '',
         serverError: String(options.serverError || ''),
-        maxBytes: maxSizeMb * 1024 * 1024,
         _syncing: false,
 
         formatBytes(bytes) {
@@ -240,9 +242,9 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
                     this.clientError = typeError(file);
                     return;
                 }
-                if (file.size > this.maxBytes) {
+                if (file.size > limitFor(file) * 1024 * 1024) {
                     this.clearAll();
-                    this.clientError = t('js.upload.size', { limit: this.maxSizeMb, size: this.formatBytes(file.size) });
+                    this.clientError = t('js.upload.size', { limit: limitFor(file), size: this.formatBytes(file.size) });
                     return;
                 }
                 if (undoableRemoval) {
@@ -265,8 +267,8 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
                     this.clientError = t('js.upload.limit', { count: this.maxFiles });
                     break;
                 }
-                if (file.size > this.maxBytes) {
-                    this.clientError = t('js.upload.skipped', { name: file.name, limit: this.maxSizeMb, size: this.formatBytes(file.size) });
+                if (file.size > limitFor(file) * 1024 * 1024) {
+                    this.clientError = t('js.upload.skipped', { name: file.name, limit: limitFor(file), size: this.formatBytes(file.size) });
                     continue;
                 }
                 const duplicate = this.stagedFiles.some(f => f.name === file.name && f.size === file.size);
@@ -315,7 +317,7 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
             if (this.dragDepth === 0) this.isDragging = false;
         },
 
-        // Opens a not-yet-submitted file from memory; nothing leaves the browser.
+        // Opens a not-yet-submitted file inside the in-app preview viewer; nothing leaves the browser.
         previewStaged(index) {
             const file = this.stagedFiles[index];
             if (!file || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
@@ -324,7 +326,14 @@ export function adasiFileUploadComponent(paramA = '', paramB = false, paramC = {
                 url = URL.createObjectURL(file);
                 previewUrls.set(file, url);
             }
-            if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener');
+            if (typeof window !== 'undefined' && typeof window.AdasiPdfViewer?.openBlobPreview === 'function') {
+                void window.AdasiPdfViewer.openBlobPreview({
+                    blob: file,
+                    title: file.name || 'Preview',
+                    filename: file.name || 'document',
+                    mimeType: file.type || '',
+                });
+            }
             return url;
         },
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\AdvanceMonitoringExport;
 use App\Exports\LocalInvoicesExport;
+use App\Exports\NegotiationEvidenceExport;
 use App\Exports\PaymentBatchDrpExport;
 use App\Exports\PaymentBatchTransferExport;
 use App\Exports\PaymentVouchersExport;
@@ -593,6 +594,11 @@ class ExportDownloadController extends Controller
     private function authorizeDomain(Request $request, ExportJob $exportJob): void
     {
         abort_unless(self::domainAllows($request->user(), (string) $exportJob->export_class), 403);
+        if ($exportJob->export_class === NegotiationEvidenceExport::class) {
+            abort_unless((int) $exportJob->user_id === (int) $request->user()->id, 403);
+            abort_unless((int) ($exportJob->export_args[1] ?? 0) === (int) $request->user()->id, 403);
+            (new NegotiationEvidenceExport(...$exportJob->export_args))->authorize();
+        }
     }
 
     /**

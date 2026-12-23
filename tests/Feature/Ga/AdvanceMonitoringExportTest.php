@@ -150,6 +150,21 @@ class AdvanceMonitoringExportTest extends TestCase
         $this->assertContains('Rina Suryani', $values);
         $this->assertNotContains($settled->claim_number, $values);
 
+        // The zoom behind Search follows the same queue and opens for Finance only
+        $zoom = $this->actingAs($this->advanceFinance)
+            ->getJson(route('exports.document-lookup', [
+                'export_key' => AdvanceMonitoringController::EXPORT_KEY,
+                'queue' => 'needs_settlement',
+            ]))
+            ->assertOk()
+            ->json('rows');
+        $this->assertContains($open->claim_number, array_column($zoom, 'value'));
+        $this->assertNotContains($settled->claim_number, array_column($zoom, 'value'));
+        $this->assertContains('Rina Suryani', array_column(array_column($zoom, 'cells'), 'employee'));
+        $this->actingAs($this->advanceUser('purchasing'))
+            ->getJson(route('exports.document-lookup', ['export_key' => AdvanceMonitoringController::EXPORT_KEY]))
+            ->assertForbidden();
+
         // Invalid/forged department hash fails closed with empty suggestions rather than widening scope
         $this->actingAs($this->advanceFinance)
             ->getJson(route('exports.search-suggestions', [

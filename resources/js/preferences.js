@@ -3,8 +3,114 @@ import { dropPlacement } from './dashboard-layout-core.js';
 
 const previewInputs = new WeakSet();
 const restorationTargets = new WeakSet();
+const quickThemeTargets = new WeakSet();
 const reorderLists = new WeakSet();
 const dragLists = new WeakSet();
+const ALLOWED_THEMES = ['light', 'dark', 'system'];
+
+export function syncQuickThemeButtons(documentRef, activeTheme, busy = false) {
+    if (!documentRef?.querySelectorAll || !ALLOWED_THEMES.includes(activeTheme)) return;
+    documentRef.querySelectorAll('form[data-quick-theme-form]').forEach((form) => {
+        if (busy) form.setAttribute('aria-busy', 'true');
+        else form.removeAttribute('aria-busy');
+
+        form.querySelectorAll('button[data-theme-option]').forEach((button) => {
+            const option = button.dataset?.themeOption || button.value;
+            const isActive = option === activeTheme;
+            button.classList?.toggle?.('is-active', isActive);
+            button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+    });
+}
+
+export function bindQuickThemeSwitchers(documentRef, preferences, windowRef = typeof window !== 'undefined' ? window : null) {
+    if (!documentRef || !preferences || !windowRef || quickThemeTargets.has(documentRef)) return;
+    quickThemeTargets.add(documentRef);
+
+    let sequence = 0;
+
+    windowRef.addEventListener?.('adasi:theme-committed', (event) => {
+        const committed = event?.detail?.theme;
+        if (ALLOWED_THEMES.includes(committed)) {
+            syncQuickThemeButtons(documentRef, committed, false);
+        }
+    });
+
+    documentRef.addEventListener?.('submit', async (event) => {
+        const form = event.target;
+        if (!form || typeof form.matches !== 'function' || !form.matches('form[data-quick-theme-form]')) return;
+        if (typeof windowRef.fetch !== 'function') return;
+
+        const submitter = event.submitter
+            || form.querySelector?.('button[data-theme-option][aria-pressed="false"]');
+        const nextTheme = submitter?.dataset?.themeOption || submitter?.value;
+        if (!ALLOWED_THEMES.includes(nextTheme)) return;
+
+        event.preventDefault();
+
+        const previousTheme = ALLOWED_THEMES.includes(preferences.theme) ? preferences.theme : 'system';
+
+        const seq = ++sequence;
+        const applyChoice = (choice, busy, revision = null) => {
+            const commitOptions = revision !== null && Number.isFinite(Number(revision))
+                ? { explicit: true, revision: Number(revision) }
+                : { explicit: true };
+            if (typeof preferences.commitTheme === 'function') {
+                preferences.commitTheme(choice, commitOptions);
+            } else {
+                preferences.previewTheme?.(choice);
+            }
+            if (revision !== null && Number.isFinite(Number(revision))) {
+                windowRef.AdasiWorkspaceShell?.syncPreferencesToEmbeds?.(choice, { revision: Number(revision) });
+            } else {
+                windowRef.AdasiWorkspaceShell?.syncPreferencesToEmbeds?.(choice);
+            }
+            syncQuickThemeButtons(documentRef, choice, busy);
+        };
+
+        if (nextTheme === previousTheme) {
+            // Already saved, but an unsaved preview (for example the Customization form) may still be
+            // on screen. Re-commit so the visible theme matches the choice; nothing to persist.
+            applyChoice(nextTheme, false);
+            return;
+        }
+
+        applyChoice(nextTheme, true);
+
+        const endpoint = form.getAttribute?.('action');
+        const csrfToken = form.querySelector?.('input[name="_token"]')?.value
+            || documentRef.querySelector?.('meta[name="csrf-token"]')?.content
+            || '';
+
+        try {
+            const response = await windowRef.fetch(endpoint, {
+                method: 'PATCH',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                },
+                body: JSON.stringify({ theme: nextTheme }),
+            });
+
+            if (!response || !response.ok) {
+                throw new Error(`Theme update failed with HTTP ${response?.status || 'unknown'}`);
+            }
+
+            const payload = await response.json().catch(() => ({ theme: nextTheme }));
+            if (seq !== sequence) return;
+            const resolved = ALLOWED_THEMES.includes(payload?.theme) ? payload.theme : nextTheme;
+            applyChoice(resolved, false, payload?.revision ?? null);
+        } catch {
+            if (seq !== sequence) return;
+            applyChoice(previousTheme, false);
+            const message = form.dataset?.errorMessage || t('js.async_form.failed');
+            windowRef.AdasiToast?.error?.(message);
+        }
+    });
+}
 
 export function resolveEffectiveTheme(choice, prefersDark) {
     return choice === 'system' ? (prefersDark ? 'dark' : 'light') : choice;
@@ -47,6 +153,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.A
     const preferences = window.AdasiPreferences;
     const setupPreview = () => {
         bindCustomizationPreviews(document, preferences);
+        bindQuickThemeSwitchers(document, preferences, window);
         bindDashboardReorder(document);
         bindDashboardDragAndDrop(document);
     };

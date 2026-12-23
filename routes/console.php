@@ -49,6 +49,16 @@ Schedule::command('supplier-audits:notify-invoice-blocked')
     ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
     ->withoutOverlapping();
 
+Schedule::command('negotiations:verify-audit')
+    ->dailyAt('02:45')
+    ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();
+
+Schedule::command('negotiations:expire-due')
+    ->everyFifteenMinutes()
+    ->timezone(config('app.business_timezone', 'Asia/Jakarta'))
+    ->withoutOverlapping();
+
 // Enforcement already treats due schedules as active; this only persists the transition.
 Schedule::command('maintenance:activate-due')
     ->everyMinute()

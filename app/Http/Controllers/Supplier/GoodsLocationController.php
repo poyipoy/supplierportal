@@ -6,6 +6,7 @@ use App\Exceptions\BusinessRuleArgumentException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Supplier\StoreGoodsLocationRequest;
 use App\Models\SupplierGoodsLocation;
+use App\Models\User;
 use App\Services\Procurement\PreshipmentInspectionService;
 use App\Services\UserPreferenceService;
 use App\Support\CountryCatalog;
@@ -13,16 +14,22 @@ use App\Support\Grid\GridAction;
 use App\Support\Grid\GridCells;
 use App\Support\Grid\GridColumn;
 use App\Support\Grid\GridColumnMap;
+use App\Support\Grid\GridInlineBatch;
+use App\Support\Grid\GridInlineConflictException;
+use App\Support\Grid\GridInlineVersion;
 use App\Support\Grid\GridQueryApplier;
 use App\Support\Grid\GridRequest;
 use App\Support\Grid\GridResponse;
 use App\Support\Grid\TableViewRegistry;
 use App\Support\PortalPath;
+use App\Support\Procurement\PreshipmentValidation;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 class GoodsLocationController extends Controller
@@ -82,86 +89,124 @@ class GoodsLocationController extends Controller
 
         return GridResponse::fromPage(
             page: $page,
-            rowMapper: static function (SupplierGoodsLocation $loc) use ($request): array {
-                $normalizedCountry = CountryCatalog::normalizeCode($loc->country);
-                $updateUrl = PortalPath::routePath('supplier.goods-locations.update', $loc, $request);
-                $defaultUrl = PortalPath::routePath('supplier.goods-locations.default', $loc, $request);
-                $destroyUrl = PortalPath::routePath('supplier.goods-locations.destroy', $loc, $request);
+            rowMapper: fn (SupplierGoodsLocation $loc): array => $this->mapGridRow($loc, $request),
+        );
+    }
 
-                $contactMeta = implode(' · ', array_filter([$loc->telephone, $loc->email]));
+    /**
+     * @return array<string, mixed>
+     */
+    private function inlineSnapshot(SupplierGoodsLocation $loc): array
+    {
+        $normalizedCountry = CountryCatalog::normalizeCode($loc->country);
 
-                $actions = [
-                    GridAction::make(
-                        key: 'edit_location',
-                        label: __('shipments.preshipment.locations_edit'),
-                        url: $updateUrl,
-                        method: 'PUT',
-                        primary: true,
-                        tone: 'primary',
-                        icon: 'pencil',
-                    ),
-                ];
-                if (! $loc->is_default) {
-                    $actions[] = GridAction::make(
-                        key: 'set_default',
-                        label: __('shipments.preshipment.locations_set_default'),
-                        url: $defaultUrl,
-                        method: 'POST',
-                        tone: 'default',
-                        icon: 'star',
-                    );
-                }
-                $actions[] = GridAction::make(
-                    key: 'delete_location',
-                    label: __('shipments.mtc.remove'),
-                    url: $destroyUrl,
-                    method: 'DELETE',
-                    tone: 'danger',
-                    confirm: true,
-                    confirmTitle: __('shipments.preshipment.locations_delete_confirm_title'),
-                    confirmMessage: __('shipments.preshipment.locations_delete_confirm_body'),
-                    icon: 'trash-2',
-                );
+        return [
+            'name' => (string) $loc->name,
+            'address' => (string) $loc->address,
+            'city' => (string) $loc->city,
+            'country' => $normalizedCountry ?? (string) ($loc->country ?? ''),
+            'contact' => $loc->contact !== null && trim((string) $loc->contact) !== '' ? (string) $loc->contact : null,
+        ];
+    }
 
-                return GridResponse::row(
-                    id: $loc->getRouteKey(),
-                    cells: [
-                        'name' => GridCells::text(
-                            raw: $loc->name,
-                            formatted: $loc->name,
-                            subtitle: $loc->is_default ? __('shipments.preshipment.location_default_tag') : null,
-                            subtitleTone: $loc->is_default ? 'info' : null,
-                        ),
-                        'address' => GridCells::text($loc->address, $loc->address ?: '—', $loc->address),
-                        'city' => GridCells::text($loc->city, $loc->city ?: '—'),
-                        'country' => GridCells::text($loc->country, CountryCatalog::label($loc->country)),
-                        'contact' => GridCells::text(
-                            raw: $loc->contact,
-                            formatted: $loc->contact ?: '—',
-                            subtitle: $contactMeta !== '' ? $contactMeta : null,
-                        ),
-                    ],
-                    actions: $actions,
-                    mmtRef: $loc->name,
-                    extraMeta: [
-                        'location' => [
-                            'hash' => $loc->getRouteKey(),
-                            'update_url' => $updateUrl,
-                            'name' => $loc->name,
-                            'contact' => $loc->contact,
-                            'address' => $loc->address,
-                            'city' => $loc->city,
-                            'country' => $normalizedCountry ?? '',
-                            'country_unmapped' => $loc->country && $normalizedCountry === null ? $loc->country : '',
-                            'telephone' => $loc->telephone,
-                            'mobile' => $loc->mobile,
-                            'fax' => $loc->fax,
-                            'email' => $loc->email,
-                            'is_default' => (bool) $loc->is_default,
-                        ],
-                    ],
-                );
-            },
+    /**
+     * @return array<string, mixed>
+     */
+    private function mapGridRow(SupplierGoodsLocation $loc, Request $request): array
+    {
+        $normalizedCountry = CountryCatalog::normalizeCode($loc->country);
+        $updateUrl = PortalPath::routePath('supplier.goods-locations.update', $loc, $request);
+        $defaultUrl = PortalPath::routePath('supplier.goods-locations.default', $loc, $request);
+        $destroyUrl = PortalPath::routePath('supplier.goods-locations.destroy', $loc, $request);
+
+        $contactMeta = implode(' · ', array_filter([$loc->telephone, $loc->email]));
+
+        $actions = [
+            GridAction::make(
+                key: 'edit_location',
+                label: __('shipments.preshipment.locations_edit'),
+                url: $updateUrl,
+                method: 'PUT',
+                primary: true,
+                tone: 'primary',
+                icon: 'pencil',
+            ),
+        ];
+        if (! $loc->is_default) {
+            $actions[] = GridAction::make(
+                key: 'set_default',
+                label: __('shipments.preshipment.locations_set_default'),
+                url: $defaultUrl,
+                method: 'POST',
+                tone: 'default',
+                icon: 'star',
+            );
+        }
+        $actions[] = GridAction::make(
+            key: 'delete_location',
+            label: __('shipments.mtc.remove'),
+            url: $destroyUrl,
+            method: 'DELETE',
+            tone: 'danger',
+            confirm: true,
+            confirmTitle: __('shipments.preshipment.locations_delete_confirm_title'),
+            confirmMessage: __('shipments.preshipment.locations_delete_confirm_body'),
+            icon: 'trash-2',
+        );
+
+        $snapshot = $this->inlineSnapshot($loc);
+        $extraOptions = [];
+        if ($loc->country && $normalizedCountry === null) {
+            $extraOptions['country'] = [[
+                'value' => (string) $loc->country,
+                'label' => (string) $loc->country,
+            ]];
+        }
+
+        return GridResponse::row(
+            id: $loc->getRouteKey(),
+            cells: [
+                'name' => GridCells::text(
+                    raw: $loc->name,
+                    formatted: $loc->name,
+                    subtitle: $loc->is_default ? __('shipments.preshipment.location_default_tag') : null,
+                    subtitleTone: $loc->is_default ? 'info' : null,
+                ),
+                'address' => GridCells::text($loc->address, $loc->address ?: '—', $loc->address),
+                'city' => GridCells::text($loc->city, $loc->city ?: '—'),
+                'country' => GridCells::text($loc->country, CountryCatalog::label($loc->country)),
+                'contact' => GridCells::text(
+                    raw: $loc->contact,
+                    formatted: $loc->contact ?: '—',
+                    subtitle: $contactMeta !== '' ? $contactMeta : null,
+                ),
+            ],
+            actions: $actions,
+            mmtRef: $loc->name,
+            extraMeta: [
+                'location' => [
+                    'hash' => $loc->getRouteKey(),
+                    'update_url' => $updateUrl,
+                    'name' => $loc->name,
+                    'contact' => $loc->contact,
+                    'address' => $loc->address,
+                    'city' => $loc->city,
+                    'country' => $normalizedCountry ?? '',
+                    'country_unmapped' => $loc->country && $normalizedCountry === null ? $loc->country : '',
+                    'telephone' => $loc->telephone,
+                    'mobile' => $loc->mobile,
+                    'fax' => $loc->fax,
+                    'email' => $loc->email,
+                    'is_default' => (bool) $loc->is_default,
+                ],
+                'inline' => [
+                    'editable' => Gate::allows('update', $loc),
+                    'version' => GridInlineVersion::token($loc, $snapshot),
+                    'values' => $snapshot,
+                    'disabled_fields' => [],
+                    ...($extraOptions !== [] ? ['extra_options' => $extraOptions] : []),
+                ],
+            ],
         );
     }
 
@@ -170,6 +215,15 @@ class GoodsLocationController extends Controller
      */
     private function gridColumnDefinitions(): array
     {
+        $countryOptions = collect(CountryCatalog::options())
+            ->map(static fn (string $label, string $code): array => [
+                'value' => $code,
+                'label' => $label,
+                'sublabel' => $code,
+            ])
+            ->values()
+            ->all();
+
         return [
             [
                 'field' => 'name',
@@ -183,6 +237,12 @@ class GoodsLocationController extends Controller
                 'filter' => 'text',
                 'width' => 210,
                 'minWidth' => 165,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'required' => true,
+                    'maxLength' => 191,
+                ],
             ],
             [
                 'field' => 'address',
@@ -192,6 +252,12 @@ class GoodsLocationController extends Controller
                 'filter' => 'text',
                 'flex' => 1.5,
                 'minWidth' => 200,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'required' => true,
+                    'maxLength' => 1000,
+                ],
             ],
             [
                 'field' => 'city',
@@ -201,6 +267,12 @@ class GoodsLocationController extends Controller
                 'filter' => 'text',
                 'width' => 150,
                 'minWidth' => 120,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'required' => true,
+                    'maxLength' => 120,
+                ],
             ],
             [
                 'field' => 'country',
@@ -210,6 +282,13 @@ class GoodsLocationController extends Controller
                 'filter' => 'text',
                 'width' => 155,
                 'minWidth' => 120,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'select',
+                    'searchable' => true,
+                    'required' => true,
+                    'options' => $countryOptions,
+                ],
             ],
             [
                 'field' => 'contact',
@@ -219,6 +298,12 @@ class GoodsLocationController extends Controller
                 'filter' => 'text',
                 'flex' => 1.1,
                 'minWidth' => 170,
+                'inline' => [
+                    'editable' => true,
+                    'editor' => 'text',
+                    'nullable' => true,
+                    'maxLength' => 150,
+                ],
             ],
             [
                 'field' => 'actions',
@@ -304,6 +389,88 @@ class GoodsLocationController extends Controller
 
         return redirect()->route('supplier.goods-locations.index')
             ->with('success', $message);
+    }
+
+    public function inlineUpdate(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', SupplierGoodsLocation::class);
+        $supplierId = (int) auth()->id();
+
+        $entries = GridInlineBatch::parse(
+            $request,
+            ['name', 'address', 'city', 'country', 'contact'],
+            GridInlineBatch::ID_HASHID,
+        );
+
+        return GridInlineBatch::execute($entries, function (array $entry) use ($request, $supplierId): array {
+            User::query()->whereKey($supplierId)->lockForUpdate()->firstOrFail();
+
+            $location = SupplierGoodsLocation::query()
+                ->whereKey($entry['modelId'])
+                ->where('supplier_id', $supplierId)
+                ->first();
+
+            if (! $location instanceof SupplierGoodsLocation) {
+                throw new ModelNotFoundException;
+            }
+
+            Gate::authorize('update', $location);
+
+            $snapshot = $this->inlineSnapshot($location);
+            if (! GridInlineVersion::matches($entry['version'], $location, $snapshot)) {
+                throw new GridInlineConflictException(
+                    __('table.inline.conflict_message'),
+                    $this->mapGridRow($location, $request),
+                );
+            }
+
+            $changes = $entry['changes'];
+            $countryChanged = array_key_exists('country', $changes);
+            $countryVal = $countryChanged
+                ? (($c = trim((string) ($changes['country'] ?? ''))) === '' ? null : strtoupper($c))
+                : ($snapshot['country'] !== '' ? $snapshot['country'] : null);
+
+            $contactVal = array_key_exists('contact', $changes)
+                ? (($ct = trim((string) ($changes['contact'] ?? ''))) === '' ? null : $ct)
+                : $location->contact;
+
+            $candidate = [
+                'name' => array_key_exists('name', $changes)
+                    ? trim((string) ($changes['name'] ?? ''))
+                    : (string) $location->name,
+                'address' => array_key_exists('address', $changes)
+                    ? trim((string) ($changes['address'] ?? ''))
+                    : (string) $location->address,
+                'city' => array_key_exists('city', $changes)
+                    ? trim((string) ($changes['city'] ?? ''))
+                    : (string) $location->city,
+                'country' => $countryVal,
+                'contact' => $contactVal,
+            ];
+
+            $allRules = PreshipmentValidation::locationRules();
+            $rules = [
+                'name' => $allRules['name'],
+                'address' => $allRules['address'],
+                'city' => $allRules['city'],
+                'country' => (! $countryChanged && CountryCatalog::normalizeCode($location->country) === null && filled($location->country))
+                    ? ['required', 'string', 'max:100']
+                    : $allRules['country'],
+                'contact' => $allRules['contact'],
+            ];
+
+            $validated = Validator::make($candidate, $rules)->validate();
+
+            $updated = $this->preshipmentService->updateLocation($location, $request->user(), [
+                ...$validated,
+                'telephone' => $location->telephone,
+                'mobile' => $location->mobile,
+                'fax' => $location->fax,
+                'email' => $location->email,
+            ]);
+
+            return $this->mapGridRow($updated, $request);
+        });
     }
 
     public function setDefault(Request $request, SupplierGoodsLocation $goodsLocation): RedirectResponse|JsonResponse

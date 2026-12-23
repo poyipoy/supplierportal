@@ -1,0 +1,111 @@
+/* Native Popover API tooltip layer + CSS Anchor Positioning */
+[data-ui-tooltip-open="true"] {
+    anchor-name: --adasi-active-tooltip-anchor;
+}
+[data-ui-dropdown-open="true"][data-ui-dropdown-trigger][data-ui-tooltip-open="true"] {
+    anchor-name: --adasi-active-dropdown-anchor, --adasi-active-tooltip-anchor;
+}
+[data-ui-overflow-tabindex="true"]:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+    border-radius: var(--md-shape-xs, 4px);
+}
+
+[data-ui-tooltip]:not(button):not(a):not(input):not(select):not(textarea) {
+    cursor: help;
+}
+
+.ui-tooltip[popover] {
+    background: var(--ui-tooltip-bg);
+    color: var(--ui-tooltip-fg);
+    border: 1px solid var(--ui-tooltip-border);
+    border-radius: var(--md-shape-sm);
+    box-sizing: border-box;
+    box-shadow: var(--ui-shadow-1);
+    font-size: var(--ui-font-size-xs);
+    font-weight: 600;
+    line-height: 1.4;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - 1rem));
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+    text-wrap: pretty;
+    padding: 0.375rem 0.625rem;
+    margin: 0;
+    pointer-events: auto;
+    overflow: visible;
+}
+
+.ui-tooltip[popover]::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    z-index: -1;
+}
+
+.ui-tooltip[popover]:popover-open {
+    display: block;
+    opacity: 1;
+    transition: opacity var(--ui-motion-fast) var(--ui-easing-standard);
+}
+
+@starting-style {
+    .ui-tooltip[popover]:popover-open {
+        opacity: 0;
+    }
+}
+
+@supports (position-area: block-start) {
+    .ui-tooltip[popover]:popover-open,
+    .ui-tooltip[popover][data-ui-placement="top"]:popover-open {
+        position: fixed;
+        inset: auto;
+        margin-block: 0.375rem;
+        margin-inline: 0;
+        position-anchor: --adasi-active-tooltip-anchor;
+        position-area: block-start;
+        justify-self: anchor-center;
+        position-try-fallbacks: flip-block, flip-inline;
+    }
+
+    .ui-tooltip[popover][data-ui-placement="bottom"]:popover-open {
+        margin-block: 0.375rem;
+        margin-inline: 0;
+        position-anchor: --adasi-active-tooltip-anchor;
+        position-area: block-end;
+        justify-self: anchor-center;
+        position-try-fallbacks: flip-block, flip-inline;
+    }
+
+    .ui-tooltip[popover][data-ui-placement="right"]:popover-open {
+        margin-block: 0;
+        margin-inline: 0.375rem;
+        position-anchor: --adasi-active-tooltip-anchor;
+        position-area: inline-end;
+        align-self: anchor-center;
+        position-try-fallbacks: flip-inline, flip-block;
+    }
+
+    .ui-tooltip[popover][data-ui-placement="left"]:popover-open {
+        margin-block: 0;
+        margin-inline: 0.375rem;
+        position-anchor: --adasi-active-tooltip-anchor;
+        position-area: inline-start;
+        align-self: anchor-center;
+        position-try-fallbacks: flip-inline, flip-block;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-tooltip[popover]:popover-open {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .ui-tooltip[popover]:popover-open {
+        border: 1px solid CanvasText;
+        outline: 2px solid CanvasText;
+    }
+}

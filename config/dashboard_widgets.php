@@ -33,10 +33,10 @@ return [
             'accounting.invoices' => ['slot' => 'invoices', 'label' => 'dashboard.widgets.recent_submissions', 'required' => true, 'span' => 12, 'kind' => 'table'],
         ]],
         'qc' => ['route' => 'qc.dashboard', 'roles' => ['qc'], 'context' => null, 'widgets' => [
-            'qc.waiting' => ['slot' => 'waiting', 'label' => 'dashboard.widgets.waiting_inspection_action', 'required' => true, 'span' => 12, 'kind' => 'list'],
-            'qc.queue' => ['slot' => 'queue', 'label' => 'dashboard.widgets.inspection_activity_queue', 'required' => true, 'span' => 12, 'kind' => 'table'],
-            'qc.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.inspection_metrics', 'required' => false, 'span' => 12, 'kind' => 'metrics'],
-            'qc.charts' => ['slot' => 'charts', 'label' => 'dashboard.widgets.quality_charts', 'required' => false, 'span' => 12, 'kind' => 'chart'],
+            // The inspection lists under these three panels are a fixed part of the page.
+            'qc.waiting' => ['slot' => 'waiting', 'label' => 'dashboard.widgets.waiting_inspection_action', 'required' => true, 'span' => 4, 'kind' => 'metrics'],
+            'qc.metrics' => ['slot' => 'metrics', 'label' => 'dashboard.widgets.inspection_metrics', 'required' => false, 'span' => 4, 'kind' => 'metrics'],
+            'qc.charts' => ['slot' => 'charts', 'label' => 'dashboard.widgets.quality_charts', 'required' => false, 'span' => 4, 'kind' => 'chart'],
         ]],
         'ga' => ['route' => 'ga.dashboard', 'roles' => ['ga', 'admin'], 'context' => null, 'widgets' => [
             'ga.statuses' => ['slot' => 'statuses', 'label' => 'dashboard.widgets.employee_master_summary', 'required' => true, 'span' => 12, 'kind' => 'metrics'],

@@ -18,6 +18,7 @@
  */
 
 import { cloneGridIcon, isSafeGridUrl, isSameOriginGridUrl, setElHidden } from './adasi-ag-dom.js';
+import { classifyPortalDocumentAction } from '../document-url-classifier.js';
 import {
     buildContextualActionLabel,
     executeMutatingGridAction,
@@ -114,22 +115,42 @@ export function executeRowGridAction({
 
     const method = String(action.method || 'GET').toUpperCase();
     if (method === 'GET') {
-        if (action.target === '_blank') {
-            win?.open?.(action.url, '_blank', 'noopener,noreferrer');
+        if (!isSameOriginGridUrl(action.url, win)) {
+            return false;
+        }
+        const docActionKind = classifyPortalDocumentAction(action.url, {
+            key: action.key,
+            icon: action.icon,
+            origin: win?.location?.origin,
+        });
+
+        if (docActionKind === 'download' && typeof win?.AdasiLoader?.download === 'function') {
+            win.AdasiLoader.download({
+                href: action.url,
+                dataset: {},
+                hasAttribute: (attr) => attr === 'data-download-file',
+                getAttribute: () => null,
+            });
             return true;
         }
-        if (isSameOriginGridUrl(action.url, win)) {
-            if (typeof win?.AdasiDrillNavigate === 'function' && action.drill === true) {
-                win.AdasiDrillNavigate(action.url, {
-                    label: resolveRowContextLabel(rowData),
-                    replaceAtChildDepth: true,
-                });
-                return true;
-            }
-            if (typeof win?.AdasiNavigateUrl === 'function') {
-                win.AdasiNavigateUrl(action.url, { label: resolveRowContextLabel(rowData) });
-                return true;
-            }
+
+        if (docActionKind === 'preview' && typeof win?.AdasiPdfViewer?.openDocumentPreview === 'function') {
+            const rowLabel = resolveRowContextLabel(rowData);
+            const title = [action.label, rowLabel].filter(Boolean).join(' — ') || action.label || rowLabel;
+            void win.AdasiPdfViewer.openDocumentPreview({ url: action.url, title });
+            return true;
+        }
+
+        if (typeof win?.AdasiDrillNavigate === 'function' && action.drill === true) {
+            win.AdasiDrillNavigate(action.url, {
+                label: resolveRowContextLabel(rowData),
+                replaceAtChildDepth: true,
+            });
+            return true;
+        }
+        if (typeof win?.AdasiNavigateUrl === 'function') {
+            win.AdasiNavigateUrl(action.url, { label: resolveRowContextLabel(rowData) });
+            return true;
         }
         if (win?.location && typeof win.location.assign === 'function') {
             win.location.assign(action.url);
@@ -194,6 +215,7 @@ export function createRowCommandsController({
     mmtWorkspaceEl = null,
     loadMmtSatellite = null,
     recordDialog = false,
+    shouldYieldToInlineEdit = null,
     announce = () => {},
     listen,
 }) {
@@ -355,9 +377,15 @@ export function createRowCommandsController({
             if (isDisabled) item.setAttribute('aria-disabled', 'true');
         } else {
             item.setAttribute('href', action.url);
-            if (action.target === '_blank') {
-                item.setAttribute('target', '_blank');
-                item.setAttribute('rel', 'noopener noreferrer');
+            const docActionKind = classifyPortalDocumentAction(action.url, {
+                key: action.key,
+                icon: action.icon,
+                origin: win?.location?.origin,
+            });
+            if (docActionKind === 'download') {
+                item.setAttribute('data-download-file', 'true');
+            } else if (docActionKind === 'preview') {
+                item.setAttribute('data-pdf-preview', 'true');
             }
         }
 
@@ -676,6 +704,7 @@ export function createRowCommandsController({
     // one opens the record zoom when the grid has it.
     listen(viewportEl, 'dblclick', (event) => {
         if (event.target?.closest?.(INTERACTIVE_ROW_TARGET)) return;
+        if (shouldYieldToInlineEdit?.(event)) return;
         const rowEl = event.target?.closest?.('.ag-row[row-index]:not(.ag-row-pinned)');
         const idx = rowEl ? Number(rowEl.getAttribute('row-index')) : NaN;
         if (!Number.isInteger(idx) || idx < 0) return;
@@ -685,6 +714,7 @@ export function createRowCommandsController({
 
     listen(viewportEl, 'keydown', (event) => {
         if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
+        if (shouldYieldToInlineEdit?.(event)) return;
         const cell = event.target;
         if (!cell?.classList?.contains?.('ag-cell')) return;
         const rowEl = cell.closest?.('.ag-row[row-index]:not(.ag-row-pinned)');

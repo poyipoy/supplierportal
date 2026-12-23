@@ -233,7 +233,6 @@ final class FinanceGaClaimGridBuilder
                     key: 'print_voucher',
                     label: __('payment_voucher.actions.print_pdf'),
                     url: PortalPath::routePath('finance.ga-claims.voucher.print', $claim, $request),
-                    target: '_blank',
                     icon: 'printer',
                 );
             }

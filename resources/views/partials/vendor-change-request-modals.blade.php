@@ -17,7 +17,7 @@
             </div>
             <div class="modal-body tw:grid tw:gap-3">
                 <div id="reviewVendorBankDocWrap" hidden>
-                    <a id="reviewVendorBankDocLink" href="#" target="_blank" rel="noopener" class="tw:text-primary tw:underline tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold">
+                    <a id="reviewVendorBankDocLink" href="#" data-pdf-preview class="tw:text-primary tw:underline tw:inline-flex tw:items-center tw:gap-1 tw:text-ui-xs tw:font-semibold">
                         <x-ui.icon name="file-text" size="xs" />
                         <span id="reviewVendorBankDocLabel"></span>
                     </a>

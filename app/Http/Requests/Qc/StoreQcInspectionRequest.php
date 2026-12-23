@@ -81,13 +81,26 @@ class StoreQcInspectionRequest extends FormRequest
      */
     public static function messagesFor(): array
     {
+        $measurements = [];
+        foreach (self::ACTUAL_FIELD_BY_DIMENSION as $dimension => $field) {
+            $name = $dimension === 'weight' ? __('qc.copy.weight_unit') : PrItem::dimensionLabel($dimension);
+            $measurements["items.*.{$field}.required"] = __('qc.entry.line_missing', ['measurement' => $name]);
+            foreach (['numeric', 'gt', 'max'] as $rule) {
+                $measurements["items.*.{$field}.{$rule}"] = __('qc.entry.line_out_of_range', ['measurement' => $name]);
+            }
+        }
+
+        // The validator fills :position with the line number, the first index of the key.
+        $onLine = static fn (string $key): string => __('qc.entry.line_message', ['message' => __($key)]);
+
         return [
-            'items.*.pr_item_id.in' => __('qc.copy.the_inspected_material_does_not_match_this_po'),
-            'attachments.*.required' => __('qc.copy.evidence_photos_are_required_for_every_ng_item'),
-            'attachments.*.min' => __('qc.copy.evidence_photos_are_required_for_every_ng_item'),
-            'attachments.*.*.required' => __('qc.copy.evidence_photos_are_required_for_every_ng_item'),
-            'attachments.*.*.mimes' => __('qc.copy.ng_evidence_photos_must_be_jpg_jpeg_or_png_files'),
-            'attachments.*.*.max' => __('qc.copy.each_ng_evidence_photo_must_not_exceed_10mb'),
+            ...$measurements,
+            'items.*.pr_item_id.in' => $onLine('qc.copy.the_inspected_material_does_not_match_this_po'),
+            'attachments.*.required' => $onLine('qc.copy.evidence_photos_are_required_for_every_ng_item'),
+            'attachments.*.min' => $onLine('qc.copy.evidence_photos_are_required_for_every_ng_item'),
+            'attachments.*.*.required' => $onLine('qc.copy.evidence_photos_are_required_for_every_ng_item'),
+            'attachments.*.*.mimes' => $onLine('qc.copy.ng_evidence_photos_must_be_jpg_jpeg_or_png_files'),
+            'attachments.*.*.max' => $onLine('qc.copy.each_ng_evidence_photo_must_not_exceed_10mb'),
         ];
     }
 

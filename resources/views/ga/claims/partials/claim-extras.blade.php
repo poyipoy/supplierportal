@@ -329,7 +329,7 @@
                 <h3 class="tw:m-0 tw:mt-4 tw:text-ui-sm tw:font-semibold tw:text-on-surface">{{ __('ga.settlement.documents') }}</h3>
                 <ul class="tw:m-0 tw:mt-1 tw:ps-4 tw:grid tw:gap-1 tw:text-ui-xs">
                     @foreach($settlement->documents as $doc)
-                        <li><a href="{{ route('ga-claim-documents.show', $doc) }}" class="tw:underline" target="_blank" rel="noopener">{{ $doc->original_filename }}</a>
+                        <li><a href="{{ route('ga-claim-documents.show', $doc) }}" class="tw:underline" data-pdf-preview>{{ $doc->original_filename }}</a>
                             <span class="tw:text-on-surface-variant">({{ $doc->document_type === 'refund_proof' ? __('ga.settlement.refund_proof') : __('ga.settlement.receipts') }}, rev {{ $doc->revision_number }})</span></li>
                     @endforeach
                 </ul>

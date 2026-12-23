@@ -12,6 +12,8 @@
  * Strictly zero innerHTML, outerHTML, insertAdjacentHTML, eval, or raw hex colors.
  */
 
+import { setPaneCollapsedState } from './splitter.js';
+
 const STORAGE_PREFIX = 'adasi.workbench360.';
 const DESKTOP_BREAKPOINT = 768;
 const KEYBOARD_STEP = 5;
@@ -26,8 +28,9 @@ export function workbenchTopRatioValue(ratio) {
     return `${ratio}vh`;
 }
 
-export function clampWorkbenchRatio(raw, min = 20, max = 65, fallback = 38) {
-    const num = Number(raw);
+export function clampWorkbenchRatio(raw, min = 0, max = 100, fallback = 38) {
+    const hasValue = raw !== null && raw !== undefined && String(raw).trim() !== '';
+    const num = hasValue ? Number(raw) : NaN;
     const base = Number.isFinite(num) ? Math.round(num) : fallback;
     return Math.min(max, Math.max(min, base));
 }
@@ -35,8 +38,10 @@ export function clampWorkbenchRatio(raw, min = 20, max = 65, fallback = 38) {
 function readStoredRatio(id, min, max, fallback) {
     try {
         const raw = window.localStorage?.getItem(`${STORAGE_PREFIX}${id}.ratio`);
-        if (raw === null || raw === '') return null;
-        return clampWorkbenchRatio(raw, min, max, fallback);
+        if (raw === null || raw.trim() === '') return null;
+        const parsed = clampWorkbenchRatio(raw, min, max, fallback);
+        if (parsed <= 0 || parsed >= 100) return null;
+        return parsed;
     } catch {
         return null;
     }
@@ -100,9 +105,11 @@ export function bindHorizontalSplitter(workbenchEl) {
     if (!splitterEl || !topEl) return { reset: () => {}, destroy: () => {} };
 
     const id = workbenchEl.dataset.workbenchId || 'default';
-    const defaultRatio = clampWorkbenchRatio(workbenchEl.dataset.defaultRatio, 15, 75, 38);
-    const minRatio = clampWorkbenchRatio(workbenchEl.dataset.minRatio, 15, 50, 20);
-    const maxRatio = clampWorkbenchRatio(workbenchEl.dataset.maxRatio, 40, 80, 65);
+    const rawMin = clampWorkbenchRatio(workbenchEl.dataset.minRatio, 0, 100, 0);
+    const rawMax = clampWorkbenchRatio(workbenchEl.dataset.maxRatio, 0, 100, 100);
+    const minRatio = Math.min(rawMin, rawMax);
+    const maxRatio = Math.max(rawMin, rawMax);
+    const defaultRatio = clampWorkbenchRatio(workbenchEl.dataset.defaultRatio, minRatio, maxRatio, 38);
     const storedRatio = readStoredRatio(id, minRatio, maxRatio, defaultRatio);
     let userSized = storedRatio !== null;
     let ratio = userSized ? storedRatio : defaultRatio;
@@ -127,6 +134,7 @@ export function bindHorizontalSplitter(workbenchEl) {
 
     const syncDom = ({ maxPx = null } = {}) => {
         const isDesktop = (window.innerWidth || 1280) >= DESKTOP_BREAKPOINT;
+        const isCollapsed = isDesktop && ratio <= 0;
         if (isDesktop) {
             workbenchEl.style.setProperty('--ui-workbench-top-ratio', workbenchTopRatioValue(ratio));
             if (userSized) {
@@ -134,16 +142,27 @@ export function bindHorizontalSplitter(workbenchEl) {
             } else {
                 delete workbenchEl.dataset.workbenchUserSized;
             }
-            if (Number.isFinite(maxPx) && maxPx > 0) {
+            if (maxPx !== null && Number.isFinite(maxPx) && maxPx >= 0) {
                 workbenchEl.style.setProperty('--ui-workbench-top-max', `${Math.round(maxPx)}px`);
             } else {
                 workbenchEl.style.removeProperty('--ui-workbench-top-max');
+            }
+            if (splitterEl.dataset) {
+                if (isCollapsed) {
+                    splitterEl.dataset.paneEdge = 'start';
+                } else {
+                    delete splitterEl.dataset.paneEdge;
+                }
             }
         } else {
             workbenchEl.style.removeProperty('--ui-workbench-top-ratio');
             workbenchEl.style.removeProperty('--ui-workbench-top-max');
             delete workbenchEl.dataset.workbenchUserSized;
+            if (splitterEl.dataset) {
+                delete splitterEl.dataset.paneEdge;
+            }
         }
+        setPaneCollapsedState(topEl, isCollapsed);
         splitterEl.setAttribute('aria-valuemin', String(minRatio));
         splitterEl.setAttribute('aria-valuemax', String(maxRatio));
         splitterEl.setAttribute('aria-valuenow', String(ratio));
@@ -157,10 +176,28 @@ export function bindHorizontalSplitter(workbenchEl) {
         if (!userSized) {
             clearStoredRatio(id);
         } else if (persist) {
-            writeStoredRatio(id, ratio);
+            if (ratio <= 0 || ratio >= 100) {
+                clearStoredRatio(id);
+            } else {
+                writeStoredRatio(id, ratio);
+            }
         }
         notifyResize();
         return ratio;
+    };
+
+    const ratioFromPx = (px, span) => {
+        if (px <= 0) return 0;
+        return Math.max(1, Math.round((px / span) * 100));
+    };
+
+    const resolveDragBounds = (span) => {
+        const minPx = Math.round((span * minRatio) / 100);
+        const maxPxLimit = Math.round((span * maxRatio) / 100);
+        const currentHeight = Math.round(topEl.getBoundingClientRect().height || 0);
+        const naturalMax = Math.max(currentHeight, Math.round(topEl.scrollHeight || currentHeight));
+        const maxPx = Math.max(minPx, Math.min(naturalMax, maxPxLimit));
+        return { minPx, maxPx, currentHeight };
     };
 
     const endDrag = (event = null) => {
@@ -183,7 +220,7 @@ export function bindHorizontalSplitter(workbenchEl) {
                 splitterEl.releasePointerCapture(releaseId);
             }
         } catch {}
-        const nextRatio = (finalPx / span) * 100;
+        const nextRatio = ratioFromPx(finalPx, span);
         commitRatio(nextRatio, { persist: true, maxPx: finalPx });
     };
 
@@ -191,10 +228,7 @@ export function bindHorizontalSplitter(workbenchEl) {
         if (event.button !== 0 || (window.innerWidth || 1280) < DESKTOP_BREAKPOINT) return;
         event.preventDefault();
         const span = Math.max(360, window.innerHeight || 720);
-        const currentHeight = Math.round(topEl.getBoundingClientRect().height || 0);
-        const naturalMax = Math.max(currentHeight, Math.round(topEl.scrollHeight || currentHeight));
-        const minPx = Math.max(120, Math.round((span * minRatio) / 100));
-        const maxPx = Math.max(minPx, Math.min(naturalMax, Math.round((span * maxRatio) / 100)));
+        const { minPx, maxPx, currentHeight } = resolveDragBounds(span);
         const startPx = Math.min(maxPx, Math.max(minPx, currentHeight));
         dragState = {
             pointerId: event.pointerId,
@@ -202,7 +236,6 @@ export function bindHorizontalSplitter(workbenchEl) {
             startPx,
             latestPx: startPx,
             minPx,
-            maxPx,
             span,
         };
         splitterEl.classList.add('is-dragging');
@@ -216,16 +249,18 @@ export function bindHorizontalSplitter(workbenchEl) {
 
     const onPointerMove = (event) => {
         if (!dragState) return;
-        const nextPx = Math.min(
-            dragState.maxPx,
-            Math.max(dragState.minPx, dragState.startPx + (event.clientY - dragState.startY)),
-        );
+        const candidatePx = dragState.startPx + (event.clientY - dragState.startY);
+        if (candidatePx > 0 && topEl.dataset?.paneCollapsed === 'true') {
+            setPaneCollapsedState(topEl, false);
+        }
+        const { maxPx } = resolveDragBounds(dragState.span);
+        const nextPx = Math.min(maxPx, Math.max(dragState.minPx, candidatePx));
         dragState.latestPx = nextPx;
         if (rafId !== null) return;
         const applyFrame = () => {
             rafId = null;
             if (!dragState) return;
-            const liveRatio = (dragState.latestPx / dragState.span) * 100;
+            const liveRatio = ratioFromPx(dragState.latestPx, dragState.span);
             commitRatio(liveRatio, { persist: false, maxPx: dragState.latestPx });
         };
         if (typeof window.requestAnimationFrame === 'function') {
@@ -505,6 +540,9 @@ function initWorkbenchInstance(workbenchEl) {
                 responsive: true,
                 maintainAspectRatio: false,
                 cutout: '70%',
+                // Only the ring itself is a target; the global index/no-intersect mode would
+                // open a tooltip (and toggle a filter) from the empty centre and corners.
+                interaction: { mode: 'nearest', intersect: true },
                 onClick: (_evt, elements) => {
                     if (!elements?.length) return;
                     const idx = elements[0].index;
@@ -517,12 +555,15 @@ function initWorkbenchInstance(workbenchEl) {
                     legend: { display: false },
                     tooltip: theme?.getTooltip ? theme.getTooltip({
                         callbacks: {
+                            // The default title repeats the slice name; two short lines also
+                            // keep the box inside the narrow donut canvas.
+                            title: () => '',
                             label: (ctx) => {
                                 const slice = instance.$adasiSlices?.[ctx.dataIndex];
                                 if (!slice) return i18n.no_data || 'No data';
                                 return showTableAmount
-                                    ? `${slice.label}: ${slice.amount_formatted} (${slice.count})`
-                                    : `${slice.label}: ${slice.count}`;
+                                    ? [`${slice.label} (${slice.count})`, String(slice.amount_formatted)]
+                                    : [String(slice.label), String(slice.count)];
                             },
                         },
                     }) : { enabled: hasValues },

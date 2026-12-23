@@ -72,7 +72,7 @@ class StoreGaClaimRequest extends FormRequest
     public function rules(): array
     {
         $user = $this->user();
-        $requiresExplicitEmployee = $user !== null && ! $user->isEmployee() && ! $user->isQc();
+        $requiresExplicitEmployee = $user !== null && ! $user->isEmployee();
         $targetEmployeeId = $requiresExplicitEmployee
             ? (int) $this->input('employee_id', 0)
             : (int) (Employee::where('user_id', $user?->id)->where('is_active', true)->value('id') ?? 0);

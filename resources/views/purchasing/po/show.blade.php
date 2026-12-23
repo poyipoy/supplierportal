@@ -93,7 +93,7 @@
                         <span>{{ __('purchasing.copy.chat_with_supplier') }}</span>
                     </x-ui.button>
                 </form>
-                <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" target="_blank" :title="__('purchasing.copy.print_purchase_order')" data-pdf-confirm>
+                <x-ui.button :href="route('shared.pdf.purchase-order', $po)" variant="outline" size="sm" :title="__('purchasing.copy.print_purchase_order')" data-pdf-preview>
                     <x-ui.icon name="file-text" />
                     <span>{{ __('purchasing.copy.print_pdf') }}</span>
                 </x-ui.button>
@@ -141,6 +141,7 @@
                         @endif
                     @endif
                 </x-ui.record-field>
+                @include('conversations.partials.po-offer-basis')
                 <x-ui.record-field :label="__('purchasing.copy.procurement_period')" :value="$periods->implode(', ')" />
                 <x-ui.record-field :label="__('purchasing.copy.locked_currency')">
                     <span class="ui-status-chip ui-status-chip--neutral">{{ $po->currency }}</span>
@@ -502,7 +503,7 @@
                                     <div class="tw:grid tw:grid-cols-3 tw:md:grid-cols-4 tw:gap-2">
                                         @foreach($latestInspection->attachments as $att)
                                             <div>
-                                                <a href="{{ route('attachments.show', $att) }}" target="_blank" class="tw:block tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden tw:bg-surface-low tw:h-24">
+                                                <a href="{{ route('attachments.show', $att) }}" class="image-preview-trigger tw:block tw:border tw:border-outline-variant tw:rounded-ui-sm tw:overflow-hidden tw:bg-surface-low tw:h-24">
                                                     <img src="{{ route('attachments.show', $att) }}" alt="{{ __('claims.copy.qc_evidence_thumbnail_alt', ['file' => $att->file_name]) }}" width="128" height="96" loading="lazy" decoding="async" class="tw:w-full tw:h-full tw:object-cover">
                                                 </a>
                                             </div>
@@ -1064,8 +1065,7 @@
 
                         const viewLink = document.createElement('a');
                         viewLink.href = row.attachment_url;
-                        viewLink.target = '_blank';
-                        viewLink.rel = 'noopener';
+                        viewLink.setAttribute('data-pdf-preview', 'true');
                         viewLink.className = 'tw:font-semibold tw:text-primary tw:no-underline tw:hover:underline';
                         viewLink.textContent = shipmentDocCopy.view_file;
 
@@ -1274,8 +1274,7 @@
 
                         const viewLink = document.createElement('a');
                         viewLink.href = row.attachment_url;
-                        viewLink.target = '_blank';
-                        viewLink.rel = 'noopener';
+                        viewLink.setAttribute('data-pdf-preview', 'true');
                         viewLink.className = 'tw:font-semibold tw:text-primary tw:no-underline tw:hover:underline';
                         viewLink.textContent = shipmentDocCopy.view_file;
 

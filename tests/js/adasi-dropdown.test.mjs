@@ -300,3 +300,49 @@ test('AdasiDropdown ensures aria-haspopup="menu" and app.css restores .dropdown-
     AdasiDropdown.show(trigger, doc);
     assert.equal(trigger.getAttribute('aria-haspopup'), 'menu');
 });
+
+test('AdasiDropdown skips aria-haspopup="menu" on disclosure popovers and respects Shift+Tab before non-item controls', () => {
+    const { doc, body } = makeDoc({ anchorSupported: true });
+    bootAdasiDropdowns(doc);
+
+    const trigger = makeNode('BUTTON', {
+        attrs: { 'data-ui-dropdown-trigger': '', 'data-ui-popover-disclosure': 'true', popovertarget: 'userDiscMenu', 'aria-expanded': 'false' },
+        parentElement: body,
+    });
+    trigger.ownerDocument = doc;
+
+    const menu = makeNode('UL', {
+        id: 'userDiscMenu',
+        attrs: { popover: 'auto', 'data-ui-dropdown-menu': '' },
+        classes: ['dropdown-menu'],
+        parentElement: body,
+    });
+    menu.ownerDocument = doc;
+
+    const langBtn = makeNode('BUTTON', { classes: ['lang-pill-btn'], parentElement: menu });
+    const profileLink = makeNode('A', { classes: ['dropdown-item'], attrs: { href: '/profile' }, parentElement: menu });
+    const logoutBtn = makeNode('BUTTON', { classes: ['dropdown-item'], parentElement: menu });
+    langBtn.ownerDocument = doc;
+    profileLink.ownerDocument = doc;
+    logoutBtn.ownerDocument = doc;
+    menu.querySelectorAll = (sel) => {
+        if (sel.includes('input:not([disabled])')) return [langBtn, profileLink, logoutBtn];
+        return [profileLink, logoutBtn];
+    };
+
+    doc._register('userDiscMenu', menu);
+    doc._registerQuery('[popovertarget="userDiscMenu"]', trigger);
+    doc._registerQuery('ALL:[data-ui-dropdown-open="true"]', []);
+
+    AdasiDropdown.show(trigger, doc);
+    assert.equal(trigger.getAttribute('aria-haspopup'), null);
+    assert.equal(menu.matches(':popover-open'), true);
+
+    // Shift+Tab on My Profile keeps menu open because langBtn precedes it.
+    doc.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true, target: profileLink, preventDefault() {} });
+    assert.equal(menu.matches(':popover-open'), true);
+
+    // Shift+Tab on the very first focusable control (langBtn) closes the menu.
+    doc.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true, target: langBtn, preventDefault() {} });
+    assert.equal(menu.matches(':popover-open'), false);
+});

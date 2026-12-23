@@ -396,7 +396,7 @@ class FinanceDrpController extends Controller
         if (! empty($bankFailures)) {
             $details = collect($bankFailures)
                 ->map(fn ($f) => "[{$f['batch_number']}] bank: {$f['bank_name']}")
-                ->join('; ');
+                ->join(', ');
             abort(422, __('finance.export_validation.unknown_banks', ['details' => $details]));
         }
 
@@ -417,7 +417,7 @@ class FinanceDrpController extends Controller
             if ($lockedBankFailures !== []) {
                 $details = collect($lockedBankFailures)
                     ->map(fn ($f) => "[{$f['batch_number']}] bank: {$f['bank_name']}")
-                    ->join('; ');
+                    ->join(', ');
                 abort(422, __('finance.export_validation.unknown_banks', ['details' => $details]));
             }
             $job = ExportDispatcher::dispatch($label, PaymentBatchTransferExport::class, [$request->user()->id, $resolvedIds], $fileName);

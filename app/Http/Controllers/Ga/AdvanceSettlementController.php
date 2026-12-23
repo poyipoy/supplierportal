@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
- * Advance Payment settlement for every audience: employee and QC self-service,
+ * Advance Payment settlement for every audience: employee self-service,
  * Purchasing and Finance on behalf (employees without portal accounts), and
  * Finance verification. Route names decide the return pages.
  */

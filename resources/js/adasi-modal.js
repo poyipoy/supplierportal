@@ -1,5 +1,6 @@
 const instances = new WeakMap();
 const bootedDocuments = new WeakSet();
+const activeEscapeCancelDocs = new WeakSet();
 
 const TOP_DIALOG_BLOCKER_SELECTOR = '[data-adasi-alert-dialog][open], [data-session-expired-modal][open]';
 const INNER_POPUP_SELECTOR = '.ui-calendar-panel:not([hidden]), .ui-time-panel:not([hidden])';
@@ -261,6 +262,11 @@ export class AdasiModal {
             return;
         }
 
+        if (doc && activeEscapeCancelDocs.has(doc)) {
+            event.preventDefault?.();
+            return;
+        }
+
         const topOpenDialog = findTopOpenNativeDialog(doc);
         if (topOpenDialog && topOpenDialog !== this.el) {
             event.preventDefault?.();
@@ -283,6 +289,18 @@ export class AdasiModal {
         if (hideEvt.defaultPrevented) {
             event.preventDefault?.();
             return;
+        }
+
+        if (doc) {
+            // Stacked dialogs opened without fresh user activation share a browser CloseWatcher
+            // group; block lower dialogs from cancelling inside the same Escape turn.
+            activeEscapeCancelDocs.add(doc);
+            const schedule = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+            if (schedule) {
+                schedule(() => activeEscapeCancelDocs.delete(doc), 0);
+            } else {
+                activeEscapeCancelDocs.delete(doc);
+            }
         }
 
         this._suppressNextHideEvent = true;
@@ -347,6 +365,7 @@ export class AdasiModal {
         const doc = this._doc;
         const win = getWindow(this.el);
         const returnFocusEl = this._returnFocusEl;
+        const activeBeforeHidden = doc?.activeElement || null;
         this._returnFocusEl = null;
         this._activeRelatedTarget = null;
 
@@ -368,7 +387,15 @@ export class AdasiModal {
         if (remainingDialog && !remainingDialog.contains?.(returnFocusEl)) return;
 
         const active = doc.activeElement;
-        if (returnFocusEl && (!active || active === doc.body || this.el.contains?.(active))) {
+        const hiddenListenerMovedFocus = active !== activeBeforeHidden;
+        const canRestoreInsideParent = Boolean(
+            remainingDialog
+            && !hiddenListenerMovedFocus
+            && returnFocusEl
+            && remainingDialog.contains?.(returnFocusEl)
+            && active !== returnFocusEl
+        );
+        if (returnFocusEl && (!active || active === doc.body || this.el.contains?.(active) || canRestoreInsideParent)) {
             safeFocus(returnFocusEl);
         }
 

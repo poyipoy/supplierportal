@@ -139,7 +139,6 @@ final class ExportDefinitions
             'finance' => ['finance.payment-vouchers'],
             'ga' => ['ga.payment-vouchers'],
             'purchasing' => ['purchasing.payment-vouchers'],
-            'qc' => ['qc.claims'],
             'employee' => ['employee.claims-history'],
         ],
         PaymentVouchersExport::class => [

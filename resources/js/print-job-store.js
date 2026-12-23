@@ -8,6 +8,7 @@
 const REGISTRY_KEY = 'AdasiPrintJobs';
 const MAX_JOBS = 8;
 const JOB_ID_RE = /^[a-z0-9]{16,64}$/;
+const ALLOWED_PRINT_JOB_MIME_RE = /^(?:application\/pdf|image\/(?:png|jpeg|jpg|gif|webp))$/i;
 
 export function resolveTopWindow(win) {
     try {
@@ -39,14 +40,17 @@ export function createJobId(win) {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Stores PDF bytes and returns the job id, or null when no registry is available. */
-export function putPrintJob(win, bytes, { title = '', filename = 'document.pdf' } = {}) {
+/** Stores document bytes and returns the job id, or null when no registry is available. */
+export function putPrintJob(win, bytes, { title = '', filename = 'document.pdf', mimeType = 'application/pdf' } = {}) {
     const host = resolveTopWindow(win);
     const jobs = registry(host);
     if (!jobs || typeof host.Blob !== 'function') return null;
+    const safeMime = String(mimeType || 'application/pdf').split(';', 2)[0].trim().toLowerCase();
+    if (!ALLOWED_PRINT_JOB_MIME_RE.test(safeMime)) return null;
     const id = createJobId(win);
     const entry = new host.Object();
-    entry.blob = new host.Blob([bytes], { type: 'application/pdf' });
+    entry.blob = new host.Blob([bytes], { type: safeMime });
+    entry.mimeType = safeMime;
     entry.title = String(title);
     entry.filename = String(filename);
     jobs.set(id, entry);
